@@ -1801,7 +1801,7 @@ public class Config {
     }
 
     /**
-     * The settings files, in {@code config/wayfarmap/}: {@code client.cfg} for the player's own settings, and
+     * The settings files, in {@code config/Wayfarmap/}: {@code client.cfg} for the player's own settings, and
      * {@code server.cfg} for what the server uses (on a dedicated server only this one is made). Null when not used.
      */
     private static Configuration clientConfiguration, serverConfiguration;
@@ -1820,12 +1820,12 @@ public class Config {
     }
 
     /**
-     * Reads the settings from {@code config/wayfarmap/client.cfg} and {@code server.cfg} next to the suggested
+     * Reads the settings from {@code config/Wayfarmap/client.cfg} and {@code server.cfg} next to the suggested
      * {@code config/wayfarmap.cfg}. The settings of that single file, from before, go into the new files the first
      * time, and the old file is renamed {@code wayfarmap.cfg.old}.
      */
     public static void synchronizeConfiguration(File suggestedFile) {
-        File folder = new File(suggestedFile.getParentFile(), WayFarMap.MODID);
+        File folder = new File(suggestedFile.getParentFile(), "Wayfarmap");
         File clientFile = new File(folder, "client.cfg"), serverFile = new File(folder, "server.cfg");
         boolean client = FMLCommonHandler.instance()
             .getSide()

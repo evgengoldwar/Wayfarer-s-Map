@@ -199,5 +199,5 @@ one; its `"extends"` defaults to the theme it replaces.
 
 ## The chosen theme
 
-The chosen theme is stored by name in `config/wayfarmap/client.cfg` (`themeName`). If the theme is deleted or its resource
+The chosen theme is stored by name in `config/Wayfarmap/client.cfg` (`themeName`). If the theme is deleted or its resource
 pack is turned off, the mod shows graphite for the time being and goes back to it once it is there again.

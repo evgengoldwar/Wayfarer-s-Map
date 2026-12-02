@@ -152,7 +152,7 @@ Each of them also has a **minimap-only** key, under *Wayfarer's Map: Minimap*: p
 
 ## ⚙️ Configuration
 
-Every option is available in game from the **gear button** on the world map, grouped into *Minimap*, *World map*, *2D map*, *3D map*, *Entities*, *Waypoints*, *Commands* and *Logs* — hover any option for a full description. Settings are stored in `config/wayfarmap/`: the player's own in `client.cfg`, what the server uses in `server.cfg` (a dedicated server has only `server.cfg`).
+Every option is available in game from the **gear button** on the world map, grouped into *Minimap*, *World map*, *2D map*, *3D map*, *Entities*, *Waypoints*, *Commands* and *Logs* — hover any option for a full description. Settings are stored in `config/Wayfarmap/`: the player's own in `client.cfg`, what the server uses in `server.cfg` (a dedicated server has only `server.cfg`).
 
 <details>
 <summary><b>Where is my data stored?</b></summary>
