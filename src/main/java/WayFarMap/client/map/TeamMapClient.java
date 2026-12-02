@@ -78,8 +78,13 @@ public final class TeamMapClient {
     };
     private boolean helloSent;
     private boolean serverShares;
-    /** The player's team as the server last said; empty without one. */
+    /**
+     * Whose map this one shares, as the server last said: the player's team, or everyone on the server when the
+     * server is set so; empty for none. Team waypoints go by the team itself ({@link #waypointTeam}).
+     */
     private String team = "";
+    /** The player's team as the server last said, for team waypoints and teammates; empty without one. */
+    private String waypointTeam = "";
     private int dimension = Integer.MIN_VALUE;
     private Backfill backfill;
 
@@ -107,6 +112,7 @@ public final class TeamMapClient {
                 helloSent = false;
                 serverShares = false;
                 team = "";
+                waypointTeam = "";
                 TeamMates.INSTANCE.clear();
                 TeamWaypoints.INSTANCE.reset();
                 stopBackfill();
@@ -188,10 +194,18 @@ public final class TeamMapClient {
         }
         serverShares = true;
         TeamWaypoints.INSTANCE.onTeam(hello.protocol >= ShareNetwork.WAYPOINTS_PROTOCOL, hello.team);
-        if (!hello.team.equals(team)) {
-            team = hello.team;
+        if (!hello.team.equals(waypointTeam)) {
+            waypointTeam = hello.team;
             TeamMates.INSTANCE.clear();
-            WayFarMap.LOG.info(team.isEmpty() ? "Team map: not in a team" : "Team map: in team " + team);
+        }
+        // An older server says only the team: the map goes with it.
+        String mapGroup = hello.mapGroup != null ? hello.mapGroup : hello.team;
+        if (!mapGroup.equals(team)) {
+            team = mapGroup;
+            WayFarMap.LOG.info(
+                team.isEmpty() ? "Team map: not in a team"
+                    : team.equals("everyone") ? "Team map: this server shares the map with every player"
+                        : "Team map: in team " + team);
             stopBackfill();
             sent.clear();
         }

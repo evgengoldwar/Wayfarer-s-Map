@@ -256,8 +256,9 @@ public final class TeamMapServer {
         }
         String team = SuTeams.teamId(player);
         knownTeams.put(player.getUniqueID(), team == null ? "" : team);
-        // The client learns its team: with one it starts uploading the map it already has.
-        ShareNetwork.sendTo(new ShareNetwork.Hello(team), player);
+        // The client learns its team (for waypoints) and the map it shares: with one it starts uploading the map it
+        // already has.
+        ShareNetwork.sendTo(new ShareNetwork.Hello(team, mapGroup(player)), player);
         startSync(player);
         sendWaypoints(player, team);
     }
@@ -344,16 +345,38 @@ public final class TeamMapServer {
                     // What the player shared stays with the player, not with the team left.
                     waypoints.removeOwner(old, id);
                 }
-                ShareNetwork.sendTo(new ShareNetwork.Hello(team), player);
+                ShareNetwork.sendTo(new ShareNetwork.Hello(team, mapGroup(player)), player);
                 startSync(player);
                 sendWaypoints(player, team);
             }
         }
     }
 
+    /** The map everyone shares when the server says so ({@link ServerConfig#shareMapWithEveryone}). */
+    static final String EVERYONE = "everyone";
+
+    /** Whose map the player's goes into: the team's, or everyone's; null to none (no team). Not for waypoints. */
+    private static String mapGroup(EntityPlayerMP player) {
+        ServerConfig.load();
+        return ServerConfig.shareMapWithEveryone ? EVERYONE : SuTeams.teamId(player);
+    }
+
+    /** The online players who share the player's map (the player too): the team, or everyone. */
+    private static List<EntityPlayerMP> mapSharers(EntityPlayerMP player) {
+        if (!ServerConfig.shareMapWithEveryone) {
+            return SuTeams.onlineTeammates(player);
+        }
+        List<EntityPlayerMP> all = new ArrayList<>();
+        for (Object o : MinecraftServer.getServer()
+            .getConfigurationManager().playerEntityList) {
+            all.add((EntityPlayerMP) o);
+        }
+        return all;
+    }
+
     private void onUpload(EntityPlayerMP player, ShareNetwork.Chunks message) {
         UUID id = player.getUniqueID();
-        String teamId = SuTeams.teamId(player);
+        String teamId = mapGroup(player);
         // Chunks just mapped must be in the player's dimension; the map a player already had can be anywhere.
         if (teamId == null || !capable.contains(id) || !message.backfill && message.dimension != player.dimension) {
             return;
@@ -383,7 +406,7 @@ public final class TeamMapServer {
         // Teammates get it right away, wherever they are: their client files it under its dimension. The messages
         // are made once for all of them (each is compressed only once).
         List<ShareNetwork.Chunks> parts = null;
-        for (EntityPlayerMP mate : SuTeams.onlineTeammates(player)) {
+        for (EntityPlayerMP mate : mapSharers(player)) {
             if (mate != player && capable.contains(mate.getUniqueID())) {
                 if (parts == null) {
                     parts = messages(message.dimension, accepted);
@@ -409,7 +432,7 @@ public final class TeamMapServer {
     // ---------------------------------------------------------------- catching up
 
     private void startSync(EntityPlayerMP player) {
-        String teamId = SuTeams.teamId(player);
+        String teamId = mapGroup(player);
         if (teamId == null) {
             return;
         }
@@ -531,8 +554,69 @@ public final class TeamMapServer {
         if (store == null) {
             store = new TeamStore(teamDirectory(teamId));
             teams.put(teamId, store);
+            if (EVERYONE.equals(teamId) && ServerConfig.mergeTeamMapsIntoShared) {
+                mergeTeamMaps(store);
+            }
         }
         return store;
+    }
+
+    /** Lists the team maps already copied into the shared map, one folder name a line. */
+    private static final String MERGED_FILE = "merged-teams.txt";
+
+    /**
+     * Copies into the shared map the maps teams gathered before it was turned on, each team once (a newer chunk wins,
+     * as with uploads), so turning it on loses nothing explored. The team maps are kept as they are.
+     */
+    private void mergeTeamMaps(TeamStore shared) {
+        File[] teamDirs = shared.dir.getParentFile() == null ? null
+            : shared.dir.getParentFile()
+                .listFiles(File::isDirectory);
+        if (teamDirs == null) {
+            return;
+        }
+        File mergedFile = new File(shared.dir, MERGED_FILE);
+        Set<String> merged = new HashSet<>();
+        try {
+            if (mergedFile.isFile()) {
+                for (String line : java.nio.file.Files
+                    .readAllLines(mergedFile.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                    if (!line.trim()
+                        .isEmpty()) {
+                        merged.add(line.trim());
+                    }
+                }
+            }
+        } catch (IOException e) {
+            WayFarMap.LOG.warn("Team map: could not read " + mergedFile, e);
+        }
+        boolean any = false;
+        for (File teamDir : teamDirs) {
+            String name = teamDir.getName();
+            if (name.equals(EVERYONE) || merged.contains(name)) {
+                continue;
+            }
+            long start = System.currentTimeMillis();
+            int chunks = shared.mergeFrom(new TeamStore(teamDir));
+            merged.add(name);
+            any = true;
+            WayFarMap.LOG.info(
+                "Team map: copied team {}'s map into the map shared with everyone ({} chunks, {} ms)",
+                name,
+                chunks,
+                System.currentTimeMillis() - start);
+        }
+        if (any) {
+            try {
+                shared.dir.mkdirs();
+                java.nio.file.Files.write(
+                    mergedFile.toPath(),
+                    String.join("\n", merged)
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("Team map: could not save " + mergedFile, e);
+            }
+        }
     }
 
     private static final class RegionKey {
@@ -648,6 +732,54 @@ public final class TeamMapServer {
             }
             region.lastUse = System.currentTimeMillis();
             return region;
+        }
+
+        /**
+         * Copies another map's chunks into this one where they are newer, region by region, writing each at once
+         * rather than keeping them all loaded. They count as received now, so every player gets them on catching up.
+         * Returns how many chunks were taken.
+         */
+        int mergeFrom(TeamStore other) {
+            int taken = 0;
+            long now = System.currentTimeMillis();
+            for (int dimension : other.dimensions()) {
+                for (RegionKey key : new ArrayList<>(other.index(dimension)
+                    .keySet())) {
+                    StoredRegion source = read(other.file(key));
+                    if (source == null || source.chunks.isEmpty()) {
+                        continue;
+                    }
+                    boolean wasLoaded = loaded.containsKey(key);
+                    StoredRegion target = region(key, true);
+                    boolean changed = false;
+                    for (Map.Entry<Integer, StoredChunk> entry : source.chunks.entrySet()) {
+                        StoredChunk mine = target.chunks.get(entry.getKey());
+                        StoredChunk theirs = entry.getValue();
+                        if (mine == null || mine.record.time < theirs.record.time) {
+                            target.chunks.put(entry.getKey(), new StoredChunk(theirs.record, theirs.author, now));
+                            changed = true;
+                            taken++;
+                        }
+                    }
+                    if (!changed) {
+                        continue;
+                    }
+                    target.newest = Math.max(target.newest, now);
+                    index(dimension).put(key, target.newest);
+                    if (wasLoaded) {
+                        target.dirty = true;
+                        continue;
+                    }
+                    try {
+                        write(file(key), target.newest, new ArrayList<>(target.chunks.values()));
+                        loaded.remove(key);
+                    } catch (IOException e) {
+                        WayFarMap.LOG.warn("Team map: could not save " + file(key), e);
+                        target.dirty = true;
+                    }
+                }
+            }
+            return taken;
         }
 
         /** The region as loaded, or read from its file without loading it; null if there is none. */

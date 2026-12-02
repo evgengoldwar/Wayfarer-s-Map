@@ -94,26 +94,49 @@ public final class ShareNetwork {
     public static final class Hello implements IMessage {
 
         public int protocol = PROTOCOL;
+        /** The player's team, for team waypoints; empty without one. */
         public String team = "";
+        /**
+         * From the server: whose map the player's goes into, the team's or the one shared with everyone (empty: none).
+         * Added later, at the end: null from an older server, which shares the map with the team.
+         */
+        public String mapGroup;
 
         public Hello() {}
 
         public Hello(String team) {
+            this(team, team);
+        }
+
+        public Hello(String team, String mapGroup) {
             this.team = team == null ? "" : team;
+            this.mapGroup = mapGroup == null ? "" : mapGroup;
         }
 
         @Override
         public void fromBytes(ByteBuf buf) {
             protocol = buf.readInt();
-            byte[] bytes = new byte[Math.min(64, Math.max(0, buf.readShort()))];
-            buf.readBytes(bytes);
-            team = new String(bytes, StandardCharsets.UTF_8);
+            team = readString(buf);
+            mapGroup = buf.readableBytes() >= 2 ? readString(buf) : null;
         }
 
         @Override
         public void toBytes(ByteBuf buf) {
             buf.writeInt(protocol);
-            byte[] bytes = team.getBytes(StandardCharsets.UTF_8);
+            writeString(buf, team);
+            if (mapGroup != null) {
+                writeString(buf, mapGroup);
+            }
+        }
+
+        private static String readString(ByteBuf buf) {
+            byte[] bytes = new byte[Math.min(64, Math.max(0, buf.readShort()))];
+            buf.readBytes(bytes);
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+
+        private static void writeString(ByteBuf buf, String text) {
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
             buf.writeShort(bytes.length);
             buf.writeBytes(bytes);
         }
