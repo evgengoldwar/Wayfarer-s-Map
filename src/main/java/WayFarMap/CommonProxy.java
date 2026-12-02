@@ -2,7 +2,6 @@ package WayFarMap;
 
 import WayFarMap.share.ChunkLoadServer;
 import WayFarMap.share.MachineServer;
-import WayFarMap.share.ServerConfig;
 import WayFarMap.share.ShareNetwork;
 import WayFarMap.share.TeamMapServer;
 import WayFarMap.share.TeleportServer;
@@ -56,8 +55,6 @@ public class CommonProxy {
     public void serverStarting(FMLServerStartingEvent event) {
         event.registerServerCommand(new ChunkLoadServer.Command());
         ChunkLoadServer.INSTANCE.start();
-        // The world's own settings (<world>/wayfarmap/configs.cfg), made with the defaults the first time.
-        ServerConfig.load();
     }
 
     public void serverStopping(FMLServerStoppingEvent event) {
@@ -68,7 +65,6 @@ public class CommonProxy {
         if (TeamMapServer.isActive()) {
             TeamMapServer.INSTANCE.stop();
         }
-        ServerConfig.reset();
     }
 
     /** A team map message for the client; only the client proxy handles it. */

@@ -32,6 +32,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.DimensionManager;
 
+import WayFarMap.Config;
 import WayFarMap.Perf;
 import WayFarMap.WayFarMap;
 import cpw.mods.fml.common.Loader;
@@ -352,18 +353,17 @@ public final class TeamMapServer {
         }
     }
 
-    /** The map everyone shares when the server says so ({@link ServerConfig#shareMapWithEveryone}). */
+    /** The map everyone shares when the server says so ({@link Config#shareMapWithEveryone}). */
     static final String EVERYONE = "everyone";
 
     /** Whose map the player's goes into: the team's, or everyone's; null to none (no team). Not for waypoints. */
     private static String mapGroup(EntityPlayerMP player) {
-        ServerConfig.load();
-        return ServerConfig.shareMapWithEveryone ? EVERYONE : SuTeams.teamId(player);
+        return Config.shareMapWithEveryone ? EVERYONE : SuTeams.teamId(player);
     }
 
     /** The online players who share the player's map (the player too): the team, or everyone. */
     private static List<EntityPlayerMP> mapSharers(EntityPlayerMP player) {
-        if (!ServerConfig.shareMapWithEveryone) {
+        if (!Config.shareMapWithEveryone) {
             return SuTeams.onlineTeammates(player);
         }
         List<EntityPlayerMP> all = new ArrayList<>();
@@ -554,7 +554,7 @@ public final class TeamMapServer {
         if (store == null) {
             store = new TeamStore(teamDirectory(teamId));
             teams.put(teamId, store);
-            if (EVERYONE.equals(teamId) && ServerConfig.mergeTeamMapsIntoShared) {
+            if (EVERYONE.equals(teamId) && Config.mergeTeamMapsIntoShared) {
                 mergeTeamMaps(store);
             }
         }

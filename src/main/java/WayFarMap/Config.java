@@ -28,6 +28,8 @@ public class Config {
     public static final String CATEGORY_LOGS = "logs";
     public static final String CATEGORY_PLAYER_MARKER = "playerMarker";
     public static final String CATEGORY_COMMANDS = "commands";
+    /** Settings only the server uses (on a dedicated server, its own config); not on the settings screen. */
+    public static final String CATEGORY_SERVER = "server";
     /**
      * Tabs of the settings screen splitting the world map's options (still saved under {@link #CATEGORY_MAP}, so
      * nothing set before is lost).
@@ -222,6 +224,10 @@ public class Config {
     public static boolean log2d = false;
     /** {@code /wf chunkload}: server milliseconds per tick for loading and generating chunks. */
     public static int chunkloadServerMs = 20;
+    /** Server: every player's map goes into one shared map, whatever their team. Waypoints stay per team. */
+    public static boolean shareMapWithEveryone;
+    /** Server: when the shared map is first used, the maps teams gathered before are copied into it. */
+    public static boolean mergeTeamMapsIntoShared = true;
     /** {@code /wf chunkload}: chunks per side of a batch (a new command takes it). */
     public static int chunkloadBatch = 8;
     /**
@@ -1679,6 +1685,27 @@ public class Config {
             () -> log2d,
             v -> log2d = v);
 
+        c = CATEGORY_SERVER;
+        group(null);
+        parent(null);
+        bool(
+            c,
+            "shareMapWithEveryone",
+            "Server only: share the map with every player on the server, whatever their ServerUtilities team (or with "
+                + "none). Only the map: waypoints shared with the team stay within the team. Takes effect after a "
+                + "restart.",
+            false,
+            () -> shareMapWithEveryone,
+            v -> shareMapWithEveryone = v);
+        bool(
+            c,
+            "mergeTeamMapsIntoShared",
+            "Server only, with shareMapWithEveryone on: copy the maps teams gathered before into the shared map, so "
+                + "nothing explored goes missing. Each team's map is copied once; the team maps themselves are kept.",
+            true,
+            () -> mergeTeamMapsIntoShared,
+            v -> mergeTeamMapsIntoShared = v);
+
         c = CATEGORY_COMMANDS;
         group("chunkload");
         parent(null);
@@ -1766,6 +1793,7 @@ public class Config {
             "showOtherEntities",
             "showPets");
         hideFromSettings(CATEGORY_COMMANDS, "chunkload3d", "chunkloadHints");
+        hideFromSettings(CATEGORY_SERVER, "shareMapWithEveryone", "mergeTeamMapsIntoShared");
     }
 
     private static Configuration configuration;
