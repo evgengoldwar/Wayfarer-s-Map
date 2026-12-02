@@ -4,7 +4,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
@@ -14,6 +16,8 @@ import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 import net.minecraftforge.common.config.Configuration;
+
+import cpw.mods.fml.common.FMLCommonHandler;
 
 /**
  * Mod settings. Every setting is declared once as an {@link Option}; the list drives loading, saving and the in-game
@@ -1796,10 +1800,79 @@ public class Config {
         hideFromSettings(CATEGORY_SERVER, "shareMapWithEveryone", "mergeTeamMapsIntoShared");
     }
 
-    private static Configuration configuration;
+    /**
+     * The settings files, in {@code config/wayfarmap/}: {@code client.cfg} for the player's own settings, and
+     * {@code server.cfg} for what the server uses (on a dedicated server only this one is made). Null when not used.
+     */
+    private static Configuration clientConfiguration, serverConfiguration;
 
-    public static void synchronizeConfiguration(File configFile) {
-        configuration = new Configuration(configFile);
+    /** Options the server uses (by "category.key", or a whole category): kept in {@code server.cfg}. */
+    private static final Set<String> SERVER_OPTIONS = new HashSet<>(
+        Arrays.asList(CATEGORY_COMMANDS + ".chunkloadServerMs", CATEGORY_COMMANDS + ".chunkloadBatch"));
+
+    private static boolean isServerOption(Option option) {
+        return option.category.equals(CATEGORY_SERVER) || SERVER_OPTIONS.contains(option.category + "." + option.key);
+    }
+
+    /** The file the option is kept in, null if none is used on this side (the player's settings on a server). */
+    private static Configuration configurationOf(Option option) {
+        return isServerOption(option) ? serverConfiguration : clientConfiguration;
+    }
+
+    /**
+     * Reads the settings from {@code config/wayfarmap/client.cfg} and {@code server.cfg} next to the suggested
+     * {@code config/wayfarmap.cfg}. The settings of that single file, from before, go into the new files the first
+     * time, and the old file is renamed {@code wayfarmap.cfg.old}.
+     */
+    public static void synchronizeConfiguration(File suggestedFile) {
+        File folder = new File(suggestedFile.getParentFile(), WayFarMap.MODID);
+        File clientFile = new File(folder, "client.cfg"), serverFile = new File(folder, "server.cfg");
+        boolean client = FMLCommonHandler.instance()
+            .getSide()
+            .isClient();
+        boolean newClient = client && !clientFile.exists(), newServer = !serverFile.exists();
+        Configuration legacy = suggestedFile.isFile() && (newClient || newServer) ? new Configuration(suggestedFile)
+            : null;
+        if (legacy != null) {
+            migrate(legacy);
+        }
+        serverConfiguration = new Configuration(serverFile);
+        clientConfiguration = client ? new Configuration(clientFile) : null;
+        if (clientConfiguration != null) {
+            migrate(clientConfiguration);
+        }
+        for (Option option : OPTIONS) {
+            Configuration target = configurationOf(option);
+            if (target == null) {
+                continue;
+            }
+            boolean fresh = target == serverConfiguration ? newServer : newClient;
+            if (fresh && legacy != null) {
+                // Taken from the old single file, then written to the new one.
+                option.load(legacy);
+                option.save(target);
+            } else {
+                option.load(target);
+            }
+        }
+        for (Configuration configuration : new Configuration[] { clientConfiguration, serverConfiguration }) {
+            if (configuration != null && configuration.hasChanged()) {
+                configuration.save();
+            }
+        }
+        if (legacy != null) {
+            File old = new File(suggestedFile.getPath() + ".old");
+            if (old.exists()) {
+                old.delete();
+            }
+            if (suggestedFile.renameTo(old)) {
+                WayFarMap.LOG.info("Settings moved from {} to {}", suggestedFile, folder);
+            }
+        }
+    }
+
+    /** Settings of older versions, put as they are now. */
+    private static void migrate(Configuration configuration) {
         // The minimap zoom was "zoom", an index into 4 levels; two farther ones came before them as "zoomLevel".
         if (configuration.hasKey(CATEGORY_MINIMAP, "zoom") && !configuration.hasKey(CATEGORY_MINIMAP, "zoomLevel")) {
             int old = configuration.get(CATEGORY_MINIMAP, "zoom", 1)
@@ -1807,8 +1880,10 @@ public class Config {
             configuration.get(CATEGORY_MINIMAP, "zoomLevel", 3)
                 .set(Math.max(0, Math.min(3, old)) + 2);
         }
-        configuration.getCategory(CATEGORY_MINIMAP)
-            .remove("zoom");
+        if (configuration.hasCategory(CATEGORY_MINIMAP)) {
+            configuration.getCategory(CATEGORY_MINIMAP)
+                .remove("zoom");
+        }
         // The minimap was put in one of 4 corners ("corner"); now it goes anywhere ("positionX", "positionY").
         if (configuration.hasKey(CATEGORY_MINIMAP, "corner") && !configuration.hasKey(CATEGORY_MINIMAP, "positionX")) {
             int corner = configuration.get(CATEGORY_MINIMAP, "corner", 1)
@@ -1818,25 +1893,28 @@ public class Config {
             configuration.get(CATEGORY_MINIMAP, "positionY", 0.0)
                 .set(corner < 2 ? 0.0 : 1.0);
         }
-        configuration.getCategory(CATEGORY_MINIMAP)
-            .remove("corner");
-        for (Option option : OPTIONS) {
-            option.load(configuration);
-        }
-        if (configuration.hasChanged()) {
-            configuration.save();
+        if (configuration.hasCategory(CATEGORY_MINIMAP)) {
+            configuration.getCategory(CATEGORY_MINIMAP)
+                .remove("corner");
         }
     }
 
-    /** Writes all current values to the config file. */
+    /** Writes all current values to the settings files. */
     public static void save() {
-        if (configuration == null) {
+        if (clientConfiguration == null && serverConfiguration == null) {
             return;
         }
         for (Option option : OPTIONS) {
-            option.save(configuration);
+            Configuration target = configurationOf(option);
+            if (target != null) {
+                option.save(target);
+            }
         }
-        configuration.save();
+        for (Configuration configuration : new Configuration[] { clientConfiguration, serverConfiguration }) {
+            if (configuration != null) {
+                configuration.save();
+            }
+        }
     }
 
     /** The options shown on a tab of the settings screen (see {@link #CATEGORIES}). */
