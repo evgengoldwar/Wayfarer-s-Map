@@ -1,5 +1,6 @@
 package WayFarMap.client.gui;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -51,7 +52,14 @@ import WayFarMap.client.waypoint.WaypointShare;
  */
 public class GuiWaypointList extends ScaledScreen {
 
-    private static final int ID_GROUP_ACTION = 0, ID_NEW_WAYPOINT = 1, ID_DONE = 2, ID_DIMENSION = 3, ID_SORT = 4;
+    private static final int ID_GROUP_ACTION = 0, ID_NEW_WAYPOINT = 1, ID_DONE = 2, ID_DIMENSION = 3, ID_SORT = 4,
+        ID_EXPORT = 5, ID_IMPORT = 6;
+    /** Left edge of the footer's buttons: the counts on the left stop before it. */
+    private int footerButtonsLeft;
+    /** A note in the footer for a while (what was exported), instead of the counts; null when none. */
+    private String footerNote;
+    private int footerNoteColor;
+    private long footerNoteUntil;
 
     /** Heights of a waypoint's card, of a group's section title, and the gap between cards. */
     private static final int CARD_HEIGHT = 28, HEADER_HEIGHT = 20, GAP = 3;
@@ -272,22 +280,62 @@ public class GuiWaypointList extends ScaledScreen {
         groupActionButton = new IconButton(ID_GROUP_ACTION, sideRight - 20, sideBottom + 6, Icons.SMALL_PLUS, "");
         buttonList.add(groupActionButton);
 
-        int buttonWidth = 110;
-        FlatButton newWaypoint = new FlatButton(
+        // The footer's buttons on the right, each as wide as its text: import, export, a new waypoint. The window
+        // closes with the cross in its header.
+        int x = listRight;
+        FlatButton newWaypoint = footerButton(
             ID_NEW_WAYPOINT,
-            listRight - buttonWidth * 2 - 4,
+            x,
             footerY,
-            buttonWidth,
-            18,
-            Lang.format("wayfarmap.gui.new_waypoint"));
+            Icons.SMALL_PLUS,
+            "wayfarmap.gui.new_waypoint");
         newWaypoint.active = true;
-        newWaypoint.icon = Icons.SMALL_PLUS;
-        buttonList.add(newWaypoint);
-        buttonList
-            .add(new FlatButton(ID_DONE, listRight - buttonWidth, footerY, buttonWidth, 18, Lang.format("gui.done")));
+        x = newWaypoint.xPosition - 4;
+        FlatButton export = footerButton(ID_EXPORT, x, footerY, Icons.SMALL_UP, "wayfarmap.gui.waypoints_export");
+        x = export.xPosition - 4;
+        FlatButton importButton = footerButton(
+            ID_IMPORT,
+            x,
+            footerY,
+            Icons.SMALL_QUEUE,
+            "wayfarmap.gui.waypoints_import");
+        footerButtonsLeft = importButton.xPosition;
         buttonList.add(WindowHeader.closeButton(ID_DONE, panelRight, panelTop));
         updateGroupButton();
         rebuildRows();
+    }
+
+    /** A footer button as wide as its icon and text, its right edge at {@code right}, added to the buttons. */
+    private FlatButton footerButton(int id, int right, int y, String[] icon, String key) {
+        String text = Lang.format(key);
+        int w = fontRendererObj.getStringWidth(text) + Icons.width(icon) + 21;
+        FlatButton button = new FlatButton(id, right - w, y, w, 18, text);
+        button.icon = icon;
+        buttonList.add(button);
+        return button;
+    }
+
+    /** Writes the player's waypoints of this world to {@code wayfarmap/waypoints/<world>-<date>.json}. */
+    private void exportWaypoints() {
+        File world = MapManager.INSTANCE.getWorldDirectory();
+        String name = world == null || world.getParentFile() == null ? "waypoints"
+            : world.getParentFile()
+                .getName();
+        String date = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new java.util.Date());
+        String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        File file = new File(GuiWaypointImport.folder(mc), safe + "_" + date + ".json");
+        int count = WaypointManager.INSTANCE.exportTo(file);
+        if (count < 0) {
+            showFooterNote(Lang.format("wayfarmap.gui.waypoints_export_failed"), Theme.DANGER);
+        } else {
+            showFooterNote(Lang.format("wayfarmap.gui.waypoints_exported", count, file.getName()), Theme.SUCCESS);
+        }
+    }
+
+    private void showFooterNote(String text, int color) {
+        footerNote = text;
+        footerNoteColor = color;
+        footerNoteUntil = System.currentTimeMillis() + 6000;
     }
 
     private void updateGroupButton() {
@@ -559,6 +607,12 @@ public class GuiWaypointList extends ScaledScreen {
                 break;
             case ID_DONE:
                 mc.displayGuiScreen(parent);
+                break;
+            case ID_EXPORT:
+                exportWaypoints();
+                break;
+            case ID_IMPORT:
+                mc.displayGuiScreen(new GuiWaypointImport(this));
                 break;
             case ID_DIMENSION:
                 choicesOpen = !choicesOpen;
@@ -1803,7 +1857,13 @@ public class GuiWaypointList extends ScaledScreen {
             manager.getGroups()
                 .size(),
             hidden);
-        int room = listRight - 110 * 2 - 12 - sideLeft;
+        int room = footerButtonsLeft - 8 - sideLeft;
+        if (footerNote != null && System.currentTimeMillis() < footerNoteUntil) {
+            String note = Theme.ellipsize(fontRendererObj, footerNote, room);
+            Theme.text(fontRendererObj, note, sideLeft, y, footerNoteColor);
+            return;
+        }
+        footerNote = null;
         Theme.text(fontRendererObj, Theme.ellipsize(fontRendererObj, stats, room), sideLeft, y, Theme.TEXT_MUTED);
     }
 

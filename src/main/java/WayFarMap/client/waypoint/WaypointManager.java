@@ -203,6 +203,100 @@ public class WaypointManager {
         save();
     }
 
+    /**
+     * Writes the player's own waypoints and groups (not the teammates') to the file, as the waypoints file is kept;
+     * returns how many waypoints, -1 if it could not be written.
+     */
+    public int exportTo(File target) {
+        Data out = new Data();
+        out.ungroupedVisible = data.ungroupedVisible;
+        out.groups.addAll(data.groups);
+        for (Waypoint waypoint : data.waypoints) {
+            if (!waypoint.isForeign()) {
+                out.waypoints.add(waypoint);
+            }
+        }
+        try {
+            File parent = target.getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
+            try (Writer writer = new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8)) {
+                GSON.toJson(out, writer);
+            }
+            return out.waypoints.size();
+        } catch (Exception e) {
+            WayFarMap.LOG.warn("Could not export waypoints to " + target, e);
+            return -1;
+        }
+    }
+
+    /**
+     * Adds the waypoints of an exported file to this world's: those already here (same name, place and dimension)
+     * are left out, missing groups are made. They come in not shared with the team (another server's team, or the
+     * same waypoints shared twice). Returns {added, skipped}, or null if the file could not be read.
+     */
+    public int[] importFrom(File source) {
+        Data in;
+        try (Reader reader = new InputStreamReader(new FileInputStream(source), StandardCharsets.UTF_8)) {
+            in = GSON.fromJson(reader, Data.class);
+        } catch (Exception e) {
+            WayFarMap.LOG.warn("Could not import waypoints from " + source, e);
+            return null;
+        }
+        if (in == null || in.waypoints == null) {
+            return null;
+        }
+        if (in.groups != null) {
+            for (WaypointGroup group : in.groups) {
+                if (group != null && group.name != null
+                    && !group.name.trim()
+                        .isEmpty()
+                    && getGroup(group.name) == null) {
+                    WaypointGroup made = new WaypointGroup(group.name.trim());
+                    made.visible = group.visible;
+                    made.incoming = group.incoming;
+                    data.groups.add(made);
+                }
+            }
+        }
+        int added = 0, skipped = 0;
+        for (Waypoint waypoint : in.waypoints) {
+            if (waypoint == null || waypoint.isForeign()) {
+                continue;
+            }
+            if (waypoint.name == null) {
+                waypoint.name = "";
+            }
+            if (has(waypoint)) {
+                skipped++;
+                continue;
+            }
+            if (waypoint.group != null && getGroup(waypoint.group) == null) {
+                waypoint.group = null;
+            }
+            waypoint.shareId = null;
+            data.waypoints.add(waypoint);
+            added++;
+        }
+        save();
+        return new int[] { added, skipped };
+    }
+
+    /** Whether one of the player's own waypoints has this name, place and dimension. */
+    private boolean has(Waypoint other) {
+        for (Waypoint w : data.waypoints) {
+            if (!w.isForeign() && w.x == other.x
+                && w.y == other.y
+                && w.z == other.z
+                && w.dimension == other.dimension
+                && w.name.equals(other.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Adds several waypoints with one save (waypoints copied from another map). */
     public void addWaypoints(Collection<Waypoint> waypoints) {
         data.waypoints.addAll(waypoints);

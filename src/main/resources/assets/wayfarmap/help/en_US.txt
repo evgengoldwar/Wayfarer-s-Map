@@ -97,6 +97,7 @@ A waypoint is a point with a §fname§r, an §foutline color§r and an §fitem i
 > Long names are cut so labels don't overlap. Hover a waypoint to see the full name at the bottom.
 
 > Very many waypoints (hundreds)? Set §bSettings → Waypoints → View distance§r: the world shows only the near ones, the maps show all.
+- §bExport§r / §bImport§r at the bottom of the waypoint list — export writes your waypoints and groups of this world to §fwayfarmap/waypoints/§r as a .json file; import lists those files and adds the waypoints of the one clicked (those already there are skipped). Handy to move waypoints to another PC or another world
 
 # {icon:groups} Waypoint groups
 Groups hide waypoints in bulk, for example §f"Ores"§r or §f"Bases"§r.
