@@ -90,6 +90,13 @@ public final class Mods {
         return !dronesBroken && DroneCentres.isAvailable();
     }
 
+    private static boolean pollutionBroken;
+
+    /** GregTech pollution, when the server tells it (it has the mod and GregTech); see {@link PollutionLayer}. */
+    public static boolean isPollutionAvailable() {
+        return !pollutionBroken && Loader.isModLoaded("gregtech") && PollutionLayer.INSTANCE.isServerAnswering();
+    }
+
     /** GregTech's Monster Repellator or Extra Utilities' Magnum Torch; see {@link GuardsLayer}. */
     public static boolean isGuardsAvailable() {
         return !guardsBroken && MobGuards.isAvailable();
@@ -167,7 +174,8 @@ public final class Mods {
         DRONES,
         GUARDS,
         OPIS,
-        FLIGHT
+        FLIGHT,
+        POLLUTION
     }
 
     private static final Set<Addon> FAILED = new HashSet<>();
@@ -221,6 +229,9 @@ public final class Mods {
                 break;
             case FLIGHT:
                 flightBroken = true;
+                break;
+            case POLLUTION:
+                pollutionBroken = true;
                 break;
         }
         if (FAILED.add(addon)) {

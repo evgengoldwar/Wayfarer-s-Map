@@ -77,6 +77,7 @@ public final class ShareNetwork {
         channel.registerMessage(MachineAskToServer.class, MachineAsk.class, 18, Side.SERVER);
         channel.registerMessage(SavedScanToServer.class, SavedScan.class, 19, Side.SERVER);
         channel.registerMessage(SavedScanToClient.class, SavedScan.class, 20, Side.CLIENT);
+        channel.registerMessage(PollutionToClient.class, PollutionData.class, 21, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message) {
@@ -834,7 +835,12 @@ public final class ShareNetwork {
      */
     public static final class MachineList implements IMessage {
 
-        public static final int CHARGERS = 0, DRONES = 1, GUARDS = 2, FLIGHT = 3, LAYERS = 4;
+        /**
+         * {@link #POLLUTION}: an empty list of it says the server can tell GregTech pollution; the client then asks
+         * with a {@link MachineAsk} of that layer ({dimension, radius in chunks, 0, 0}) and gets a
+         * {@link PollutionData}.
+         */
+        public static final int CHARGERS = 0, DRONES = 1, GUARDS = 2, FLIGHT = 3, POLLUTION = 4, LAYERS = 5;
 
         public int layer;
         public final List<MachinePoint> points = new ArrayList<>(), foreign = new ArrayList<>();
@@ -885,6 +891,60 @@ public final class ShareNetwork {
         @Override
         public int hashCode() {
             return points.hashCode() * 31 + foreign.hashCode();
+        }
+    }
+
+    /**
+     * GregTech pollution of the loaded chunks around the player, from the server: each chunk's offset from
+     * ({@link #chunkX}, {@link #chunkZ}) and its pollution (0 too, so the client forgets what was cleaned). Only sent
+     * to a client that asked for it.
+     */
+    public static final class PollutionData implements IMessage {
+
+        /** Chunks per message at most: a square of 129 x 129. */
+        public static final int MAX = 129 * 129;
+
+        public int dimension, chunkX, chunkZ;
+        public short[] dx = new short[0], dz = new short[0];
+        public int[] values = new int[0];
+
+        @Override
+        public void fromBytes(ByteBuf buf) {
+            dimension = buf.readInt();
+            chunkX = buf.readInt();
+            chunkZ = buf.readInt();
+            int count = Math.max(0, Math.min(MAX, buf.readInt()));
+            dx = new short[count];
+            dz = new short[count];
+            values = new int[count];
+            for (int i = 0; i < count; i++) {
+                dx[i] = buf.readShort();
+                dz[i] = buf.readShort();
+                values[i] = buf.readInt();
+            }
+        }
+
+        @Override
+        public void toBytes(ByteBuf buf) {
+            buf.writeInt(dimension);
+            buf.writeInt(chunkX);
+            buf.writeInt(chunkZ);
+            int count = Math.min(MAX, values.length);
+            buf.writeInt(count);
+            for (int i = 0; i < count; i++) {
+                buf.writeShort(dx[i]);
+                buf.writeShort(dz[i]);
+                buf.writeInt(values[i]);
+            }
+        }
+    }
+
+    public static final class PollutionToClient implements IMessageHandler<PollutionData, IMessage> {
+
+        @Override
+        public IMessage onMessage(PollutionData message, MessageContext context) {
+            WayFarMap.proxy.receiveMachines(message);
+            return null;
         }
     }
 

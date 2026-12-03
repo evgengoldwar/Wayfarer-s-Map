@@ -337,6 +337,8 @@ public class GuiHelp extends ScaledScreen {
                 return 0xFF1DE9B6;
             case "guards":
                 return 0xFF76FF03;
+            case "pollution":
+                return 0xFFFF8F00;
             case "opis":
                 return 0xFFFF7043;
             case "flight":
@@ -391,6 +393,8 @@ public class GuiHelp extends ScaledScreen {
                 return Icons.DRONE;
             case "guards":
                 return Icons.REPELLATOR;
+            case "pollution":
+                return Icons.SMOG;
             case "opis":
                 return Icons.CHUNK_TIME;
             case "flight":

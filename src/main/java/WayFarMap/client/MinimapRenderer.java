@@ -31,6 +31,7 @@ import WayFarMap.client.integration.FlightLayer;
 import WayFarMap.client.integration.GuardsLayer;
 import WayFarMap.client.integration.Mods;
 import WayFarMap.client.integration.OpisLayer;
+import WayFarMap.client.integration.PollutionLayer;
 import WayFarMap.client.integration.PowerfailLayer;
 import WayFarMap.client.integration.ProspectingLayer;
 import WayFarMap.client.integration.ThaumcraftNodes;
@@ -500,6 +501,11 @@ public class MinimapRenderer {
                     Mods.Addon.CLAIMS,
                     () -> ClaimsLayer
                         .draw(mc.theWorld.provider.dimensionId, px, pz, scale, 0, 0, inner, inner, null, 0));
+            }
+            if (Config.pollution(true) && Mods.isPollutionAvailable()) {
+                Mods.draw(
+                    Mods.Addon.POLLUTION,
+                    () -> PollutionLayer.draw(mc.theWorld.provider.dimensionId, px, pz, scale, 0, 0, inner, inner));
             }
             boolean opisTimes = Config.opisTimes(true), opisLoaded = Config.opisLoaded(true);
             if ((opisTimes || opisLoaded) && Mods.isOpisAllowed()) {

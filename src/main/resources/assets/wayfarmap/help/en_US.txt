@@ -215,6 +215,12 @@ Turned on with the §bMob protection§r checkbox in the §bMod layers§r menu: a
 - Hover a circle — it is outlined in a lighter shade of its color, with whose it is by the cursor; hover the icon in the middle — coordinates, range, the range at your height and the state
 - The thin ring can be turned off: settings → §bMod layers§r → §bMob protection§r → §bFull range ring§r
 
+# {icon:pollution} Pollution (GregTech)
+Turned on with the §bPollution§r checkbox in the §bMod layers§r menu (shown when the server has this mod and GregTech pollution is on): each chunk is tinted by its pollution, from §epale yellow§r through §6orange§r to §4dark red§r.
+
+- The server tells the loaded chunks around you every few seconds (settings → §bMod layers§r → §bPollution§r → §bRefresh§r); chunks seen before keep their last value
+- Hover a chunk — its pollution, and how old the value is if it is not fresh
+
 # {icon:opis} Laggy and loaded chunks (Opis)
 Needs §fOpis§r 1.4.12 or newer here and on the server, and Opis rights there (operators and its privileged list; cheats in single player): without them the buttons aren't shown. Turn on the checkboxes in the §bMod layers§r menu.
 

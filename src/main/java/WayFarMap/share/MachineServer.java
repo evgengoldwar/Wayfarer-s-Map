@@ -39,7 +39,10 @@ public final class MachineServer {
     private static final int INTERVAL_TICKS = 40;
 
     public static boolean isActive() {
-        return chargers() || drones() || MobGuards.isRepellatorAvailable() || FlightZones.isAvailable();
+        return chargers() || drones()
+            || MobGuards.isRepellatorAvailable()
+            || FlightZones.isAvailable()
+            || GtPollution.isAvailable();
     }
 
     private static boolean chargers() {
@@ -109,6 +112,9 @@ public final class MachineServer {
                 if (FlightZones.isAvailable()) {
                     ShareNetwork.sendTo(new ShareNetwork.MachineList(ShareNetwork.MachineList.FLIGHT), player);
                 }
+                if (GtPollution.isAvailable()) {
+                    ShareNetwork.sendTo(new ShareNetwork.MachineList(ShareNetwork.MachineList.POLLUTION), player);
+                }
             } else {
                 ShareNetwork.MachineAsk ask = (ShareNetwork.MachineAsk) entry[1];
                 List<int[]>[] layers = asked.get(id);
@@ -134,7 +140,13 @@ public final class MachineServer {
                 List<int[]>[] layers = asked.get(id);
                 if (layers != null && (round || due.contains(id))) {
                     for (int layer = 0; layer < layers.length; layer++) {
-                        if (layers[layer] != null) {
+                        if (layer == ShareNetwork.MachineList.POLLUTION) {
+                            // Answered when asked, as often as the client asks, not every round.
+                            if (layers[layer] != null && due.contains(id)) {
+                                pollution(player, layers[layer]);
+                                layers[layer] = null;
+                            }
+                        } else if (layers[layer] != null) {
                             answer(player, layer, layers[layer]);
                         }
                     }
@@ -150,6 +162,48 @@ public final class MachineServer {
             .retainAll(online);
         sent.keySet()
             .retainAll(online);
+    }
+
+    /** Pollution asked around the player at most this far, in chunks. */
+    private static final int MAX_POLLUTION_RADIUS = 64;
+
+    /**
+     * The pollution of the loaded chunks around the player, in the player's dimension (the ask says which and how
+     * far): only loaded chunks, none is loaded for it.
+     */
+    private static void pollution(EntityPlayerMP player, List<int[]> ask) {
+        if (ask.isEmpty() || !GtPollution.isAvailable() || ask.get(0)[0] != player.dimension) {
+            return;
+        }
+        WorldServer world = DimensionManager.getWorld(player.dimension);
+        if (world == null) {
+            return;
+        }
+        int radius = Math.max(1, Math.min(MAX_POLLUTION_RADIUS, ask.get(0)[1]));
+        int cx = (int) Math.floor(player.posX) >> 4, cz = (int) Math.floor(player.posZ) >> 4;
+        int side = 2 * radius + 1;
+        short[] dx = new short[side * side], dz = new short[side * side];
+        int[] values = new int[side * side];
+        int count = 0;
+        for (int x = -radius; x <= radius; x++) {
+            for (int z = -radius; z <= radius; z++) {
+                int value = GtPollution.get(world, cx + x, cz + z);
+                if (value >= 0) {
+                    dx[count] = (short) x;
+                    dz[count] = (short) z;
+                    values[count] = value;
+                    count++;
+                }
+            }
+        }
+        ShareNetwork.PollutionData data = new ShareNetwork.PollutionData();
+        data.dimension = player.dimension;
+        data.chunkX = cx;
+        data.chunkZ = cz;
+        data.dx = java.util.Arrays.copyOf(dx, count);
+        data.dz = java.util.Arrays.copyOf(dz, count);
+        data.values = java.util.Arrays.copyOf(values, count);
+        ShareNetwork.sendTo(data, player);
     }
 
     private void answer(EntityPlayerMP player, int layer, List<int[]> positions) {

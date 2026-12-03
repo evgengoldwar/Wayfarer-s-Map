@@ -27,6 +27,7 @@ import WayFarMap.client.integration.GuardsLayer;
 import WayFarMap.client.integration.MachineScanner;
 import WayFarMap.client.integration.Mods;
 import WayFarMap.client.integration.OpisLayer;
+import WayFarMap.client.integration.PollutionLayer;
 import WayFarMap.client.integration.WirelessLayer;
 import WayFarMap.client.map.ChunkLoadClient;
 import WayFarMap.client.map.MapManager;
@@ -36,6 +37,7 @@ import WayFarMap.client.waypoint.WaypointRenderer;
 import WayFarMap.client.waypoint.WaypointShare;
 import WayFarMap.share.ShareNetwork;
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 
@@ -102,6 +104,11 @@ public class ClientProxy extends CommonProxy {
         if (Mods.isOpisAvailable()) {
             OpisLayer.register();
         }
+        if (Loader.isModLoaded("gregtech")) {
+            FMLCommonHandler.instance()
+                .bus()
+                .register(PollutionLayer.INSTANCE);
+        }
         if (Mods.isFlightAvailable()) {
             FMLCommonHandler.instance()
                 .bus()
@@ -158,7 +165,15 @@ public class ClientProxy extends CommonProxy {
 
     @Override
     public void receiveMachines(IMessage message) {
+        if (message instanceof ShareNetwork.PollutionData) {
+            PollutionLayer.INSTANCE.receive(message);
+            return;
+        }
         ShareNetwork.MachineList list = (ShareNetwork.MachineList) message;
+        if (list.layer == ShareNetwork.MachineList.POLLUTION) {
+            PollutionLayer.INSTANCE.receive(list);
+            return;
+        }
         if (list.layer == ShareNetwork.MachineList.CHARGERS && Mods.isChargersAvailable()) {
             ChargersLayer.INSTANCE.receive(list);
         } else if (list.layer == ShareNetwork.MachineList.DRONES && Mods.isDronesAvailable()) {

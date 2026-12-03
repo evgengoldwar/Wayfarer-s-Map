@@ -127,7 +127,7 @@ public class Config {
     public static int minimapView = MINIMAP_VIEW_FLAT, minimapLightMode = LIGHT_AUTO;
     public static boolean minimapOreVeins = true, minimapUndergroundFluids, minimapClaims, minimapPowerfails = true,
         minimapThaumcraftNodes = true, minimapWireless = true, minimapChargers = true, minimapDrones = true,
-        minimapGuards = true, minimapOpisTimes, minimapOpisLoaded, minimapFlight = true;
+        minimapGuards = true, minimapOpisTimes, minimapOpisLoaded, minimapFlight = true, minimapPollution;
     public static boolean minimapChunkGrid;
     public static boolean minimapPlayers = true, minimapHostileMobs = true, minimapPassiveMobs = true,
         minimapAmbientMobs = true, minimapOtherEntities = true, minimapPets = true;
@@ -264,6 +264,10 @@ public class Config {
     public static boolean showDrones = true, dronesFullRange = true;
     /** Monster Repellators and Magnum Torches (only used when either is installed), and their full range ring. */
     public static boolean showGuards = true, guardsFullRange = true;
+    /** GregTech pollution of each chunk, as the server tells, on the maps. */
+    public static boolean showPollution;
+    /** How often the server is asked for the pollution around the player while it is shown, in seconds. */
+    public static int pollutionRefresh = 5;
     /** Opis' chunk update times and loaded chunks (only used when Opis is installed). */
     public static boolean showOpisTimes = false, showOpisLoaded = false;
     /** How often the server is asked for them while shown, in seconds. */
@@ -578,6 +582,13 @@ public class Config {
             true,
             () -> minimapGuards,
             v -> minimapGuards = v);
+        bool(
+            c,
+            "layerPollution",
+            "GregTech pollution of the chunks on the minimap.",
+            false,
+            () -> minimapPollution,
+            v -> minimapPollution = v);
         bool(
             c,
             "layerOpisTimes",
@@ -1199,6 +1210,27 @@ public class Config {
             () -> guardsFullRange,
             v -> guardsFullRange = v);
         parent(null);
+        group("pollution");
+        bool(
+            c,
+            "pollution",
+            "Show GregTech pollution on the maps: each chunk tinted from yellow to dark red as it gets more polluted "
+                + "(the server must have the mod; it tells the loaded chunks around the player).",
+            false,
+            () -> showPollution,
+            v -> showPollution = v);
+        parent("pollution");
+        integer(
+            c,
+            "pollutionRefresh",
+            "How often the server is asked for the pollution around the player while it is shown, in seconds.",
+            5,
+            2,
+            60,
+            1,
+            () -> pollutionRefresh,
+            v -> pollutionRefresh = v);
+        parent(null);
         group("opis");
         bool(
             c,
@@ -1785,6 +1817,7 @@ public class Config {
             "chargers",
             "drones",
             "guards",
+            "pollution",
             "opisTimes",
             "opisLoaded",
             "flight");
@@ -1976,6 +2009,11 @@ public class Config {
         save();
     }
 
+    public static void togglePollution() {
+        showPollution = !showPollution;
+        save();
+    }
+
     public static void toggleOpisTimes() {
         showOpisTimes = !showOpisTimes;
         save();
@@ -2151,6 +2189,10 @@ public class Config {
         return minimap && minimapOwnLayers ? minimapGuards : showGuards;
     }
 
+    public static boolean pollution(boolean minimap) {
+        return minimap && minimapOwnLayers ? minimapPollution : showPollution;
+    }
+
     public static boolean opisTimes(boolean minimap) {
         return minimap && minimapOwnLayers ? minimapOpisTimes : showOpisTimes;
     }
@@ -2218,6 +2260,7 @@ public class Config {
             minimapChargers = showChargers;
             minimapDrones = showDrones;
             minimapGuards = showGuards;
+            minimapPollution = showPollution;
             minimapOpisTimes = showOpisTimes;
             minimapOpisLoaded = showOpisLoaded;
             minimapFlight = showFlight;

@@ -57,6 +57,7 @@ import WayFarMap.client.integration.FlightLayer;
 import WayFarMap.client.integration.GuardsLayer;
 import WayFarMap.client.integration.Mods;
 import WayFarMap.client.integration.OpisLayer;
+import WayFarMap.client.integration.PollutionLayer;
 import WayFarMap.client.integration.PowerfailLayer;
 import WayFarMap.client.integration.ProspectingLayer;
 import WayFarMap.client.integration.ThaumcraftNodes;
@@ -420,6 +421,7 @@ public class GuiWorldMap extends ScaledScreen {
             || Mods.isChargersAvailable()
             || Mods.isDronesAvailable()
             || Mods.isGuardsAvailable()
+            || Mods.isPollutionAvailable()
             || builtOpis
             || Mods.isFlightAvailable())) {
             addonsButton = new IconButton(ID_ADDONS, x, 4, Icons.ADDONS, Lang.format("wayfarmap.gui.addons"));
@@ -512,6 +514,12 @@ public class GuiWorldMap extends ScaledScreen {
                 addonToggle("wayfarmap.gui.guards", Config.showGuards, Config::toggleGuards).icon(Icons.REPELLATOR)
                     .iconColor(0xFF76FF03)
                     .key("guards"));
+        }
+        if (Mods.isPollutionAvailable()) {
+            entries.add(
+                addonToggle("wayfarmap.gui.pollution", Config.showPollution, Config::togglePollution).icon(Icons.SMOG)
+                    .iconColor(0xFFFF8F00)
+                    .key("pollution"));
         }
         if (Mods.isOpisAllowed()) {
             entries.add(
@@ -760,6 +768,15 @@ public class GuiWorldMap extends ScaledScreen {
                 () -> Config.showGuards,
                 Config::toggleGuards);
         }
+        if (Mods.isPollutionAvailable()) {
+            addLayer(
+                Icons.SMOG,
+                0xFFFF8F00,
+                "wayfarmap.gui.pollution",
+                "pollution",
+                () -> Config.showPollution,
+                Config::togglePollution);
+        }
         if (builtOpis) {
             addLayer(
                 Icons.CHUNK_TIME,
@@ -940,6 +957,10 @@ public class GuiWorldMap extends ScaledScreen {
 
     private static boolean guardsShown() {
         return Config.showGuards && Mods.isGuardsAvailable();
+    }
+
+    private static boolean pollutionShown() {
+        return Config.showPollution && Mods.isPollutionAvailable();
     }
 
     private static boolean opisShown() {
@@ -1165,6 +1186,7 @@ public class GuiWorldMap extends ScaledScreen {
                 || chargersShown()
                 || dronesShown()
                 || guardsShown()
+                || pollutionShown()
                 || opisShown()
                 || flightShown();
         }
@@ -1748,6 +1770,11 @@ public class GuiWorldMap extends ScaledScreen {
                 () -> ClaimsLayer
                     .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, claimSelection, claimAction));
         }
+        if (pollutionShown()) {
+            Mods.draw(
+                Mods.Addon.POLLUTION,
+                () -> PollutionLayer.draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height));
+        }
         if (opisShown()) {
             Mods.draw(
                 Mods.Addon.OPIS,
@@ -2021,6 +2048,9 @@ public class GuiWorldMap extends ScaledScreen {
                 }
                 if (tooltip == null && prospecting && Config.showOreVeins) {
                     tooltip = ProspectingLayer.getHoveredTooltip();
+                }
+                if (tooltip == null && pollutionShown()) {
+                    tooltip = PollutionLayer.tooltip(dimensionId, hoverX >> 4, hoverZ >> 4);
                 }
                 List<String> opis = tooltip != null || !opisShown() ? null
                     : OpisLayer

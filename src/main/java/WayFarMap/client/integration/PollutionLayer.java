@@ -1,0 +1,207 @@
+package WayFarMap.client.integration;
+
+import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.Tessellator;
+
+import org.lwjgl.opengl.GL11;
+
+import WayFarMap.Config;
+import WayFarMap.client.Lang;
+import WayFarMap.share.ShareNetwork;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+
+/**
+ * GregTech pollution on the maps: each chunk tinted from pale yellow to dark red as it gets more polluted. Only the
+ * server knows it: a server with the mod and GregTech says so with an empty pollution list, and while the layer is on
+ * the client asks every few seconds ({@link Config#pollutionRefresh}) for the loaded chunks around the player. What
+ * was told is kept for the session, so places visited before stay on the map with the value last seen.
+ */
+public final class PollutionLayer {
+
+    public static final PollutionLayer INSTANCE = new PollutionLayer();
+
+    /** Chunks around the player asked about; the server tells only those it has loaded. */
+    private static final int ASK_RADIUS = 32;
+    /** Below this a chunk is drawn clear: a few machines' worth. */
+    private static final int MIN_SHOWN = 1_000;
+    /** Points of the color scale: pollution, color, alpha. */
+    private static final int[] LEVELS = { 1_000, 50_000, 250_000, 500_000, 1_000_000, 2_500_000 };
+    private static final int[] COLORS = { 0xFFF59D, 0xFFD54F, 0xFF8F00, 0xE64A19, 0xB71C1C, 0x4A0E0E };
+    private static final int[] ALPHAS = { 40, 70, 100, 125, 150, 175 };
+
+    private final Queue<Object> inbox = new ConcurrentLinkedQueue<>();
+    /** The server answers about pollution (it said so). */
+    private boolean serverAnswers;
+    private boolean inWorld;
+    private long lastAsk;
+    /** Per dimension, per chunk ({@link #key}): {pollution, when told (seconds of the clock)}. */
+    private final Map<Integer, Map<Long, int[]>> chunks = new HashMap<>();
+
+    private PollutionLayer() {}
+
+    /** Whether the server can tell pollution (a server with the mod and GregTech pollution on). */
+    public boolean isServerAnswering() {
+        return serverAnswers;
+    }
+
+    /** From the network thread: the server's sign that it answers, or the pollution around the player. */
+    public void receive(Object message) {
+        inbox.add(message);
+    }
+
+    private static long key(int chunkX, int chunkZ) {
+        return (long) chunkX << 32 | chunkZ & 0xFFFFFFFFL;
+    }
+
+    @SubscribeEvent
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.theWorld == null || mc.thePlayer == null) {
+            if (inWorld) {
+                inWorld = false;
+                serverAnswers = false;
+                chunks.clear();
+                inbox.clear();
+            }
+            return;
+        }
+        inWorld = true;
+        Object message;
+        while ((message = inbox.poll()) != null) {
+            if (message instanceof ShareNetwork.MachineList) {
+                serverAnswers = true;
+                lastAsk = 0;
+            } else if (message instanceof ShareNetwork.PollutionData) {
+                apply((ShareNetwork.PollutionData) message);
+            }
+        }
+        if (!serverAnswers || !Config.pollution(false) && !Config.pollution(true)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastAsk >= Math.max(2, Config.pollutionRefresh) * 1000L) {
+            lastAsk = now;
+            List<int[]> ask = Collections
+                .singletonList(new int[] { mc.theWorld.provider.dimensionId, ASK_RADIUS, 0, 0 });
+            ShareNetwork.sendToServer(new ShareNetwork.MachineAsk(ShareNetwork.MachineList.POLLUTION, ask));
+        }
+    }
+
+    private void apply(ShareNetwork.PollutionData data) {
+        Map<Long, int[]> dimension = chunks.computeIfAbsent(data.dimension, d -> new HashMap<>());
+        int now = (int) (System.currentTimeMillis() / 1000);
+        for (int i = 0; i < data.values.length; i++) {
+            long key = key(data.chunkX + data.dx[i], data.chunkZ + data.dz[i]);
+            if (data.values[i] < MIN_SHOWN) {
+                dimension.remove(key);
+            } else {
+                dimension.put(key, new int[] { data.values[i], now });
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    /** Tints the polluted chunks of the dimension in the map rectangle. */
+    public static void draw(int dimension, double centerX, double centerZ, double scale, int x, int y, int width,
+        int height) {
+        Map<Long, int[]> shown = INSTANCE.chunks.get(dimension);
+        if (shown == null || shown.isEmpty()) {
+            return;
+        }
+        double left = centerX - width / 2.0 / scale;
+        double top = centerZ - height / 2.0 / scale;
+        double cell = 16 * scale;
+        int cx0 = (int) Math.floor(left / 16), cz0 = (int) Math.floor(top / 16);
+        int cx1 = (int) Math.floor((left + width / scale) / 16), cz1 = (int) Math.floor((top + height / scale) / 16);
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawingQuads();
+        for (Map.Entry<Long, int[]> entry : shown.entrySet()) {
+            int chunkX = (int) (entry.getKey() >> 32), chunkZ = (int) (long) entry.getKey();
+            if (chunkX < cx0 || chunkX > cx1 || chunkZ < cz0 || chunkZ > cz1) {
+                continue;
+            }
+            int level = level(entry.getValue()[0]);
+            double sx = x + (chunkX * 16 - left) * scale, sy = y + (chunkZ * 16 - top) * scale;
+            rect(tessellator, sx, sy, cell, color(entry.getValue()[0], level), ALPHAS[level], x, y, width, height);
+        }
+        tessellator.draw();
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+    }
+
+    /** The step of the scale the pollution is at. */
+    private static int level(int pollution) {
+        int level = 0;
+        while (level + 1 < LEVELS.length && pollution >= LEVELS[level + 1]) {
+            level++;
+        }
+        return level;
+    }
+
+    /** The color, blended toward the next step of the scale. */
+    private static int color(int pollution, int level) {
+        if (level + 1 >= LEVELS.length) {
+            return COLORS[level];
+        }
+        double t = (pollution - LEVELS[level]) / (double) (LEVELS[level + 1] - LEVELS[level]);
+        t = Math.max(0, Math.min(1, t));
+        int from = COLORS[level], to = COLORS[level + 1], color = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int a = from >> shift & 0xFF, b = to >> shift & 0xFF;
+            color |= (int) Math.round(a + (b - a) * t) << shift;
+        }
+        return color;
+    }
+
+    private static void rect(Tessellator tessellator, double rx, double ry, double size, int rgb, int alpha, int x,
+        int y, int width, int height) {
+        double x0 = Math.max(rx, x), y0 = Math.max(ry, y);
+        double x1 = Math.min(rx + size, x + width), y1 = Math.min(ry + size, y + height);
+        if (x1 <= x0 || y1 <= y0) {
+            return;
+        }
+        tessellator.setColorRGBA_I(rgb, alpha);
+        tessellator.addVertex(x0, y1, 0);
+        tessellator.addVertex(x1, y1, 0);
+        tessellator.addVertex(x1, y0, 0);
+        tessellator.addVertex(x0, y0, 0);
+    }
+
+    // ---------------------------------------------------------------- world map
+
+    /** The chunk's pollution for its tooltip on the world map, or null if none is known. */
+    public static List<String> tooltip(int dimension, int chunkX, int chunkZ) {
+        Map<Long, int[]> shown = INSTANCE.chunks.get(dimension);
+        int[] chunk = shown == null ? null : shown.get(key(chunkX, chunkZ));
+        if (chunk == null) {
+            return null;
+        }
+        List<String> lines = new ArrayList<>();
+        String value = NumberFormat.getIntegerInstance(Locale.getDefault())
+            .format(chunk[0]);
+        lines.add("§6" + Lang.format("wayfarmap.pollution.value", value));
+        long age = System.currentTimeMillis() / 1000 - chunk[1];
+        if (age >= 60) {
+            lines.add("§8" + Lang.format("wayfarmap.pollution.age", age / 60));
+        }
+        return lines;
+    }
+}

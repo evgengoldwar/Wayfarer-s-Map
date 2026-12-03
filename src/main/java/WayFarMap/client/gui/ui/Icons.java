@@ -175,6 +175,9 @@ public final class Icons {
     /** Flight: a wing for the layer, a horseshoe magnet for a MagLev Pylon, a spire for a Thaumostatic Spire. */
     public static final String[] FLIGHT = { "#........", "##.......", "###......", "####.....", ".####....",
         "..#####..", "...######", "....#####", "......###" };
+    public static final String[] SMOG = { // a factory chimney and its cloud of smoke
+        ".....###...", "...##...#..", "..#......#.", "...##.###..", ".....#.....", "..###......", "..###......",
+        "..###......", "#########.." };
     public static final String[] MAGLEV = { "##.....##", "##.....##", "##.....##", "##.....##", "##.....##",
         ".##...##.", "..#####..", "...###..." };
     public static final String[] SPIRE = { "....#....", "...###...", "....#....", "...###...", "...#.#...", "...###...",
