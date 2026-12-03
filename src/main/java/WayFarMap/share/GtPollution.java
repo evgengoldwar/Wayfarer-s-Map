@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 import net.minecraft.world.ChunkCoordIntPair;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 
@@ -11,10 +12,10 @@ import WayFarMap.WayFarMap;
 import cpw.mods.fml.common.Loader;
 
 /**
- * GregTech's pollution of a chunk, on the server: {@code Pollution.getPollution(ChunkCoordIntPair, int)} or
- * {@code Pollution.getPollution(Chunk)}, whichever this GregTech has, in {@code gregtech.common.pollution} or
- * {@code gregtech.common} (older versions). Reached by reflection, so a GregTech without them, or with pollution
- * turned off in its config, simply has no pollution layer.
+ * GregTech's pollution of a chunk, on the server: {@code Pollution.getPollution(World, int, int)} (GTNH),
+ * {@code getPollution(ChunkCoordIntPair, int)} or {@code getPollution(Chunk)}, whichever this GregTech has, in
+ * {@code gregtech.common.pollution} or {@code gregtech.common} (older versions). Reached by reflection, so a
+ * GregTech without them, or with pollution turned off in its config, simply has no pollution layer.
  */
 final class GtPollution {
 
@@ -22,7 +23,7 @@ final class GtPollution {
         "gregtech.common.GT_Pollution" };
 
     private static Boolean available;
-    private static Method byCoords, byChunk;
+    private static Method byWorld, byCoords, byChunk;
     private static boolean failed;
 
     private GtPollution() {}
@@ -43,6 +44,11 @@ final class GtPollution {
             try {
                 Class<?> pollution = Class.forName(name);
                 try {
+                    byWorld = pollution.getMethod("getPollution", World.class, int.class, int.class);
+                } catch (NoSuchMethodException e) {
+                    byWorld = null;
+                }
+                try {
                     byCoords = pollution.getMethod("getPollution", ChunkCoordIntPair.class, int.class);
                 } catch (NoSuchMethodException e) {
                     byCoords = null;
@@ -52,7 +58,7 @@ final class GtPollution {
                 } catch (NoSuchMethodException e) {
                     byChunk = null;
                 }
-                if (byCoords != null || byChunk != null) {
+                if (byWorld != null || byCoords != null || byChunk != null) {
                     return true;
                 }
             } catch (Throwable t) {
@@ -62,18 +68,23 @@ final class GtPollution {
         return false;
     }
 
-    /** GregTech's config switch for pollution ({@code GTMod.gregtechproxy.mPollution}); on if it can't be read. */
+    /**
+     * GregTech's config switch for pollution ({@code GTMod.proxy.mPollution} in GTNH, {@code gregtechproxy} in older
+     * versions); on if it can't be read.
+     */
     private static boolean enabled() {
         for (String mod : new String[] { "gregtech.GTMod", "gregtech.GT_Mod" }) {
-            try {
-                Object proxy = Class.forName(mod)
-                    .getField("gregtechproxy")
-                    .get(null);
-                Field flag = proxy.getClass()
-                    .getField("mPollution");
-                return flag.getBoolean(proxy);
-            } catch (Throwable t) {
-                // Not this one.
+            for (String holder : new String[] { "proxy", "gregtechproxy" }) {
+                try {
+                    Object proxy = Class.forName(mod)
+                        .getField(holder)
+                        .get(null);
+                    Field flag = proxy.getClass()
+                        .getField("mPollution");
+                    return flag.getBoolean(proxy);
+                } catch (Throwable t) {
+                    // Not this one.
+                }
             }
         }
         return true;
@@ -86,9 +97,10 @@ final class GtPollution {
             return -1;
         }
         try {
-            Object value = byCoords != null
-                ? byCoords.invoke(null, new ChunkCoordIntPair(chunkX, chunkZ), world.provider.dimensionId)
-                : byChunk.invoke(null, world.getChunkFromChunkCoords(chunkX, chunkZ));
+            Object value = byWorld != null ? byWorld.invoke(null, world, chunkX, chunkZ)
+                : byCoords != null
+                    ? byCoords.invoke(null, new ChunkCoordIntPair(chunkX, chunkZ), world.provider.dimensionId)
+                    : byChunk.invoke(null, world.getChunkFromChunkCoords(chunkX, chunkZ));
             return value instanceof Number ? Math.max(0, ((Number) value).intValue()) : 0;
         } catch (Throwable t) {
             failed = true;

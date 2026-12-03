@@ -1217,7 +1217,7 @@ public class Config {
         bool(
             c,
             "pollution",
-            "Show GregTech pollution on the maps: each chunk tinted from yellow to dark red as it gets more polluted "
+            "Show GregTech pollution on the maps: each chunk tinted by what it does, at GregTech's own limits "
                 + "(the server must have the mod; it tells the loaded chunks around the player).",
             false,
             () -> showPollution,

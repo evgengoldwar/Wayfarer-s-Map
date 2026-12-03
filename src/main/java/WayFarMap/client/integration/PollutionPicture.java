@@ -1,84 +1,139 @@
 package WayFarMap.client.integration;
 
 /**
- * The colors of the pollution layer, apart from Minecraft so they can be tried on their own: how polluted a chunk
- * looks (a share of the scale, by the square root), its color from yellow
- * through amber and orange to red, and the smooth look, made from the chunks' values blurred before they get a color
- * (blurring colors would turn the edges muddy).
+ * The colors of the pollution layer, apart from Minecraft so they can be tried on their own. They follow what
+ * GregTech (GTNH) does at each amount ({@code gregtech.common.pollution.Pollution}, {@code PollutionConfig}):
+ * <ul>
+ * <li>below {@link #SPREAD}: nothing but tinted water and leaves from 300 000; drawn faint from {@link #SHOWN_FROM}
+ * <li>{@link #SPREAD} (400 000): it spreads to the chunks around, fog and smoke particles begin: yellow
+ * <li>smog (550 000): weakness, slowness, mining fatigue: orange
+ * <li>poison (750 000): nausea, poison, blindness, hunger: red-orange
+ * <li>vegetation (1 000 000): plants die, blocks are damaged: red
+ * <li>sour rain (2 000 000): rain turns cobblestone to gravel and gravel to sand: purple
+ * </ul>
+ * The limits are GregTech's config ({@link #setLimits}); squares take the color of their step, the smooth look blends
+ * between the steps, from the chunks' values blurred before they get a color (blurring colors would muddy the edges).
  */
 public final class PollutionPicture {
 
-    /** Pollution kept at all (below it a chunk counts as clean), and the top of the scale. */
-    public static final int MIN = 1_000, MAX = 1_500_000;
-    /**
-     * Pollution from which a chunk is drawn: the background a base spreads around (tens of thousands) is left clear,
-     * so the layer shows where it is really polluted, not the whole loaded area.
-     */
-    public static final int SHOWN_FROM = 50_000;
-    private static final double SHOWN_SHARE = Math.sqrt(SHOWN_FROM / (double) MAX);
-    /** Points of the scale and their colors: warm and bright, nothing dark that would muddy what is under it. */
-    private static final double[] STOPS = { 0.0, 0.35, 0.65, 1.0 };
-    private static final int[] COLORS = { 0xFFEB3B, 0xFFA000, 0xFF5722, 0xE0201B };
+    /** Pollution kept at all (below it a chunk counts as clean). */
+    public static final int MIN = 1_000;
+    /** Drawn from here, faint: tens of thousands are only the background a base leaves around it. */
+    public static final int SHOWN_FROM = 100_000;
+    /** GregTech spreads a chunk's pollution to its neighbours above this, and fog and smoke begin. */
+    public static final int SPREAD = 400_000;
+    /** The steps of what pollution does: none, spreading, smog, poison, vegetation dies, sour rain. */
+    public static final int CLEAN = 0, SPREADING = 1, SMOG = 2, POISON = 3, VEGETATION = 4, SOUR_RAIN = 5;
+
+    private static int smog = 550_000, poison = 750_000, vegetation = 1_000_000, sourRain = 2_000_000;
+    /** Each step's color and opacity, from {@link #SHOWN_FROM} (faint yellow) up. */
+    private static final int[] COLORS = { 0xFFF59D, 0xFFE600, 0xFF9100, 0xFF3D00, 0xD50000, 0xAA00FF };
+    private static final int[] ALPHAS = { 55, 100, 130, 155, 175, 190 };
     /** Texels a chunk side in the smooth look, and the chunks of fading out around the polluted ones. */
     public static final int FACTOR = 4, PAD = 2;
 
     private PollutionPicture() {}
 
-    /** How far along the scale: the square root of the share of {@link #MAX}, 1 at it and over. */
-    public static double share(int pollution) {
-        if (pollution <= MIN) {
+    /** GregTech's limits from its config, if they could be read; non-positive values keep the defaults. */
+    public static void setLimits(int smogLimit, int poisonLimit, int vegetationLimit, int sourRainLimit) {
+        if (smogLimit > 0) {
+            smog = smogLimit;
+        }
+        if (poisonLimit > 0) {
+            poison = poisonLimit;
+        }
+        if (vegetationLimit > 0) {
+            vegetation = vegetationLimit;
+        }
+        if (sourRainLimit > 0) {
+            sourRain = sourRainLimit;
+        }
+    }
+
+    /** The amounts the steps start at: index {@link #SPREADING} to {@link #SOUR_RAIN}; {@link #CLEAN} at 0. */
+    public static int limit(int step) {
+        switch (step) {
+            case SPREADING:
+                return SPREAD;
+            case SMOG:
+                return smog;
+            case POISON:
+                return poison;
+            case VEGETATION:
+                return vegetation;
+            case SOUR_RAIN:
+                return sourRain;
+            default:
+                return 0;
+        }
+    }
+
+    /** What the pollution does there, {@link #CLEAN} to {@link #SOUR_RAIN}. */
+    public static int step(int pollution) {
+        int step = CLEAN;
+        for (int s = SPREADING; s <= SOUR_RAIN; s++) {
+            if (pollution > limit(s)) {
+                step = s;
+            }
+        }
+        return step;
+    }
+
+    /** The anchors of the scale: {@link #SHOWN_FROM}, then each step's start. */
+    private static double anchor(int i) {
+        return i == 0 ? SHOWN_FROM : limit(i);
+    }
+
+    /**
+     * Where the pollution is along the scale: 0 at {@link #SHOWN_FROM} and below, i + f between anchor i and i + 1,
+     * {@code COLORS.length - 1} at sour rain and above.
+     */
+    private static double position(double pollution) {
+        if (pollution <= SHOWN_FROM) {
             return 0;
         }
-        return Math.sqrt(Math.min(1, pollution / (double) MAX));
-    }
-
-    /** The color along the scale (RGB). */
-    public static int color(double share) {
-        double t = Math.max(0, Math.min(1, share));
-        int i = 0;
-        while (i + 2 < STOPS.length && t > STOPS[i + 1]) {
-            i++;
+        int last = COLORS.length - 1;
+        for (int i = 0; i < last; i++) {
+            double from = anchor(i), to = anchor(i + 1);
+            if (pollution < to) {
+                return i + Math.max(0, (pollution - from) / (to - from));
+            }
         }
-        double f = (t - STOPS[i]) / (STOPS[i + 1] - STOPS[i]);
-        return mix(COLORS[i], COLORS[i + 1], Math.max(0, Math.min(1, f)));
+        return last;
     }
 
-    /** How far along what is drawn: 0 at {@link #SHOWN_FROM} and below, 1 at the top. */
-    private static double shown(double share) {
-        return Math.max(0, Math.min(1, (share - SHOWN_SHARE) / (1 - SHOWN_SHARE)));
-    }
-
-    /** A chunk's square, clear below {@link #SHOWN_FROM}; a little see-through even at the top. */
+    /** A chunk's square: the color and opacity of its step; clear below {@link #SHOWN_FROM}. */
     public static int chunkArgb(int pollution) {
-        double t = share(pollution);
-        if (t <= SHOWN_SHARE) {
+        if (pollution <= SHOWN_FROM) {
             return 0;
         }
-        double s = shown(t);
-        int alpha = (int) Math.round(70 + 120 * s);
-        return alpha << 24 | color(s);
+        int i = (int) Math.floor(position(pollution));
+        return ALPHAS[i] << 24 | COLORS[i];
     }
 
-    /** The smooth look's color and opacity: from nothing at the edge, so the cloud fades out without a step. */
-    private static int smoothArgb(double share) {
-        double s = shown(share);
-        double edge = Math.min(1, s / 0.25);
-        edge = edge * edge * (3 - 2 * edge);
-        int alpha = (int) Math.round(edge * (105 + 95 * s));
+    /** The smooth look at a value: blended between the steps, fading in from nothing at {@link #SHOWN_FROM}. */
+    private static int smoothArgb(double pollution) {
+        double p = position(pollution);
+        int i = Math.min(COLORS.length - 2, (int) Math.floor(p));
+        double f = Math.max(0, Math.min(1, p - i));
+        int color = mix(COLORS[i], COLORS[i + 1], f);
+        double alpha = ALPHAS[i] + (ALPHAS[i + 1] - ALPHAS[i]) * f;
+        if (p < 1) {
+            // From nothing at the edge to the first step's opacity, smoothly.
+            double edge = p * p * (3 - 2 * p);
+            alpha = edge * ALPHAS[1];
+        }
+        int a = (int) Math.round(alpha);
         // See-through texels in the palest color: black there would darken the fading edge.
-        return alpha <= 0 ? COLORS[0] : alpha << 24 | color(s);
+        return a <= 0 ? COLORS[0] : a << 24 | color;
     }
 
     /**
      * The smooth look of a block of chunks: {@code pollution} has {@code w x h} chunks, row by row (0 where none is
-     * known); the answer has {@link #FACTOR} texels a chunk side, ARGB, row by row. The shares are spread between the
+     * known); the answer has {@link #FACTOR} texels a chunk side, ARGB, row by row. The values are spread between the
      * chunk centers, blurred, and only then colored.
      */
     public static int[] smooth(int[] pollution, int w, int h) {
-        double[] shares = new double[w * h];
-        for (int i = 0; i < shares.length; i++) {
-            shares[i] = share(pollution[i]);
-        }
         int tw = w * FACTOR, th = h * FACTOR;
         double[] fine = new double[tw * th];
         for (int ty = 0; ty < th; ty++) {
@@ -90,8 +145,8 @@ public final class PollutionPicture {
                 double cx = (tx + 0.5) / FACTOR - 0.5;
                 int x0 = (int) Math.floor(cx);
                 double fx = cx - x0;
-                double a = at(shares, w, h, x0, y0), b = at(shares, w, h, x0 + 1, y0);
-                double c = at(shares, w, h, x0, y0 + 1), d = at(shares, w, h, x0 + 1, y0 + 1);
+                double a = at(pollution, w, h, x0, y0), b = at(pollution, w, h, x0 + 1, y0);
+                double c = at(pollution, w, h, x0, y0 + 1), d = at(pollution, w, h, x0 + 1, y0 + 1);
                 fine[ty * tw + tx] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
             }
         }
@@ -103,7 +158,7 @@ public final class PollutionPicture {
         return argb;
     }
 
-    private static double at(double[] grid, int w, int h, int x, int y) {
+    private static double at(int[] grid, int w, int h, int x, int y) {
         return x < 0 || y < 0 || x >= w || y >= h ? 0 : grid[y * w + x];
     }
 

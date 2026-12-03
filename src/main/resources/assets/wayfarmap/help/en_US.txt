@@ -216,11 +216,18 @@ Turned on with the §bMob protection§r checkbox in the §bMod layers§r menu: a
 - The thin ring can be turned off: settings → §bMod layers§r → §bMob protection§r → §bFull range ring§r
 
 # {icon:pollution} Pollution (GregTech)
-Turned on with the §bPollution§r checkbox in the §bMod layers§r menu (shown when the server has this mod and GregTech pollution is on): each chunk is tinted by its pollution, from §eyellow§r through §6orange§r to §cred§r.
+Turned on with the §bPollution§r checkbox in the §bMod layers§r menu (shown when the server has this mod and GregTech pollution is on): each chunk is tinted by what its pollution does, at GregTech's own limits (from its config):
+
+- §fpale yellow§r, from 100 000 — harmless, stays where it is
+- §eyellow§r, from 400 000 — spreads to the chunks around; fog and smoke
+- §6orange§r, smog (550 000) — weakness, slowness, mining fatigue
+- §cred-orange§r, poison (750 000) — nausea, poison, blindness, hunger
+- §4red§r, from 1 000 000 — plants die, blocks are damaged
+- §5purple§r, sour rain (2 000 000) — cobblestone turns to gravel, gravel to sand
+- A full gas hazmat suit protects you from the effects on the player
 
 - The server tells the loaded chunks around you every few seconds (settings → §bMod layers§r → §bPollution§r → §bRefresh§r); chunks seen before keep their last value
-- Chunks under 50 000 (the background a base spreads around) are left clear, so the layer shows where it is really polluted
-- Hover a chunk — its pollution, and how old the value is if it is not fresh
+- Hover a chunk — its pollution, what it does there and from how much the next step starts; how old the value is if it is not fresh
 - §bLook§r (settings → §bMod layers§r → §bPollution§r): squares §fby chunks§r (default) or a §fsmooth§r cloud blending the chunks into each other
 
 # {icon:opis} Laggy and loaded chunks (Opis)

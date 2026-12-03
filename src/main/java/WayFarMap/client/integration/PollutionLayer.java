@@ -88,6 +88,7 @@ public final class PollutionLayer {
         while ((message = inbox.poll()) != null) {
             if (message instanceof ShareNetwork.MachineList) {
                 serverAnswers = true;
+                readLimits();
                 lastAsk = 0;
             } else if (message instanceof ShareNetwork.PollutionData) {
                 apply((ShareNetwork.PollutionData) message);
@@ -116,6 +117,60 @@ public final class PollutionLayer {
             } else {
                 dimension.put(key, new int[] { data.values[i], now });
             }
+        }
+    }
+
+    private static boolean limitsRead;
+
+    /**
+     * GregTech's limits of smog, poison, dying plants and sour rain from its config ({@code PollutionConfig}, or the
+     * proxy's fields in older versions), once; the defaults stay if they can't be read. In single player they are the
+     * server's own; on a server they are this client's copy of the config, usually the pack's same values.
+     */
+    private static void readLimits() {
+        if (limitsRead) {
+            return;
+        }
+        limitsRead = true;
+        int[] limits = readInts(
+            "gregtech.common.pollution.PollutionConfig",
+            null,
+            "pollutionSmogLimit",
+            "pollutionPoisonLimit",
+            "pollutionVegetationLimit",
+            "pollutionSourRainLimit");
+        if (limits == null) {
+            limits = readInts(
+                "gregtech.GTMod",
+                "proxy",
+                "mPollutionSmogLimit",
+                "mPollutionPoisonLimit",
+                "mPollutionVegetationLimit",
+                "mPollutionSourRainLimit");
+        }
+        if (limits != null) {
+            PollutionPicture.setLimits(limits[0], limits[1], limits[2], limits[3]);
+        }
+    }
+
+    /** Static int fields of the class, or of the object in its static field {@code holder}; null if any is missing. */
+    private static int[] readInts(String className, String holder, String... fields) {
+        try {
+            Class<?> type = Class.forName(className);
+            Object owner = null;
+            if (holder != null) {
+                owner = type.getField(holder)
+                    .get(null);
+                type = owner.getClass();
+            }
+            int[] values = new int[fields.length];
+            for (int i = 0; i < fields.length; i++) {
+                values[i] = type.getField(fields[i])
+                    .getInt(owner);
+            }
+            return values;
+        } catch (Throwable t) {
+            return null;
         }
     }
 
@@ -302,6 +357,18 @@ public final class PollutionLayer {
         String value = NumberFormat.getIntegerInstance(Locale.getDefault())
             .format(chunk[0]);
         lines.add("§6" + Lang.format("wayfarmap.pollution.value", value));
+        // What it does there, as GregTech does it at that amount.
+        int step = PollutionPicture.step(chunk[0]);
+        String[] colors = { "§7", "§e", "§6", "§c", "§4", "§5" };
+        lines.add(colors[step] + Lang.format("wayfarmap.pollution.step" + step));
+        if (step < PollutionPicture.SOUR_RAIN) {
+            String next = NumberFormat.getIntegerInstance(Locale.getDefault())
+                .format(PollutionPicture.limit(step + 1));
+            lines.add("§8" + Lang.format("wayfarmap.pollution.next", next));
+        }
+        if (step >= PollutionPicture.SMOG) {
+            lines.add("§8" + Lang.format("wayfarmap.pollution.hazmat"));
+        }
         long age = System.currentTimeMillis() / 1000 - chunk[1];
         if (age >= 60) {
             lines.add("§8" + Lang.format("wayfarmap.pollution.age", age / 60));
