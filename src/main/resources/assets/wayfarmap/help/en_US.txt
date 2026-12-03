@@ -216,7 +216,7 @@ Turned on with the §bMob protection§r checkbox in the §bMod layers§r menu: a
 - The thin ring can be turned off: settings → §bMod layers§r → §bMob protection§r → §bFull range ring§r
 
 # {icon:pollution} Pollution (GregTech)
-Turned on with the §bPollution§r checkbox in the §bMod layers§r menu (shown when the server has this mod and GregTech pollution is on): each chunk is tinted by its pollution, from §epale yellow§r through §6orange§r to §4dark red§r.
+Turned on with the §bPollution§r checkbox in the §bMod layers§r menu (shown when the server has this mod and GregTech pollution is on): each chunk is tinted by its pollution, from §eyellow§r through §6orange§r to §cred§r.
 
 - The server tells the loaded chunks around you every few seconds (settings → §bMod layers§r → §bPollution§r → §bRefresh§r); chunks seen before keep their last value
 - Hover a chunk — its pollution, and how old the value is if it is not fresh

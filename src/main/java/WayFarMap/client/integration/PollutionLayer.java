@@ -26,8 +26,9 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
- * GregTech pollution on the maps: each chunk tinted from pale yellow to dark red as it gets more polluted. Only the
- * server knows it: a server with the mod and GregTech says so with an empty pollution list, and while the layer is on
+ * GregTech pollution on the maps: each chunk tinted from yellow through orange to red as it gets more polluted, as
+ * squares or a smooth cloud ({@link PollutionPicture}). Only the server knows it: a server with the mod and GregTech
+ * says so with an empty pollution list, and while the layer is on
  * the client asks every few seconds ({@link Config#pollutionRefresh}) for the loaded chunks around the player. What
  * was told is kept for the session, so places visited before stay on the map with the value last seen.
  */
@@ -38,11 +39,7 @@ public final class PollutionLayer {
     /** Chunks around the player asked about; the server tells only those it has loaded. */
     private static final int ASK_RADIUS = 32;
     /** Below this a chunk is drawn clear: a few machines' worth. */
-    private static final int MIN_SHOWN = 1_000;
-    /** Points of the color scale: pollution, color, alpha. */
-    private static final int[] LEVELS = { 1_000, 50_000, 250_000, 500_000, 1_000_000, 2_500_000 };
-    private static final int[] COLORS = { 0xFFF59D, 0xFFD54F, 0xFF8F00, 0xE64A19, 0xB71C1C, 0x4A0E0E };
-    private static final int[] ALPHAS = { 40, 70, 100, 125, 150, 175 };
+    private static final int MIN_SHOWN = PollutionPicture.MIN;
 
     private final Queue<Object> inbox = new ConcurrentLinkedQueue<>();
     /** The server answers about pollution (it said so). */
@@ -51,6 +48,8 @@ public final class PollutionLayer {
     private long lastAsk;
     /** Per dimension, per chunk ({@link #key}): {pollution, when told (seconds of the clock)}. */
     private final Map<Integer, Map<Long, int[]>> chunks = new HashMap<>();
+    /** Counts the changes of {@link #chunks}: the smooth look is made again when it moves. */
+    private int version;
 
     private PollutionLayer() {}
 
@@ -79,6 +78,7 @@ public final class PollutionLayer {
                 inWorld = false;
                 serverAnswers = false;
                 chunks.clear();
+                version++;
                 inbox.clear();
             }
             return;
@@ -108,6 +108,7 @@ public final class PollutionLayer {
     private void apply(ShareNetwork.PollutionData data) {
         Map<Long, int[]> dimension = chunks.computeIfAbsent(data.dimension, d -> new HashMap<>());
         int now = (int) (System.currentTimeMillis() / 1000);
+        version++;
         for (int i = 0; i < data.values.length; i++) {
             long key = key(data.chunkX + data.dx[i], data.chunkZ + data.dz[i]);
             if (data.values[i] < MIN_SHOWN) {
@@ -129,13 +130,13 @@ public final class PollutionLayer {
         }
         double left = centerX - width / 2.0 / scale;
         double top = centerZ - height / 2.0 / scale;
-        double cell = 16 * scale;
         int cx0 = (int) Math.floor(left / 16), cz0 = (int) Math.floor(top / 16);
         int cx1 = (int) Math.floor((left + width / scale) / 16), cz1 = (int) Math.floor((top + height / scale) / 16);
         if (Config.pollutionStyle == Config.POLLUTION_SMOOTH
-            && drawSmooth(shown, cx0, cz0, cx1, cz1, left, top, scale, x, y, width, height)) {
+            && drawSmooth(dimension, shown, cx0, cz0, cx1, cz1, left, top, scale, x, y, width, height)) {
             return;
         }
+        double cell = 16 * scale;
         GL11.glDisable(GL11.GL_TEXTURE_2D);
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
@@ -146,66 +147,108 @@ public final class PollutionLayer {
             if (chunkX < cx0 || chunkX > cx1 || chunkZ < cz0 || chunkZ > cz1) {
                 continue;
             }
-            int level = level(entry.getValue()[0]);
+            int argb = PollutionPicture.chunkArgb(entry.getValue()[0]);
             double sx = x + (chunkX * 16 - left) * scale, sy = y + (chunkZ * 16 - top) * scale;
-            rect(tessellator, sx, sy, cell, color(entry.getValue()[0], level), ALPHAS[level], x, y, width, height);
+            rect(tessellator, sx, sy, cell, argb & 0xFFFFFF, argb >>> 24, x, y, width, height);
         }
         tessellator.draw();
         GL11.glEnable(GL11.GL_TEXTURE_2D);
         GL11.glColor4f(1f, 1f, 1f, 1f);
     }
 
-    /** Most chunks a side of the cloud's texture: farther out the squares are drawn instead. */
-    private static final int MAX_SMOOTH_SIDE = 256;
+    /** Most chunks a side of the cloud: farther out the squares are drawn instead. */
+    private static final int MAX_SMOOTH_SIDE = 160;
     private static int smoothTexture = -1;
     private static IntBuffer smoothBuffer;
+    /** What the cloud's texture holds: dimension, data version, and its chunks {minX, minZ, maxX, maxZ}. */
+    private static int smoothDimension = Integer.MIN_VALUE, smoothVersion = -1;
+    private static int[] smoothBox;
 
     /**
-     * The cloud: a texture with one texel a chunk, from one chunk before the first polluted one in view to one after
-     * the last, stretched over the map with linear filtering, so each chunk's color blends into its neighbours' and
-     * fades out at the edge. Chunks with no pollution are see-through in the color of the lowest step (black there
-     * would darken the edge). Returns false if the area is too big for it.
+     * The cloud ({@link PollutionPicture#smooth}): the polluted chunks near the view, with a margin to fade out into,
+     * in a texture of a few texels a chunk stretched over the map. Made again only when new values came or the view
+     * left the chunks it holds. Returns false if the area is too big for it.
      */
-    private static boolean drawSmooth(Map<Long, int[]> shown, int cx0, int cz0, int cx1, int cz1, double left,
-        double top, double scale, int x, int y, int width, int height) {
-        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
-        for (long key : shown.keySet()) {
-            int chunkX = (int) (key >> 32), chunkZ = (int) key;
-            if (chunkX >= cx0 - 1 && chunkX <= cx1 + 1 && chunkZ >= cz0 - 1 && chunkZ <= cz1 + 1) {
-                minX = Math.min(minX, chunkX);
-                minZ = Math.min(minZ, chunkZ);
-                maxX = Math.max(maxX, chunkX);
-                maxZ = Math.max(maxZ, chunkZ);
-            }
-        }
-        if (minX > maxX) {
-            return true;
-        }
-        // A see-through chunk around, to fade out into.
-        minX--;
-        minZ--;
-        maxX++;
-        maxZ++;
-        int w = maxX - minX + 1, h = maxZ - minZ + 1;
-        if (w > MAX_SMOOTH_SIDE || h > MAX_SMOOTH_SIDE) {
-            return false;
-        }
-        if (smoothBuffer == null) {
-            smoothBuffer = BufferUtils.createIntBuffer(MAX_SMOOTH_SIDE * MAX_SMOOTH_SIDE);
-        }
-        smoothBuffer.clear();
-        int clear = COLORS[0];
-        for (int tz = 0; tz < h; tz++) {
-            for (int tx = 0; tx < w; tx++) {
-                int[] chunk = shown.get(key(minX + tx, minZ + tz));
-                if (chunk == null) {
-                    smoothBuffer.put(clear);
-                } else {
-                    int level = level(chunk[0]);
-                    smoothBuffer.put(ALPHAS[level] << 24 | color(chunk[0], level));
+    private static boolean drawSmooth(int dimension, Map<Long, int[]> shown, int cx0, int cz0, int cx1, int cz1,
+        double left, double top, double scale, int x, int y, int width, int height) {
+        int pad = PollutionPicture.PAD;
+        int[] box = smoothBox;
+        boolean fresh = box != null && smoothDimension == dimension
+            && smoothVersion == INSTANCE.version
+            && box[0] <= cx0 - pad
+            && box[1] <= cz0 - pad
+            && box[2] >= cx1 + pad
+            && box[3] >= cz1 + pad;
+        if (!fresh) {
+            // The chunks in view and a little around, so a pan doesn't make it again at once.
+            int margin = Math.max(8, (cx1 - cx0) / 2);
+            int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+            for (long key : shown.keySet()) {
+                int chunkX = (int) (key >> 32), chunkZ = (int) key;
+                if (chunkX >= cx0 - margin && chunkX <= cx1 + margin
+                    && chunkZ >= cz0 - margin
+                    && chunkZ <= cz1 + margin) {
+                    minX = Math.min(minX, chunkX);
+                    minZ = Math.min(minZ, chunkZ);
+                    maxX = Math.max(maxX, chunkX);
+                    maxZ = Math.max(maxZ, chunkZ);
                 }
             }
+            if (minX > maxX) {
+                return true;
+            }
+            box = new int[] { minX - pad, minZ - pad, maxX + pad, maxZ + pad };
+            int w = box[2] - box[0] + 1, h = box[3] - box[1] + 1;
+            if (w > MAX_SMOOTH_SIDE || h > MAX_SMOOTH_SIDE) {
+                return false;
+            }
+            int[] pollution = new int[w * h];
+            for (int z = 0; z < h; z++) {
+                for (int cx = 0; cx < w; cx++) {
+                    int[] chunk = shown.get(key(box[0] + cx, box[1] + z));
+                    pollution[z * w + cx] = chunk == null ? 0 : chunk[0];
+                }
+            }
+            int[] texels = PollutionPicture.smooth(pollution, w, h);
+            upload(texels, w * PollutionPicture.FACTOR, h * PollutionPicture.FACTOR);
+            smoothBox = box;
+            smoothDimension = dimension;
+            smoothVersion = INSTANCE.version;
         }
+        // The texture spans its chunks' blocks.
+        double bx0 = box[0] * 16.0, bz0 = box[1] * 16.0, bx1 = (box[2] + 1) * 16.0, bz1 = (box[3] + 1) * 16.0;
+        double ox0 = x + (bx0 - left) * scale, oy0 = y + (bz0 - top) * scale;
+        double ox1 = x + (bx1 - left) * scale, oy1 = y + (bz1 - top) * scale;
+        // Cut to the map rectangle, the texture coordinates alike.
+        double sx0 = Math.max(ox0, x), sy0 = Math.max(oy0, y);
+        double sx1 = Math.min(ox1, x + width), sy1 = Math.min(oy1, y + height);
+        if (sx1 <= sx0 || sy1 <= sy0) {
+            return true;
+        }
+        double u0 = (sx0 - ox0) / (ox1 - ox0), u1 = (sx1 - ox0) / (ox1 - ox0);
+        double v0 = (sy0 - oy0) / (oy1 - oy0), v1 = (sy1 - oy0) / (oy1 - oy0);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, smoothTexture);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+        Tessellator tessellator = Tessellator.instance;
+        tessellator.startDrawingQuads();
+        tessellator.addVertexWithUV(sx0, sy1, 0, u0, v1);
+        tessellator.addVertexWithUV(sx1, sy1, 0, u1, v1);
+        tessellator.addVertexWithUV(sx1, sy0, 0, u1, v0);
+        tessellator.addVertexWithUV(sx0, sy0, 0, u0, v0);
+        tessellator.draw();
+        return true;
+    }
+
+    /** Puts the cloud's texels into its texture, made the first time. */
+    private static void upload(int[] texels, int w, int h) {
+        if (smoothBuffer == null || smoothBuffer.capacity() < texels.length) {
+            smoothBuffer = BufferUtils.createIntBuffer(texels.length);
+        }
+        smoothBuffer.clear();
+        smoothBuffer.put(texels);
         smoothBuffer.flip();
         if (smoothTexture == -1) {
             smoothTexture = GlTextures.create();
@@ -230,69 +273,6 @@ public final class PollutionLayer {
             GL12.GL_BGRA,
             GL12.GL_UNSIGNED_INT_8_8_8_8_REV,
             smoothBuffer);
-        // Texel centers on the chunks' centers: the quad spans the chunks' blocks.
-        double bx0 = minX * 16, bz0 = minZ * 16, bx1 = (maxX + 1) * 16.0, bz1 = (maxZ + 1) * 16.0;
-        double sx0 = x + (bx0 - left) * scale, sy0 = y + (bz0 - top) * scale;
-        double sx1 = x + (bx1 - left) * scale, sy1 = y + (bz1 - top) * scale;
-        // Cut to the map rectangle, with the texture coordinates cut alike.
-        double u0 = 0, v0 = 0, u1 = 1, v1 = 1;
-        if (sx0 < x) {
-            u0 = (x - sx0) / (sx1 - sx0);
-            sx0 = x;
-        }
-        if (sy0 < y) {
-            v0 = (y - sy0) / (sy1 - sy0);
-            sy0 = y;
-        }
-        double ox1 = x + (bx1 - left) * scale, oy1 = y + (bz1 - top) * scale;
-        double ox0 = x + (bx0 - left) * scale, oy0 = y + (bz0 - top) * scale;
-        if (sx1 > x + width) {
-            u1 = (x + width - ox0) / (ox1 - ox0);
-            sx1 = x + width;
-        }
-        if (sy1 > y + height) {
-            v1 = (y + height - oy0) / (oy1 - oy0);
-            sy1 = y + height;
-        }
-        if (sx1 <= sx0 || sy1 <= sy0) {
-            return true;
-        }
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        GL11.glColor4f(1f, 1f, 1f, 1f);
-        Tessellator tessellator = Tessellator.instance;
-        tessellator.startDrawingQuads();
-        tessellator.addVertexWithUV(sx0, sy1, 0, u0, v1);
-        tessellator.addVertexWithUV(sx1, sy1, 0, u1, v1);
-        tessellator.addVertexWithUV(sx1, sy0, 0, u1, v0);
-        tessellator.addVertexWithUV(sx0, sy0, 0, u0, v0);
-        tessellator.draw();
-        return true;
-    }
-
-    /** The step of the scale the pollution is at. */
-    private static int level(int pollution) {
-        int level = 0;
-        while (level + 1 < LEVELS.length && pollution >= LEVELS[level + 1]) {
-            level++;
-        }
-        return level;
-    }
-
-    /** The color, blended toward the next step of the scale. */
-    private static int color(int pollution, int level) {
-        if (level + 1 >= LEVELS.length) {
-            return COLORS[level];
-        }
-        double t = (pollution - LEVELS[level]) / (double) (LEVELS[level + 1] - LEVELS[level]);
-        t = Math.max(0, Math.min(1, t));
-        int from = COLORS[level], to = COLORS[level + 1], color = 0;
-        for (int shift = 0; shift <= 16; shift += 8) {
-            int a = from >> shift & 0xFF, b = to >> shift & 0xFF;
-            color |= (int) Math.round(a + (b - a) * t) << shift;
-        }
-        return color;
     }
 
     private static void rect(Tessellator tessellator, double rx, double ry, double size, int rgb, int alpha, int x,
