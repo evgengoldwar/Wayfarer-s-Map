@@ -268,6 +268,9 @@ public class Config {
     public static boolean showPollution;
     /** How often the server is asked for the pollution around the player while it is shown, in seconds. */
     public static int pollutionRefresh = 5;
+    /** Pollution drawn as squares of chunks, or as a smooth cloud blending the chunks into each other. */
+    public static final int POLLUTION_CHUNKS = 0, POLLUTION_SMOOTH = 1;
+    public static int pollutionStyle = POLLUTION_CHUNKS;
     /** Opis' chunk update times and loaded chunks (only used when Opis is installed). */
     public static boolean showOpisTimes = false, showOpisLoaded = false;
     /** How often the server is asked for them while shown, in seconds. */
@@ -1230,6 +1233,14 @@ public class Config {
             1,
             () -> pollutionRefresh,
             v -> pollutionRefresh = v);
+        choice(
+            c,
+            "pollutionStyle",
+            "How pollution looks: 0 = a square for each chunk, 1 = a smooth cloud blending the chunks into each other.",
+            POLLUTION_CHUNKS,
+            new String[] { "chunks", "smooth" },
+            () -> pollutionStyle,
+            v -> pollutionStyle = v);
         parent(null);
         group("opis");
         bool(
