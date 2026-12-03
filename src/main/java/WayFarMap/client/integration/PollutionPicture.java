@@ -2,14 +2,20 @@ package WayFarMap.client.integration;
 
 /**
  * The colors of the pollution layer, apart from Minecraft so they can be tried on their own: how polluted a chunk
- * looks (a share of the scale, by the logarithm: each step of ten is as far as the next), its color from pale yellow
+ * looks (a share of the scale, by the square root), its color from yellow
  * through amber and orange to red, and the smooth look, made from the chunks' values blurred before they get a color
  * (blurring colors would turn the edges muddy).
  */
 public final class PollutionPicture {
 
-    /** Pollution at the start and the top of the scale. */
-    public static final int MIN = 1_000, MAX = 2_500_000;
+    /** Pollution kept at all (below it a chunk counts as clean), and the top of the scale. */
+    public static final int MIN = 1_000, MAX = 1_500_000;
+    /**
+     * Pollution from which a chunk is drawn: the background a base spreads around (tens of thousands) is left clear,
+     * so the layer shows where it is really polluted, not the whole loaded area.
+     */
+    public static final int SHOWN_FROM = 50_000;
+    private static final double SHOWN_SHARE = Math.sqrt(SHOWN_FROM / (double) MAX);
     /** Points of the scale and their colors: warm and bright, nothing dark that would muddy what is under it. */
     private static final double[] STOPS = { 0.0, 0.35, 0.65, 1.0 };
     private static final int[] COLORS = { 0xFFEB3B, 0xFFA000, 0xFF5722, 0xE0201B };
@@ -18,12 +24,12 @@ public final class PollutionPicture {
 
     private PollutionPicture() {}
 
-    /** How far along the scale: 0 below {@link #MIN}, 1 at {@link #MAX} and over. */
+    /** How far along the scale: the square root of the share of {@link #MAX}, 1 at it and over. */
     public static double share(int pollution) {
         if (pollution <= MIN) {
             return 0;
         }
-        return Math.min(1, Math.log(pollution / (double) MIN) / Math.log(MAX / (double) MIN));
+        return Math.sqrt(Math.min(1, pollution / (double) MAX));
     }
 
     /** The color along the scale (RGB). */
@@ -37,18 +43,30 @@ public final class PollutionPicture {
         return mix(COLORS[i], COLORS[i + 1], Math.max(0, Math.min(1, f)));
     }
 
-    /** A chunk's square: a little see-through even at the top, so the map shows under it. */
-    public static int chunkArgb(int pollution) {
-        double t = share(pollution);
-        int alpha = (int) Math.round(80 + 115 * t);
-        return alpha << 24 | color(t);
+    /** How far along what is drawn: 0 at {@link #SHOWN_FROM} and below, 1 at the top. */
+    private static double shown(double share) {
+        return Math.max(0, Math.min(1, (share - SHOWN_SHARE) / (1 - SHOWN_SHARE)));
     }
 
-    /** The smooth look's opacity: from nothing at the edge, so the cloud fades out without a step. */
-    private static int smoothAlpha(double t) {
-        double edge = Math.min(1, t / 0.3);
+    /** A chunk's square, clear below {@link #SHOWN_FROM}; a little see-through even at the top. */
+    public static int chunkArgb(int pollution) {
+        double t = share(pollution);
+        if (t <= SHOWN_SHARE) {
+            return 0;
+        }
+        double s = shown(t);
+        int alpha = (int) Math.round(70 + 120 * s);
+        return alpha << 24 | color(s);
+    }
+
+    /** The smooth look's color and opacity: from nothing at the edge, so the cloud fades out without a step. */
+    private static int smoothArgb(double share) {
+        double s = shown(share);
+        double edge = Math.min(1, s / 0.25);
         edge = edge * edge * (3 - 2 * edge);
-        return (int) Math.round(edge * (125 + 85 * t));
+        int alpha = (int) Math.round(edge * (105 + 95 * s));
+        // See-through texels in the palest color: black there would darken the fading edge.
+        return alpha <= 0 ? COLORS[0] : alpha << 24 | color(s);
     }
 
     /**
@@ -77,14 +95,10 @@ public final class PollutionPicture {
                 fine[ty * tw + tx] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
             }
         }
-        blur(fine, tw, th, FACTOR * 0.9);
+        blur(fine, tw, th, FACTOR * 0.6);
         int[] argb = new int[tw * th];
-        int clear = COLORS[0];
         for (int i = 0; i < argb.length; i++) {
-            double t = fine[i];
-            int alpha = smoothAlpha(t);
-            // See-through texels in the palest color: black there would darken the fading edge.
-            argb[i] = alpha <= 0 ? clear : alpha << 24 | color(t);
+            argb[i] = smoothArgb(fine[i]);
         }
         return argb;
     }
