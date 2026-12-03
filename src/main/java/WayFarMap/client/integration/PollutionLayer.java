@@ -359,7 +359,7 @@ public final class PollutionLayer {
         lines.add("§6" + Lang.format("wayfarmap.pollution.value", value));
         // What it does there, as GregTech does it at that amount.
         int step = PollutionPicture.step(chunk[0]);
-        String[] colors = { "§7", "§e", "§6", "§c", "§4", "§5" };
+        String[] colors = { "§7", "§e", "§6", "§c", "§c", "§4" };
         lines.add(colors[step] + Lang.format("wayfarmap.pollution.step" + step));
         if (step < PollutionPicture.SOUR_RAIN) {
             String next = NumberFormat.getIntegerInstance(Locale.getDefault())

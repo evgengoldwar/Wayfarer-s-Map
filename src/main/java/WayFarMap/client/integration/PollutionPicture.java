@@ -9,7 +9,7 @@ package WayFarMap.client.integration;
  * <li>smog (550 000): weakness, slowness, mining fatigue: orange
  * <li>poison (750 000): nausea, poison, blindness, hunger: red-orange
  * <li>vegetation (1 000 000): plants die, blocks are damaged: red
- * <li>sour rain (2 000 000): rain turns cobblestone to gravel and gravel to sand: purple
+ * <li>sour rain (2 000 000): rain turns cobblestone to gravel and gravel to sand: dark red
  * </ul>
  * The limits are GregTech's config ({@link #setLimits}); squares take the color of their step, the smooth look blends
  * between the steps, from the chunks' values blurred before they get a color (blurring colors would muddy the edges).
@@ -27,8 +27,8 @@ public final class PollutionPicture {
 
     private static int smog = 550_000, poison = 750_000, vegetation = 1_000_000, sourRain = 2_000_000;
     /** Each step's color and opacity, from {@link #SHOWN_FROM} (faint yellow) up. */
-    private static final int[] COLORS = { 0xFFF59D, 0xFFE600, 0xFF9100, 0xFF3D00, 0xD50000, 0xAA00FF };
-    private static final int[] ALPHAS = { 55, 100, 130, 155, 175, 190 };
+    private static final int[] COLORS = { 0xFFF59D, 0xFFE600, 0xFF9100, 0xFF3D00, 0xE01010, 0x9A0000 };
+    private static final int[] ALPHAS = { 55, 100, 130, 155, 175, 200 };
     /** Texels a chunk side in the smooth look, and the chunks of fading out around the polluted ones. */
     public static final int FACTOR = 4, PAD = 2;
 
