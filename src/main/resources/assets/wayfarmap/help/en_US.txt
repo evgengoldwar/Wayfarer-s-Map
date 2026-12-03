@@ -227,7 +227,7 @@ Turned on with the §bPollution§r checkbox in the §bMod layers§r menu (shown 
 - A full gas hazmat suit protects you from the effects on the player
 
 - The server tells the loaded chunks around you every few seconds (settings → §bMod layers§r → §bPollution§r → §bRefresh§r); chunks seen before keep their last value
-- Hover a chunk — its pollution, what it does there and from how much the next step starts; how old the value is if it is not fresh
+- Hover a chunk — its pollution
 - §bLook§r (settings → §bMod layers§r → §bPollution§r): squares §fby chunks§r (default) or a §fsmooth§r cloud blending the chunks into each other
 
 # {icon:opis} Laggy and loaded chunks (Opis)

@@ -357,22 +357,6 @@ public final class PollutionLayer {
         String value = NumberFormat.getIntegerInstance(Locale.getDefault())
             .format(chunk[0]);
         lines.add("§6" + Lang.format("wayfarmap.pollution.value", value));
-        // What it does there, as GregTech does it at that amount.
-        int step = PollutionPicture.step(chunk[0]);
-        String[] colors = { "§7", "§e", "§6", "§c", "§c", "§4" };
-        lines.add(colors[step] + Lang.format("wayfarmap.pollution.step" + step));
-        if (step < PollutionPicture.SOUR_RAIN) {
-            String next = NumberFormat.getIntegerInstance(Locale.getDefault())
-                .format(PollutionPicture.limit(step + 1));
-            lines.add("§8" + Lang.format("wayfarmap.pollution.next", next));
-        }
-        if (step >= PollutionPicture.SMOG) {
-            lines.add("§8" + Lang.format("wayfarmap.pollution.hazmat"));
-        }
-        long age = System.currentTimeMillis() / 1000 - chunk[1];
-        if (age >= 60) {
-            lines.add("§8" + Lang.format("wayfarmap.pollution.age", age / 60));
-        }
         return lines;
     }
 }
