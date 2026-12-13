@@ -226,9 +226,9 @@ public final class Icons {
         "...#..." };
 
     /** Small icons (7x7) of the kinds of mobs, for the mobs menu. */
-    /** A pickaxe: items lying on the ground (the item radar), as left behind clearing out an ore vein. */
-    public static final String[] SMALL_PICKAXE = { "..####.", "....###", "...#.##", "..#..##", ".#....#",
-        "#......" };
+    /** A cut diamond: items lying on the ground (the item radar). */
+    public static final String[] SMALL_DIAMOND = { ".#####.", "#.#.#.#", "#######", ".#####.", "..###..",
+        "...#..." };
     public static final String[] SMALL_NEUTRAL = { "#.....#", ".#####.", ".#.#.#.", ".#####.", "..###..", "..#.#.." };
     public static final String[] SMALL_BAT = { "#.....#", "##.#.##", "###.###", "#######", "#.#.#.#", "......." };
     public static final String[] SMALL_HEART = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };
