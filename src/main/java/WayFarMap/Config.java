@@ -321,6 +321,8 @@ public class Config {
      * default.
      */
     public static boolean showItems;
+    /** On joining a world, tell in the chat whether a new version is out: 0 = never, 1 = only then, 2 = always. */
+    public static int updateCheck = 2;
     /** Experience orbs too, as green dots. */
     public static boolean itemXpOrbs = true;
     /** Items of the same kind lying together are one icon with their count. */
@@ -753,6 +755,15 @@ public class Config {
             true,
             () -> rightClickClearsText,
             v -> rightClickClearsText = v);
+        choice(
+            c,
+            "updateCheck",
+            "On joining a world, tell in the chat whether a new version of the mod is out on GitHub: 0 = never, "
+                + "1 = only when a new one is out, 2 = always (also that this one is the latest).",
+            2,
+            new String[] { "off", "new", "always" },
+            () -> updateCheck,
+            v -> updateCheck = v);
         group("navigation");
         parent(null);
         bool(

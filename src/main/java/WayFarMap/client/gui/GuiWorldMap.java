@@ -1096,7 +1096,8 @@ public class GuiWorldMap extends ScaledScreen {
                 .iconColor(Theme.ACCENT)
                 .key("players"));
         entries.add(
-            addonToggle("wayfarmap.gui.mobs.menu.items", Config.showItems, Config::toggleItems).icon(Icons.SMALL_DIAMOND)
+            addonToggle("wayfarmap.gui.mobs.menu.items", Config.showItems, Config::toggleItems)
+                .icon(Icons.SMALL_DIAMOND)
                 .iconColor(0xFF5CE0D8)
                 .key("items"));
         menu = entries;

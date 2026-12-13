@@ -17,6 +17,7 @@ import WayFarMap.client.MobTextureDump;
 import WayFarMap.client.PerfTicks;
 import WayFarMap.client.PlayerTrail;
 import WayFarMap.client.Teleport;
+import WayFarMap.client.UpdateChecker;
 import WayFarMap.client.WorldCleanup;
 import WayFarMap.client.gui.ui.Theme;
 import WayFarMap.client.integration.ChargersLayer;
@@ -132,6 +133,10 @@ public class ClientProxy extends CommonProxy {
         FMLCommonHandler.instance()
             .bus()
             .register(WorldCleanup.INSTANCE);
+        // On joining a world: whether a new version of the mod is out on GitHub.
+        FMLCommonHandler.instance()
+            .bus()
+            .register(UpdateChecker.INSTANCE);
         // Times frames and ticks for the 3D log, to tell what costs frames per second and ticks per second.
         FMLCommonHandler.instance()
             .bus()
