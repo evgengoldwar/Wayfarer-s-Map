@@ -1,6 +1,7 @@
 package WayFarMap.client;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureMap;
@@ -17,10 +18,13 @@ import WayFarMap.client.map.DioramaTerrain.Layer;
 /** Exposed faces of the loaded spans, in local block coordinates. Reused across frames and camera rotations. */
 final class DioramaMesh {
 
+    // Same 10% cutout threshold as the game, expressed in 8-bit atlas alpha.
+    private static final int CUTOUT_ALPHA = 26;
     private final DioramaTerrain terrain = new DioramaTerrain();
     private final Batch flat = new Batch(false), textured = new Batch(true);
     private final float[] levels = new float[257];
-    private int side, reference, lighting, cut;
+    private final int[] coverage = new int[257];
+    private int side, lighting, cut, peak;
     private float[] tint;
 
     DioramaTerrain terrain() {
@@ -36,68 +40,76 @@ final class DioramaMesh {
         side = 0;
     }
 
+    float relief() {
+        return levels[peak];
+    }
+
     float height(double y) {
-        double bounded = Math.max(0, Math.min(256, y));
-        int i = Math.min(255, (int) bounded);
-        return (float) (levels[i] + (levels[i + 1] - levels[i]) * (bounded - i));
+        if (y <= cut) {
+            return (float) (y - cut);
+        }
+        if (y >= peak) {
+            return (float) (relief() + y - peak);
+        }
+        int i = (int) y;
+        return (float) (levels[i] + (levels[i + 1] - levels[i]) * (y - i));
     }
 
     /**
-     * Give the blocks around each exposed top some thickness, even high above the player. Compress the empty
-     * space between them more than the solid skins. All columns and models use the same monotone projection.
+     * Use a single block height throughout the cutout. Only shorten large bands of empty sky, e.g. between
+     * an island and the forest. The player's altitude must never change this projection or the bottom cut.
      */
     private void projectHeights() {
-        float limit = side * 0.26f;
-        for (int i = 0; i < 256; i++) {
-            float weight = limit / (limit + Math.abs(i + 0.5f - reference));
-            levels[i] = weight * weight;
-        }
-        for (int i = 0; i < side * side; i++) {
-            int last = -1;
-            for (Layer part = terrain.column(i); part != null && part.top > cut; part = part.below) {
-                if (last != part.top) {
-                    for (int y = Math.max(0, part.top - 3); y < part.top; y++) {
-                        levels[y] = Math.max(levels[y], 0.68f);
-                    }
-                }
-                last = part.bottom;
-            }
-        }
-        float below = 0, above = 0;
-        for (int y = reference - 1; y >= 0; y--) {
-            below += levels[y];
-            levels[y] = -below;
-        }
-        for (int y = reference; y < 256; y++) {
-            float step = levels[y];
-            levels[y] = above;
-            above += step;
-        }
-        levels[256] = above;
-        for (int y = 0; y <= 256; y++) {
-            levels[y] *= limit / Math.max(limit, y < reference ? below : above);
-        }
-    }
-
-    void update(boolean dirty, int width, int y, float[] tint) {
-        int light = Math.round(tint[0] * 32) << 12 | Math.round(tint[1] * 32) << 6 | Math.round(tint[2] * 32);
-        int origin = Math.max(0, Math.min(256, y));
-        if (!dirty && side == width && reference == origin && lighting == light) {
-            return;
-        }
-        side = width;
-        reference = origin;
-        lighting = light;
-        this.tint = tint;
-        // Cut the outside on one plane. Do not expose buried caves on the rim or stretch an island to it.
-        int lowest = reference;
+        int lowest = 256;
+        peak = 0;
+        Arrays.fill(coverage, 0);
         for (int i = 0; i < side * side; i++) {
             Layer surface = terrain.column(i);
             if (surface != null) {
-                lowest = Math.min(lowest, surface.top);
+                lowest = Math.min(lowest, surface.ground);
+                peak = Math.max(peak, surface.top);
+                for (Layer part = surface; part != null; part = part.below) {
+                    coverage[part.bottom]++;
+                    coverage[part.top]--;
+                }
             }
         }
-        cut = Math.max(0, lowest - 3);
+        // Count solid columns per height without walking every block down to bedrock again.
+        for (int y = 1; y < peak; y++) {
+            coverage[y] += coverage[y - 1];
+        }
+        cut = peak == 0 ? 0 : Math.max(0, lowest - 3);
+        levels[cut] = 0;
+        for (int y = cut; y < peak;) {
+            int end = y + 1;
+            if (coverage[y] == 0) {
+                while (end < peak && coverage[end] == 0) {
+                    end++;
+                }
+            }
+            float step = Math.min(1f, Math.max(4f, side * 0.18f) / (end - y));
+            for (; y < end; y++) {
+                levels[y + 1] = levels[y] + step;
+            }
+        }
+        // A very tall continuous cliff should not shrink the entire minimap to a sliver.
+        float limit = side * 0.6f;
+        if (relief() > limit) {
+            float factor = limit / relief();
+            for (int y = cut; y <= peak; y++) {
+                levels[y] *= factor;
+            }
+        }
+    }
+
+    void update(boolean dirty, int width, float[] tint) {
+        int light = Math.round(tint[0] * 32) << 12 | Math.round(tint[1] * 32) << 6 | Math.round(tint[2] * 32);
+        if (!dirty && side == width && lighting == light) {
+            return;
+        }
+        side = width;
+        lighting = light;
+        this.tint = tint;
         projectHeights();
         flat.clear();
         textured.clear();
@@ -215,18 +227,29 @@ final class DioramaMesh {
 
     void draw() {
         GL11.glPushClientAttrib(GL11.GL_CLIENT_VERTEX_ARRAY_BIT);
+        GL11.glPushAttrib(GL11.GL_TEXTURE_BIT | GL11.GL_COLOR_BUFFER_BIT);
         try {
             GL13.glClientActiveTexture(GL13.GL_TEXTURE0);
             flat.draw();
             if (textured.vertices.hasRemaining()) {
                 GL11.glEnable(GL11.GL_TEXTURE_2D);
                 GL11.glEnable(GL11.GL_ALPHA_TEST);
-                GL11.glAlphaFunc(GL11.GL_GREATER, 0.1f);
+                // Alpha testing alone would copy fractional atlas alpha into the HUD framebuffer. Add a
+                // bias to alpha only, so every accepted texel saturates to 1 and holes still fail the test.
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL13.GL_COMBINE);
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_COMBINE_RGB, GL11.GL_MODULATE);
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_COMBINE_ALPHA, GL11.GL_ADD);
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE0_ALPHA, GL11.GL_TEXTURE);
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_SOURCE1_ALPHA, GL13.GL_PRIMARY_COLOR);
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND0_ALPHA, GL11.GL_SRC_ALPHA);
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND1_ALPHA, GL11.GL_SRC_ALPHA);
+                GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_ALPHA_SCALE, 1);
+                GL11.glAlphaFunc(GL11.GL_GEQUAL, 1f);
                 Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
                 textured.draw();
             }
         } finally {
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glPopAttrib();
             GL11.glPopClientAttrib();
         }
     }
@@ -271,7 +294,7 @@ final class DioramaMesh {
             }
             vertices.put((byte) ((rgb >> 16 & 255) * shade >> 8));
             vertices.put((byte) ((rgb >> 8 & 255) * shade >> 8));
-            vertices.put((byte) ((rgb & 255) * shade >> 8)).put((byte) 255);
+            vertices.put((byte) ((rgb & 255) * shade >> 8)).put((byte) (withTexture ? 255 - CUTOUT_ALPHA : 255));
             vertices.putFloat(x).putFloat(y).putFloat(z);
         }
 

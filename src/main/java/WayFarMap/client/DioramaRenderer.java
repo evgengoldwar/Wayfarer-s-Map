@@ -39,6 +39,7 @@ final class DioramaRenderer {
     private final Minecraft mc;
     private final float partial, rotation, playerScale;
     private final double px, py, pz, scale, center, feet, cos, sin;
+    private final double camera, minHeight, maxHeight;
     private final int left, top, side, size;
     private final List<EntityLivingBase> models = new ArrayList<>();
     private final float[] tint;
@@ -64,13 +65,14 @@ final class DioramaRenderer {
         boolean previous = MapDrawer.minimapPass;
         MapDrawer.minimapPass = true;
         try {
-            new DioramaRenderer(mc, x, z, zoom, rotation, partial).draw(surface);
+            new DioramaRenderer(mc, surface, x, z, zoom, rotation, partial).draw();
         } finally {
             MapDrawer.minimapPass = previous;
         }
     }
 
-    private DioramaRenderer(Minecraft mc, double x, double z, int zoom, float rotation, float partial) {
+    private DioramaRenderer(Minecraft mc, MapDimension surface, double x, double z, int zoom, float rotation,
+        float partial) {
         this.mc = mc;
         this.partial = partial;
         this.rotation = rotation;
@@ -84,19 +86,30 @@ final class DioramaRenderer {
         top = MathHelper.floor_double(pz) - side / 2;
         size = Config.minimapSize;
         center = size / 2.0;
-        // Room for all four corners at any rotation, including the fractional block the player is crossing.
-        scale = (size - 2) / ((side + 1) * Math.sqrt(2));
-        playerScale = (float) Math.max(scale, Math.min(10, size * 0.075));
-        feet = center + playerScale * mc.thePlayer.height * COS * 0.5;
         tint = MapDrawer.lightTint(mc);
         night = MapDrawer.nightAmount(mc);
+        int layer = MapManager.INSTANCE.getActiveCaveLayer();
+        boolean dirty = MESH.terrain().update(mc.theWorld, surface, layer, left, top, side);
+        MESH.update(dirty, side, tint);
+
+        // Reserve room for all corners at any rotation, even while crossing a block. Fit the full relief
+        // once for the current landscape. Flying only translates the scene within the remaining margins.
+        double radius = (side + 1) * Math.sqrt(2) / 2;
+        double horizontal = (center - 1) / radius;
+        playerScale = (float) Math.max(horizontal, Math.min(10, size * 0.075));
+        feet = center + playerScale * mc.thePlayer.height * COS * 0.5;
+        scale = Math.min(horizontal, (size - 1 - feet) / (radius * SIN + MESH.relief() * COS));
+        minHeight = MESH.relief() - ((feet - 1) / scale - radius * SIN) / COS;
+        maxHeight = ((size - 1 - feet) / scale - radius * SIN) / COS;
+        camera = viewHeight(py);
+    }
+
+    private double viewHeight(double y) {
+        return Math.max(minHeight, Math.min(maxHeight, MESH.height(y)));
     }
 
     /** Called with an isolated depth buffer (or the HUD's scissored rectangle) and a local GUI projection. */
-    private void draw(MapDimension surface) {
-        int layer = MapManager.INSTANCE.getActiveCaveLayer();
-        boolean dirty = MESH.terrain().update(mc.theWorld, surface, layer, left, top, side);
-        MESH.update(dirty, side, MathHelper.floor_double(py + 0.5), tint);
+    private void draw() {
         GL11.glDepthMask(true);
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         GL11.glDepthFunc(GL11.GL_LEQUAL);
@@ -113,7 +126,7 @@ final class DioramaRenderer {
             GL11.glScaled(scale, -scale, scale);
             GL11.glRotatef(ELEVATION, 1, 0, 0);
             GL11.glRotatef(-rotation, 0, 1, 0);
-            GL11.glTranslated(left - px, -MESH.height(py), top - pz);
+            GL11.glTranslated(left - px, -camera, top - pz);
             MESH.draw();
         } finally {
             GL11.glPopMatrix();
@@ -255,7 +268,7 @@ final class DioramaRenderer {
         double dx = entity.prevPosX + (entity.posX - entity.prevPosX) * partial - px;
         double dz = entity.prevPosZ + (entity.posZ - entity.prevPosZ) * partial - pz;
         double y = entity.prevPosY + (entity.posY - entity.prevPosY) * partial - entity.yOffset;
-        double dy = MESH.height(y) - MESH.height(py);
+        double dy = viewHeight(y) - camera;
         double toward = dx * sin + dz * cos;
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         GL11.glDepthMask(true);
@@ -281,7 +294,7 @@ final class DioramaRenderer {
         double dz = player.prevPosZ + (player.posZ - player.prevPosZ) * partial - pz;
         double y = player.prevPosY + (player.posY - player.prevPosY) * partial - player.yOffset;
         double x = center + (dx * cos - dz * sin) * scale;
-        double topY = feet + ((dx * sin + dz * cos) * SIN - (MESH.height(y) - MESH.height(py)) * COS) * scale
+        double topY = feet + ((dx * sin + dz * cos) * SIN - (viewHeight(y) - camera) * COS) * scale
             - player.height * COS * modelScale(player);
         String name = player.getCommandSenderName();
         int half = mc.fontRenderer.getStringWidth(name) / 2;
@@ -301,7 +314,7 @@ final class DioramaRenderer {
             double dx = point.x + 0.5 - px, dz = point.z + 0.5 - pz;
             double extent = Math.max(Math.abs(dx), Math.abs(dz));
             double factor = Math.min(1, side * 0.5 / Math.max(1, extent));
-            double dy = factor < 1 ? 0 : MESH.height(point.y) - MESH.height(py);
+            double dy = factor < 1 ? 0 : viewHeight(point.y) - camera;
             double x = center + (dx * cos - dz * sin) * factor * scale;
             double y = feet + ((dx * sin + dz * cos) * factor * SIN - dy * COS) * scale;
             if (Math.abs(x - center) > playerScale || Math.abs(y - center) > playerScale) {

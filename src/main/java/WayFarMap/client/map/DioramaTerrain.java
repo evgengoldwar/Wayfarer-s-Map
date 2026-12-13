@@ -4,6 +4,8 @@ import java.lang.ref.WeakReference;
 import java.util.Arrays;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 
@@ -23,10 +25,13 @@ public final class DioramaTerrain {
     public static final class Layer {
 
         public final int bottom, top, color, light, meta, tint;
+        /** The ground under outdoor overhangs, used to place the bottom of the cutout. */
+        public final int ground;
         public final Block block;
         public final Layer below;
 
-        private Layer(int bottom, int top, int color, int light, Block block, int meta, int tint, Layer below) {
+        private Layer(int bottom, int top, int color, int light, Block block, int meta, int tint, int ground,
+            Layer below) {
             this.bottom = bottom;
             this.top = top;
             this.color = color;
@@ -34,6 +39,7 @@ public final class DioramaTerrain {
             this.block = block;
             this.meta = meta;
             this.tint = tint;
+            this.ground = ground;
             this.below = below;
         }
     }
@@ -168,7 +174,7 @@ public final class DioramaTerrain {
         if (old != null && old.block == null && old.top == height && old.color == color && old.light == light) {
             return old;
         }
-        return new Layer(height - 1, height, color, light, null, 0, 0, null);
+        return new Layer(height - 1, height, color, light, null, 0, 0, height, null);
     }
 
     private static Layer sample(World world, Chunk chunk, int x, int y, int z, int surfaces, Layer old) {
@@ -195,28 +201,37 @@ public final class DioramaTerrain {
         int bottom = y + 1;
         Layer lower = old == null ? null : old.below;
         Layer below = null;
+        int ground = top;
         if (y > 0 && surfaces > 1) {
             while (--y >= 0 && !ChunkScanner.isVisible(chunk.getBlock(lx, y, lz))) {
                 // Skip the air gap without turning any of it into a wall.
             }
             below = sample(world, chunk, x, y, z, surfaces - 1, split >= 0 && lower != null ? lower.below : lower);
+            // A canopy or island can cover the entire minimap. Keep its floor even then, without letting
+            // a buried cave move the cut. A wide island may completely shadow the center of the gap.
+            if (below != null && (block.getMaterial() == Material.leaves
+                || (!world.provider.hasNoSky && chunk.getSavedLightValue(EnumSkyBlock.Sky, lx, bottom - 1, lz) > 0)
+                || (top - bottom <= 8 && bottom - below.top >= 16))) {
+                ground = below.ground;
+            }
         }
         if (split >= 0) {
             Block fill = chunk.getBlock(lx, split, lz);
             int data = chunk.getBlockMetadata(lx, split, lz);
             int shade = BlockColors.textureTint(world, fill, data, x, split, z);
-            below = span(lower, bottom, split + 1, fill, data, shade, light, below);
+            below = span(lower, bottom, split + 1, fill, data, shade, light, ground, below);
             bottom = split + 1;
         }
-        return span(old, bottom, top, block, meta, tint, light, below);
+        return span(old, bottom, top, block, meta, tint, light, ground, below);
     }
 
-    private static Layer span(Layer old, int bottom, int top, Block block, int meta, int tint, int light, Layer below) {
+    private static Layer span(Layer old, int bottom, int top, Block block, int meta, int tint, int light, int ground,
+        Layer below) {
         if (old != null && old.bottom == bottom && old.top == top && old.block == block && old.meta == meta
-            && old.tint == tint && old.light == light && old.below == below) {
+            && old.tint == tint && old.light == light && old.ground == ground && old.below == below) {
             return old;
         }
         int color = BlockColors.multiply(BlockColors.getMapColor(block, meta), tint);
-        return new Layer(bottom, top, color, light, block, meta, tint, below);
+        return new Layer(bottom, top, color, light, block, meta, tint, ground, below);
     }
 }
