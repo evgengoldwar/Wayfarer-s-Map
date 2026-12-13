@@ -582,6 +582,8 @@ public class MinimapRenderer {
             // The coverage layers' marks, over all of their circles.
             CoverageDrawer.flush();
             PlayerTrail.draw(mc.theWorld.provider.dimensionId, px, pz, scale, 0, 0, inner, inner, playerX, playerZ);
+            // Items under the mobs.
+            MapDrawer.drawItems(mc, px, pz, scale, 0, 0, inner, inner, 6f, -1, -1);
             MapDrawer.drawEntities(mc, px, pz, scale, 0, 0, inner, inner, partialTicks, 6f, Config.minimapPlayerNames);
             MapDrawer.drawTeammates(
                 mc,

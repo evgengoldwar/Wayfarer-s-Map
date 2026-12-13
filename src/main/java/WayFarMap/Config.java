@@ -131,6 +131,8 @@ public class Config {
     public static boolean minimapChunkGrid;
     public static boolean minimapPlayers = true, minimapHostileMobs = true, minimapPassiveMobs = true,
         minimapAmbientMobs = true, minimapOtherEntities = true, minimapPets = true;
+    /** Items lying on the ground on the minimap (with its own players and mobs). */
+    public static boolean minimapItems;
     /** The player's marker on the world map and the minimap: its look, size (percent), color and outline. */
     public static final int MARKER_ARROW = 0, MARKER_TRIANGLE = 1, MARKER_CHEVRON = 2, MARKER_KITE = 3,
         MARKER_CIRCLE = 4, MARKER_DOT = 5;
@@ -313,6 +315,34 @@ public class Config {
     public static boolean petNames = true;
     /** Names given with a name tag under the icons of hostile, neutral, ambient and friendly mobs. */
     public static boolean hostileNames = true, neutralNames = true, ambientNames = true, friendlyNames = true;
+
+    /**
+     * The item radar: items lying on the ground near the player (what was dropped clearing out an ore vein), off by
+     * default.
+     */
+    public static boolean showItems;
+    /** On joining a world, tell in the chat whether a new version is out: 0 = never, 1 = only then, 2 = always. */
+    public static int updateCheck = 2;
+    /** Experience orbs too, as green dots. */
+    public static boolean itemXpOrbs = true;
+    /** Items of the same kind lying together are one icon with their count. */
+    public static boolean itemGroup = true;
+    /** Icons blink when their item is about to vanish. */
+    public static boolean itemDespawnBlink = true;
+    /** The items of {@link #itemJunk} are left out. */
+    public static boolean itemHideJunk = true;
+    /** How far from the player items are shown, in blocks. */
+    public static int itemRange = 48;
+    /** Items are shown once they have been on the ground this many ticks (not those one just threw). */
+    public static int itemMinAge = 10;
+    /** Size of item icons, in percent of the usual size. */
+    public static int itemIconScale = 100;
+    public static final String DEFAULT_ITEM_JUNK = "minecraft:cobblestone, minecraft:stone, minecraft:dirt, "
+        + "minecraft:gravel, minecraft:sand, minecraft:netherrack, minecraft:end_stone, minecraft:flint, "
+        + "minecraft:rotten_flesh, minecraft:bone, minecraft:string, minecraft:arrow, minecraft:spider_eye, "
+        + "minecraft:sapling, gregtech:gt.blockgranites, gregtech:gt.blockstones";
+    /** Items the radar leaves out: registry names, optionally with :meta, separated by commas. */
+    public static String itemJunk = DEFAULT_ITEM_JUNK;
 
     public static boolean entityIcons = true;
     public static int entityIconLimit = 128;
@@ -665,6 +695,13 @@ public class Config {
             () -> minimapOtherEntities,
             v -> minimapOtherEntities = v);
         bool(c, "mobsPets", "Tamed mobs on the minimap.", true, () -> minimapPets, v -> minimapPets = v);
+        bool(
+            c,
+            "mobsItems",
+            "Items lying on the ground on the minimap.",
+            false,
+            () -> minimapItems,
+            v -> minimapItems = v);
         c = CATEGORY_MAP;
         tab(TAB_MAP);
         group("language");
@@ -718,6 +755,15 @@ public class Config {
             true,
             () -> rightClickClearsText,
             v -> rightClickClearsText = v);
+        choice(
+            c,
+            "updateCheck",
+            "On joining a world, tell in the chat whether a new version of the mod is out on GitHub: 0 = never, "
+                + "1 = only when a new one is out, 2 = always (also that this one is the latest).",
+            2,
+            new String[] { "off", "new", "always" },
+            () -> updateCheck,
+            v -> updateCheck = v);
         group("navigation");
         parent(null);
         bool(
@@ -1523,6 +1569,79 @@ public class Config {
             true,
             () -> petNames,
             v -> petNames = v);
+        // The item radar: items lying on the ground, off by default.
+        group("items");
+        parent(null);
+        bool(
+            c,
+            "showItems",
+            "Show items lying on the ground near you on the maps (an item radar).",
+            false,
+            () -> showItems,
+            v -> showItems = v);
+        parent("showItems");
+        integer(
+            c,
+            "itemRange",
+            "Only show items at most this many blocks from you (the client only knows the items near it).",
+            48,
+            8,
+            128,
+            8,
+            () -> itemRange,
+            v -> itemRange = v);
+        integer(
+            c,
+            "itemMinAge",
+            "Only show items that have been on the ground at least this many ticks (20 ticks = 1 second).",
+            10,
+            0,
+            100,
+            5,
+            () -> itemMinAge,
+            v -> itemMinAge = v);
+        bool(
+            c,
+            "itemGroup",
+            "Items of the same kind lying together are drawn as one icon with their count.",
+            true,
+            () -> itemGroup,
+            v -> itemGroup = v);
+        bool(
+            c,
+            "itemDespawnBlink",
+            "Item icons blink when the item is about to vanish.",
+            true,
+            () -> itemDespawnBlink,
+            v -> itemDespawnBlink = v);
+        bool(c, "itemXpOrbs", "Experience orbs too.", true, () -> itemXpOrbs, v -> itemXpOrbs = v);
+        integer(
+            c,
+            "itemIconScale",
+            "Size of item icons, in percent of the usual size.",
+            100,
+            50,
+            250,
+            10,
+            () -> itemIconScale,
+            v -> itemIconScale = v);
+        bool(
+            c,
+            "itemHideJunk",
+            "Leave out the items of itemJunk (cobblestone, dirt and the like).",
+            true,
+            () -> itemHideJunk,
+            v -> itemHideJunk = v);
+        add(
+            new StringOption(
+                c,
+                "itemJunk",
+                "Items the item radar leaves out while itemHideJunk is on: registry names (modid:name), optionally "
+                    + "with :meta, separated by commas.",
+                DEFAULT_ITEM_JUNK,
+                () -> itemJunk,
+                v -> itemJunk = v));
+        OPTIONS.get(OPTIONS.size() - 1).inSettings = false;
         tab(null);
 
         c = CATEGORY_WAYPOINTS;
@@ -2075,7 +2194,13 @@ public class Config {
             && !showAmbientMobs
             && !showOtherEntities
             && !showPets
-            && !showOtherPlayers;
+            && !showOtherPlayers
+            && !showItems;
+    }
+
+    public static void toggleItems() {
+        showItems = !showItems;
+        save();
     }
 
     public static void toggleNeutralMobs() {
@@ -2248,6 +2373,11 @@ public class Config {
         return minimap && minimapOwnMobs ? minimapPets : showPets;
     }
 
+    /** Whether the item radar is on for this map. */
+    public static boolean items(boolean minimap) {
+        return minimap && minimapOwnMobs ? minimapItems : showItems;
+    }
+
     // The minimap's keys: a group that was following the world map starts its own settings from what is shown now.
 
     public static void ownMinimapView() {
@@ -2294,6 +2424,7 @@ public class Config {
             minimapAmbientMobs = showAmbientMobs;
             minimapOtherEntities = showOtherEntities;
             minimapPets = showPets;
+            minimapItems = showItems;
             minimapOwnMobs = true;
         }
     }

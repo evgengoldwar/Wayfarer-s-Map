@@ -1056,6 +1056,9 @@ public class GuiWorldMap extends ScaledScreen {
         if (Config.showOtherPlayers) {
             shown.add(Lang.format("wayfarmap.gui.mobs.players"));
         }
+        if (Config.showItems) {
+            shown.add(Lang.format("wayfarmap.gui.mobs.items"));
+        }
         return Lang.format("wayfarmap.gui.mobs") + ": "
             + (shown.isEmpty() ? Lang.format("wayfarmap.gui.mobs.none") : String.join(", ", shown));
     }
@@ -1092,6 +1095,11 @@ public class GuiWorldMap extends ScaledScreen {
                 .icon(Icons.SMALL_PERSON)
                 .iconColor(Theme.ACCENT)
                 .key("players"));
+        entries.add(
+            addonToggle("wayfarmap.gui.mobs.menu.items", Config.showItems, Config::toggleItems)
+                .icon(Icons.SMALL_DIAMOND)
+                .iconColor(0xFF5CE0D8)
+                .key("items"));
         menu = entries;
         menuKind = MENU_MOBS;
         menuShown();
@@ -1643,6 +1651,7 @@ public class GuiWorldMap extends ScaledScreen {
         updateLayerButtons();
 
         updateView(partialTicks);
+        MapDrawer.clearHoveredItem();
         // The dimension shown: the player's, or another one picked from the title.
         int dimensionId = viewDimension();
         boolean otherDimension = MapManager.INSTANCE.isViewingOtherDimension();
@@ -1706,6 +1715,10 @@ public class GuiWorldMap extends ScaledScreen {
                 partialTicks,
                 true,
                 playerOnScreen && Config.isoPlayerModel && Config.playerMarkerShown);
+        if (iso && !otherDimension) {
+            // The items lying on the ground, over the 3D map.
+            MapDrawer.drawItems(mc, this::toScreen, scale, 0, 0, width, height, 8f, mouseX, mouseY);
+        }
         if (playerOnScreen) {
             float yaw = mc.thePlayer.prevRotationYaw
                 + (mc.thePlayer.rotationYaw - mc.thePlayer.prevRotationYaw) * partialTicks;
@@ -1850,6 +1863,8 @@ public class GuiWorldMap extends ScaledScreen {
             double px = mc.thePlayer.prevPosX + (mc.thePlayer.posX - mc.thePlayer.prevPosX) * partialTicks;
             double pz = mc.thePlayer.prevPosZ + (mc.thePlayer.posZ - mc.thePlayer.prevPosZ) * partialTicks;
             PlayerTrail.draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, px, pz);
+            // Items under the mobs.
+            MapDrawer.drawItems(mc, centerX, centerZ, scale, 0, 0, width, height, 8f, mouseX, mouseY);
             MapDrawer.drawEntities(mc, centerX, centerZ, scale, 0, 0, width, height, partialTicks, 8f, true);
         }
     }
@@ -2019,12 +2034,16 @@ public class GuiWorldMap extends ScaledScreen {
             drawMenu(mouseX, mouseY);
         } else if (hoveredIcon != null && !hoveredIcon.tooltip.isEmpty()) {
             drawHoveringText(Collections.singletonList(hoveredIcon.tooltip), mouseX, mouseY, fontRendererObj);
-        } else if (!iso && !chunkloadShown()
+        } else if ((!iso || MapDrawer.hoveredItemTooltip() != null) && !chunkloadShown()
             && mouseY > HEADER_HEIGHT
             && mouseY < height - FOOTER_HEIGHT
             && claimButton < 0) {
-                // Power failures are drawn on top, so their tooltip comes first.
-                List<String> tooltip = powerfailsShown() ? PowerfailLayer.getHoveredTooltip() : null;
+                // Items of the item radar are drawn over the layers (also in 3D), so their tooltip comes first; then
+                // power failures, drawn on top of the rest.
+                List<String> tooltip = MapDrawer.hoveredItemTooltip();
+                if (tooltip == null && powerfailsShown()) {
+                    tooltip = PowerfailLayer.getHoveredTooltip();
+                }
                 if (tooltip == null && nodesShown()) {
                     tooltip = ThaumcraftNodes.getHoveredTooltip();
                 }

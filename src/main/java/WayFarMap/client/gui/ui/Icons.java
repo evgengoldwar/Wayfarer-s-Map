@@ -235,6 +235,8 @@ public final class Icons {
         "#######" };
     public static final String[] SMALL_PERSON = { "..###..", "..###..", "...#...", ".#####.", "...#...", "..#.#..",
         ".#...#." };
+    /** A cut diamond: items lying on the ground (the item radar). */
+    public static final String[] SMALL_DIAMOND = { ".#####.", "#.#.#.#", "#######", ".#####.", "..###..", "...#..." };
 
     /** Small icons (7x7) of the settings' sections. */
     public static final String[] SMALL_GLOBE = { "..###..", ".#.#.#.", "#..#..#", "#######", "#..#..#", ".#.#.#.",

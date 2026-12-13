@@ -36,6 +36,7 @@ import WayFarMap.client.map.LodTile;
 import WayFarMap.client.map.MapDimension;
 import WayFarMap.client.map.MapManager;
 import WayFarMap.client.map.MapRegion;
+import WayFarMap.client.waypoint.WaypointRenderer;
 
 /** Shared drawing code of the minimap and the fullscreen map. */
 public final class MapDrawer {
@@ -779,6 +780,216 @@ public final class MapDrawer {
         GL11.glColor4f(1f, 1f, 1f, 1f);
     }
 
+    /** Color of experience orbs on the maps. */
+    static final int XP_COLOR = 0xFFB8F040;
+    /** Item icons are this much of a mob icon's size: a little smaller, so mobs stand out over them. */
+    private static final float ITEM_ICON_SHARE = 0.85f;
+
+    /** The item under the mouse on the world map this frame, or null. */
+    private static ItemRadar.Drop hoveredItem;
+    private static double hoveredDistance;
+
+    /** Forgets the item under the mouse: called before the world map draws a frame. */
+    public static void clearHoveredItem() {
+        hoveredItem = null;
+    }
+
+    /**
+     * The item radar on a flat map: the items lying on the ground near the player, under the mobs. A mouse position
+     * outside the map (the minimap: -1) finds no item under it.
+     */
+    public static void drawItems(Minecraft mc, double centerX, double centerZ, double scale, int x, int y, int width,
+        int height, float baseSize, int mouseX, int mouseY) {
+        drawItems(
+            mc,
+            (px, py,
+                pz) -> new double[] { x + width / 2.0 + (px - centerX) * scale,
+                    y + height / 2.0 + (pz - centerZ) * scale },
+            scale,
+            x,
+            y,
+            width,
+            height,
+            baseSize,
+            mouseX,
+            mouseY);
+    }
+
+    /**
+     * The item radar on any map ({@code screen}: where a world point lands, the 3D map too): each item as its icon
+     * with how many there are, fading with height like the mobs, blinking when it is about to vanish. The nearest ones
+     * get an icon, the rest a dot.
+     */
+    public static void drawItems(Minecraft mc, Projection screen, double scale, int x, int y, int width, int height,
+        float baseSize, int mouseX, int mouseY) {
+        if (!Config.items(minimapPass) || mc.thePlayer == null) {
+            return;
+        }
+        List<ItemRadar.Drop> drops = ItemRadar.drops(mc);
+        if (drops.isEmpty()) {
+            return;
+        }
+        double playerX = mc.thePlayer.posX, playerY = mc.thePlayer.posY, playerZ = mc.thePlayer.posZ;
+        // Far ones first, so near ones end up on top; only the nearest get an icon.
+        List<ItemRadar.Drop> shown = new ArrayList<>(drops);
+        shown.sort(
+            (a, b) -> Double.compare(
+                (b.x - playerX) * (b.x - playerX) + (b.z - playerZ) * (b.z - playerZ),
+                (a.x - playerX) * (a.x - playerX) + (a.z - playerZ) * (a.z - playerZ)));
+        int firstIcon = Math.max(0, shown.size() - Config.entityIconLimit);
+        float zoomFactor = (float) Math.max(0.5, Math.min(1.0, Math.pow(scale, 0.4)));
+        // Sized like the mobs' icons (drawEntities, with their size setting), a little smaller.
+        float share = ITEM_ICON_SHARE * Config.mobIconScale / 100f * Config.itemIconScale / 100f;
+        float base = (baseSize + 2f) * share;
+        float iconSize = Math.max(4f, base * zoomFactor);
+        iconSize = Math.max(iconSize, (float) Math.min(scale * share, base * ZOOM_GROWTH));
+        float textScale = Math.max(0.4f, Math.min(1f, iconSize / 12f));
+        float half = iconSize / 2f;
+        long millis = System.currentTimeMillis();
+        FontRenderer font = mc.fontRenderer;
+        // The orbs are drawn in whichever winding: no face culling, and the state given back after.
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        for (int i = 0; i < shown.size(); i++) {
+            ItemRadar.Drop drop = shown.get(i);
+            double[] at = screen.toScreen(drop.x, drop.y, drop.z);
+            double sx = at[0], sy = at[1];
+            if (sx < x + 2 || sy < y + 2 || sx > x + width - 2 || sy > y + height - 2) {
+                continue;
+            }
+            float alpha = heightAlpha(drop.y, playerY);
+            if (alpha <= 0f) {
+                continue;
+            }
+            alpha *= blink(drop, millis);
+            boolean icon = i >= firstIcon && sx >= x + half
+                && sy >= y + half
+                && sx <= x + width - half
+                && sy <= y + height - half;
+            if (!icon) {
+                drawDot(sx, sy, 1f, withAlpha(drop.isXp() ? XP_COLOR : 0xFFFFFFFF, alpha), alpha);
+            } else {
+                pushUpright(sx, sy);
+                if (drop.isXp()) {
+                    drawXpOrb(sx, sy, half * 0.6f, alpha);
+                } else if (!WaypointRenderer.drawMapItem(drop.stack, sx, sy, iconSize, alpha)) {
+                    drawDot(sx, sy, 1f, withAlpha(0xFFFFFFFF, alpha), alpha);
+                }
+                if (drop.count > 1) {
+                    drawCount(font, countText(drop.count), sx + half, sy + half, textScale, alpha);
+                }
+                GL11.glPopMatrix();
+            }
+            if (mouseX >= 0 && mouseY >= 0) {
+                double reach = Math.max(icon ? half : 0, 3);
+                double dx = mouseX - sx, dy = mouseY - sy;
+                double distance = dx * dx + dy * dy;
+                if (Math.abs(dx) <= reach && Math.abs(dy) <= reach
+                    && (hoveredItem == null || distance < hoveredDistance)) {
+                    hoveredItem = drop;
+                    hoveredDistance = distance;
+                }
+            }
+        }
+        GL11.glPopAttrib();
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+    }
+
+    /** Opacity of an item about to vanish: it blinks, quicker in its last seconds. */
+    private static float blink(ItemRadar.Drop drop, long millis) {
+        if (!Config.itemDespawnBlink || drop.ticksLeft >= ItemRadar.BLINK_TICKS) {
+            return 1f;
+        }
+        double period = drop.ticksLeft < ItemRadar.BLINK_TICKS / 5 ? 400.0 : 1000.0;
+        double wave = 0.5 + 0.5 * Math.cos(millis % (long) period / period * Math.PI * 2);
+        return (float) (0.3 + 0.7 * wave);
+    }
+
+    /** An experience orb: a green round dot with a darker edge. */
+    private static void drawXpOrb(double sx, double sy, float radius, float alpha) {
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        Tessellator tessellator = Tessellator.instance;
+        for (int layer = 0; layer < 2; layer++) {
+            double r = layer == 0 ? radius + 1 : radius;
+            int color = withAlpha(layer == 0 ? 0xFF2A4A10 : XP_COLOR, alpha);
+            tessellator.startDrawing(GL11.GL_TRIANGLE_FAN);
+            tessellator.setColorRGBA_I(color & 0xFFFFFF, (color >>> 24) & 0xFF);
+            tessellator.addVertex(sx, sy, 0);
+            for (int k = 0; k <= 16; k++) {
+                double a = -k * Math.PI * 2 / 16;
+                tessellator.addVertex(sx + Math.cos(a) * r, sy + Math.sin(a) * r, 0);
+            }
+            tessellator.draw();
+        }
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+    }
+
+    /** The count of a pile, short: 64, 1.2k, 35k. */
+    static String countText(int count) {
+        if (count < 1000) {
+            return Integer.toString(count);
+        }
+        if (count < 10_000) {
+            return String.format(Locale.ROOT, "%.1fk", count / 1000.0);
+        }
+        return count / 1000 + "k";
+    }
+
+    /** The count at an icon's bottom right corner, as in an inventory slot. */
+    private static void drawCount(FontRenderer font, String text, double right, double bottom, float textScale,
+        float alpha) {
+        GL11.glPushMatrix();
+        GL11.glTranslated(right, bottom, 0);
+        GL11.glScalef(textScale, textScale, 1f);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        int a = Math.max(8, Math.round(alpha * 255));
+        font.drawStringWithShadow(text, -font.getStringWidth(text) + 1, -font.FONT_HEIGHT + 2, a << 24 | 0xFFFFFF);
+        GL11.glPopMatrix();
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+    }
+
+    /** Tooltip of the item under the mouse on the world map, or null if there is none. */
+    public static List<String> hoveredItemTooltip() {
+        ItemRadar.Drop drop = hoveredItem;
+        if (drop == null) {
+            return null;
+        }
+        List<String> lines = new ArrayList<>();
+        String name;
+        if (drop.isXp()) {
+            name = Lang.format("wayfarmap.items.xp", drop.count);
+        } else {
+            String display;
+            try {
+                display = drop.stack.getDisplayName();
+            } catch (RuntimeException e) {
+                display = String.valueOf(drop.stack.getItem());
+            }
+            name = drop.count > 1 ? display + " \u00d7" + drop.count : display;
+        }
+        lines.add(name);
+        lines.add(
+            "\u00a77" + Lang.format(
+                "wayfarmap.items.at",
+                MathHelper.floor_double(drop.x),
+                MathHelper.floor_double(drop.y),
+                MathHelper.floor_double(drop.z)));
+        if (drop.ticksLeft < ItemRadar.BLINK_TICKS * 3) {
+            int seconds = drop.ticksLeft / 20;
+            lines.add(
+                (drop.ticksLeft < ItemRadar.BLINK_TICKS ? "\u00a7c" : "\u00a77") + Lang.format(
+                    "wayfarmap.items.vanishes",
+                    seconds / 60 + ":" + String.format(Locale.ROOT, "%02d", seconds % 60)));
+        }
+        return lines;
+    }
+
     private static double distanceSq(EntityLivingBase entity, double x, double z) {
         double dx = entity.posX - x, dz = entity.posZ - z;
         return dx * dx + dz * dz;
@@ -790,7 +1001,12 @@ public final class MapDrawer {
      * (those above used to stay in full and vanish at once at the range).
      */
     private static float heightAlpha(EntityLivingBase entity, double playerY) {
-        double away = Math.abs(playerY - entity.posY) - FADE_START;
+        return heightAlpha(entity.posY, playerY);
+    }
+
+    /** Same for anything at height {@code y}. */
+    private static float heightAlpha(double y, double playerY) {
+        double away = Math.abs(playerY - y) - FADE_START;
         if (away <= 0) {
             return 1f;
         }

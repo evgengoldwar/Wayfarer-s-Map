@@ -389,6 +389,29 @@ public class WaypointRenderer {
     }
 
     /**
+     * Draws an item icon on a map (the item radar): its picture, taken later while the HUD is drawn (not here, inside
+     * the minimap's own buffer), or its flat icon until then.
+     *
+     * @return false if the item has no icon at all
+     */
+    public static boolean drawMapItem(ItemStack stack, double centerX, double centerY, float size, float alpha) {
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        boolean drawn;
+        try {
+            drawn = drawFlatItem(stack, (float) centerX, (float) centerY, size, alpha);
+        } finally {
+            GL11.glPopAttrib();
+        }
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+        return drawn;
+    }
+
+    /**
      * Draws the item's icon as a flat textured square centered on (0-based) {@code centerX}/{@code centerY} in the
      * current coordinate space. Unlike the GUI item renderer this works in any 3D transform.
      *

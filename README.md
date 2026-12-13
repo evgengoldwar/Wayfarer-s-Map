@@ -40,6 +40,7 @@ It is **client-side**: the map is built from the chunks your client loads, so it
 - **Other dimensions** — browse any saved dimension without going there (Nether coordinates are converted 1:8).
 - **Search** — in biome, ore or fluid view, type to grey out everything else and outline the matches.
 - **Players & mobs** — the flat map and minimap show supplied or generated mob icons with outlines that follow their silhouettes. The colors indicate the mob's category, with filters per category.
+- **Item radar** (off by default, in the Mobs menu) — items lying on the ground near you, such as what you missed clearing out an ore vein: same-kind piles as one icon with their count, fading with height like mobs, blinking before they vanish, junk (cobblestone, dirt…) hidden, experience orbs as green dots.
 - **Chunk grid**, **right-click teleport** (when you have `/tp` permission) and a built-in **help screen** (`?` on the map).
 
 ### 🧊 3D map
@@ -144,7 +145,7 @@ All keys can be rebound in **Options → Controls → Wayfarer's Map**.
 
 <br>
 
-Map view (2D, 2D without plants, topography, biomes) · ore veins · underground fluids · claims · power failures · Thaumcraft nodes · AE2 wireless coverage · wireless chargers · drone centres · mob protection · flight · Opis chunk update times · Opis loaded chunks · chunk grid · hostile / neutral / ambient / friendly mobs · pets · players · lighting (auto / day / night).
+Map view (2D, 2D without plants, topography, biomes) · ore veins · underground fluids · claims · power failures · Thaumcraft nodes · AE2 wireless coverage · wireless chargers · drone centres · mob protection · flight · Opis chunk update times · Opis loaded chunks · chunk grid · hostile / neutral / ambient / friendly mobs · pets · players · items on the ground · lighting (auto / day / night).
 
 Each of them also has a **minimap-only** key, under *Wayfarer's Map: Minimap*: pressing one gives that part of the minimap its own setting, apart from the world map.
 
