@@ -156,91 +156,125 @@ public final class UpdateChecker {
         return value == null || value.isJsonNull() ? null : value.getAsString();
     }
 
-    /** The message: a title line, then the versions and the buttons when a new one is out. */
+    /**
+     * The message, short: one line when this is the latest version or a test build, two when a new one is out (the
+     * versions and the buttons). Versions are shown by their numbers; the whole build name is in the tooltip.
+     */
     private void tell(Minecraft mc) {
         String installed = Tags.VERSION;
-        int compared = compare(installed, latest);
-        if (compared >= 0 && Config.updateCheck != ALWAYS) {
-            return;
-        }
-        if (compared == 0) {
+        String base = numbersOf(installed), newest = numbersOf(latest);
+        String suffix = buildOf(installed);
+        int compared = compare(base, newest);
+        if (compared < 0) {
             say(
                 mc,
-                title().appendSibling(
-                    colored(
-                        "✔ " + Lang.format("wayfarmap.update.latest", EnumChatFormatting.WHITE + installed),
-                        EnumChatFormatting.GREEN)));
+                prefix().appendSibling(colored("\u2191 ", EnumChatFormatting.GOLD))
+                    .appendSibling(colored(Lang.format("wayfarmap.update.available") + " ", EnumChatFormatting.GOLD))
+                    .appendSibling(bold(newest, EnumChatFormatting.GREEN)));
+            IChatComponent line = new ChatComponentText("   ")
+                .appendSibling(
+                    withHover(
+                        colored(base, EnumChatFormatting.RED),
+                        Lang.format("wayfarmap.update.installed") + " " + installed))
+                .appendSibling(colored(" \u2192 ", EnumChatFormatting.DARK_GRAY))
+                .appendSibling(
+                    withHover(
+                        colored(newest, EnumChatFormatting.GREEN),
+                        Lang.format("wayfarmap.update.new") + " " + latest))
+                .appendSibling(new ChatComponentText("   "))
+                .appendSibling(
+                    button(
+                        Lang.format("wayfarmap.update.download"),
+                        EnumChatFormatting.GREEN,
+                        downloadUrl,
+                        Lang.format("wayfarmap.update.download.hover", newest)))
+                .appendSibling(new ChatComponentText(" "))
+                .appendSibling(
+                    button(
+                        Lang.format("wayfarmap.update.notes"),
+                        EnumChatFormatting.AQUA,
+                        releaseUrl,
+                        Lang.format("wayfarmap.update.notes.hover")));
+            say(mc, line);
             return;
         }
-        if (compared > 0) {
-            // A build newer than the release: made from the sources.
-            say(
-                mc,
-                title().appendSibling(
-                    colored(
-                        Lang.format(
-                            "wayfarmap.update.dev",
-                            EnumChatFormatting.WHITE + installed + EnumChatFormatting.YELLOW,
-                            EnumChatFormatting.WHITE + latest + EnumChatFormatting.YELLOW),
-                        EnumChatFormatting.YELLOW)));
+        if (Config.updateCheck != ALWAYS) {
             return;
         }
-        say(mc, rule());
+        String details = Lang.format("wayfarmap.update.full", installed) + "\n"
+            + Lang.format("wayfarmap.update.release", latest);
+        if (!suffix.isEmpty() || compared > 0) {
+            // Built from the sources: a branch or commits after the release.
+            IChatComponent message = prefix().appendSibling(colored("\u2699 ", EnumChatFormatting.YELLOW))
+                .appendSibling(colored(Lang.format("wayfarmap.update.dev") + " ", EnumChatFormatting.YELLOW))
+                .appendSibling(withHover(colored(base, EnumChatFormatting.WHITE), details));
+            if (!suffix.isEmpty()) {
+                message.appendSibling(withHover(colored(" (" + suffix + ")", EnumChatFormatting.DARK_GRAY), details));
+            }
+            say(mc, message);
+            return;
+        }
         say(
             mc,
-            title().appendSibling(
-                new ChatComponentText("↑ " + Lang.format("wayfarmap.update.available")).setChatStyle(
-                    new ChatStyle().setColor(EnumChatFormatting.GOLD)
-                        .setBold(true))));
-        IChatComponent versions = colored(
-            "  " + Lang.format("wayfarmap.update.installed") + " ",
-            EnumChatFormatting.GRAY).appendSibling(colored(installed, EnumChatFormatting.RED))
-                .appendSibling(colored("  →  ", EnumChatFormatting.DARK_GRAY))
-                .appendSibling(colored(Lang.format("wayfarmap.update.new") + " ", EnumChatFormatting.GRAY))
-                .appendSibling(
-                    colored(latest, EnumChatFormatting.GREEN).setChatStyle(
-                        new ChatStyle().setColor(EnumChatFormatting.GREEN)
-                            .setBold(true)));
-        say(mc, versions);
-        IChatComponent buttons = new ChatComponentText("  ")
-            .appendSibling(
-                button(
-                    "↓ " + Lang.format("wayfarmap.update.download", latest),
-                    EnumChatFormatting.GREEN,
-                    downloadUrl,
-                    Lang.format("wayfarmap.update.download.hover", latest)))
-            .appendSibling(new ChatComponentText("  "))
-            .appendSibling(
-                button(
-                    Lang.format("wayfarmap.update.notes"),
-                    EnumChatFormatting.AQUA,
-                    releaseUrl,
-                    Lang.format("wayfarmap.update.notes.hover")));
-        say(mc, buttons);
-        say(mc, rule());
+            prefix().appendSibling(colored("\u2714 ", EnumChatFormatting.GREEN))
+                .appendSibling(colored(Lang.format("wayfarmap.update.version") + " ", EnumChatFormatting.GRAY))
+                .appendSibling(withHover(colored(base, EnumChatFormatting.WHITE), details))
+                .appendSibling(colored(" \u2014 " + Lang.format("wayfarmap.update.latest"), EnumChatFormatting.GREEN)));
     }
 
-    /** "Wayfarer's Map »" in front of the message. */
-    private static IChatComponent title() {
-        return new ChatComponentText("")
-            .appendSibling(
-                new ChatComponentText("Wayfarer's Map").setChatStyle(
-                    new ChatStyle().setColor(EnumChatFormatting.AQUA)
-                        .setBold(true)))
-            .appendSibling(colored(" » ", EnumChatFormatting.DARK_GRAY));
+    /** "[Wayfarer's Map] " in front of the message. */
+    private static IChatComponent prefix() {
+        return colored("[", EnumChatFormatting.DARK_GRAY)
+            .appendSibling(colored("Wayfarer's Map", EnumChatFormatting.AQUA))
+            .appendSibling(colored("] ", EnumChatFormatting.DARK_GRAY));
     }
 
-    /** A thin line around the message. */
-    private static IChatComponent rule() {
-        return new ChatComponentText("                                                  ").setChatStyle(
-            new ChatStyle().setColor(EnumChatFormatting.DARK_GRAY)
-                .setStrikethrough(true));
+    private static IChatComponent bold(String text, EnumChatFormatting color) {
+        return new ChatComponentText(text).setChatStyle(
+            new ChatStyle().setColor(color)
+                .setBold(true));
     }
+
+    /** The text with a tooltip. */
+    private static IChatComponent withHover(IChatComponent text, String hover) {
+        text.getChatStyle()
+            .setChatHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, colored(hover, EnumChatFormatting.GRAY)));
+        return text;
+    }
+
+    /** The numbers of a version: "0.0.27" of "0.0.27-setup.6+b88efcf4ef". */
+    static String numbersOf(String version) {
+        Matcher matcher = NUMBERS.matcher(version == null ? "" : version);
+        return matcher.find() ? matcher.group(1) : String.valueOf(version);
+    }
+
+    /**
+     * What a build adds to its version, short: "setup +6" of "0.0.27-setup.6+b88efcf4ef" (the branch and the commits
+     * after the release); empty for a release.
+     */
+    static String buildOf(String version) {
+        if (version == null) {
+            return "";
+        }
+        Matcher matcher = NUMBERS.matcher(version);
+        if (!matcher.find()) {
+            return "";
+        }
+        String rest = version.substring(matcher.end());
+        int plus = rest.indexOf('+');
+        String pre = (plus >= 0 ? rest.substring(0, plus) : rest).replaceAll("^[-.]+", "");
+        if (pre.isEmpty()) {
+            return plus >= 0 ? rest.substring(plus + 1) : "";
+        }
+        Matcher commits = BRANCH_COMMITS.matcher(pre);
+        return commits.matches() ? commits.group(1) + " +" + commits.group(2) : pre;
+    }
+
+    private static final Pattern BRANCH_COMMITS = Pattern.compile("(.+)\\.(\\d+)");
 
     /** "[text]" that opens {@code url} when clicked, with a tooltip. */
     private static IChatComponent button(String text, EnumChatFormatting color, String url, String hover) {
         ChatStyle style = new ChatStyle().setColor(color)
-            .setBold(true)
             .setChatClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
             .setChatHoverEvent(
                 new HoverEvent(
