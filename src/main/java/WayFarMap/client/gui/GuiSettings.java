@@ -1549,7 +1549,19 @@ public class GuiSettings extends ScaledScreen {
         int blockHeight = size + (lines.isEmpty() ? 0 : Config.minimapTextGap + lines.size() * lineHeight - 3);
         int mapX = x0 + (x1 - x0) * 2 / 5 - size / 2;
         int mapY = y0 + (y1 - y0 - blockHeight) / 2;
-        drawPreviewMap(mapX, mapY, size);
+        if (Config.minimapShape == Config.SHAPE_DIORAMA) {
+            // No world loaded: tilt the sample land like the real cutout.
+            GL11.glPushMatrix();
+            GL11.glTranslated(mapX + size / 2.0, mapY + size / 2.0, 0);
+            GL11.glScaled(0.74, 0.42, 1);
+            GL11.glRotatef(24, 0, 0, 1);
+            GL11.glTranslated(-size / 2.0, -size / 2.0, 0);
+            Theme.fill(0, 0, size, size + 5, 0xFF675846);
+            drawPreviewMap(0, 0, size);
+            GL11.glPopMatrix();
+        } else {
+            drawPreviewMap(mapX, mapY, size);
+        }
         int textY = mapY + size + Config.minimapTextGap;
         for (String line : lines) {
             // At the size and with the room from the map the minimap has.
@@ -1575,7 +1587,7 @@ public class GuiSettings extends ScaledScreen {
             if (Config.minimapFrame) {
                 fillRing(centerX, centerY, half, half + line, frameColor);
             }
-        } else if (Config.minimapFrame) {
+        } else if (Config.minimapFrame && Config.minimapShape != Config.SHAPE_DIORAMA) {
             frameBand(x - line, y - line, x + size + line, y + size + line, line, frameColor);
         }
 
@@ -1842,7 +1854,7 @@ public class GuiSettings extends ScaledScreen {
             return Lang.format(((Config.BoolOption) option).defaultValue ? "options.on" : "options.off");
         } else if (option instanceof Config.ChoiceOption) {
             Config.ChoiceOption choice = (Config.ChoiceOption) option;
-            return Lang.format(option.langKey() + "." + choice.values[choice.defaultValue]);
+            return choiceText(choice, choice.defaultValue);
         } else if (option instanceof Config.IntOption) {
             return intText((Config.IntOption) option, ((Config.IntOption) option).defaultValue);
         } else if (option instanceof Config.DoubleOption) {
@@ -1886,6 +1898,10 @@ public class GuiSettings extends ScaledScreen {
         if (Config.isTheme(choice)) {
             // Themes added by a resource pack or the CustomThemes folder have names of their own.
             return Theme.displayName(value);
+        }
+        if (Config.minimapShape == Config.SHAPE_DIORAMA && Config.CATEGORY_MINIMAP.equals(choice.category)
+            && "zoomLevel".equals(choice.key)) {
+            return MinimapRenderer.dioramaZoomText(value);
         }
         return Lang.format(choice.langKey() + "." + choice.values[value]);
     }

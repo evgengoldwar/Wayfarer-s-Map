@@ -7,9 +7,9 @@ import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
 
 import WayFarMap.client.InspectCommand;
-import WayFarMap.client.IsoEntityDrawer;
 import WayFarMap.client.KeyHandler;
 import WayFarMap.client.Lang;
+import WayFarMap.client.MapModelRenderer;
 import WayFarMap.client.MinimapRenderer;
 import WayFarMap.client.MobIconDump;
 import WayFarMap.client.MobMapIcons;
@@ -153,7 +153,7 @@ public class ClientProxy extends CommonProxy {
         ClientCommandHandler.instance.registerCommand(new MobTextureDump());
         ClientCommandHandler.instance.registerCommand(new MobTextureDump(true));
 
-        MinecraftForge.EVENT_BUS.register(new IsoEntityDrawer.NameTags());
+        MinecraftForge.EVENT_BUS.register(new MapModelRenderer.NameTags());
         MinecraftForge.EVENT_BUS.register(new MinimapRenderer());
         MinecraftForge.EVENT_BUS.register(new WaypointRenderer());
     }

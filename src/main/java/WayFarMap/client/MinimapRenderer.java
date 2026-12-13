@@ -173,7 +173,7 @@ public class MinimapRenderer {
         List<String> lines = lines(mc);
         shownLines = lines.size();
         int size = Config.minimapSize;
-        int frame = Config.minimapFrame ? Config.minimapFrameWidth : 0;
+        int frame = Config.minimapFrame && Config.minimapShape != Config.SHAPE_DIORAMA ? Config.minimapFrameWidth : 0;
         double textWidth = 0;
         for (String line : lines) {
             textWidth = Math.max(textWidth, mc.fontRenderer.getStringWidth(line) * Config.minimapTextScale);
@@ -231,6 +231,10 @@ public class MinimapRenderer {
 
     /** The map the minimap shows: the world map's, without plants when that one is. */
     private static MapDimension shownDimension() {
+        if (Config.minimapShape == Config.SHAPE_DIORAMA) {
+            // Only the surface has height data. Biome IDs and topographic flags are not heights.
+            return MapManager.INSTANCE.getSurfaceMap();
+        }
         MapDimension dimension = MapManager.INSTANCE.getDimension(true);
         if (dimension != null && (!Config.showPlants(true) || Topography.isShown(true))
             && dimension.plantless() != null) {
@@ -251,7 +255,8 @@ public class MinimapRenderer {
             lines.add(blockX + ", " + MathHelper.floor_double(player.boundingBox.minY) + ", " + blockZ);
         }
         int caveLayer = MapManager.INSTANCE.getActiveCaveLayer();
-        if (caveLayer >= 0 && Config.displayMode(true) == Config.DISPLAY_BLOCKS) {
+        if (caveLayer >= 0 && (Config.minimapShape == Config.SHAPE_DIORAMA
+            || Config.displayMode(true) == Config.DISPLAY_BLOCKS)) {
             lines.add(Lang.format("wayfarmap.gui.cave_layer", caveLayer * 16, caveLayer * 16 + 15));
         }
         if (Config.minimapShowBiome) {
@@ -273,6 +278,7 @@ public class MinimapRenderer {
 
         int size = Config.minimapSize;
         int zoom = Math.max(0, Math.min(Config.MINIMAP_ZOOMS.length - 1, Config.minimapZoom));
+        boolean diorama = Config.minimapShape == Config.SHAPE_DIORAMA;
         double scale = easedScale(Config.MINIMAP_ZOOMS[zoom]);
         if (zoom != labelZoom) {
             // Not on the first frame: the minimap only just appeared, nothing was changed.
@@ -282,11 +288,49 @@ public class MinimapRenderer {
         boolean round = Config.minimapShape == Config.SHAPE_ROUND;
         float yaw = player.prevRotationYaw + (player.rotationYaw - player.prevRotationYaw) * partialTicks;
         // Turning with the player: the view direction (yaw + 90 degrees on the map) ends up pointing up.
-        float rotation = Config.minimapRotate ? MathHelper.wrapAngleTo180_float(-180f - yaw) : 0f;
+        float rotation = Config.minimapRotate ? MathHelper.wrapAngleTo180_float(-180f - yaw)
+            : diorama ? DioramaRenderer.AZIMUTH : 0f;
         double half = size / 2.0;
         double centerX = x + half, centerY = y + half;
 
         GL11.glPushMatrix();
+        if (diorama) {
+            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        }
+        try {
+            if (diorama) {
+                GL11.glDepthMask(true);
+                GL11.glColorMask(true, true, true, true);
+                GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            } else {
+                drawFrame(x, y, size, half, centerX, centerY, round);
+            }
+            Runnable contents = diorama
+                ? () -> DioramaRenderer.draw(mc, dimension, px, pz, zoom, rotation, partialTicks)
+                : () -> drawLayers(mc, dimension, px, pz, scale, size, rotation, partialTicks, pixelsPerUnit);
+            drawContents(mc, x, y, size, pixelsPerUnit, screenLeft, screenTop, preview, round, diorama, contents);
+            if (!diorama) {
+                if (Config.waypointsOnMinimap) {
+                    drawWaypoints(mc, px, pz, scale, x, y, size, round, rotation);
+                }
+                MapDrawer.drawPlayerArrow(centerX, centerY, yaw + rotation, 3.5f);
+            }
+            if (Config.minimapCompass) {
+                drawCompass(mc.fontRenderer, centerX, centerY, half, round, rotation);
+            }
+            drawZoomLabel(mc.fontRenderer, x, y, size, zoom);
+            drawLines(mc.fontRenderer, lines, x + half, y + size + Config.minimapTextGap, 1);
+        } finally {
+            if (diorama) {
+                GL11.glPopAttrib();
+            } else {
+                GL11.glColor4f(1f, 1f, 1f, 1f);
+            }
+            GL11.glPopMatrix();
+        }
+    }
+
+    private static void drawFrame(int x, int y, int size, double half, double centerX, double centerY, boolean round) {
         // The frame: a line of its color right around the map, as see-through and thick as it is set.
         float opacity = Config.minimapFrameOpacity / 100f;
         int frameColor = Math.round(255 * opacity) << 24 | Config.minimapFrameColor;
@@ -315,7 +359,10 @@ public class MinimapRenderer {
             }
             Gui.drawRect(x, y, x + size, y + size, 0xFF0C0E11);
         }
+    }
 
+    private static void drawContents(Minecraft mc, int x, int y, int size, double pixelsPerUnit, double screenLeft,
+        double screenTop, boolean preview, boolean round, boolean diorama, Runnable contents) {
         // The map is drawn into an offscreen buffer the size of the minimap, which cuts it exactly to the square
         // (a turned map sticks out otherwise), and the buffer is then put on screen as a square or a circle.
         // With a depth buffer: overlapping coverage circles are filled once through it (see CoverageDrawer).
@@ -348,7 +395,7 @@ public class MinimapRenderer {
             boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             try {
-                drawLayers(mc, dimension, px, pz, scale, size, rotation, partialTicks, pixelsPerUnit);
+                contents.run();
             } finally {
                 if (depthTest) {
                     GL11.glEnable(GL11.GL_DEPTH_TEST);
@@ -360,7 +407,12 @@ public class MinimapRenderer {
                 mc.getFramebuffer()
                     .bindFramebuffer(true);
             }
-            drawBuffer(buffer, x, y, size, round);
+            if (diorama) {
+                GL11.glDisable(GL11.GL_LIGHTING);
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                GL11.glDisable(GL11.GL_CULL_FACE);
+            }
+            drawBuffer(buffer, x, y, size, round, diorama);
         } else {
             // Offscreen buffers are off in the video settings: cut to the square only.
             GL11.glPushMatrix();
@@ -372,28 +424,28 @@ public class MinimapRenderer {
                 mc.displayHeight - (int) Math.round(screenTop) - pixels,
                 pixels,
                 pixels);
+            if (diorama) {
+                GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            }
             try {
-                drawLayers(mc, dimension, px, pz, scale, size, rotation, partialTicks, pixelsPerUnit);
+                contents.run();
             } finally {
+                if (diorama) {
+                    // Without FBOs, only clear depth in the minimap's own scissor.
+                    GL11.glEnable(GL11.GL_SCISSOR_TEST);
+                    GL11.glDepthMask(true);
+                    GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+                }
                 GL11.glDisable(GL11.GL_SCISSOR_TEST);
                 GL11.glPopMatrix();
             }
         }
+    }
 
-        if (Config.waypointsOnMinimap) {
-            drawWaypoints(mc, px, pz, scale, x, y, size, round, rotation);
-        }
-        MapDrawer.drawPlayerArrow(centerX, centerY, yaw + rotation, 3.5f);
-        if (Config.minimapCompass) {
-            drawCompass(mc.fontRenderer, centerX, centerY, half, round, rotation);
-        }
-
-        drawZoomLabel(mc.fontRenderer, x, y, size, Config.MINIMAP_ZOOMS[zoom]);
-
-        drawLines(mc.fontRenderer, lines, x + size / 2.0, y + size + Config.minimapTextGap, 1);
-
-        GL11.glColor4f(1f, 1f, 1f, 1f);
-        GL11.glPopMatrix();
+    /** The diorama's zoom labels are block counts, independent of the GUI size. */
+    public static String dioramaZoomText(int zoom) {
+        int width = DioramaRenderer.WIDTHS[zoom];
+        return width + "×" + width;
     }
 
     /**
@@ -430,13 +482,15 @@ public class MinimapRenderer {
     }
 
     /** For a moment after the zoom changes: the new zoom ("1:4", "2:1") at the bottom of the minimap, fading out. */
-    private static void drawZoomLabel(FontRenderer font, int x, int y, int size, double scale) {
+    private static void drawZoomLabel(FontRenderer font, int x, int y, int size, int zoom) {
         long shown = System.currentTimeMillis() - zoomChangedAt;
         if (shown >= ZOOM_LABEL_MS) {
             return;
         }
         double fade = Math.min(1, (ZOOM_LABEL_MS - shown) / (double) ZOOM_LABEL_FADE_MS);
-        String text = scale >= 1 ? Math.round(scale) + ":1" : "1:" + Math.round(1 / scale);
+        double scale = Config.MINIMAP_ZOOMS[zoom];
+        String text = Config.minimapShape == Config.SHAPE_DIORAMA ? dioramaZoomText(zoom)
+            : scale >= 1 ? Math.round(scale) + ":1" : "1:" + Math.round(1 / scale);
         int textWidth = font.getStringWidth(text);
         int left = x + (size - textWidth) / 2 - 4, top = y + size - 16;
         int background = (int) Math.round(fade * 0xC0) << 24 | 0x101418;
@@ -607,10 +661,16 @@ public class MinimapRenderer {
     }
 
     /** Puts the offscreen buffer on screen as a square or a circle (its image is upside down, v = 0 at the bottom). */
-    private static void drawBuffer(Framebuffer buffer, int x, int y, int size, boolean round) {
+    private static void drawBuffer(Framebuffer buffer, int x, int y, int size, boolean round, boolean diorama) {
         GL11.glEnable(GL11.GL_TEXTURE_2D);
-        // The buffer's alpha is meaningless after blending into it; the map inside is opaque anyway.
-        GL11.glDisable(GL11.GL_BLEND);
+        if (diorama) {
+            // The empty corners of the terrain tile must show the game behind it.
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        } else {
+            // The flat map fills its background and doesn't preserve alpha.
+            GL11.glDisable(GL11.GL_BLEND);
+        }
         GL11.glColor4f(1f, 1f, 1f, 1f);
         buffer.bindFramebufferTexture();
         Tessellator tessellator = Tessellator.instance;
@@ -648,8 +708,13 @@ public class MinimapRenderer {
         double edge = half - 5 * scale;
         for (int i = 0; i < COMPASS_LETTERS.length; i++) {
             double[] direction = rotate(COMPASS_DIRECTIONS[i][0], COMPASS_DIRECTIONS[i][1], rotation);
-            // On a square the letter slides along the border, on a circle along the rim.
-            double reach = round ? edge : edge / Math.max(Math.abs(direction[0]), Math.abs(direction[1]));
+            // The diorama's compass follows its tilted plane. The flat map follows its square or circular rim.
+            double reach = edge;
+            if (Config.minimapShape == Config.SHAPE_DIORAMA) {
+                direction[1] *= DioramaRenderer.SIN;
+            } else if (!round) {
+                reach /= Math.max(Math.abs(direction[0]), Math.abs(direction[1]));
+            }
             String letter = COMPASS_LETTERS[i];
             // Placed at sub-pixel positions: rounding to GUI pixels made the letters jump while turning.
             GL11.glPushMatrix();

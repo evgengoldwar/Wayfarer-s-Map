@@ -103,7 +103,7 @@ public class Config {
     public static int minimapZoom = 3;
     public static boolean minimapShowCoordinates = true;
     public static boolean minimapShowBiome = true;
-    public static final int SHAPE_SQUARE = 0, SHAPE_ROUND = 1;
+    public static final int SHAPE_SQUARE = 0, SHAPE_ROUND = 1, SHAPE_DIORAMA = 2;
     public static int minimapShape = SHAPE_SQUARE;
     /** Turn the minimap with the player, so the view direction is always up. */
     public static boolean minimapRotate = false;
@@ -403,9 +403,9 @@ public class Config {
         choice(
             c,
             "shape",
-            "Minimap shape: 0 = square, 1 = round.",
+            "Minimap shape: 0 = square, 1 = round, 2 = local 3D diorama.",
             SHAPE_SQUARE,
-            new String[] { "square", "round" },
+            new String[] { "square", "round", "diorama" },
             () -> minimapShape,
             v -> minimapShape = v);
         choice(

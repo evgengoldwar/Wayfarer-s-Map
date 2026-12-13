@@ -31,7 +31,8 @@ It is **client-side**: the map is built from the chunks your client loads, so it
 
 ### 🧭 Minimap & world map
 
-- **Minimap** — terrain, player arrow, players and mobs, coordinates and biome. Square or round, optionally **rotating with your view** with N / E / S / W on its edge.
+- **Minimap** — terrain, player arrow, players and mobs, coordinates and biome. Choose a square, circle or **3D diorama**, optionally **rotating with your view** with N / E / S / W on its edge.
+- **3D diorama** — choose *Minimap → Shape → 3D diorama* to see a tilted cutout of the terrain with your model in the center. Zoom selects a square from 17 to 97 blocks across. The diorama uses surface heights and colors, sampling only loaded columns within the cutout if needed. It works with 3D map recording off. Up to 32 other models are drawn, prioritizing nearby players. Flat overlays and the frame apply to the square and circle.
 - **Fullscreen world map** (`M`) — drag to pan, scroll to zoom from **1:8 to 32:1** towards the cursor, `Space` to jump back to the player. It reopens exactly where you left it.
 - **JourneyMap-style shading** — colors come from the average of the block textures (resource packs and modded blocks included), tinted by biome, with relief shading, water depth and see-through glass.
 - **Four map modes** — 🟩 2D, 🧊 3D, ⛰️ Topography (height bands with contour lines) and 🌳 Biomes.
@@ -39,7 +40,7 @@ It is **client-side**: the map is built from the chunks your client loads, so it
 - **Day & night** — the map darkens with the game clock, and torches, lamps and lava glow warm. Can be locked to always day or always night.
 - **Other dimensions** — browse any saved dimension without going there (Nether coordinates are converted 1:8).
 - **Search** — in biome, ore or fluid view, type to grey out everything else and outline the matches.
-- **Players & mobs** — the flat map and minimap show supplied or generated mob icons with outlines that follow their silhouettes. The colors indicate the mob's category, with filters per category.
+- **Players & mobs** — the flat map and 2D minimap show supplied or generated mob icons with outlines that follow their silhouettes. The colors indicate the mob's category, with filters per category.
 - **Item radar** (off by default, in the Mobs menu) — items lying on the ground near you, such as what you missed clearing out an ore vein: same-kind piles as one icon with their count, fading with height like mobs, blinking before they vanish, junk (cobblestone, dirt…) hidden, experience orbs as green dots.
 - **Chunk grid**, **right-click teleport** (when you have `/tp` permission) and a built-in **help screen** (`?` on the map).
 
@@ -101,7 +102,7 @@ With the mod on the **server** together with **ServerUtilities**, every team sha
 - 🔄 Join a team and your whole explored map (all dimensions and cave layers) syncs in the background — and you receive the team's.
 - 🕒 Every chunk is timestamped, so the **most recently mapped** version always wins when maps merge.
 - 🌍 Dimensions your team explored are browsable right away — without visiting them.
-- 🧑‍🤝‍🧑 **Teammates are always visible** on the map and minimap, even far away or in another dimension; click one in the team list to jump to them.
+- 🧑‍🤝‍🧑 **Teammates are always visible** on the map and 2D minimap, even far away or in another dimension; click one in the team list to jump to them.
 - 🔒 Without a team, your map stays yours only. Servers without the mod keep working as before.
 
 ### `/wf chunkload`
