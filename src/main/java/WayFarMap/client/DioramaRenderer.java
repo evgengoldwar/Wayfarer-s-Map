@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.MathHelper;
-import net.minecraft.world.chunk.Chunk;
 
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -131,6 +130,12 @@ final class DioramaRenderer {
         } finally {
             GL11.glPopMatrix();
         }
+        collectModels();
+        if (!models.isEmpty()) {
+            // The terrain has already been drawn. Give the radar its own depth pass so tree crowns and
+            // foreground hills cannot erase a model. The non-FBO path scissors this clear to the minimap.
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+        }
         float yaw = mc.thePlayer.prevRotationYaw + (mc.thePlayer.rotationYaw - mc.thePlayer.prevRotationYaw) * partial;
         if (Config.playerMarkerShown) {
             // A small bearing at the player's feet stays legible when the model is only a few pixels tall.
@@ -149,7 +154,6 @@ final class DioramaRenderer {
         GL11.glEnable(GL11.GL_COLOR_MATERIAL);
         GL11.glEnable(GL11.GL_ALPHA_TEST);
         GL11.glAlphaFunc(GL11.GL_GREATER, 0.1f);
-        collectModels();
         for (EntityLivingBase entity : models) {
             drawEntity(entity, false);
         }
@@ -193,23 +197,16 @@ final class DioramaRenderer {
         GL11.glEnd();
     }
 
-    /** Visit only loaded chunk sections intersecting the tile. The player's model has a separate slot. */
+    /** Same client lists as the 3D world map. Reject positions outside this cutout before any chunk lookup. */
     private void collectModels() {
-        int low = Math.max(0, MathHelper.floor_double(py - Config.entityVerticalRange - 1) >> 4);
-        int high = Math.min(15, MathHelper.floor_double(py + Config.entityVerticalRange + 1) >> 4);
-        for (int cz = top >> 4; cz <= (top + side - 1) >> 4; cz++) {
-            for (int cx = left >> 4; cx <= (left + side - 1) >> 4; cx++) {
-                if (!ChunkScanner.isChunkReady(mc.theWorld, cx, cz)) {
-                    continue;
-                }
-                Chunk chunk = mc.theWorld.getChunkFromChunkCoords(cx, cz);
-                for (int section = low; section <= high; section++) {
-                    for (Object value : chunk.entityLists[section]) {
-                        if (value instanceof EntityLivingBase && value != mc.thePlayer) {
-                            consider((EntityLivingBase) value);
-                        }
-                    }
-                }
+        for (Object value : mc.theWorld.playerEntities) {
+            if (value instanceof EntityPlayer && value != mc.thePlayer) {
+                consider((EntityPlayer) value);
+            }
+        }
+        for (Object value : mc.theWorld.loadedEntityList) {
+            if (value instanceof EntityLivingBase && !(value instanceof EntityPlayer)) {
+                consider((EntityLivingBase) value);
             }
         }
     }
@@ -223,6 +220,11 @@ final class DioramaRenderer {
             || entity.isDead || entity.isInvisible() || entity.getHealth() <= 0 || BROKEN.contains(entity.getClass())) {
             return;
         }
+        // Skip expensive classification and chunk checks for mobs that cannot displace the last model.
+        double rank = priority(entity);
+        if (models.size() == MODEL_LIMIT && rank >= priority(models.get(MODEL_LIMIT - 1))) {
+            return;
+        }
         if (entity instanceof EntityPlayer) {
             if (!Config.otherPlayers(true) && !TeamMates.INSTANCE.isTeammate(entity.getUniqueID())) {
                 return;
@@ -230,21 +232,20 @@ final class DioramaRenderer {
         } else if (MapDrawer.entityColor(entity) == 0) {
             return;
         }
-        int index = (MathHelper.floor_double(z) - top) * side + MathHelper.floor_double(x) - left;
-        if (!MESH.visible(index, y, entity.height)) {
+        int blockX = MathHelper.floor_double(x), blockZ = MathHelper.floor_double(z);
+        int index = (blockZ - top) * side + blockX - left;
+        if (!MESH.visible(index, y, entity.height)
+            || !ChunkScanner.isChunkReady(mc.theWorld, blockX >> 4, blockZ >> 4)) {
             return;
         }
-        // A farm can contain hundreds of mobs. Keep nearby players first, then the nearest mobs.
-        double rank = priority(entity);
+        // Keep nearby players first, then the nearest mobs.
         int pos = models.size();
         while (pos > 0 && rank < priority(models.get(pos - 1))) {
             pos--;
         }
-        if (pos < MODEL_LIMIT) {
-            models.add(pos, entity);
-            if (models.size() > MODEL_LIMIT) {
-                models.remove(MODEL_LIMIT);
-            }
+        models.add(pos, entity);
+        if (models.size() > MODEL_LIMIT) {
+            models.remove(MODEL_LIMIT);
         }
     }
 
@@ -257,8 +258,11 @@ final class DioramaRenderer {
         if (entity == mc.thePlayer) {
             return playerScale;
         }
-        double minimum = playerScale * (entity instanceof EntityPlayer ? 0.75 : 0.6);
-        return (float) Math.max(scale, minimum / Math.max(1, Math.max(entity.height, entity.width) / 2));
+        // Keep small animals recognizable at HUD size without enlarging already large creatures.
+        double extent = Math.max(entity.height, entity.width);
+        double minimum = playerScale * (entity instanceof EntityPlayer ? 0.9 : 0.8);
+        double fit = extent < 1 ? Math.max(0.6, extent) : Math.max(1, extent / 2);
+        return (float) Math.max(scale, minimum / fit);
     }
 
     private boolean drawEntity(EntityLivingBase entity, boolean self) {

@@ -54,7 +54,7 @@ public final class DioramaTerrain {
         return columns[index];
     }
 
-    /** Models under an overhang can still stand on the lower surface. Occlusion is handled by the depth buffer. */
+    /** A model can stand under an overhang, but its head must not be buried inside a solid span. */
     public boolean visible(int index, double feet, float height) {
         double head = feet + height;
         for (Layer current = columns[index]; current != null; current = current.below) {
@@ -209,7 +209,8 @@ public final class DioramaTerrain {
             below = sample(world, chunk, x, y, z, surfaces - 1, split >= 0 && lower != null ? lower.below : lower);
             // A canopy or island can cover the entire minimap. Keep its floor even then, without letting
             // a buried cave move the cut. A wide island may completely shadow the center of the gap.
-            if (below != null && (block.getMaterial() == Material.leaves
+            // The top may be leaves even when the trunk reaches solid ground above an underground cave.
+            if (below != null && (chunk.getBlock(lx, bottom, lz).getMaterial() == Material.leaves
                 || (!world.provider.hasNoSky && chunk.getSavedLightValue(EnumSkyBlock.Sky, lx, bottom - 1, lz) > 0)
                 || (top - bottom <= 8 && bottom - below.top >= 16))) {
                 ground = below.ground;

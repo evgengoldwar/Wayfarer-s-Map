@@ -23,7 +23,7 @@ final class DioramaMesh {
     private final DioramaTerrain terrain = new DioramaTerrain();
     private final Batch flat = new Batch(false), textured = new Batch(true);
     private final float[] levels = new float[257];
-    private final int[] coverage = new int[257];
+    private final int[] coverage = new int[257], groundCounts = new int[257];
     private int side, lighting, cut, peak;
     private float[] tint;
 
@@ -32,7 +32,9 @@ final class DioramaMesh {
     }
 
     boolean visible(int index, double feet, float height) {
-        return feet + height > cut && terrain.visible(index, feet, height);
+        // The separate model pass must not expose mobs in caves under the displayed ground.
+        Layer surface = terrain.column(index);
+        return surface != null && feet + height >= surface.ground - 0.25 && terrain.visible(index, feet, height);
     }
 
     /** The block atlas may have been repacked. The next frame must look up the new UVs. */
@@ -56,17 +58,20 @@ final class DioramaMesh {
     }
 
     /**
-     * Use a single block height throughout the cutout. Only shorten large bands of empty sky, e.g. between
-     * an island and the forest. The player's altitude must never change this projection or the bottom cut.
+     * Preserve unit blocks across the surface. Compress deep outliers and large bands of empty sky separately
+     * so a ravine or floating island cannot change the proportions of the trees. Independent of player altitude.
      */
     private void projectHeights() {
-        int lowest = 256;
+        int lowest = 256, columns = 0;
         peak = 0;
         Arrays.fill(coverage, 0);
+        Arrays.fill(groundCounts, 0);
         for (int i = 0; i < side * side; i++) {
             Layer surface = terrain.column(i);
             if (surface != null) {
                 lowest = Math.min(lowest, surface.ground);
+                groundCounts[surface.ground]++;
+                columns++;
                 peak = Math.max(peak, surface.top);
                 for (Layer part = surface; part != null; part = part.below) {
                     coverage[part.bottom]++;
@@ -78,9 +83,18 @@ final class DioramaMesh {
         for (int y = 1; y < peak; y++) {
             coverage[y] += coverage[y - 1];
         }
-        cut = peak == 0 ? 0 : Math.max(0, lowest - 3);
-        levels[cut] = 0;
-        for (int y = cut; y < peak;) {
+        // Leave two blocks under the low ground. Keep the deepest 10% of columns in the mesh, but
+        // confine their extra depth to one block instead of extending the whole rim down a single hole.
+        int ground = lowest, skip = columns / 10;
+        while (ground < peak && skip >= groundCounts[ground]) {
+            skip -= groundCounts[ground++];
+        }
+        cut = columns == 0 ? 0 : Math.max(0, lowest - 2);
+        int base = columns == 0 ? 0 : Math.max(0, ground - 2);
+        for (int y = cut; y <= base; y++) {
+            levels[y] = (y - cut) / (float) Math.max(1, base - cut);
+        }
+        for (int y = base; y < peak;) {
             int end = y + 1;
             if (coverage[y] == 0) {
                 while (end < peak && coverage[end] == 0) {
@@ -92,12 +106,16 @@ final class DioramaMesh {
                 levels[y + 1] = levels[y] + step;
             }
         }
-        // A very tall continuous cliff should not shrink the entire minimap to a sliver.
-        float limit = side * 0.6f;
+        // For an exceptionally tall cliff shorten only the middle, keeping normal trees and the summit
+        // at block scale. Scaling every height here would flatten a forest next to a single tower.
+        float limit = Math.max(16f, side * 0.75f);
         if (relief() > limit) {
-            float factor = limit / relief();
-            for (int y = cut; y <= peak; y++) {
-                levels[y] *= factor;
+            float lower = levels[base] + Math.max(9f, side * 0.3f);
+            float upper = relief() - 3;
+            float excess = relief() - limit;
+            for (int y = base; y <= peak; y++) {
+                float fraction = (levels[y] - lower) / (upper - lower);
+                levels[y] -= excess * Math.max(0f, Math.min(1f, fraction));
             }
         }
     }
