@@ -40,7 +40,7 @@ It is **client-side**: the map is built from the chunks your client loads, so it
 - **Other dimensions** — browse any saved dimension without going there (Nether coordinates are converted 1:8).
 - **Search** — in biome, ore or fluid view, type to grey out everything else and outline the matches.
 - **Players & mobs** — the flat map and minimap show supplied or generated mob icons with outlines that follow their silhouettes. The colors indicate the mob's category, with filters per category.
-- **Item radar** (off by default, in the Mobs menu) — items lying on the ground near you, such as what you missed clearing out an ore vein: same-kind piles as one icon with their count, an arrow when they are above or below you, blinking before they vanish, junk (cobblestone, dirt…) hidden, experience orbs as green dots.
+- **Item radar** (off by default, in the Mobs menu) — items lying on the ground near you, such as what you missed clearing out an ore vein: same-kind piles as one icon with their count, fading with height like mobs, blinking before they vanish, junk (cobblestone, dirt…) hidden, experience orbs as green dots.
 - **Chunk grid**, **right-click teleport** (when you have `/tp` permission) and a built-in **help screen** (`?` on the map).
 
 ### 🧊 3D map

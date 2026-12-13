@@ -782,10 +782,8 @@ public final class MapDrawer {
 
     /** Color of experience orbs on the maps. */
     static final int XP_COLOR = 0xFFB8F040;
-    /** Color of the arrow telling an item is above or below the player. */
-    private static final int ITEM_HEIGHT_COLOR = 0xFFFFD84A;
-    /** Items more than this many blocks above or below the player get a small arrow telling which. */
-    private static final double ITEM_HEIGHT_MARK = 2.5;
+    /** Item icons are this much of a mob icon's size: a little smaller, so mobs stand out over them. */
+    private static final float ITEM_ICON_SHARE = 0.85f;
 
     /** The item under the mouse on the world map this frame, or null. */
     private static ItemRadar.Drop hoveredItem;
@@ -819,8 +817,8 @@ public final class MapDrawer {
 
     /**
      * The item radar on any map ({@code screen}: where a world point lands, the 3D map too): each item as its icon
-     * with how many there are, fading with height like the mobs, an arrow when it is well above or below the player,
-     * blinking when it is about to vanish. The nearest ones get an icon, the rest a dot.
+     * with how many there are, fading with height like the mobs, blinking when it is about to vanish. The nearest ones
+     * get an icon, the rest a dot.
      */
     public static void drawItems(Minecraft mc, Projection screen, double scale, int x, int y, int width, int height,
         float baseSize, int mouseX, int mouseY) {
@@ -840,14 +838,16 @@ public final class MapDrawer {
                 (a.x - playerX) * (a.x - playerX) + (a.z - playerZ) * (a.z - playerZ)));
         int firstIcon = Math.max(0, shown.size() - Config.entityIconLimit);
         float zoomFactor = (float) Math.max(0.5, Math.min(1.0, Math.pow(scale, 0.4)));
-        float base = baseSize * Config.itemIconScale / 100f;
+        // Sized like the mobs' icons (drawEntities, with their size setting), a little smaller.
+        float share = ITEM_ICON_SHARE * Config.mobIconScale / 100f * Config.itemIconScale / 100f;
+        float base = (baseSize + 2f) * share;
         float iconSize = Math.max(4f, base * zoomFactor);
-        iconSize = Math.max(iconSize, (float) Math.min(scale * 0.8 * Config.itemIconScale / 100f, base * 3f));
+        iconSize = Math.max(iconSize, (float) Math.min(scale * share, base * ZOOM_GROWTH));
         float textScale = Math.max(0.4f, Math.min(1f, iconSize / 12f));
         float half = iconSize / 2f;
         long millis = System.currentTimeMillis();
         FontRenderer font = mc.fontRenderer;
-        // The orbs and arrows are drawn in whichever winding: no face culling, and the state given back after.
+        // The orbs are drawn in whichever winding: no face culling, and the state given back after.
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT);
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL11.GL_LIGHTING);
@@ -881,10 +881,6 @@ public final class MapDrawer {
                 }
                 if (drop.count > 1) {
                     drawCount(font, countText(drop.count), sx + half, sy + half, textScale, alpha);
-                }
-                double above = drop.y - playerY;
-                if (Math.abs(above) > ITEM_HEIGHT_MARK) {
-                    drawHeightArrow(sx - half, sy - half, Math.max(1.5f, half * 0.4f), above > 0, alpha);
                 }
                 GL11.glPopMatrix();
             }
@@ -926,30 +922,6 @@ public final class MapDrawer {
             for (int k = 0; k <= 16; k++) {
                 double a = -k * Math.PI * 2 / 16;
                 tessellator.addVertex(sx + Math.cos(a) * r, sy + Math.sin(a) * r, 0);
-            }
-            tessellator.draw();
-        }
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-    }
-
-    /** A small triangle at the icon's top left corner pointing up (the item is above the player) or down. */
-    private static void drawHeightArrow(double sx, double sy, float size, boolean up, float alpha) {
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        Tessellator tessellator = Tessellator.instance;
-        for (int layer = 0; layer < 2; layer++) {
-            double s = layer == 0 ? size + 0.8 : size;
-            int color = withAlpha(layer == 0 ? 0xFF000000 : ITEM_HEIGHT_COLOR, alpha);
-            double tip = up ? sy - s : sy + s, back = up ? sy + s * 0.7 : sy - s * 0.7;
-            tessellator.startDrawing(GL11.GL_TRIANGLES);
-            tessellator.setColorRGBA_I(color & 0xFFFFFF, (color >>> 24) & 0xFF);
-            if (up) {
-                tessellator.addVertex(sx, tip, 0);
-                tessellator.addVertex(sx - s, back, 0);
-                tessellator.addVertex(sx + s, back, 0);
-            } else {
-                tessellator.addVertex(sx, tip, 0);
-                tessellator.addVertex(sx + s, back, 0);
-                tessellator.addVertex(sx - s, back, 0);
             }
             tessellator.draw();
         }
