@@ -67,6 +67,10 @@ public class MinimapRenderer {
     /** The minimap was already drawn this frame, under the player list. */
     private boolean drawnUnderPlayerList;
 
+    public static void onResourcesReloaded() {
+        DioramaRenderer.invalidateTextures();
+    }
+
     /** Height of the minimap with the lines of text under it. */
     public static int boxHeight() {
         // The text starts its gap under the map; the last line's height is its font's, not a whole line's.
@@ -368,6 +372,9 @@ public class MinimapRenderer {
         // With a depth buffer: overlapping coverage circles are filled once through it (see CoverageDrawer).
         if (OpenGlHelper.isFramebufferEnabled()) {
             int pixels = Math.max(1, (int) Math.ceil(size * pixelsPerUnit - 1e-6));
+            if (diorama) {
+                pixels = DioramaRenderer.bufferSize(pixels, size, Config.minimapZoom, Config.minimapDioramaQuality);
+            }
             // The preview has its own, so neither is made again at the other's size every frame.
             Framebuffer buffer = preview ? previewBuffer : hudBuffer;
             if (buffer == null) {
@@ -673,6 +680,10 @@ public class MinimapRenderer {
         }
         GL11.glColor4f(1f, 1f, 1f, 1f);
         buffer.bindFramebufferTexture();
+        // Resolve the oversampled cutout with a linear filter. Never change the game's block atlas filters.
+        int filter = diorama ? GL11.GL_LINEAR : GL11.GL_NEAREST;
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filter);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, filter);
         Tessellator tessellator = Tessellator.instance;
         if (round) {
             double half = size / 2.0;

@@ -105,6 +105,8 @@ public class Config {
     public static boolean minimapShowBiome = true;
     public static final int SHAPE_SQUARE = 0, SHAPE_ROUND = 1, SHAPE_DIORAMA = 2;
     public static int minimapShape = SHAPE_SQUARE;
+    /** Resolution limit of the HUD cutout only. Level 1 = 16 pixels per block. */
+    public static int minimapDioramaQuality = 1;
     /** Turn the minimap with the player, so the view direction is always up. */
     public static boolean minimapRotate = false;
     /** N, E, S and W on the edge of the minimap. */
@@ -408,6 +410,16 @@ public class Config {
             new String[] { "square", "round", "diorama" },
             () -> minimapShape,
             v -> minimapShape = v);
+        integer(
+            c,
+            "dioramaQuality",
+            "Diorama rendering detail: 0 = 8, 1 = 16, 2 = 32, 3 = 64 pixels per block at most.",
+            1,
+            0,
+            ISO_QUALITY_MAX,
+            1,
+            () -> minimapDioramaQuality,
+            v -> minimapDioramaQuality = v);
         choice(
             c,
             "zoomLevel",

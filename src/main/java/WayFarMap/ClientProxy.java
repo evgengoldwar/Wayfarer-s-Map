@@ -64,6 +64,8 @@ public class ClientProxy extends CommonProxy {
         if (resourceManager instanceof IReloadableResourceManager) {
             // Texture packs change block colors.
             ((IReloadableResourceManager) resourceManager).registerReloadListener(manager);
+            ((IReloadableResourceManager) resourceManager)
+                .registerReloadListener(reloaded -> MinimapRenderer.onResourcesReloaded());
             // Resource packs can change the mod's translations.
             ((IReloadableResourceManager) resourceManager).registerReloadListener(reloaded -> Lang.reload());
             // Resource packs can add themes and change the built-in ones (their colors and pictures); the

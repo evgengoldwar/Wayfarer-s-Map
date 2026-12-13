@@ -3,145 +3,220 @@ package WayFarMap.client.map;
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
 
+import net.minecraft.block.Block;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 
 /**
- * Sliding window of the minimap's own columns. The normal surface map already has height, color and light in
- * memory. Cave maps don't store heights. For those and cold starts only, sample individual columns of loaded
- * chunks, sharing one budget between the HUD and its settings preview. No region loads, recording or disk cache.
+ * Sliding window of the minimap's own columns. The surface map supplies an immediate, thin preview. Loaded
+ * columns are then resolved into actual spans of blocks, keeping the air between a bridge or island and the
+ * ground. The HUD and settings preview share one tick budget. No chunk loads, world-map recording or disk cache.
  */
 public final class DioramaTerrain {
 
     private static final int COLUMNS_PER_TICK = 384;
     private static final long SCAN_NANOS = 1_000_000L;
+    private static final int REFRESH_TICKS = 20;
+    private static final int MAX_SURFACES = 3;
+
+    /** Occupied interval [bottom, top). Adjacent intervals may use different textures, e.g. grass over dirt. */
+    public static final class Layer {
+
+        public final int bottom, top, color, light, meta, tint;
+        public final Block block;
+        public final Layer below;
+
+        private Layer(int bottom, int top, int color, int light, Block block, int meta, int tint, Layer below) {
+            this.bottom = bottom;
+            this.top = top;
+            this.color = color;
+            this.light = light;
+            this.block = block;
+            this.meta = meta;
+            this.tint = tint;
+            this.below = below;
+        }
+    }
 
     private WeakReference<MapDimension> source = new WeakReference<>(null);
     private int layer, side, left, top, cursor;
-    private long tick = Long.MIN_VALUE, refresh;
-    private long[] columns = new long[0], scratch = new long[0];
+    private long tick = Long.MIN_VALUE;
+    private Layer[] columns = new Layer[0], scratch = new Layer[0];
+    private long[] next = new long[0], scratchNext = new long[0];
 
-    /** A zero height marks an empty column. Height can be 256 at the build limit. */
-    private static long pack(int height, int color, int light) {
-        return (long) (light & 15) << 33 | (long) height << 24 | color & 0xFFFFFFL;
+    public Layer column(int index) {
+        return columns[index];
     }
 
-    public int height(int index) {
-        return (int) (columns[index] >>> 24) & 511;
+    /** Models under an overhang can still stand on the lower surface. Occlusion is handled by the depth buffer. */
+    public boolean visible(int index, double feet, float height) {
+        double head = feet + height;
+        for (Layer current = columns[index]; current != null; current = current.below) {
+            if (head >= current.top - 0.25) {
+                return true;
+            }
+            if (head > current.bottom) {
+                return false;
+            }
+        }
+        return false;
     }
 
-    public int color(int index) {
-        return (int) columns[index] & 0xFFFFFF;
+    private void slide(int dx, int dz) {
+        Arrays.fill(scratch, null);
+        Arrays.fill(scratchNext, 0);
+        if (Math.abs(dx) < side && Math.abs(dz) < side) {
+            for (int z = Math.max(0, -dz); z < Math.min(side, side - dz); z++) {
+                int from = (z + dz) * side + Math.max(0, dx), to = z * side + Math.max(0, -dx);
+                int length = side - Math.abs(dx);
+                System.arraycopy(columns, from, scratch, to, length);
+                System.arraycopy(next, from, scratchNext, to, length);
+            }
+        }
+        Layer[] old = columns;
+        columns = scratch;
+        scratch = old;
+        long[] times = next;
+        next = scratchNext;
+        scratchNext = times;
     }
 
-    public int light(int index) {
-        return (int) (columns[index] >>> 33);
-    }
-
-    /** Returns true only when the mesh needs to be rebuilt. All coordinates here are block coordinates. */
+    /** True only when the mesh needs to be rebuilt. All coordinates here are block coordinates. */
     public boolean update(World world, MapDimension surface, int caveLayer, int x0, int z0, int width) {
         long now = world.getTotalWorldTime();
         boolean moved = left != x0 || top != z0;
-        boolean reset = surface != source.get() || width != side || caveLayer != layer;
+        boolean reset = surface != source.get() || width != side || caveLayer != layer || now < tick;
         if (reset) {
             source = new WeakReference<>(surface);
             side = width;
             layer = caveLayer;
             if (columns.length < side * side) {
-                columns = new long[side * side];
-                scratch = new long[side * side];
+                columns = new Layer[side * side];
+                scratch = new Layer[side * side];
+                next = new long[side * side];
+                scratchNext = new long[side * side];
             } else {
-                Arrays.fill(columns, 0);
+                Arrays.fill(columns, null);
+                Arrays.fill(next, 0);
             }
             cursor = side * side / 2;
-            tick = Long.MIN_VALUE;
         } else if (moved) {
-            // Keep the overlap. In particular a step must not start a whole new cave scan.
-            Arrays.fill(scratch, 0);
-            int dx = x0 - left, dz = z0 - top;
-            if (Math.abs(dx) < side && Math.abs(dz) < side) {
-                for (int z = Math.max(0, -dz); z < Math.min(side, side - dz); z++) {
-                    System.arraycopy(
-                        columns,
-                        (z + dz) * side + Math.max(0, dx),
-                        scratch,
-                        z * side + Math.max(0, -dx),
-                        side - Math.abs(dx));
-                }
-            }
-            long[] old = columns;
-            columns = scratch;
-            scratch = old;
+            slide(x0 - left, z0 - top);
         }
         left = x0;
         top = z0;
         boolean dirty = moved || reset;
-        // Interpolation can cross a block boundary between two frames of the same game tick. Populate the
-        // new strip from memory immediately, without giving the fallback scanner another tick's budget.
-        boolean sameTick = now == tick;
-        if (sameTick && (!dirty || layer >= 0)) {
+        int count = side * side;
+        if (dirty && layer < 0) {
+            // Never stretch missing data down to the floor while waiting for the real column.
+            for (int i = 0; i < count; i++) {
+                if (next[i] == 0 && columns[i] == null) {
+                    columns[i] = preview(surface, left + i % side, top + i / side, null);
+                }
+            }
+        }
+        if (now == tick) {
             return dirty;
         }
         tick = now;
-        if (layer < 0 && !dirty && now >= refresh && now - refresh < 4) {
-            return false;
-        }
-        refresh = now;
-        int remaining = sameTick ? 0 : COLUMNS_PER_TICK;
         long deadline = System.nanoTime() + SCAN_NANOS;
-        int count = side * side;
-        // Walk from the previous stopping point so dense terrain can't starve the rest of the window.
-        int start = cursor;
-        MapRegion region = null;
-        int rx = Integer.MIN_VALUE, rz = Integer.MIN_VALUE;
-        for (int n = 0; n < count; n++) {
-            int i = (start + n) % count;
-            int x = left + i % side, z = top + i / side;
-            long value = 0;
-            if (layer < 0) {
-                if ((x >> MapRegion.SHIFT) != rx || (z >> MapRegion.SHIFT) != rz) {
-                    rx = x >> MapRegion.SHIFT;
-                    rz = z >> MapRegion.SHIFT;
-                    region = surface.getLoadedRegion(rx, rz);
-                }
-                if (region != null) {
-                    int lx = x & (MapRegion.SIZE - 1), lz = z & (MapRegion.SIZE - 1);
-                    int height = region.getExtra(lx, lz), color = region.getPixel(lx, lz);
-                    if (height != 0 && color != 0) {
-                        value = pack(height, color, region.getLight(lx, lz));
-                    }
-                }
-            }
-            if (value == 0) {
-                if (remaining <= 0 || System.nanoTime() >= deadline) {
-                    if (remaining > 0) {
-                        cursor = i;
-                        remaining = 0;
-                    }
-                    if (layer >= 0) {
-                        break;
-                    }
+        int remaining = COLUMNS_PER_TICK;
+        // New strips have priority over refreshing old ones. Advance even in empty or unloaded chunks.
+        for (int pass = 0; pass < 2; pass++) {
+            int start = cursor;
+            for (int n = 0; n < count; n++) {
+                int i = (start + n) % count;
+                if (next[i] > now || (pass == 0) != (next[i] == 0)) {
                     continue;
                 }
+                if (remaining == 0 || System.nanoTime() >= deadline) {
+                    cursor = i;
+                    return dirty;
+                }
                 remaining--;
-                cursor = (i + 1) % count;
+                int x = left + i % side, z = top + i / side;
+                Layer value;
                 if (ChunkScanner.isChunkReady(world, x >> 4, z >> 4)) {
                     Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
-                    int lx = x & 15, lz = z & 15;
-                    int y = ChunkScanner.findTop(chunk, lx, lz, world.provider.hasNoSky, layer);
-                    if (y >= 0) {
-                        value = pack(
-                            y + 1,
-                            ChunkScanner.columnColor(world, chunk, lx, y, lz),
-                            ChunkScanner.blockLight(chunk, lx, y, lz));
-                    }
+                    int y = ChunkScanner.findTop(chunk, x & 15, z & 15, world.provider.hasNoSky, layer);
+                    value = sample(world, chunk, x, y, z, layer >= 0 ? 1 : MAX_SURFACES, columns[i]);
+                    next[i] = now + REFRESH_TICKS;
+                } else {
+                    value = layer < 0 ? preview(surface, x, z, columns[i]) : null;
+                    next[i] = now + 5;
                 }
-            }
-            if (value != columns[i]) {
-                columns[i] = value;
-                dirty = true;
+                if (value != columns[i]) {
+                    columns[i] = value;
+                    dirty = true;
+                }
             }
         }
         return dirty;
+    }
+
+    private static Layer preview(MapDimension surface, int x, int z, Layer old) {
+        MapRegion region = surface.getLoadedRegion(x >> MapRegion.SHIFT, z >> MapRegion.SHIFT);
+        if (region == null) {
+            return null;
+        }
+        int lx = x & (MapRegion.SIZE - 1), lz = z & (MapRegion.SIZE - 1);
+        int height = region.getExtra(lx, lz), color = region.getPixel(lx, lz);
+        if (height == 0 || color == 0) {
+            return null;
+        }
+        int light = region.getLight(lx, lz) & 15;
+        if (old != null && old.block == null && old.top == height && old.color == color && old.light == light) {
+            return old;
+        }
+        return new Layer(height - 1, height, color, light, null, 0, 0, null);
+    }
+
+    private static Layer sample(World world, Chunk chunk, int x, int y, int z, int surfaces, Layer old) {
+        if (y < 0) {
+            return null;
+        }
+        int lx = x & 15, lz = z & 15;
+        int top = y + 1;
+        Block block = chunk.getBlock(lx, y, lz);
+        int meta = chunk.getBlockMetadata(lx, y, lz);
+        int light = ChunkScanner.blockLight(chunk, lx, y, lz);
+        int tint = BlockColors.textureTint(world, block, meta, x, y, z);
+        // Keep the first skin separate from the bulk underneath. Never join across air, even on tall cliffs.
+        int split = -1;
+        while (--y >= 0) {
+            Block next = chunk.getBlock(lx, y, lz);
+            if (!ChunkScanner.isVisible(next)) {
+                break;
+            }
+            if (split < 0 && (block != next || meta != chunk.getBlockMetadata(lx, y, lz))) {
+                split = y;
+            }
+        }
+        int bottom = y + 1;
+        Layer lower = old == null ? null : old.below;
+        Layer below = null;
+        if (y > 0 && surfaces > 1) {
+            while (--y >= 0 && !ChunkScanner.isVisible(chunk.getBlock(lx, y, lz))) {
+                // Skip the air gap without turning any of it into a wall.
+            }
+            below = sample(world, chunk, x, y, z, surfaces - 1, split >= 0 && lower != null ? lower.below : lower);
+        }
+        if (split >= 0) {
+            Block fill = chunk.getBlock(lx, split, lz);
+            int data = chunk.getBlockMetadata(lx, split, lz);
+            int shade = BlockColors.textureTint(world, fill, data, x, split, z);
+            below = span(lower, bottom, split + 1, fill, data, shade, light, below);
+            bottom = split + 1;
+        }
+        return span(old, bottom, top, block, meta, tint, light, below);
+    }
+
+    private static Layer span(Layer old, int bottom, int top, Block block, int meta, int tint, int light, Layer below) {
+        if (old != null && old.bottom == bottom && old.top == top && old.block == block && old.meta == meta
+            && old.tint == tint && old.light == light && old.below == below) {
+            return old;
+        }
+        int color = BlockColors.multiply(BlockColors.getMapColor(block, meta), tint);
+        return new Layer(bottom, top, color, light, block, meta, tint, below);
     }
 }

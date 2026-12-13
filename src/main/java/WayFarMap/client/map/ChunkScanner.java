@@ -400,7 +400,7 @@ public final class ChunkScanner {
         return block.getMaterial() == Material.air;
     }
 
-    private static boolean isVisible(Block block) {
+    static boolean isVisible(Block block) {
         Material material = block.getMaterial();
         if (material == Material.air || material == Material.plants
             || material == Material.vine

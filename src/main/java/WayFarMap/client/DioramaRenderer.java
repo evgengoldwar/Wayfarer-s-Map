@@ -44,6 +44,22 @@ final class DioramaRenderer {
     private final float[] tint;
     private final float night;
 
+    static void invalidateTextures() {
+        MESH.invalidate();
+    }
+
+    /** Match the world map's per-block limits, but never allocate a world-sized texture for a small HUD. */
+    static int bufferSize(int nativePixels, int size, int zoom, int quality) {
+        int side = WIDTHS[Math.max(0, Math.min(WIDTHS.length - 1, zoom))];
+        int level = Math.max(0, Math.min(Config.ISO_QUALITY_MAX, quality));
+        double blocksAcross = (side + 1) * Math.sqrt(2) * size / (size - 2);
+        int limit = (int) Math.ceil(blocksAcross * (8 << level));
+        // At most a 2x2 linear resolve, even at the highest level. Never enlarge an already large buffer past 2048.
+        double samples = level == 3 ? 2 : 1 + level * 0.25;
+        int target = Math.min(2048, (int) Math.ceil(nativePixels * samples));
+        return Math.min(limit, target);
+    }
+
     static void draw(Minecraft mc, MapDimension surface, double x, double z, int zoom, float rotation, float partial) {
         boolean previous = MapDrawer.minimapPass;
         MapDrawer.minimapPass = true;
@@ -87,6 +103,9 @@ final class DioramaRenderer {
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glDisable(GL11.GL_BLEND);
         GL11.glDisable(GL11.GL_CULL_FACE);
+        OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
         GL11.glDisable(GL11.GL_TEXTURE_2D);
         GL11.glPushMatrix();
         try {
@@ -199,8 +218,7 @@ final class DioramaRenderer {
             return;
         }
         int index = (MathHelper.floor_double(z) - top) * side + MathHelper.floor_double(x) - left;
-        int ground = MESH.terrain().height(index);
-        if (ground == 0 || y + entity.height < ground - 0.25) {
+        if (!MESH.visible(index, y, entity.height)) {
             return;
         }
         // A farm can contain hundreds of mobs. Keep nearby players first, then the nearest mobs.

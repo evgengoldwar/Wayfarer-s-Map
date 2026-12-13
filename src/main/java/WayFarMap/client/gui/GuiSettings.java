@@ -967,9 +967,13 @@ public class GuiSettings extends ScaledScreen {
         }
     }
 
-    /** Sliders whose value can be typed in: not the 3D quality, which is shown as a size, not its setting. */
+    private static boolean qualitySlider(Config.Option option) {
+        return "isoQuality".equals(option.key) || "dioramaQuality".equals(option.key);
+    }
+
+    /** Quality levels display a pixel count rather than the stored index. */
     private static boolean isTypable(Config.Option option) {
-        return isSlider(option) && !"isoQuality".equals(option.key);
+        return isSlider(option) && !qualitySlider(option);
     }
 
     /** Puts a text field over the slider's value, with the value in it, selected. */
@@ -1979,7 +1983,7 @@ public class GuiSettings extends ScaledScreen {
         if (value == 0 && "maxDistance".equals(option.key)) {
             return Lang.format("wayfarmap.settings.unlimited");
         }
-        if ("isoQuality".equals(option.key)) {
+        if (qualitySlider(option)) {
             return Lang.format("wayfarmap.iso.quality_value", 8 << value);
         }
         return String.valueOf(value);
