@@ -76,6 +76,7 @@ public class KeyHandler {
     public static final KeyBinding FRIENDLY_MOBS = unbound("friendly_mobs");
     public static final KeyBinding PETS = unbound("pets");
     public static final KeyBinding PLAYERS = unbound("players");
+    public static final KeyBinding ITEMS = unbound("items");
     public static final KeyBinding LIGHT = unbound("light");
 
     // The same for the minimap alone: a key gives that group of the minimap its own settings.
@@ -102,15 +103,16 @@ public class KeyHandler {
     public static final KeyBinding MINIMAP_FRIENDLY_MOBS = unbound("minimap_friendly_mobs", CATEGORY_MINIMAP);
     public static final KeyBinding MINIMAP_PETS = unbound("minimap_pets", CATEGORY_MINIMAP);
     public static final KeyBinding MINIMAP_PLAYERS = unbound("minimap_players", CATEGORY_MINIMAP);
+    public static final KeyBinding MINIMAP_ITEMS = unbound("minimap_items", CATEGORY_MINIMAP);
     public static final KeyBinding MINIMAP_LIGHT = unbound("minimap_light", CATEGORY_MINIMAP);
 
     private static final KeyBinding[] UNBOUND = { MODE_BLOCKS, MODE_PLANTLESS, MODE_TOPO, MODE_BIOMES, ORES, FLUIDS,
         CLAIMS, POWERFAILS, NODES, WIRELESS, CHARGERS, DRONES, GUARDS, OPIS_TIMES, OPIS_LOADED, FLIGHT, CHUNK_GRID,
-        HOSTILE_MOBS, PASSIVE_MOBS, AMBIENT_MOBS, FRIENDLY_MOBS, PETS, PLAYERS, LIGHT, MINIMAP_MODE_BLOCKS,
+        HOSTILE_MOBS, PASSIVE_MOBS, AMBIENT_MOBS, FRIENDLY_MOBS, PETS, PLAYERS, ITEMS, LIGHT, MINIMAP_MODE_BLOCKS,
         MINIMAP_MODE_PLANTLESS, MINIMAP_MODE_TOPO, MINIMAP_MODE_BIOMES, MINIMAP_ORES, MINIMAP_FLUIDS, MINIMAP_CLAIMS,
         MINIMAP_POWERFAILS, MINIMAP_NODES, MINIMAP_WIRELESS, MINIMAP_CHARGERS, MINIMAP_DRONES, MINIMAP_GUARDS,
         MINIMAP_OPIS_TIMES, MINIMAP_OPIS_LOADED, MINIMAP_FLIGHT, MINIMAP_CHUNK_GRID, MINIMAP_HOSTILE_MOBS,
-        MINIMAP_PASSIVE_MOBS, MINIMAP_AMBIENT_MOBS, MINIMAP_FRIENDLY_MOBS, MINIMAP_PETS, MINIMAP_PLAYERS,
+        MINIMAP_PASSIVE_MOBS, MINIMAP_AMBIENT_MOBS, MINIMAP_FRIENDLY_MOBS, MINIMAP_PETS, MINIMAP_PLAYERS, MINIMAP_ITEMS,
         MINIMAP_LIGHT };
 
     private static final String[] CAVE_MODE_KEYS = { "auto", "off", "on" };
@@ -299,6 +301,10 @@ public class KeyHandler {
             Config.toggleOtherPlayers();
             tell(mc, PLAYERS, Config.showOtherPlayers);
         }
+        if (ITEMS.isPressed()) {
+            Config.toggleItems();
+            tell(mc, ITEMS, Config.showItems);
+        }
         if (LIGHT.isPressed()) {
             Config.setMapLightMode((Config.mapLightMode + 1) % LIGHT_MODE_KEYS.length);
             say(
@@ -451,6 +457,9 @@ public class KeyHandler {
         }
         if (MINIMAP_PLAYERS.isPressed()) {
             minimapToggle(mc, MINIMAP_PLAYERS, mobs, () -> Config.minimapPlayers, on -> Config.minimapPlayers = on);
+        }
+        if (MINIMAP_ITEMS.isPressed()) {
+            minimapToggle(mc, MINIMAP_ITEMS, mobs, () -> Config.minimapItems, on -> Config.minimapItems = on);
         }
         if (MINIMAP_LIGHT.isPressed()) {
             Config.ownMinimapView();

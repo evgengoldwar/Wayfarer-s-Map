@@ -226,6 +226,9 @@ public final class Icons {
         "...#..." };
 
     /** Small icons (7x7) of the kinds of mobs, for the mobs menu. */
+    /** A gem: items lying on the ground (the item radar). */
+    public static final String[] SMALL_GEM = { "...#...", "..###..", ".#####.", "#######", ".#####.", "..###..",
+        "...#..." };
     public static final String[] SMALL_NEUTRAL = { "#.....#", ".#####.", ".#.#.#.", ".#####.", "..###..", "..#.#.." };
     public static final String[] SMALL_BAT = { "#.....#", "##.#.##", "###.###", "#######", "#.#.#.#", "......." };
     public static final String[] SMALL_HEART = { ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..." };

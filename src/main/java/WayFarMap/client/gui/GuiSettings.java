@@ -1364,6 +1364,8 @@ public class GuiSettings extends ScaledScreen {
                 return Icons.SMALL_CREEPER;
             case "names":
                 return Icons.SMALL_CHAT;
+            case "items":
+                return Icons.SMALL_GEM;
             case "where":
                 return Icons.SMALL_PIN;
             case "size":

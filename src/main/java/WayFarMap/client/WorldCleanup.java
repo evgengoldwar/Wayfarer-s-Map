@@ -42,6 +42,7 @@ public final class WorldCleanup {
             // Mob icons and item pictures are made again in each world; the settings' preview mobs live in one.
             MobIcons.reset();
             ItemSprites.reset();
+            ItemRadar.reset();
             MobPreview.release();
             ChunkLoadView.forgetRegionStates();
             if (world == null) {
