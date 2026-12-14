@@ -41,6 +41,15 @@ public final class BlockColors {
     /** @return opaque RGB color of the block at the given position, including its tint. */
     public static int getColor(IBlockAccess world, Block block, int meta, int x, int y, int z) {
         int base = getBaseColor(block, meta);
+        int tint = textureTint(world, block, meta, x, y, z);
+        if (tint == 0xFFFFFF) {
+            return base;
+        }
+        return enhance(multiply(base, tint), Config.biomeColorSaturation);
+    }
+
+    /** Tint of a textured face before multiplication by the icon itself. */
+    static int textureTint(IBlockAccess world, Block block, int meta, int x, int y, int z) {
         int tint = 0xFFFFFF;
         try {
             tint = vanillaTint(world, block, meta, x, y, z);
@@ -50,10 +59,7 @@ public final class BlockColors {
         } catch (Throwable ignored) {
             // Some modded blocks expect a real render context here.
         }
-        if (tint == 0xFFFFFF) {
-            return base;
-        }
-        return enhance(multiply(base, tint), Config.biomeColorSaturation);
+        return tint < 0 ? 0xFFFFFF : tint;
     }
 
     /** Biome colors, as the game reads them for grass and for leaves. */
@@ -192,7 +198,7 @@ public final class BlockColors {
         return color;
     }
 
-    private static int getMapColor(Block block, int meta) {
+    static int getMapColor(Block block, int meta) {
         try {
             MapColor mapColor = block.getMapColor(meta);
             if (mapColor != null && mapColor.colorValue != 0) {

@@ -103,8 +103,12 @@ public class Config {
     public static int minimapZoom = 3;
     public static boolean minimapShowCoordinates = true;
     public static boolean minimapShowBiome = true;
-    public static final int SHAPE_SQUARE = 0, SHAPE_ROUND = 1;
+    public static final int SHAPE_SQUARE = 0, SHAPE_ROUND = 1, SHAPE_DIORAMA = 2;
     public static int minimapShape = SHAPE_SQUARE;
+    /** Resolution limit of the HUD cutout only. Level 1 = 16 pixels per block. */
+    public static int minimapDioramaQuality = 1;
+    /** Model size for mobs on the 3D minimap, in percent. Players have their own scale. */
+    public static int minimapDioramaMobScale = 65;
     /** Turn the minimap with the player, so the view direction is always up. */
     public static boolean minimapRotate = false;
     /** N, E, S and W on the edge of the minimap. */
@@ -403,11 +407,31 @@ public class Config {
         choice(
             c,
             "shape",
-            "Minimap shape: 0 = square, 1 = round.",
+            "Minimap shape: 0 = square, 1 = round, 2 = local 3D diorama.",
             SHAPE_SQUARE,
-            new String[] { "square", "round" },
+            new String[] { "square", "round", "diorama" },
             () -> minimapShape,
             v -> minimapShape = v);
+        integer(
+            c,
+            "dioramaQuality",
+            "Diorama rendering detail: 0 = 8, 1 = 16, 2 = 32, 3 = 64 pixels per block at most.",
+            1,
+            0,
+            ISO_QUALITY_MAX,
+            1,
+            () -> minimapDioramaQuality,
+            v -> minimapDioramaQuality = v);
+        integer(
+            c,
+            "dioramaMobScale",
+            "Size of mob models in the 3D minimap, as a percentage of their original size.",
+            65,
+            30,
+            150,
+            5,
+            () -> minimapDioramaMobScale,
+            v -> minimapDioramaMobScale = v);
         choice(
             c,
             "zoomLevel",
@@ -533,7 +557,7 @@ public class Config {
         choice(
             c,
             "view",
-            "Minimap view: 0 = 2D, 1 = 2D without plants, 2 = topography, 3 = biomes.",
+            "Minimap view: 0 = 2D, 1 = 2D without plants (also hides diorama plants), 2 = topography, 3 = biomes.",
             MINIMAP_VIEW_FLAT,
             new String[] { "flat", "bare", "topo", "biomes" },
             () -> minimapView,
@@ -897,8 +921,8 @@ public class Config {
         bool(
             c,
             "showPlants",
-            "Draw grass and flowers on the 2D map. If false, the block under them is shown (the \"2D map without "
-                + "plants\" mode). Areas mapped before it was kept show them until they are mapped again.",
+            "Draw grass and flowers on the 2D map and on the surface of the 3D minimap when it follows the map view. "
+                + "Older 2D areas may keep plants until mapped again.",
             true,
             () -> showPlants,
             v -> showPlants = v);

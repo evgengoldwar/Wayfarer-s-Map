@@ -1,6 +1,5 @@
 package WayFarMap.client;
 
-import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -14,25 +13,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.MathHelper;
-import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
-import net.minecraftforge.client.event.RenderLivingEvent;
 
-import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import WayFarMap.Config;
-import WayFarMap.WayFarMap;
 import WayFarMap.client.gui.ui.ScaledScreen;
 import WayFarMap.client.map.iso.IsoMap;
 import WayFarMap.client.map.iso.IsoProjection;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 /**
  * Draws the player and the mobs on the 3D world map as the game's own 3D models (skin, armor, walking, where they
@@ -74,23 +67,6 @@ public final class IsoEntityDrawer {
     private static boolean playerFailed;
 
     private IsoEntityDrawer() {}
-
-    /** While the map draws the models: the game's own name tags over players are left out (the map names them). */
-    private static boolean drawingModels;
-
-    /**
-     * Leaves out the game's name tag over the players the map draws: the map writes their name itself (a teammate's
-     * in the team color), and both showed one over the other. Registered on the Forge bus.
-     */
-    public static final class NameTags {
-
-        @SubscribeEvent
-        public void onSpecials(RenderLivingEvent.Specials.Pre event) {
-            if (drawingModels && event.entity instanceof EntityPlayer && event.isCancelable()) {
-                event.setCanceled(true);
-            }
-        }
-    }
 
     private static final class Item {
 
@@ -171,18 +147,12 @@ public final class IsoEntityDrawer {
         // Night as the map shows it (the time of day, or the day/night buttons): the models get darker with it.
         float night = MapDrawer.isoNightAmount(mc, mc.theWorld.provider.dimensionId);
         float[] tint = MapDrawer.isoLightTint(mc, mc.theWorld.provider.dimensionId);
-        RenderManager manager = RenderManager.instance;
-        float viewY = manager.playerViewY, viewX = manager.playerViewX;
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         double azimuth = Math.toDegrees(Math.atan2(projection.towardX, projection.towardZ));
-        // Name tags would face this way.
-        manager.playerViewY = (float) (180 - azimuth);
-        manager.playerViewX = (float) Math.toDegrees(IsoProjection.ELEVATION);
         GL11.glEnable(GL11.GL_COLOR_MATERIAL);
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         int dimension = mc.theWorld.provider.dimensionId;
         int factor = ScaledScreen.currentFactor();
-        drawingModels = true;
         try {
             for (Item item : items) {
                 // Each model only hides itself (its own back parts): the order above does the rest.
@@ -195,7 +165,16 @@ public final class IsoEntityDrawer {
                     }
                     continue;
                 }
-                boolean drawn = drawModel(item, azimuth, partialTicks, light(mc.theWorld, item.entity, night, tint));
+                boolean drawn = MapModelRenderer.draw(
+                    item.entity,
+                    item.sx,
+                    item.sy,
+                    DEPTH,
+                    item.scale,
+                    (float) azimuth,
+                    (float) Math.toDegrees(IsoProjection.ELEVATION),
+                    partialTicks,
+                    MapModelRenderer.light(mc.theWorld, item.entity, night, tint));
                 if (item.entity == mc.thePlayer) {
                     playerDrawn = drawn;
                     playerFailed |= !drawn;
@@ -204,9 +183,6 @@ public final class IsoEntityDrawer {
                 }
             }
         } finally {
-            drawingModels = false;
-            manager.playerViewY = viewY;
-            manager.playerViewX = viewX;
             // Back as the inventory screen leaves it.
             RenderHelper.disableStandardItemLighting();
             GL11.glDisable(GL12.GL_RESCALE_NORMAL);
@@ -410,100 +386,6 @@ public final class IsoEntityDrawer {
             GL11.glEnable(GL11.GL_CULL_FACE);
         }
         return true;
-    }
-
-    /** Draws one model standing with its feet on its screen point; false if its renderer failed. */
-    private static boolean drawModel(Item item, double azimuth, float partialTicks, float[] light) {
-        EntityLivingBase entity = item.entity;
-        GL11.glPushMatrix();
-        try {
-            GL11.glTranslated(item.sx, item.sy, DEPTH);
-            // World up is screen up.
-            GL11.glScalef(item.scale, -item.scale, item.scale);
-            // The map's view: looked at from 30 degrees above, from the side the map is turned to (the direction
-            // toward the viewer ends up out of the screen).
-            GL11.glRotatef((float) Math.toDegrees(IsoProjection.ELEVATION), 1f, 0f, 0f);
-            GL11.glRotatef((float) -azimuth, 0f, 1f, 0f);
-            // Lit from above, fixed in the world like the map's light; never by the light where the mob really is.
-            fullBright();
-            RenderHelper.enableStandardItemLighting();
-            dimLights(light);
-            GL11.glEnable(GL12.GL_RESCALE_NORMAL);
-            // The game draws the player that far below its position.
-            GL11.glTranslatef(0f, entity.yOffset, 0f);
-            float yaw = entity.prevRotationYaw + (entity.rotationYaw - entity.prevRotationYaw) * partialTicks;
-            RenderManager.instance.renderEntityWithPosYaw(entity, 0, 0, 0, yaw, partialTicks);
-            return true;
-        } catch (Throwable t) {
-            WayFarMap.LOG.warn(
-                "Could not draw " + entity.getClass()
-                    .getName() + " on the 3D map; it is left out",
-                t);
-            return false;
-        } finally {
-            GL11.glPopMatrix();
-        }
-    }
-
-    /**
-     * Turns off the game's light map (the light of blocks and sky at a place) for the next model. Left on by the
-     * world's
-     * drawing or by renderers that light parts themselves (spider and enderman eyes, which also leave the previous
-     * mob's darkness set), it drew a mob standing in the shade or at night all black.
-     */
-    private static void fullBright() {
-        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240f, 240f);
-        OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
-        GL11.glColor4f(1f, 1f, 1f, 1f);
-    }
-
-    /** Warm light of torches and lamps, as on the 3D map at night. */
-    private static final float[] WARM = { 1.05f, 0.88f, 0.62f };
-    /** The game's own light of the inventory models (RenderHelper): of each lamp, and all around. */
-    private static final float LAMP = 0.6f, AMBIENT = 0.4f;
-    private static final FloatBuffer LIGHT_BUFFER = BufferUtils.createFloatBuffer(4);
-
-    /**
-     * Light of a model as the 3D map lights the place: full by day; by night the map's moonlight tint, warmed by the
-     * torches and lamps lighting the block the mob stands in.
-     */
-    private static float[] light(World world, EntityLivingBase entity, float night, float[] tint) {
-        if (night <= 0.01f) {
-            return new float[] { 1f, 1f, 1f };
-        }
-        int x = MathHelper.floor_double(entity.posX), z = MathHelper.floor_double(entity.posZ);
-        int y = Math.max(0, Math.min(255, MathHelper.floor_double(entity.boundingBox.minY + 0.5)));
-        int level = Math.max(0, Math.min(15, world.getSavedLightValue(EnumSkyBlock.Block, x, y, z)));
-        float lamps = world.provider.lightBrightnessTable[level];
-        float[] light = new float[3];
-        for (int i = 0; i < 3; i++) {
-            light[i] = Math.min(1f, tint[i] + night * WARM[i] * lamps * 0.8f);
-        }
-        return light;
-    }
-
-    /** Scales the game's model lights (set up by RenderHelper just before) by the light of the place. */
-    private static void dimLights(float[] light) {
-        if (light[0] >= 1f && light[1] >= 1f && light[2] >= 1f) {
-            return;
-        }
-        lightColor(LAMP, light);
-        GL11.glLight(GL11.GL_LIGHT0, GL11.GL_DIFFUSE, LIGHT_BUFFER);
-        lightColor(LAMP, light);
-        GL11.glLight(GL11.GL_LIGHT1, GL11.GL_DIFFUSE, LIGHT_BUFFER);
-        lightColor(AMBIENT, light);
-        GL11.glLightModel(GL11.GL_LIGHT_MODEL_AMBIENT, LIGHT_BUFFER);
-    }
-
-    private static void lightColor(float strength, float[] light) {
-        LIGHT_BUFFER.clear();
-        LIGHT_BUFFER.put(strength * light[0])
-            .put(strength * light[1])
-            .put(strength * light[2])
-            .put(1f);
-        LIGHT_BUFFER.flip();
     }
 
     /** Whether the map's viewer sees the mob (checked again every few ticks). */

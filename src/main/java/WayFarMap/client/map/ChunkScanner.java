@@ -173,7 +173,7 @@ public final class ChunkScanner {
     }
 
     /** Light from blocks at the surface: in the space above it, or given off by the block itself (lava, glowstone). */
-    private static int blockLight(Chunk chunk, int lx, int y, int lz) {
+    static int blockLight(Chunk chunk, int lx, int y, int lz) {
         int above = y < 255 ? chunk.getSavedLightValue(EnumSkyBlock.Block, lx, y + 1, lz) : 0;
         int own = chunk.getBlock(lx, y, lz)
             .getLightValue();
@@ -300,7 +300,7 @@ public final class ChunkScanner {
      * crops, saplings and mushrooms are {@link Material#plants}; tall grass, ferns and dead bushes are
      * {@link Material#vine} in this version (it has no separate reed material).
      */
-    private static boolean isPlant(Material material) {
+    static boolean isPlant(Material material) {
         return material == Material.plants || material == Material.vine;
     }
 
@@ -319,7 +319,7 @@ public final class ChunkScanner {
         return findSurface(chunk, lx, lz, noSky);
     }
 
-    private static int findTop(Chunk chunk, int lx, int lz, boolean noSky, int caveLayer) {
+    static int findTop(Chunk chunk, int lx, int lz, boolean noSky, int caveLayer) {
         return caveLayer >= 0 ? findCaveFloor(chunk, lx, lz, caveLayer) : findSurface(chunk, lx, lz, noSky);
     }
 
@@ -367,7 +367,7 @@ public final class ChunkScanner {
     }
 
     /** A block that fills the space (not air, plants, torches or liquids). */
-    private static boolean isSolid(Block block) {
+    static boolean isSolid(Block block) {
         return isVisible(block) && !block.getMaterial()
             .isLiquid();
     }
@@ -400,7 +400,7 @@ public final class ChunkScanner {
         return block.getMaterial() == Material.air;
     }
 
-    private static boolean isVisible(Block block) {
+    static boolean isVisible(Block block) {
         Material material = block.getMaterial();
         if (material == Material.air || material == Material.plants
             || material == Material.vine
@@ -437,7 +437,7 @@ public final class ChunkScanner {
         return y;
     }
 
-    private static int columnColor(World world, Chunk chunk, int lx, int y, int lz) {
+    static int columnColor(World world, Chunk chunk, int lx, int y, int lz) {
         int x = chunk.xPosition * 16 + lx;
         int z = chunk.zPosition * 16 + lz;
         Block block = chunk.getBlock(lx, y, lz);

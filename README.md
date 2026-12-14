@@ -31,7 +31,11 @@ It is **client-side**: the map is built from the chunks your client loads, so it
 
 ### 🧭 Minimap & world map
 
-- **Minimap** — terrain, player arrow, players and mobs, coordinates and biome. Square or round, optionally **rotating with your view** with N / E / S / W on its edge.
+- **Minimap** — terrain, player arrow, players and mobs, coordinates and biome. Choose a square, circle or **3D diorama**, optionally **rotating with your view** with N / E / S / W on its edge.
+- **3D diorama** — choose *Minimap → Shape → 3D diorama* to see a tilted cutout with your model in the center. Zoom selects a square from 17 to 97 blocks across. The diorama samples only loaded columns in that square and draws up to three surfaces per column, leaving air under bridges and floating islands. It uses your resource pack and works with 3D map recording off. With framebuffers enabled, *Minimap → 3D diorama quality* caps the resolution at **8, 16, 32 or 64 pixels per block** independently of the world map. Up to 32 other models are drawn, prioritizing nearby players. Flat overlays and the frame apply to the square and circle.
+  - On the surface, walls and hills hide models from the diorama's viewing angle. Your own model stays visible. Grass and flowers use the block textures from your resource pack. To hide them just on the minimap, enable *Minimap → Own map view* and select *2D without plants*.
+  - *Minimap → 3D diorama mob size* changes just the mobs. The default is **65%**. Set it to **100%** for the original size.
+  - In caves the diorama selects the passage nearest your height in the active layer and hides models from other floors. Automatic lighting gives dark passages a cool tint and lights up the ground around torches and lava. Choose *Day* for a bright view.
 - **Fullscreen world map** (`M`) — drag to pan, scroll to zoom from **1:8 to 32:1** towards the cursor, `Space` to jump back to the player. It reopens exactly where you left it.
 - **JourneyMap-style shading** — colors come from the average of the block textures (resource packs and modded blocks included), tinted by biome, with relief shading, water depth and see-through glass.
 - **Four map modes** — 🟩 2D, 🧊 3D, ⛰️ Topography (height bands with contour lines) and 🌳 Biomes.
@@ -39,7 +43,7 @@ It is **client-side**: the map is built from the chunks your client loads, so it
 - **Day & night** — the map darkens with the game clock, and torches, lamps and lava glow warm. Can be locked to always day or always night.
 - **Other dimensions** — browse any saved dimension without going there (Nether coordinates are converted 1:8).
 - **Search** — in biome, ore or fluid view, type to grey out everything else and outline the matches.
-- **Players & mobs** — the flat map and minimap show supplied or generated mob icons with outlines that follow their silhouettes. The colors indicate the mob's category, with filters per category.
+- **Players & mobs** — the flat map and 2D minimap show supplied or generated mob icons with outlines that follow their silhouettes. The colors indicate the mob's category, with filters per category.
 - **Item radar** (off by default, in the Mobs menu) — items lying on the ground near you, such as what you missed clearing out an ore vein: same-kind piles as one icon with their count, fading with height like mobs, blinking before they vanish, junk (cobblestone, dirt…) hidden, experience orbs as green dots.
 - **Chunk grid**, **right-click teleport** (when you have `/tp` permission) and a built-in **help screen** (`?` on the map).
 
@@ -51,7 +55,8 @@ An isometric view of the world in the style of **Dynmap HD**, ray-traced from th
 - Water as one body — shallows show the floor, depth fades to blue.
 - Blocks the game draws specially — **Chisel connected textures, chests, signs, modded machines, GregTech pipes and cables**, crops, beds, rails, redstone — are captured from the game's own renderer, so they look exactly like in game.
 - A day **and** a night version of every tile, with a smooth transition.
-- Turn the view to all four sides with `Q` / `E`, and pick a quality of **8, 16, 32 or 64 px per block**.
+- Press `Q` / `E` to rotate the map by 90°. The **compass** in the upper left shows the four cardinal directions. The red needle points north.
+- Pick a quality of **8, 16, 32 or 64 px per block**.
 - Tiles render in background threads, nearest first; far zoom levels are cached on disk.
 
 ### 📍 Waypoints
@@ -101,7 +106,7 @@ With the mod on the **server** together with **ServerUtilities**, every team sha
 - 🔄 Join a team and your whole explored map (all dimensions and cave layers) syncs in the background — and you receive the team's.
 - 🕒 Every chunk is timestamped, so the **most recently mapped** version always wins when maps merge.
 - 🌍 Dimensions your team explored are browsable right away — without visiting them.
-- 🧑‍🤝‍🧑 **Teammates are always visible** on the map and minimap, even far away or in another dimension; click one in the team list to jump to them.
+- 🧑‍🤝‍🧑 **Teammates are always visible** on the map and 2D minimap, even far away or in another dimension; click one in the team list to jump to them.
 - 🔒 Without a team, your map stays yours only. Servers without the mod keep working as before.
 
 ### `/wf chunkload`

@@ -7,9 +7,9 @@ import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
 
 import WayFarMap.client.InspectCommand;
-import WayFarMap.client.IsoEntityDrawer;
 import WayFarMap.client.KeyHandler;
 import WayFarMap.client.Lang;
+import WayFarMap.client.MapModelRenderer;
 import WayFarMap.client.MinimapRenderer;
 import WayFarMap.client.MobIconDump;
 import WayFarMap.client.MobMapIcons;
@@ -64,6 +64,8 @@ public class ClientProxy extends CommonProxy {
         if (resourceManager instanceof IReloadableResourceManager) {
             // Texture packs change block colors.
             ((IReloadableResourceManager) resourceManager).registerReloadListener(manager);
+            ((IReloadableResourceManager) resourceManager)
+                .registerReloadListener(reloaded -> MinimapRenderer.onResourcesReloaded());
             // Resource packs can change the mod's translations.
             ((IReloadableResourceManager) resourceManager).registerReloadListener(reloaded -> Lang.reload());
             // Resource packs can add themes and change the built-in ones (their colors and pictures); the
@@ -153,7 +155,7 @@ public class ClientProxy extends CommonProxy {
         ClientCommandHandler.instance.registerCommand(new MobTextureDump());
         ClientCommandHandler.instance.registerCommand(new MobTextureDump(true));
 
-        MinecraftForge.EVENT_BUS.register(new IsoEntityDrawer.NameTags());
+        MinecraftForge.EVENT_BUS.register(new MapModelRenderer.NameTags());
         MinecraftForge.EVENT_BUS.register(new MinimapRenderer());
         MinecraftForge.EVENT_BUS.register(new WaypointRenderer());
     }
