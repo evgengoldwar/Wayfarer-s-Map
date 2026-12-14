@@ -107,6 +107,8 @@ public class Config {
     public static int minimapShape = SHAPE_SQUARE;
     /** Resolution limit of the HUD cutout only. Level 1 = 16 pixels per block. */
     public static int minimapDioramaQuality = 1;
+    /** Model size for mobs on the 3D minimap, in percent. Players have their own scale. */
+    public static int minimapDioramaMobScale = 65;
     /** Turn the minimap with the player, so the view direction is always up. */
     public static boolean minimapRotate = false;
     /** N, E, S and W on the edge of the minimap. */
@@ -420,6 +422,16 @@ public class Config {
             1,
             () -> minimapDioramaQuality,
             v -> minimapDioramaQuality = v);
+        integer(
+            c,
+            "dioramaMobScale",
+            "Size of mob models in the 3D minimap, as a percentage of their original size.",
+            65,
+            30,
+            150,
+            5,
+            () -> minimapDioramaMobScale,
+            v -> minimapDioramaMobScale = v);
         choice(
             c,
             "zoomLevel",

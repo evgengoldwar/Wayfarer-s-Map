@@ -367,7 +367,7 @@ public final class ChunkScanner {
     }
 
     /** A block that fills the space (not air, plants, torches or liquids). */
-    private static boolean isSolid(Block block) {
+    static boolean isSolid(Block block) {
         return isVisible(block) && !block.getMaterial()
             .isLiquid();
     }

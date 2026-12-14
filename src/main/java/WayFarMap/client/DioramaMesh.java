@@ -12,6 +12,7 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 
+import WayFarMap.Config;
 import WayFarMap.client.map.DioramaTerrain;
 import WayFarMap.client.map.DioramaTerrain.Layer;
 
@@ -68,7 +69,7 @@ final class DioramaMesh {
         Arrays.fill(groundCounts, 0);
         for (int i = 0; i < side * side; i++) {
             Layer surface = terrain.column(i);
-            if (surface != null) {
+            if (surface != null && !surface.isCut()) {
                 lowest = Math.min(lowest, surface.ground);
                 groundCounts[surface.ground]++;
                 columns++;
@@ -137,8 +138,20 @@ final class DioramaMesh {
             Layer east = x + 1 < side ? terrain.column(i + 1) : null;
             Layer north = z > 0 ? terrain.column(i - side) : null;
             Layer south = z + 1 < side ? terrain.column(i + side) : null;
+            Layer surface = terrain.column(i);
+            if (surface == null) {
+                continue;
+            }
+            if (surface.isCut()) {
+                rock(surface, x, z);
+                continue;
+            }
+            if (terrain.cave() && Config.caveSolid != Config.CAVE_SOLID_BLACK && surface.bottom > cut) {
+                // Continue the dark backing below raised walkways so a step cannot expose the HUD behind it.
+                rock(surface, x, z);
+            }
             int last = -1;
-            for (Layer part = terrain.column(i); part != null && part.top > cut; part = part.below) {
+            for (Layer part = surface; part != null && part.top > cut; part = part.below) {
                 if (last != part.top) {
                     top(part, x, z, west, east, north, south, last >= 0);
                 }
@@ -168,15 +181,42 @@ final class DioramaMesh {
 
     private int lit(Layer part, IIcon icon, int face) {
         int color = icon == null ? part.color : face != 1 && part.block == Blocks.grass ? 0xFFFFFF : part.tint;
-        float lamp = part.light / 15f;
+        return lit(color, part.light);
+    }
+
+    private int lit(int color, int light) {
+        float lamp = light / 15f;
+        if (terrain.cave()) {
+            // Cool ambient light mixes with the warm falloff already computed by Minecraft for lamps and lava.
+            int r = (int) ((color >> 16 & 255) * (tint[0] + lamp * (1f - tint[0])));
+            int g = (int) ((color >> 8 & 255) * (tint[1] + lamp * (1f - tint[1]) * 0.82f));
+            int b = (int) ((color & 255) * (tint[2] + lamp * (1f - tint[2]) * 0.48f));
+            return r << 16 | g << 8 | b;
+        }
         int r = (int) ((color >> 16 & 255) * Math.max(tint[0], lamp));
         int g = (int) ((color >> 8 & 255) * Math.max(tint[1], lamp * 0.88f));
         int b = (int) ((color & 255) * Math.max(tint[2], lamp * 0.62f));
         return r << 16 | g << 8 | b;
     }
 
+    /** Solid columns are a subdued background below the passages, never towers above them. */
+    private void rock(Layer part, int x, int z) {
+        boolean gray = !part.isCut() || Config.caveSolid == Config.CAVE_SOLID_GRAY;
+        IIcon icon = gray ? null : icon(part, 1);
+        Batch batch = icon == null ? flat : textured;
+        batch.begin(icon, gray ? 0x222730 : lit(part, icon, 1));
+        int shade = gray ? 256 : 130;
+        batch.vertex(x, 0, z, shade, false, false);
+        batch.vertex(x, 0, z + 1, shade, false, true);
+        batch.vertex(x + 1, 0, z + 1, shade, true, true);
+        batch.vertex(x + 1, 0, z, shade, true, false);
+    }
+
     /** A wall darkens adjacent corners more than a distant overhang does. */
-    private static int shade(Layer neighbor, int height) {
+    private int shade(Layer neighbor, int height) {
+        if (terrain.cave() && (neighbor == null || neighbor.isCut())) {
+            return 60;
+        }
         int shadow = 0;
         for (Layer part = neighbor; part != null && part.top > height; part = part.below) {
             if (part.bottom <= height) {
@@ -204,6 +244,20 @@ final class DioramaMesh {
 
     /** Subtract the occupied intervals next door. Neither a missing neighbor nor the cut edge can add material. */
     private void wall(Layer part, Layer neighbor, int face, int x, int z, int x1, int z1) {
+        if (neighbor != null && neighbor.isCut()) {
+            neighbor = null;
+        }
+        if (terrain.cave() && neighbor == null && !(x == x1 && (x == 0 || x == side))
+            && !(z == z1 && (z == 0 || z == side))) {
+            // A short bevel catches the light where a passage meets rock. Leave the map's cut edges open.
+            float h = levels[part.top];
+            float dx = (z1 - z) * 0.24f, dz = (x - x1) * 0.24f;
+            flat.begin(null, lit(0x989CA3, part.light));
+            flat.vertex(x + dx, h + 0.01f, z + dz, 82, false, false);
+            flat.vertex(x, h + 0.38f, z, 252, false, false);
+            flat.vertex(x1, h + 0.38f, z1, 252, false, false);
+            flat.vertex(x1 + dx, h + 0.01f, z1 + dz, 82, false, false);
+        }
         int high = part.top;
         int low = Math.max(cut, part.bottom);
         while (high > low) {
@@ -234,19 +288,29 @@ final class DioramaMesh {
             while (end > low && levels[high] - levels[end] < 0.45f) {
                 end--;
             }
+            // Taper the light continuously down to the underside of a tunnel.
+            int upper = light, lower = light - 18;
+            if (terrain.cave()) {
+                int depth = part.top - part.bottom;
+                upper = light - (part.top - high) * 112 / depth;
+                lower = light - (part.top - end) * 112 / depth;
+            }
             batch.begin(icon, color);
-            batch.vertex(x, levels[end], z, light - 18, false, true);
-            batch.vertex(x, levels[high], z, light, false, false);
-            batch.vertex(x1, levels[high], z1, light, true, false);
-            batch.vertex(x1, levels[end], z1, light - 18, true, true);
+            batch.vertex(x, levels[end], z, lower, false, true);
+            batch.vertex(x, levels[high], z, upper, false, false);
+            batch.vertex(x1, levels[high], z1, upper, true, false);
+            batch.vertex(x1, levels[end], z1, lower, true, true);
             high = end;
         }
     }
 
     void draw() {
         GL11.glPushClientAttrib(GL11.GL_CLIENT_VERTEX_ARRAY_BIT);
-        GL11.glPushAttrib(GL11.GL_TEXTURE_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glPushAttrib(GL11.GL_TEXTURE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_LIGHTING_BIT);
         try {
+            if (terrain.cave()) {
+                GL11.glShadeModel(GL11.GL_SMOOTH);
+            }
             GL13.glClientActiveTexture(GL13.GL_TEXTURE0);
             flat.draw();
             if (textured.vertices.hasRemaining()) {

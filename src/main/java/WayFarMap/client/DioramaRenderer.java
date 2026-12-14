@@ -32,6 +32,7 @@ final class DioramaRenderer {
     private static final float ELEVATION = 34;
     static final double SIN = Math.sin(Math.toRadians(ELEVATION)), COS = Math.cos(Math.toRadians(ELEVATION));
     private static final int MODEL_LIMIT = 32;
+    private static final float[] CAVE_TINT = { 0.32f, 0.37f, 0.46f };
     private static final Set<Class<?>> BROKEN = new HashSet<>();
     private static final DioramaMesh MESH = new DioramaMesh();
 
@@ -85,10 +86,17 @@ final class DioramaRenderer {
         top = MathHelper.floor_double(pz) - side / 2;
         size = Config.minimapSize;
         center = size / 2.0;
-        tint = MapDrawer.lightTint(mc);
-        night = MapDrawer.nightAmount(mc);
         int layer = MapManager.INSTANCE.getActiveCaveLayer();
-        boolean dirty = MESH.terrain().update(mc.theWorld, surface, layer, left, top, side);
+        boolean underground = layer >= 0 && Config.lightMode(true) != Config.LIGHT_DAY;
+        if (underground) {
+            tint = mc.theWorld.provider.hasNoSky ? MapDrawer.isoLightTint(mc, mc.theWorld.provider.dimensionId)
+                : CAVE_TINT;
+            night = 1f;
+        } else {
+            tint = MapDrawer.lightTint(mc);
+            night = MapDrawer.nightAmount(mc);
+        }
+        boolean dirty = MESH.terrain().update(mc.theWorld, surface, layer, left, top, side, MathHelper.floor_double(py));
         MESH.update(dirty, side, tint);
 
         // Reserve room for all corners at any rotation, even while crossing a block. Fit the full relief
@@ -262,7 +270,8 @@ final class DioramaRenderer {
         double extent = Math.max(entity.height, entity.width);
         double minimum = playerScale * (entity instanceof EntityPlayer ? 0.9 : 0.8);
         double fit = extent < 1 ? Math.max(0.6, extent) : Math.max(1, extent / 2);
-        return (float) Math.max(scale, minimum / fit);
+        float natural = (float) Math.max(scale, minimum / fit);
+        return entity instanceof EntityPlayer ? natural : natural * Config.minimapDioramaMobScale / 100f;
     }
 
     private boolean drawEntity(EntityLivingBase entity, boolean self) {

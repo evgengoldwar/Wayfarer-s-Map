@@ -1983,6 +1983,9 @@ public class GuiSettings extends ScaledScreen {
         if (value == 0 && "maxDistance".equals(option.key)) {
             return Lang.format("wayfarmap.settings.unlimited");
         }
+        if ("dioramaMobScale".equals(option.key)) {
+            return value + "%";
+        }
         if (qualitySlider(option)) {
             return Lang.format("wayfarmap.iso.quality_value", 8 << value);
         }

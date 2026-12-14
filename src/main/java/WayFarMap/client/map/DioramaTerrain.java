@@ -9,6 +9,8 @@ import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 
+import WayFarMap.Config;
+
 /**
  * Sliding window of the minimap's own columns. The surface map supplies an immediate, thin preview. Loaded
  * columns are then resolved into actual spans of blocks, keeping the air between a bridge or island and the
@@ -22,7 +24,7 @@ public final class DioramaTerrain {
     private static final int MAX_SURFACES = 3;
 
     /** Occupied interval [bottom, top). Adjacent intervals may use different textures, e.g. grass over dirt. */
-    public static final class Layer {
+    public static class Layer {
 
         public final int bottom, top, color, light, meta, tint;
         /** The ground under outdoor overhangs, used to place the bottom of the cutout. */
@@ -42,22 +44,72 @@ public final class DioramaTerrain {
             this.ground = ground;
             this.below = below;
         }
+
+        public boolean isCut() {
+            return false;
+        }
+    }
+
+    /** Alternative passages in the same 16-block band. Only one floor per column reaches the mesh. */
+    private static final class CaveFloor extends Layer {
+
+        final int ceiling;
+        final CaveFloor lower;
+
+        CaveFloor(int bottom, int top, int color, int light, Block block, int meta, int tint, int ceiling,
+            CaveFloor lower) {
+            super(bottom, top, color, light, block, meta, tint, top, null);
+            this.ceiling = ceiling;
+            this.lower = lower;
+        }
+
+        @Override
+        public boolean isCut() {
+            return ceiling == 0;
+        }
+
+        int distance(int y) {
+            return Math.max(0, Math.max(top - y, y - ceiling + 1));
+        }
     }
 
     private WeakReference<MapDimension> source = new WeakReference<>(null);
-    private int layer, side, left, top, cursor;
+    private int layer = -1, side, left, top, cursor, focus, solidMode;
     private long tick = Long.MIN_VALUE;
     private Layer[] columns = new Layer[0], scratch = new Layer[0];
     private long[] next = new long[0], scratchNext = new long[0];
 
+    public boolean cave() {
+        return layer >= 0;
+    }
+
     public Layer column(int index) {
-        return columns[index];
+        return cave() ? nearest((CaveFloor) columns[index], focus) : columns[index];
+    }
+
+    private static CaveFloor nearest(CaveFloor floor, int y) {
+        if (floor == null || floor.lower == null) {
+            return floor;
+        }
+        CaveFloor best = floor;
+        for (CaveFloor other = floor.lower; other != null; other = other.lower) {
+            if (other.distance(y) <= best.distance(y)) {
+                best = other;
+            }
+        }
+        return best;
     }
 
     /** A model can stand under an overhang, but its head must not be buried inside a solid span. */
     public boolean visible(int index, double feet, float height) {
         double head = feet + height;
-        for (Layer current = columns[index]; current != null; current = current.below) {
+        Layer surface = column(index);
+        if (cave()) {
+            CaveFloor floor = (CaveFloor) surface;
+            return floor != null && !floor.isCut() && feet >= layer * 16 && feet < floor.ceiling
+                && head >= floor.top - 0.25;
+        }
+        for (Layer current = surface; current != null; current = current.below) {
             if (head >= current.top - 0.25) {
                 return true;
             }
@@ -88,14 +140,16 @@ public final class DioramaTerrain {
     }
 
     /** True only when the mesh needs to be rebuilt. All coordinates here are block coordinates. */
-    public boolean update(World world, MapDimension surface, int caveLayer, int x0, int z0, int width) {
+    public boolean update(World world, MapDimension surface, int caveLayer, int x0, int z0, int width, int feetY) {
         long now = world.getTotalWorldTime();
         boolean moved = left != x0 || top != z0;
-        boolean reset = surface != source.get() || width != side || caveLayer != layer || now < tick;
+        boolean reset = surface != source.get() || width != side || caveLayer != layer || now < tick
+            || caveLayer >= 0 && solidMode != Config.caveSolid;
         if (reset) {
             source = new WeakReference<>(surface);
             side = width;
             layer = caveLayer;
+            solidMode = Config.caveSolid;
             if (columns.length < side * side) {
                 columns = new Layer[side * side];
                 scratch = new Layer[side * side];
@@ -113,6 +167,20 @@ public final class DioramaTerrain {
         top = z0;
         boolean dirty = moved || reset;
         int count = side * side;
+        if (cave()) {
+            int target = Math.max(layer * 16, Math.min(layer * 16 + 15, feetY));
+            if (!dirty && target != focus) {
+                // A step between floors never needs a new world scan.
+                for (int i = 0; i < count; i++) {
+                    CaveFloor floor = (CaveFloor) columns[i];
+                    if (nearest(floor, target) != nearest(floor, focus)) {
+                        dirty = true;
+                        break;
+                    }
+                }
+            }
+            focus = target;
+        }
         if (dirty && layer < 0) {
             // Never stretch missing data down to the floor while waiting for the real column.
             for (int i = 0; i < count; i++) {
@@ -144,8 +212,12 @@ public final class DioramaTerrain {
                 Layer value;
                 if (ChunkScanner.isChunkReady(world, x >> 4, z >> 4)) {
                     Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
-                    int y = ChunkScanner.findTop(chunk, x & 15, z & 15, world.provider.hasNoSky, layer);
-                    value = sample(world, chunk, x, y, z, layer >= 0 ? 1 : MAX_SURFACES, columns[i]);
+                    if (cave()) {
+                        value = passages(world, chunk, x, z, (CaveFloor) columns[i]);
+                    } else {
+                        int y = ChunkScanner.findTop(chunk, x & 15, z & 15, world.provider.hasNoSky, layer);
+                        value = sample(world, chunk, x, y, z, MAX_SURFACES, columns[i]);
+                    }
                     next[i] = now + REFRESH_TICKS;
                 } else {
                     value = layer < 0 ? preview(surface, x, z, columns[i]) : null;
@@ -158,6 +230,61 @@ public final class DioramaTerrain {
             }
         }
         return dirty;
+    }
+
+    /** Walk open intervals from the top of the selected band. Skip one-block cracks and keep liquids. */
+    private CaveFloor passages(World world, Chunk chunk, int x, int z, CaveFloor old) {
+        int lx = x & 15, lz = z & 15;
+        int low = layer * 16, high = low + 15;
+        int y = high;
+        while (y >= low && ChunkScanner.isSolid(chunk.getBlock(lx, y, lz))) {
+            y--;
+        }
+        if (y < low) {
+            return solidMode == Config.CAVE_SOLID_BLACK ? null : floor(world, chunk, x, high, z, 0, old, null);
+        }
+        return opening(world, chunk, x, y, z, old);
+    }
+
+    private CaveFloor opening(World world, Chunk chunk, int x, int y, int z, CaveFloor old) {
+        int lx = x & 15, lz = z & 15, low = layer * 16;
+        int ceiling = y + 1;
+        // A shaft may extend below the selected band. Stop at its actual floor or at the void.
+        while (y >= 0 && !ChunkScanner.isVisible(chunk.getBlock(lx, y, lz))) {
+            y--;
+        }
+        if (y < 0) {
+            return null;
+        }
+        boolean usable = ceiling - y >= 3 || chunk.getBlock(lx, y, lz).getMaterial().isLiquid()
+            || ceiling == low + 16 && ceiling < 256 && !ChunkScanner.isSolid(chunk.getBlock(lx, ceiling, lz));
+        int next = y - 1;
+        while (next >= low && ChunkScanner.isVisible(chunk.getBlock(lx, next, lz))) {
+            next--;
+        }
+        CaveFloor lower = next < low ? null
+            : opening(world, chunk, x, next, z, usable && old != null ? old.lower : old);
+        return usable ? floor(world, chunk, x, y, z, ceiling, old, lower) : lower;
+    }
+
+    private static CaveFloor floor(World world, Chunk chunk, int x, int y, int z, int ceiling, CaveFloor old,
+        CaveFloor lower) {
+        int lx = x & 15, lz = z & 15;
+        Block block = chunk.getBlock(lx, y, lz);
+        int meta = chunk.getBlockMetadata(lx, y, lz);
+        int tint = BlockColors.textureTint(world, block, meta, x, y, z);
+        int light = ceiling == 0 ? 0 : ChunkScanner.blockLight(chunk, lx, y, lz);
+        if (y + 2 < ceiling) {
+            light = Math.max(light, chunk.getSavedLightValue(EnumSkyBlock.Block, lx, y + 2, lz));
+        }
+        // Each passage has its own shallow base. No hanging walls down to the deepest shaft in the tile.
+        int bottom = y > 0 && ChunkScanner.isVisible(chunk.getBlock(lx, y - 1, lz)) ? y - 1 : y;
+        if (old != null && old.bottom == bottom && old.top == y + 1 && old.ceiling == ceiling
+            && old.block == block && old.meta == meta && old.tint == tint && old.light == light && old.lower == lower) {
+            return old;
+        }
+        int color = BlockColors.multiply(BlockColors.getMapColor(block, meta), tint);
+        return new CaveFloor(bottom, y + 1, color, light, block, meta, tint, ceiling, lower);
     }
 
     private static Layer preview(MapDimension surface, int x, int z, Layer old) {
