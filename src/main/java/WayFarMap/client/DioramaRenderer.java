@@ -139,9 +139,9 @@ final class DioramaRenderer {
             GL11.glPopMatrix();
         }
         collectModels();
-        if (!models.isEmpty()) {
-            // The terrain has already been drawn. Give the radar its own depth pass so tree crowns and
-            // foreground hills cannot erase a model. The non-FBO path scissors this clear to the minimap.
+        if (MESH.terrain().cave() && !models.isEmpty()) {
+            // A cave is an open cutaway. Show its selected passage's occupants above the cut edges.
+            // Outdoors, keep terrain depth so walls, roofs and hills occlude models from this camera.
             GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
         }
         float yaw = mc.thePlayer.prevRotationYaw + (mc.thePlayer.rotationYaw - mc.thePlayer.prevRotationYaw) * partial;
@@ -245,6 +245,15 @@ final class DioramaRenderer {
         if (!MESH.visible(index, y, entity.height)
             || !ChunkScanner.isChunkReady(mc.theWorld, blockX >> 4, blockZ >> 4)) {
             return;
+        }
+        // The minimum pixel size can lift a distant model above a wall that hides its real body.
+        // Check the head and feet at world scale before enlarging it. Depth handles partial cover.
+        if (!MESH.terrain().cave() && modelScale(entity) > scale) {
+            double h = MESH.height(y);
+            if (MESH.occluded(x - left, h + entity.height * 0.95, z - top, sin, cos, SIN / COS)
+                && MESH.occluded(x - left, h + entity.height * 0.1, z - top, sin, cos, SIN / COS)) {
+                return;
+            }
         }
         // Keep nearby players first, then the nearest mobs.
         int pos = models.size();

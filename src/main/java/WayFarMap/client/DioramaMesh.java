@@ -3,6 +3,7 @@ package WayFarMap.client;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.init.Blocks;
@@ -15,17 +16,20 @@ import org.lwjgl.opengl.GL13;
 import WayFarMap.Config;
 import WayFarMap.client.map.DioramaTerrain;
 import WayFarMap.client.map.DioramaTerrain.Layer;
+import WayFarMap.client.map.DioramaTerrain.Plant;
 
 /** Exposed faces of the loaded spans, in local block coordinates. Reused across frames and camera rotations. */
 final class DioramaMesh {
 
     // Same 10% cutout threshold as the game, expressed in 8-bit atlas alpha.
     private static final int CUTOUT_ALPHA = 26;
+    private static final String[] DOUBLE_PLANTS = { "sunflower", "syringa", "grass", "fern", "rose", "paeonia" };
     private final DioramaTerrain terrain = new DioramaTerrain();
     private final Batch flat = new Batch(false), textured = new Batch(true);
     private final float[] levels = new float[257];
     private final int[] coverage = new int[257], groundCounts = new int[257];
     private int side, lighting, cut, peak;
+    private boolean showPlants;
     private float[] tint;
 
     DioramaTerrain terrain() {
@@ -33,9 +37,40 @@ final class DioramaMesh {
     }
 
     boolean visible(int index, double feet, float height) {
-        // The separate model pass must not expose mobs in caves under the displayed ground.
+        // Exclude mobs in caves under the displayed ground.
         Layer surface = terrain.column(index);
         return surface != null && feet + height >= surface.ground - 0.25 && terrain.visible(index, feet, height);
+    }
+
+    /** Trace toward the minimap camera through the cached spans, in the same projected heights as the mesh. */
+    boolean occluded(double x, double y, double z, double dx, double dz, double rise) {
+        int col = (int) x, row = (int) z;
+        // Rise per column and height at the next boundary. A stationary axis has its boundary at infinity.
+        double stepX = rise / Math.abs(dx), stepZ = rise / Math.abs(dz);
+        double nextX = y + stepX * (dx >= 0 ? col + 1 - x : x - col);
+        double nextZ = y + stepZ * (dz >= 0 ? row + 1 - z : z - row);
+        while (y < relief() && col >= 0 && col < side && row >= 0 && row < side) {
+            double end = Math.min(nextX, nextZ);
+            for (Layer part = terrain.column(row * side + col); part != null && part.top > cut; part = part.below) {
+                if (levels[part.top] <= y) {
+                    break;
+                }
+                if (end > y && levels[Math.max(cut, part.bottom)] < end && part.block != null
+                    && part.block.isOpaqueCube()) {
+                    return true;
+                }
+            }
+            if (nextX == end) {
+                col += dx > 0 ? 1 : -1;
+                nextX += stepX;
+            }
+            if (nextZ == end) {
+                row += dz > 0 ? 1 : -1;
+                nextZ += stepZ;
+            }
+            y = end;
+        }
+        return false;
     }
 
     /** The block atlas may have been repacked. The next frame must look up the new UVs. */
@@ -123,11 +158,13 @@ final class DioramaMesh {
 
     void update(boolean dirty, int width, float[] tint) {
         int light = Math.round(tint[0] * 32) << 12 | Math.round(tint[1] * 32) << 6 | Math.round(tint[2] * 32);
-        if (!dirty && side == width && lighting == light) {
+        boolean plants = !terrain.cave() && Config.showPlants(true);
+        if (!dirty && side == width && lighting == light && showPlants == plants) {
             return;
         }
         side = width;
         lighting = light;
+        showPlants = plants;
         this.tint = tint;
         projectHeights();
         flat.clear();
@@ -167,15 +204,63 @@ final class DioramaMesh {
     }
 
     private static IIcon icon(Layer part, int face) {
-        if (part.block == null) {
+        return icon(part.block, face, part.meta);
+    }
+
+    private static IIcon icon(Block block, int face, int meta) {
+        if (block == null) {
             return null;
         }
         try {
-            IIcon icon = part.block.getIcon(face, part.meta);
+            IIcon icon = block.getIcon(face, meta);
             return icon != null && !"missingno".equals(icon.getIconName()) ? icon : null;
         } catch (RuntimeException | LinkageError ignored) {
             // Some modded blocks only have an in-world renderer. Use their map color.
             return null;
+        }
+    }
+
+    /** Crossed, two-sided cutouts share the block pass and its alpha test. Resolve UVs again on atlas reload. */
+    private void vegetation(Layer part, int x, int z, int shade) {
+        Plant plant = part.plant;
+        float bottom = levels[part.top];
+        int color = lit(plant.tint, part.light);
+        if (plant.block == Blocks.double_plant) {
+            if (plant.meta >= DOUBLE_PLANTS.length) {
+                return;
+            }
+            // The inventory icon cannot distinguish both halves. Use the paired sprites in the block atlas.
+            TextureMap atlas = Minecraft.getMinecraft().getTextureMapBlocks();
+            String name = "double_plant_" + DOUBLE_PLANTS[plant.meta];
+            crossed(atlas.getAtlasSprite(name + "_bottom"), color, x, bottom, z, shade);
+            crossed(atlas.getAtlasSprite(name + "_top"), color, x, bottom + 1, z, shade);
+            if (plant.meta == 0) {
+                // The sunflower's upper sprite is just the stalk. Its flower faces east and slightly up.
+                IIcon head = atlas.getAtlasSprite("double_plant_sunflower_front");
+                if (head != null && !"missingno".equals(head.getIconName())) {
+                    textured.begin(head, color);
+                    textured.vertex(x + 0.9f, bottom + 1, z, shade, false, true);
+                    textured.vertex(x + 0.5f, bottom + 1.92f, z, shade, false, false);
+                    textured.vertex(x + 0.5f, bottom + 1.92f, z + 1, shade, true, false);
+                    textured.vertex(x + 0.9f, bottom + 1, z + 1, shade, true, true);
+                }
+            }
+        } else {
+            crossed(icon(plant.block, 1, plant.meta), color, x, bottom, z, shade);
+        }
+    }
+
+    private void crossed(IIcon icon, int color, int x, float y, int z, int shade) {
+        if (icon == null || "missingno".equals(icon.getIconName())) {
+            return;
+        }
+        for (int i = 0; i < 2; i++) {
+            float z0 = z + (i == 0 ? 0.05f : 0.95f), z1 = z + (i == 0 ? 0.95f : 0.05f);
+            textured.begin(icon, color);
+            textured.vertex(x + 0.05f, y, z0, shade, false, true);
+            textured.vertex(x + 0.05f, y + 1, z0, shade, false, false);
+            textured.vertex(x + 0.95f, y + 1, z1, shade, true, false);
+            textured.vertex(x + 0.95f, y, z1, shade, true, true);
         }
     }
 
@@ -240,6 +325,9 @@ final class DioramaMesh {
         batch.vertex(x, h, z + 1, light - w - s, false, true);
         batch.vertex(x + 1, h, z + 1, light - e - s, true, true);
         batch.vertex(x + 1, h, z, light - e - n, true, false);
+        if (showPlants && part.plant != null) {
+            vegetation(part, x, z, light);
+        }
     }
 
     /** Subtract the occupied intervals next door. Neither a missing neighbor nor the cut edge can add material. */

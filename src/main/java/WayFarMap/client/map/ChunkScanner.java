@@ -300,7 +300,7 @@ public final class ChunkScanner {
      * crops, saplings and mushrooms are {@link Material#plants}; tall grass, ferns and dead bushes are
      * {@link Material#vine} in this version (it has no separate reed material).
      */
-    private static boolean isPlant(Material material) {
+    static boolean isPlant(Material material) {
         return material == Material.plants || material == Material.vine;
     }
 

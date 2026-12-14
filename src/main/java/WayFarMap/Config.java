@@ -557,7 +557,7 @@ public class Config {
         choice(
             c,
             "view",
-            "Minimap view: 0 = 2D, 1 = 2D without plants, 2 = topography, 3 = biomes.",
+            "Minimap view: 0 = 2D, 1 = 2D without plants (also hides diorama plants), 2 = topography, 3 = biomes.",
             MINIMAP_VIEW_FLAT,
             new String[] { "flat", "bare", "topo", "biomes" },
             () -> minimapView,
@@ -921,8 +921,8 @@ public class Config {
         bool(
             c,
             "showPlants",
-            "Draw grass and flowers on the 2D map. If false, the block under them is shown (the \"2D map without "
-                + "plants\" mode). Areas mapped before it was kept show them until they are mapped again.",
+            "Draw grass and flowers on the 2D map and on the surface of the 3D minimap when it follows the map view. "
+                + "Older 2D areas may keep plants until mapped again.",
             true,
             () -> showPlants,
             v -> showPlants = v);

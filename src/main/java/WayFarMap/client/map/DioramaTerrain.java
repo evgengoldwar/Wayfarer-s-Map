@@ -5,6 +5,7 @@ import java.util.Arrays;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
+import net.minecraft.init.Blocks;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
@@ -23,6 +24,19 @@ public final class DioramaTerrain {
     private static final int REFRESH_TICKS = 20;
     private static final int MAX_SURFACES = 3;
 
+    /** A cutout on an exposed floor. It occupies no solid interval and never raises the ground. */
+    public static final class Plant {
+
+        public final Block block;
+        public final int meta, tint;
+
+        private Plant(Block block, int meta, int tint) {
+            this.block = block;
+            this.meta = meta;
+            this.tint = tint;
+        }
+    }
+
     /** Occupied interval [bottom, top). Adjacent intervals may use different textures, e.g. grass over dirt. */
     public static class Layer {
 
@@ -30,10 +44,11 @@ public final class DioramaTerrain {
         /** The ground under outdoor overhangs, used to place the bottom of the cutout. */
         public final int ground;
         public final Block block;
+        public final Plant plant;
         public final Layer below;
 
         private Layer(int bottom, int top, int color, int light, Block block, int meta, int tint, int ground,
-            Layer below) {
+            Plant plant, Layer below) {
             this.bottom = bottom;
             this.top = top;
             this.color = color;
@@ -42,6 +57,7 @@ public final class DioramaTerrain {
             this.meta = meta;
             this.tint = tint;
             this.ground = ground;
+            this.plant = plant;
             this.below = below;
         }
 
@@ -58,7 +74,7 @@ public final class DioramaTerrain {
 
         CaveFloor(int bottom, int top, int color, int light, Block block, int meta, int tint, int ceiling,
             CaveFloor lower) {
-            super(bottom, top, color, light, block, meta, tint, top, null);
+            super(bottom, top, color, light, block, meta, tint, top, null, null);
             this.ceiling = ceiling;
             this.lower = lower;
         }
@@ -301,7 +317,33 @@ public final class DioramaTerrain {
         if (old != null && old.block == null && old.top == height && old.color == color && old.light == light) {
             return old;
         }
-        return new Layer(height - 1, height, color, light, null, 0, 0, height, null);
+        return new Layer(height - 1, height, color, light, null, 0, 0, height, null, null);
+    }
+
+    private static Plant plant(World world, Chunk chunk, int x, int y, int z, Plant old) {
+        if (y >= 256) {
+            return null;
+        }
+        int lx = x & 15, lz = z & 15;
+        Block block = chunk.getBlock(lx, y, lz);
+        if (!ChunkScanner.isPlant(block.getMaterial())) {
+            return null;
+        }
+        int meta = chunk.getBlockMetadata(lx, y, lz);
+        if (block == Blocks.double_plant) {
+            // Only the lower half carries the species. Skip incomplete plants during block updates.
+            if ((meta & 8) != 0 || y == 255 || chunk.getBlock(lx, y + 1, lz) != block
+                || (chunk.getBlockMetadata(lx, y + 1, lz) & 8) == 0) {
+                return null;
+            }
+        } else if (block.getRenderType() != 1) {
+            return null;
+        }
+        int tint = BlockColors.textureTint(world, block, meta, x, y, z);
+        if (old != null && old.block == block && old.meta == meta && old.tint == tint) {
+            return old;
+        }
+        return new Plant(block, meta, tint);
     }
 
     private static Layer sample(World world, Chunk chunk, int x, int y, int z, int surfaces, Layer old) {
@@ -347,19 +389,21 @@ public final class DioramaTerrain {
             Block fill = chunk.getBlock(lx, split, lz);
             int data = chunk.getBlockMetadata(lx, split, lz);
             int shade = BlockColors.textureTint(world, fill, data, x, split, z);
-            below = span(lower, bottom, split + 1, fill, data, shade, light, ground, below);
+            below = span(lower, bottom, split + 1, fill, data, shade, light, ground, null, below);
             bottom = split + 1;
         }
-        return span(old, bottom, top, block, meta, tint, light, ground, below);
+        Plant plant = plant(world, chunk, x, top, z, old == null ? null : old.plant);
+        return span(old, bottom, top, block, meta, tint, light, ground, plant, below);
     }
 
     private static Layer span(Layer old, int bottom, int top, Block block, int meta, int tint, int light, int ground,
-        Layer below) {
+        Plant plant, Layer below) {
         if (old != null && old.bottom == bottom && old.top == top && old.block == block && old.meta == meta
-            && old.tint == tint && old.light == light && old.ground == ground && old.below == below) {
+            && old.tint == tint && old.light == light && old.ground == ground && old.plant == plant
+            && old.below == below) {
             return old;
         }
         int color = BlockColors.multiply(BlockColors.getMapColor(block, meta), tint);
-        return new Layer(bottom, top, color, light, block, meta, tint, ground, below);
+        return new Layer(bottom, top, color, light, block, meta, tint, ground, plant, below);
     }
 }
