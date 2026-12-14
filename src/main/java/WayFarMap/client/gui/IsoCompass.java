@@ -1,9 +1,5 @@
 package WayFarMap.client.gui;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.Tessellator;
 
@@ -17,9 +13,8 @@ import WayFarMap.client.map.iso.IsoProjection;
 final class IsoCompass {
 
     static final int RADIUS = 30;
-    private static final int X = 50;
-    private static final int KEY_X = 36, KEY_Y = 22, KEY_HALF = 8;
-    static final int RIGHT = X + KEY_X + KEY_HALF;
+    private static final int X = RADIUS + 6;
+    static final int RIGHT = X + RADIUS;
     private static final String[] CARDINAL = { "n", "e", "s", "w" };
     private static final String[] HEADING = { "ne", "se", "sw", "nw" };
     private static final int[] DX = { 0, 1, 0, -1 }, DZ = { -1, 0, 1, 0 };
@@ -41,32 +36,17 @@ final class IsoCompass {
         return Math.floorMod((int) Math.round(Math.toDegrees(Math.atan2(-view.towardX, view.towardZ))), 360);
     }
 
-    private static String direction(int degrees) {
-        return Lang.format("wayfarmap.option.map.isoRotation." + HEADING[degrees / 90]);
-    }
-
-    static List<String> tooltip(IsoProjection view, int turn) {
-        String current = Lang.format("wayfarmap.iso.heading", direction(bearing(view)));
-        if (turn == 0) {
-            return Collections.singletonList(current);
-        }
-        int next = bearing(IsoProjection.of(view.rotation + turn));
-        return Arrays.asList(current, (turn < 0 ? "Q → " : "E → ") + direction(next) + "  " + next + "°");
-    }
-
-    /** -1 for Q, +1 for E, otherwise zero. Both buttons use the same turns as the keyboard. */
-    static int turnAt(int mouseX, int mouseY, int cy) {
-        int turn = mouseX < X ? -1 : 1;
-        int x = X + turn * KEY_X, y = cy + KEY_Y;
-        return Theme.inside(mouseX, mouseY, x - KEY_HALF, y - KEY_HALF, x + KEY_HALF, y + KEY_HALF) ? turn : 0;
+    static String tooltip(IsoProjection view) {
+        String direction = Lang.format("wayfarmap.option.map.isoRotation." + HEADING[bearing(view) / 90]);
+        return Lang.format("wayfarmap.iso.heading", direction);
     }
 
     static boolean contains(int mouseX, int mouseY, int cy) {
         int dx = mouseX - X, dy = mouseY - cy;
-        return dx * dx + dy * dy <= RADIUS * RADIUS || turnAt(mouseX, mouseY, cy) != 0;
+        return dx * dx + dy * dy <= RADIUS * RADIUS;
     }
 
-    static void draw(FontRenderer font, IsoProjection view, int cy, int hovered) {
+    static void draw(FontRenderer font, IsoProjection view, int cy) {
         // With the view tilted, projected east and north are not perpendicular. Project each world axis
         // independently and normalize it to the dial, just as a line on the map points to that direction.
         drawRose(view, cy);
@@ -81,16 +61,6 @@ final class IsoCompass {
         String up = Lang.format("wayfarmap.iso.compass." + HEADING[degrees / 90]);
         Theme.centered(font, up, X, cy - 20, Theme.ACCENT);
         Theme.centered(font, degrees + "°", X, cy + 12, Theme.TEXT);
-        key(font, cy, -1, "Q", hovered == -1);
-        key(font, cy, 1, "E", hovered == 1);
-    }
-
-    private static void key(FontRenderer font, int cy, int turn, String label, boolean hovered) {
-        int x = X + turn * KEY_X, y = cy + KEY_Y;
-        Theme.fill(x - KEY_HALF, y - KEY_HALF, x + KEY_HALF, y + KEY_HALF, hovered ? Theme.ACCENT : Theme.BORDER);
-        int inner = KEY_HALF - 1;
-        Theme.fill(x - inner, y - inner, x + inner, y + inner, hovered ? Theme.CONTROL_HOVER : Theme.CONTROL);
-        Theme.centered(font, label, x, y - 4, hovered ? Theme.ACCENT : Theme.TEXT);
     }
 
     private static void drawRose(IsoProjection view, int cy) {

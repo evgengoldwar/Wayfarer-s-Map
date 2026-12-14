@@ -1994,9 +1994,7 @@ public class GuiWorldMap extends ScaledScreen {
         // The parts on the left take the room left, the last one cut short rather than running into the right text.
         drawFooterParts(parts, Math.max(26, rightX - 12));
         if (iso) {
-            int cy = compassY();
-            int turn = menu == null && dimensionList == null ? IsoCompass.turnAt(mouseX, mouseY, cy) : 0;
-            IsoCompass.draw(fontRendererObj, isoProjection(), cy, turn);
+            IsoCompass.draw(fontRendererObj, isoProjection(), compassY());
         }
 
         GL11.glColor4f(1f, 1f, 1f, 1f);
@@ -2035,8 +2033,11 @@ public class GuiWorldMap extends ScaledScreen {
         } else if (hoveredIcon != null && !hoveredIcon.tooltip.isEmpty()) {
             drawHoveringText(Collections.singletonList(hoveredIcon.tooltip), mouseX, mouseY, fontRendererObj);
         } else if (iso && IsoCompass.contains(mouseX, mouseY, compassY())) {
-            int turn = IsoCompass.turnAt(mouseX, mouseY, compassY());
-            drawHoveringText(IsoCompass.tooltip(isoProjection(), turn), IsoCompass.RIGHT, compassY(), fontRendererObj);
+            drawHoveringText(
+                Collections.singletonList(IsoCompass.tooltip(isoProjection())),
+                IsoCompass.RIGHT,
+                compassY(),
+                fontRendererObj);
         } else if ((!iso || MapDrawer.hoveredItemTooltip() != null) && !chunkloadShown()
             && mouseY > HEADER_HEIGHT
             && mouseY < height - FOOTER_HEIGHT
@@ -3397,10 +3398,6 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (isoShown() && IsoCompass.contains(mouseX, mouseY, compassY())) {
-            int turn = IsoCompass.turnAt(mouseX, mouseY, compassY());
-            if (button == 0 && turn != 0) {
-                rotateIso(turn);
-            }
             return;
         }
         if (button == 0 && isoShown() && qualityAt(mouseX, mouseY) >= 0) {
