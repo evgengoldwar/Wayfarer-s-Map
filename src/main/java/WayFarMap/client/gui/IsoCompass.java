@@ -57,10 +57,8 @@ final class IsoCompass {
             String label = Lang.format("wayfarmap.iso.compass." + CARDINAL[i]);
             Theme.centered(font, label, x, y - 4, i == 0 ? Theme.DANGER : Theme.TEXT);
         }
-        int degrees = bearing(view);
-        String up = Lang.format("wayfarmap.iso.compass." + HEADING[degrees / 90]);
+        String up = Lang.format("wayfarmap.iso.compass." + HEADING[bearing(view) / 90]);
         Theme.centered(font, up, X, cy - 20, Theme.ACCENT);
-        Theme.centered(font, degrees + "°", X, cy + 12, Theme.TEXT);
     }
 
     private static void drawRose(IsoProjection view, int cy) {
