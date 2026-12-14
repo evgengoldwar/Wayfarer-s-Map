@@ -9,7 +9,7 @@ import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Theme;
 import WayFarMap.client.map.iso.IsoProjection;
 
-/** The world map's lower-left dial. Its axes follow the ground, its heading is the top of the screen. */
+/** The world map's upper-left dial. Its axes follow the ground, its heading is the top of the screen. */
 final class IsoCompass {
 
     static final int RADIUS = 30;

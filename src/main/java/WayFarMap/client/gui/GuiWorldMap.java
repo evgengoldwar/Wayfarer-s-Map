@@ -92,6 +92,7 @@ public class GuiWorldMap extends ScaledScreen {
     private static boolean waypointsHidden;
 
     private static final int HEADER_HEIGHT = 24;
+    private static final int COMPASS_Y = HEADER_HEIGHT + 6 + IsoCompass.RADIUS;
     private static final int FOOTER_HEIGHT = 14;
     private static final float MARKER_SIZE = 12f;
     private static final float MIN_MARKER_SIZE = 6f;
@@ -1994,7 +1995,7 @@ public class GuiWorldMap extends ScaledScreen {
         // The parts on the left take the room left, the last one cut short rather than running into the right text.
         drawFooterParts(parts, Math.max(26, rightX - 12));
         if (iso) {
-            IsoCompass.draw(fontRendererObj, isoProjection(), compassY());
+            IsoCompass.draw(fontRendererObj, isoProjection(), COMPASS_Y);
         }
 
         GL11.glColor4f(1f, 1f, 1f, 1f);
@@ -2032,11 +2033,11 @@ public class GuiWorldMap extends ScaledScreen {
             drawMenu(mouseX, mouseY);
         } else if (hoveredIcon != null && !hoveredIcon.tooltip.isEmpty()) {
             drawHoveringText(Collections.singletonList(hoveredIcon.tooltip), mouseX, mouseY, fontRendererObj);
-        } else if (iso && IsoCompass.contains(mouseX, mouseY, compassY())) {
+        } else if (iso && IsoCompass.contains(mouseX, mouseY, COMPASS_Y)) {
             drawHoveringText(
                 Collections.singletonList(IsoCompass.tooltip(isoProjection())),
                 IsoCompass.RIGHT,
-                compassY(),
+                COMPASS_Y,
                 fontRendererObj);
         } else if ((!iso || MapDrawer.hoveredItemTooltip() != null) && !chunkloadShown()
             && mouseY > HEADER_HEIGHT
@@ -2101,11 +2102,6 @@ public class GuiWorldMap extends ScaledScreen {
                     drawHoveringText(tooltip, mouseX, mouseY, fontRendererObj);
                 }
             }
-    }
-
-    private int compassY() {
-        // Leave the bottom line clear for the warning when recording is off.
-        return height - FOOTER_HEIGHT - IsoCompass.RADIUS - 6 - (Config.record3d ? 0 : 18);
     }
 
     /** A part of the bar at the bottom of the map: a small icon (or none) and a text. */
@@ -3397,7 +3393,7 @@ public class GuiWorldMap extends ScaledScreen {
             && startClaimPaint(mouseX, mouseY, button)) {
             return;
         }
-        if (isoShown() && IsoCompass.contains(mouseX, mouseY, compassY())) {
+        if (isoShown() && IsoCompass.contains(mouseX, mouseY, COMPASS_Y)) {
             return;
         }
         if (button == 0 && isoShown() && qualityAt(mouseX, mouseY) >= 0) {
