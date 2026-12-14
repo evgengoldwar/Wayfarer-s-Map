@@ -2033,13 +2033,8 @@ public class GuiWorldMap extends ScaledScreen {
             drawMenu(mouseX, mouseY);
         } else if (hoveredIcon != null && !hoveredIcon.tooltip.isEmpty()) {
             drawHoveringText(Collections.singletonList(hoveredIcon.tooltip), mouseX, mouseY, fontRendererObj);
-        } else if (iso && IsoCompass.contains(mouseX, mouseY, COMPASS_Y)) {
-            drawHoveringText(
-                Collections.singletonList(IsoCompass.tooltip(isoProjection())),
-                IsoCompass.RIGHT,
-                COMPASS_Y,
-                fontRendererObj);
-        } else if ((!iso || MapDrawer.hoveredItemTooltip() != null) && !chunkloadShown()
+        } else if ((!iso || MapDrawer.hoveredItemTooltip() != null && !IsoCompass.contains(mouseX, mouseY, COMPASS_Y))
+            && !chunkloadShown()
             && mouseY > HEADER_HEIGHT
             && mouseY < height - FOOTER_HEIGHT
             && claimButton < 0) {

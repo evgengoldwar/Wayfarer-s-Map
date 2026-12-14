@@ -9,14 +9,12 @@ import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Theme;
 import WayFarMap.client.map.iso.IsoProjection;
 
-/** The world map's upper-left dial. Its axes follow the ground, its heading is the top of the screen. */
+/** The world map's upper-left dial. The four cardinal directions follow the ground projection. */
 final class IsoCompass {
 
     static final int RADIUS = 30;
     private static final int X = RADIUS + 6;
-    static final int RIGHT = X + RADIUS;
     private static final String[] CARDINAL = { "n", "e", "s", "w" };
-    private static final String[] HEADING = { "ne", "se", "sw", "nw" };
     private static final int[] DX = { 0, 1, 0, -1 }, DZ = { -1, 0, 1, 0 };
     private static final int STEPS = 48;
     private static final double[] RIM_X = new double[STEPS + 1], RIM_Y = new double[STEPS + 1];
@@ -30,16 +28,6 @@ final class IsoCompass {
     }
 
     private IsoCompass() {}
-
-    /** Compass bearings run clockwise from -Z. Screen up is opposite the vector toward the viewer. */
-    static int bearing(IsoProjection view) {
-        return Math.floorMod((int) Math.round(Math.toDegrees(Math.atan2(-view.towardX, view.towardZ))), 360);
-    }
-
-    static String tooltip(IsoProjection view) {
-        String direction = Lang.format("wayfarmap.option.map.isoRotation." + HEADING[bearing(view) / 90]);
-        return Lang.format("wayfarmap.iso.heading", direction);
-    }
 
     static boolean contains(int mouseX, int mouseY, int cy) {
         int dx = mouseX - X, dy = mouseY - cy;
@@ -57,8 +45,6 @@ final class IsoCompass {
             String label = Lang.format("wayfarmap.iso.compass." + CARDINAL[i]);
             Theme.centered(font, label, x, y - 4, i == 0 ? Theme.DANGER : Theme.TEXT);
         }
-        String up = Lang.format("wayfarmap.iso.compass." + HEADING[bearing(view) / 90]);
-        Theme.centered(font, up, X, cy - 20, Theme.ACCENT);
     }
 
     private static void drawRose(IsoProjection view, int cy) {
@@ -71,13 +57,12 @@ final class IsoCompass {
             // Rim, face and ticks share one batch with the faceted needle.
             disc(t, cy, RADIUS, Theme.BORDER);
             disc(t, cy, RADIUS - 1, Theme.PANEL);
+            t.setColorOpaque_I(Theme.TEXT_DISABLED);
             for (int i = 0; i < STEPS; i += 2) {
                 double x = RIM_X[i], y = RIM_Y[i];
-                double half = i == 0 ? 3.5 : 1;
-                t.setColorOpaque_I(i == 0 ? Theme.ACCENT : Theme.TEXT_DISABLED);
-                t.addVertex(X + x * 28 - y * half, cy + y * 28 + x * half, 0);
-                t.addVertex(X + x * 28 + y * half, cy + y * 28 - x * half, 0);
-                t.addVertex(X + x * (i == 0 ? 23 : 26), cy + y * (i == 0 ? 23 : 26), 0);
+                t.addVertex(X + x * 28 - y, cy + y * 28 + x, 0);
+                t.addVertex(X + x * 28 + y, cy + y * 28 - x, 0);
+                t.addVertex(X + x * 26, cy + y * 26, 0);
             }
             for (int i = 0; i < 4; i++) {
                 double dx = view.u(DX[i], DZ[i]), dy = view.v(DX[i], 0, DZ[i]);
