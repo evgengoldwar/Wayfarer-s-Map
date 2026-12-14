@@ -55,7 +55,8 @@ An isometric view of the world in the style of **Dynmap HD**, ray-traced from th
 - Water as one body — shallows show the floor, depth fades to blue.
 - Blocks the game draws specially — **Chisel connected textures, chests, signs, modded machines, GregTech pipes and cables**, crops, beds, rails, redstone — are captured from the game's own renderer, so they look exactly like in game.
 - A day **and** a night version of every tile, with a smooth transition.
-- Turn the view to all four sides with `Q` / `E`, and pick a quality of **8, 16, 32 or 64 px per block**.
+- Press `Q` / `E` or click the buttons beside the **compass** in the lower left to rotate the map by 90°. The red needle points north. The dial shows which direction is up and its bearing in degrees. Hover over either button to preview the next heading.
+- Pick a quality of **8, 16, 32 or 64 px per block**.
 - Tiles render in background threads, nearest first; far zoom levels are cached on disk.
 
 ### 📍 Waypoints

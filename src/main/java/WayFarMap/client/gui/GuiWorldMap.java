@@ -21,7 +21,6 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.biome.BiomeGenBase;
@@ -140,7 +139,6 @@ public class GuiWorldMap extends ScaledScreen {
     /** Open the map at the player every time, or where it was closed. */
     private IconButton followButton;
     private IconButton mobsButton;
-    /** 3D (isometric) view on or off (turned with Q / E). */
     /** Saves the whole map (flat or 3D) as a zoomable picture. */
     private IconButton exportButton;
     /** The button layout the header was built for ({@link Config#mapButtonLayout}). */
@@ -1996,7 +1994,9 @@ public class GuiWorldMap extends ScaledScreen {
         // The parts on the left take the room left, the last one cut short rather than running into the right text.
         drawFooterParts(parts, Math.max(26, rightX - 12));
         if (iso) {
-            drawCompass();
+            int cy = compassY();
+            int turn = menu == null && dimensionList == null ? IsoCompass.turnAt(mouseX, mouseY, cy) : 0;
+            IsoCompass.draw(fontRendererObj, isoProjection(), cy, turn);
         }
 
         GL11.glColor4f(1f, 1f, 1f, 1f);
@@ -2034,6 +2034,9 @@ public class GuiWorldMap extends ScaledScreen {
             drawMenu(mouseX, mouseY);
         } else if (hoveredIcon != null && !hoveredIcon.tooltip.isEmpty()) {
             drawHoveringText(Collections.singletonList(hoveredIcon.tooltip), mouseX, mouseY, fontRendererObj);
+        } else if (iso && IsoCompass.contains(mouseX, mouseY, compassY())) {
+            int turn = IsoCompass.turnAt(mouseX, mouseY, compassY());
+            drawHoveringText(IsoCompass.tooltip(isoProjection(), turn), IsoCompass.RIGHT, compassY(), fontRendererObj);
         } else if ((!iso || MapDrawer.hoveredItemTooltip() != null) && !chunkloadShown()
             && mouseY > HEADER_HEIGHT
             && mouseY < height - FOOTER_HEIGHT
@@ -2099,61 +2102,9 @@ public class GuiWorldMap extends ScaledScreen {
             }
     }
 
-    /** Where the compass's needle points (radians clockwise from up), turning to the view after Q / E. */
-    private final Smooth compassAngle = new Smooth(Double.NaN);
-    private static final int COMPASS_RADIUS = 15;
-
-    /**
-     * In 3D, which turns with Q / E: a compass in the lower left corner, its red needle pointing north on the screen.
-     */
-    private void drawCompass() {
-        double[] center = toScreen(centerX, IsoProjection.REFERENCE_Y, centerZ);
-        double[] north = toScreen(centerX, IsoProjection.REFERENCE_Y, centerZ - 16);
-        double target = Math.atan2(north[0] - center[0], -(north[1] - center[1]));
-        double shown = compassAngle.get();
-        if (Double.isNaN(shown)) {
-            compassAngle.set(target);
-        } else {
-            // The shortest way round: never a full turn back.
-            double turn = Math.IEEEremainder(target - shown, 2 * Math.PI);
-            compassAngle.set(shown);
-            compassAngle.update(shown + turn, 12);
-        }
-        double angle = compassAngle.get();
-        double cx = 8 + COMPASS_RADIUS, cy = height - FOOTER_HEIGHT - 8 - COMPASS_RADIUS;
-        Theme.disc(cx, cy, COMPASS_RADIUS + 1, Theme.BORDER);
-        Theme.disc(cx, cy, COMPASS_RADIUS, Theme.PANEL);
-        double ux = Math.sin(angle), uy = -Math.cos(angle);
-        // Small marks for east, south and west.
-        for (int i = 1; i < 4; i++) {
-            double a = angle + i * Math.PI / 2;
-            int mx = (int) Math.round(cx + Math.sin(a) * (COMPASS_RADIUS - 3));
-            int my = (int) Math.round(cy - Math.cos(a) * (COMPASS_RADIUS - 3));
-            Theme.fill(mx - 1, my - 1, mx + 1, my + 1, Theme.TEXT_DISABLED);
-        }
-        // The needle: red half to the north, light half to the south.
-        double length = COMPASS_RADIUS - 8, half = 2.5;
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        Tessellator tessellator = Tessellator.instance;
-        tessellator.startDrawing(GL11.GL_TRIANGLES);
-        tessellator.setColorOpaque_I(Theme.DANGER & 0xFFFFFF);
-        tessellator.addVertex(cx + ux * length, cy + uy * length, 0);
-        tessellator.addVertex(cx - uy * half, cy + ux * half, 0);
-        tessellator.addVertex(cx + uy * half, cy - ux * half, 0);
-        tessellator.setColorOpaque_I(Theme.TEXT_MUTED & 0xFFFFFF);
-        tessellator.addVertex(cx - ux * length, cy - uy * length, 0);
-        tessellator.addVertex(cx + uy * half, cy - ux * half, 0);
-        tessellator.addVertex(cx - uy * half, cy + ux * half, 0);
-        tessellator.draw();
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glColor4f(1f, 1f, 1f, 1f);
-        // "N" just past the needle's tip, inside the rim.
-        double reach = COMPASS_RADIUS - 4;
-        int letterX = (int) Math.round(cx + ux * reach) - fontRendererObj.getStringWidth("N") / 2 + 1;
-        int letterY = (int) Math.round(cy + uy * reach) - 4;
-        fontRendererObj.drawStringWithShadow("N", letterX, letterY, Theme.TEXT);
+    private int compassY() {
+        // Leave the bottom line clear for the warning when recording is off.
+        return height - FOOTER_HEIGHT - IsoCompass.RADIUS - 6 - (Config.record3d ? 0 : 18);
     }
 
     /** A part of the bar at the bottom of the map: a small icon (or none) and a text. */
@@ -3443,6 +3394,13 @@ public class GuiWorldMap extends ScaledScreen {
             && claimsShown()
             && (button == 0 || button == 1)
             && startClaimPaint(mouseX, mouseY, button)) {
+            return;
+        }
+        if (isoShown() && IsoCompass.contains(mouseX, mouseY, compassY())) {
+            int turn = IsoCompass.turnAt(mouseX, mouseY, compassY());
+            if (button == 0 && turn != 0) {
+                rotateIso(turn);
+            }
             return;
         }
         if (button == 0 && isoShown() && qualityAt(mouseX, mouseY) >= 0) {
