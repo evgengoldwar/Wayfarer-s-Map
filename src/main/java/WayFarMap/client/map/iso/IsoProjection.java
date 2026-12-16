@@ -32,23 +32,46 @@ public final class IsoProjection {
     private static final IsoProjection[] ROTATIONS = { new IsoProjection(0), new IsoProjection(1), new IsoProjection(2),
         new IsoProjection(3) };
 
-    /** 0 = from the south-east, 1 = north-east, 2 = north-west, 3 = south-west. */
+    /**
+     * 0 = from the south-east, 1 = north-east, 2 = north-west, 3 = south-west; for a free view ({@link #free}), the
+     * nearest of them.
+     */
     public final int rotation;
+    /** Whether this is a free view, at any angle ({@link #free}), not one of the four the tiles are drawn at. */
+    public final boolean free;
+    /** The view's angle above the horizon: sine and cosine (those of {@link #ELEVATION} but in a free view). */
+    public final double sinE, cosE;
     /** Unit vectors on the ground: the screen's right, and the direction toward the viewer (down on the screen). */
     public final double rightX, rightZ, towardX, towardZ;
     /** Direction of the rays, from the viewer into the world. */
     public final double rayX, rayY, rayZ;
 
     private IsoProjection(int rotation) {
+        this(45 + 90 * rotation, ELEVATION, rotation, false);
+    }
+
+    private IsoProjection(double azimuthDegrees, double elevation, int rotation, boolean free) {
         this.rotation = rotation;
-        double a = Math.toRadians(45 + 90 * rotation);
+        this.free = free;
+        sinE = free ? Math.sin(elevation) : SIN;
+        cosE = free ? Math.cos(elevation) : COS;
+        double a = Math.toRadians(azimuthDegrees);
         towardX = Math.sin(a);
         towardZ = Math.cos(a);
         rightX = Math.cos(a);
         rightZ = -Math.sin(a);
-        rayX = -towardX * COS;
-        rayY = -SIN;
-        rayZ = -towardZ * COS;
+        rayX = -towardX * cosE;
+        rayY = -sinE;
+        rayZ = -towardZ * cosE;
+    }
+
+    /**
+     * A view from any side and height, for the free camera: {@code azimuth} degrees as the tiles' (45 = from the
+     * south-east, growing the way Q/E turn), {@code elevation} degrees above the horizon.
+     */
+    public static IsoProjection free(double azimuth, double elevation) {
+        int rotation = Math.floorMod((int) Math.round((azimuth - 45) / 90), 4);
+        return new IsoProjection(azimuth, Math.toRadians(elevation), rotation, true);
     }
 
     public static IsoProjection of(int rotation) {
@@ -87,7 +110,7 @@ public final class IsoProjection {
     }
 
     public double v(double x, double y, double z) {
-        return (x * towardX + z * towardZ) * SIN - y * COS;
+        return (x * towardX + z * towardZ) * sinE - y * cosE;
     }
 
     /** How far toward the viewer a ground point is. */
@@ -97,7 +120,7 @@ public final class IsoProjection {
 
     /** World {x, z} of the point at (u, v) at height y. */
     public double[] unproject(double u, double v, double y) {
-        double toward = (v + y * COS) / SIN;
+        double toward = (v + y * cosE) / sinE;
         return new double[] { u * rightX + toward * towardX, u * rightZ + toward * towardZ };
     }
 
@@ -121,6 +144,6 @@ public final class IsoProjection {
                 maxT = Math.max(maxT, t);
             }
         }
-        return new double[] { minU, minT * SIN - y1 * COS, maxU, maxT * SIN - y0 * COS };
+        return new double[] { minU, minT * sinE - y1 * cosE, maxU, maxT * sinE - y0 * cosE };
     }
 }
