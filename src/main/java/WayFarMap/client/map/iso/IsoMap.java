@@ -278,6 +278,7 @@ public final class IsoMap implements BlockStore.Listener {
 
     /** The world was left: saves the blocks, waits for it, and frees everything (render thread). */
     public void close() {
+        FreeView.INSTANCE.reset();
         if (tiles != null) {
             tiles.shutdown();
             tiles = null;
@@ -371,6 +372,12 @@ public final class IsoMap implements BlockStore.Listener {
 
     FacePalette palette() {
         return palette;
+    }
+
+    /** The recorded blocks of a dimension, null when no world is open. */
+    public BlockStore store(int dimensionId) {
+        Dimension dimension = dimension(dimensionId);
+        return dimension == null ? null : dimension.store;
     }
 
     Dimension dimension(int id) {
@@ -1461,6 +1468,7 @@ public final class IsoMap implements BlockStore.Listener {
 
     /** Resource packs changed: blocks look different, pictures of them are taken again. */
     public void onResourcesReloaded() {
+        FreeView.INSTANCE.reset();
         BlockLooks.clear();
         FaceRenderer.clear();
         cacheId = null;

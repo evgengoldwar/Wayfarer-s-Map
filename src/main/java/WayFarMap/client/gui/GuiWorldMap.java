@@ -72,6 +72,7 @@ import WayFarMap.client.map.MapManager;
 import WayFarMap.client.map.MapRegion;
 import WayFarMap.client.map.Topography;
 import WayFarMap.client.map.export.MapExport;
+import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoMap;
 import WayFarMap.client.map.iso.IsoProjection;
 import WayFarMap.client.waypoint.TeamWaypoints;
@@ -844,14 +845,124 @@ public class GuiWorldMap extends ScaledScreen {
     }
 
     private static IsoProjection isoProjection() {
-        return IsoProjection.of(Config.isoRotation);
+        syncIsoAngles();
+        return isoFree() ? IsoProjection.free(isoYaw, isoPitch) : IsoProjection.of(Config.isoRotation);
+    }
+
+    // The free camera of the 3D map: Q/E turn it around, W/S tilt it, R back to the nearest of the four views.
+
+    /** Elevation of the four views the tiles are drawn at, and the free camera's limits, in degrees. */
+    private static final double ISO_PITCH = 30, MIN_PITCH = 10, MAX_PITCH = 89;
+    /** Turning speeds at full hold, degrees a second. */
+    private static final double YAW_SPEED = 90, PITCH_SPEED = 45;
+    /** The camera's side (as the tiles' azimuth) and height in degrees: NaN until shown. Kept while the game runs. */
+    private static double isoYaw = Double.NaN, isoPitch = ISO_PITCH;
+    /** The view the free angles were taken from: when the setting changes elsewhere, the camera follows it. */
+    private static int isoSyncedRotation = -1;
+    private double yawSpeed, pitchSpeed;
+    /** R was pressed: the camera glides back to the nearest of the four views. */
+    private boolean isoReturning;
+    /** The world point kept in the middle of the screen while the camera turns. */
+    private double[] turnPivot;
+
+    private static double standardYaw(int rotation) {
+        return 45 + 90 * rotation;
+    }
+
+    private static void syncIsoAngles() {
+        if (Double.isNaN(isoYaw) || isoSyncedRotation != Config.isoRotation) {
+            isoYaw = standardYaw(Config.isoRotation);
+            isoPitch = ISO_PITCH;
+            isoSyncedRotation = Config.isoRotation;
+        }
+    }
+
+    /** Whether the camera is off the four views the tiles are drawn at (the map is drawn live then). */
+    private static boolean isoFree() {
+        double yaw = Math.floorMod(Math.round(isoYaw * 1000), 360_000) / 1000.0;
+        return Math.abs(yaw - standardYaw(Config.isoRotation)) > 1e-3 || Math.abs(isoPitch - ISO_PITCH) > 1e-3;
+    }
+
+    /** The turning keys are for the camera: the map is open on top, with no text being typed. */
+    private boolean isoKeysFree() {
+        return mc.currentScreen == this && !welcome
+            && importNotice == null
+            && !(searchAvailable() && searchField.isFocused())
+            && !isCtrlKeyDown();
+    }
+
+    /** Turns the camera while Q/E/W/S are held, speeding up and slowing down smoothly, around the middle point. */
+    private void updateIsoTurn(double seconds) {
+        if (!isoShown()) {
+            yawSpeed = 0;
+            pitchSpeed = 0;
+            isoReturning = false;
+            turnPivot = null;
+            return;
+        }
+        syncIsoAngles();
+        boolean keys = isoKeysFree();
+        int yawHeld = keys ? (Keyboard.isKeyDown(Keyboard.KEY_E) ? 1 : 0) - (Keyboard.isKeyDown(Keyboard.KEY_Q) ? 1 : 0)
+            : 0;
+        int pitchHeld = keys
+            ? (Keyboard.isKeyDown(Keyboard.KEY_W) ? 1 : 0) - (Keyboard.isKeyDown(Keyboard.KEY_S) ? 1 : 0)
+            : 0;
+        if (yawHeld != 0 || pitchHeld != 0) {
+            isoReturning = false;
+        }
+        double ease = 1 - Math.exp(-9 * seconds);
+        yawSpeed += (yawHeld * YAW_SPEED - yawSpeed) * ease;
+        pitchSpeed += (pitchHeld * PITCH_SPEED - pitchSpeed) * ease;
+        if (yawHeld == 0 && Math.abs(yawSpeed) < 1) {
+            yawSpeed = 0;
+        }
+        if (pitchHeld == 0 && Math.abs(pitchSpeed) < 1) {
+            pitchSpeed = 0;
+        }
+        if (yawSpeed == 0 && pitchSpeed == 0 && !isoReturning) {
+            turnPivot = null;
+            return;
+        }
+        if (turnPivot == null || dragging) {
+            turnPivot = middlePoint();
+        }
+        if (isoReturning) {
+            int nearest = (int) Math.round((isoYaw - 45) / 90);
+            double targetYaw = standardYaw(nearest);
+            double t = 1 - Math.exp(-8 * seconds);
+            isoYaw += (targetYaw - isoYaw) * t;
+            isoPitch += (ISO_PITCH - isoPitch) * t;
+            if (Math.abs(targetYaw - isoYaw) < 0.05 && Math.abs(ISO_PITCH - isoPitch) < 0.05) {
+                isoReturning = false;
+                int rotation = Math.floorMod(nearest, 4);
+                Config.rotateIso(rotation - Config.isoRotation);
+                isoYaw = standardYaw(Config.isoRotation);
+                isoPitch = ISO_PITCH;
+                isoSyncedRotation = Config.isoRotation;
+            }
+        } else {
+            isoYaw += yawSpeed * seconds;
+            isoPitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, isoPitch + pitchSpeed * seconds));
+        }
+        // Kept near the setting's view, so the nearest one is found by rounding.
+        double base = standardYaw(Config.isoRotation);
+        while (isoYaw - base > 180) {
+            isoYaw -= 360;
+        }
+        while (isoYaw - base < -180) {
+            isoYaw += 360;
+        }
+        if (!following()) {
+            centerOn(turnPivot[0], turnPivot[1], turnPivot[2]);
+        }
+        zooming = false;
     }
 
     /** World move {dx, dz} that shows as the screen move (ox, oy); in 3D on the plane at sea level. */
     private double[] screenToWorldOffset(double ox, double oy) {
         if (isoShown()) {
             IsoProjection p = isoProjection();
-            return p.ground(ox / scale, oy / scale / IsoProjection.SIN);
+            return p.ground(ox / scale, oy / scale / p.sinE);
         }
         return new double[] { ox / scale, oy / scale };
     }
@@ -872,19 +983,22 @@ public class GuiWorldMap extends ScaledScreen {
      */
     private int[] blockAt(int mouseX, int mouseY) {
         if (isoShown()) {
-            int[] hit = IsoMap.INSTANCE.pick(
-                viewDimension(),
-                Config.isoRotation,
-                centerX,
-                centerZ,
-                scale,
-                ScaledScreen.currentFactor(),
-                mouseX - width / 2.0,
-                mouseY - height / 2.0);
+            IsoProjection p = isoProjection();
+            int[] hit = p.free
+                ? FreeView.INSTANCE
+                    .pick(viewDimension(), p, centerX, centerZ, scale, mouseX - width / 2.0, mouseY - height / 2.0)
+                : IsoMap.INSTANCE.pick(
+                    viewDimension(),
+                    Config.isoRotation,
+                    centerX,
+                    centerZ,
+                    scale,
+                    ScaledScreen.currentFactor(),
+                    mouseX - width / 2.0,
+                    mouseY - height / 2.0);
             if (hit != null) {
                 return hit;
             }
-            IsoProjection p = isoProjection();
             double[] ground = p.unproject(
                 p.u(centerX, centerZ) + (mouseX - width / 2.0) / scale,
                 p.v(centerX, IsoProjection.REFERENCE_Y, centerZ) + (mouseY - height / 2.0) / scale,
@@ -900,7 +1014,7 @@ public class GuiWorldMap extends ScaledScreen {
         flightStart = 0;
         if (isoShown()) {
             IsoProjection p = isoProjection();
-            double toward = p.toward(x, z) + (IsoProjection.REFERENCE_Y - y) * IsoProjection.COS / IsoProjection.SIN;
+            double toward = p.toward(x, z) + (IsoProjection.REFERENCE_Y - y) * p.cosE / p.sinE;
             double[] center = p.ground(p.u(x, z), toward);
             centerX = center[0];
             centerZ = center[1];
@@ -1304,6 +1418,8 @@ public class GuiWorldMap extends ScaledScreen {
             centerZ = anchorWorldZ - offset[1];
         }
 
+        updateIsoTurn(seconds);
+
         if (following() && flightStart == 0) {
             // Follow mode: the player stays in the middle as they walk, zoomed around them too.
             EntityPlayer player = mc.thePlayer;
@@ -1402,14 +1518,6 @@ public class GuiWorldMap extends ScaledScreen {
         zooming = false;
         updateLightButtons();
         applySearch();
-    }
-
-    /** Turns the 3D view by quarters around the point in the middle of the screen. */
-    private void rotateIso(int quarters) {
-        double[] middle = middlePoint();
-        Config.rotateIso(quarters);
-        centerOn(middle[0], middle[1], middle[2]);
-        zooming = false;
     }
 
     /**
@@ -1655,7 +1763,12 @@ public class GuiWorldMap extends ScaledScreen {
         int dimensionId = viewDimension();
         boolean otherDimension = MapManager.INSTANCE.isViewingOtherDimension();
         boolean iso = isoShown();
-        if (iso) {
+        IsoProjection freeView = iso ? isoProjection() : null;
+        boolean free = freeView != null && freeView.free;
+        if (free) {
+            // The camera turned freely: the recorded blocks drawn live, at its angle.
+            FreeView.INSTANCE.draw(dimensionId, freeView, centerX, centerZ, scale, width, height);
+        } else if (iso) {
             // 3D: the terrain; the mobs and the player come below. The mod layers and the grid are flat only.
             IsoMap.INSTANCE.draw(
                 dimensionId,
@@ -1686,7 +1799,7 @@ public class GuiWorldMap extends ScaledScreen {
                 partialTicks,
                 8f,
                 true,
-                iso && !otherDimension && IsoEntityDrawer.drawsPlayers());
+                iso && !free && !otherDimension && IsoEntityDrawer.drawsPlayers());
             if (!waypointsHidden) {
                 drawWaypoints(mouseX, mouseY);
             }
@@ -1703,7 +1816,8 @@ public class GuiWorldMap extends ScaledScreen {
             && playerScreenX <= width
             && playerScreenY <= height;
         // 3D: the mobs in sight and the player as their 3D models (mobs of the player's own dimension only).
-        boolean model = iso && !otherDimension
+        boolean model = iso && !free
+            && !otherDimension
             && IsoEntityDrawer.draw(
                 mc,
                 this::toScreen,
@@ -1960,6 +2074,9 @@ public class GuiWorldMap extends ScaledScreen {
             rightColor = Theme.ACCENT;
         } else if (waypointsHidden) {
             right = Lang.format("wayfarmap.gui.waypoints_hidden");
+        } else if (iso && isoFree()) {
+            right = Lang.format(
+                FreeView.INSTANCE.building() ? "wayfarmap.gui.iso_free_building" : "wayfarmap.gui.iso_free_hint");
         } else if (iso) {
             right = Lang.format("wayfarmap.gui.iso_hint");
         } else if (claimsShown() && !chunkloadShown()) {
@@ -4227,9 +4344,15 @@ public class GuiWorldMap extends ScaledScreen {
             menu = null;
             return;
         }
-        if (isoShown() && (keyCode == Keyboard.KEY_Q || keyCode == Keyboard.KEY_E)) {
-            // Turns the 3D view: E clockwise, Q the other way.
-            rotateIso(keyCode == Keyboard.KEY_E ? 1 : -1);
+        if (isoShown() && (keyCode == Keyboard.KEY_Q || keyCode == Keyboard.KEY_E
+            || keyCode == Keyboard.KEY_W
+            || keyCode == Keyboard.KEY_S)) {
+            // Held, they turn the 3D camera (each frame, in updateIsoTurn): E clockwise, Q the other way, W up, S down.
+            return;
+        }
+        if (isoShown() && keyCode == Keyboard.KEY_R) {
+            // Back to the nearest of the four views the map is drawn at.
+            isoReturning = isoFree();
             return;
         }
         if (keyCode == Keyboard.KEY_SPACE && mc.thePlayer != null) {
