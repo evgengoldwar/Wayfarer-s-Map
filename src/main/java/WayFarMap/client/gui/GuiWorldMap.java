@@ -1840,6 +1840,10 @@ public class GuiWorldMap extends ScaledScreen {
                 0,
                 width,
                 height);
+            // The blocks drawn ahead for the free camera, so it turns at once.
+            if (Config.record3d) {
+                FreeView.INSTANCE.prepare(dimensionId, isoProjection(), centerX, centerZ, scale, width, height);
+            }
         } else {
             drawFlatLayers(dimension, dimensionId, otherDimension, mouseX, mouseY, partialTicks);
         }
@@ -4645,8 +4649,8 @@ public class GuiWorldMap extends ScaledScreen {
         if (searchField != null) {
             searchField.updateCursorCounter();
         }
-        if (isoLive()) {
-            // The live 3D view goes on filling in, also while the frame rate is low with nothing moving.
+        if (isoShown()) {
+            // The live 3D view goes on filling in (or is drawn ahead), also while the frame rate is low.
             FreeView.INSTANCE.tick();
         }
         // Twice a second: free the regions scrolled away from, so a long look around doesn't fill the memory.

@@ -45,12 +45,18 @@ public final class FreeView {
 
     public static final FreeView INSTANCE = new FreeView();
 
-    /** Chunks drawn at most this far from the middle of the screen (in chunks). */
+    /** Chunks drawn block by block at most this far from the middle of the screen (in chunks). */
     private static final int RADIUS = 40;
+    /** Chunks looked for at most this far from the middle of the screen (in chunks). */
+    private static final int REACH = 160;
+    /** Chunks drawn at most, the nearest to the middle of the screen. */
+    private static final int MAX_VISIBLE = 4000;
     /** Chunk drawings kept; the least recently drawn are freed. */
     private static final int MAX_CHUNKS = 6000;
     /** Time per frame spent building. */
     private static final long BUILD_NANOS = 10_000_000L;
+    /** Time per frame spent building ahead while the 3D map's tiles are shown. */
+    private static final long PREPARE_NANOS = 4_000_000L;
     /** Time per game tick spent building as well, while something waits. */
     private static final long TICK_BUILD_NANOS = 20_000_000L;
     /** Light given to the faces the cut opens (the inside of walls and of the ground), of 15. */
@@ -64,6 +70,8 @@ public final class FreeView {
         int list = -1;
         long time;
         int cutKey;
+        /** Of the blocks it was drawn from, and those around it: {@link #hash}. */
+        long hash;
         boolean opaque, translucent;
     }
 
@@ -98,6 +106,8 @@ public final class FreeView {
     /** The chunks in sight when last drawn, and the zoom: building goes on from them between frames. */
     private List<long[]> lastVisible;
     private double lastScale;
+    /** Whether the last frame only built ahead ({@link #prepare}), slower so the tiles stay smooth. */
+    private boolean preparing;
 
     private FreeView() {}
 
@@ -135,20 +145,37 @@ public final class FreeView {
      */
     public void tick() {
         if (pending && access != null && lastVisible != null) {
-            build(lastVisible, lastScale, TICK_BUILD_NANOS);
+            access.forget();
+            build(lastVisible, lastScale, preparing ? PREPARE_NANOS : TICK_BUILD_NANOS);
         }
     }
 
     /**
-     * Draws the view over the screen rectangle (0, 0, width, height) in GUI pixels. The point (centerX, REFERENCE_Y,
-     * centerZ) shows at the middle; {@code scale} is GUI pixels per block. Blocks from {@code cutY} up are left out
-     * ({@link #NO_CUT} for none).
+     * Builds, without drawing, what the free view would show of the 3D map's tiles: the drawings don't depend on the
+     * angle, so the camera turns at once to a view already drawn. Render thread.
      */
-    public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
-        int height, int cutY) {
+    public void prepare(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
+        int height) {
+        if (!begin(dimensionId, NO_CUT)) {
+            return;
+        }
+        preparing = true;
+        lastVisible = visibleChunks(access.store, p, centerX, centerZ, scale, width, height);
+        lastScale = scale;
+        build(lastVisible, scale, PREPARE_NANOS);
+        // What would be in sight is kept; the rest is freed past the limit.
+        drawn.clear();
+        for (long[] chunk : lastVisible) {
+            drawn.add(key((int) chunk[0], (int) chunk[1]));
+        }
+        trim();
+    }
+
+    /** Sets up for the dimension and cut; false if there is nothing recorded. */
+    private boolean begin(int dimensionId, int cutY) {
         BlockStore store = IsoMap.INSTANCE.store(dimensionId);
         if (store == null) {
-            return;
+            return false;
         }
         if (dimensionId != dimension || access == null || access.store != store) {
             reset();
@@ -158,8 +185,22 @@ public final class FreeView {
         cut = cutY;
         access.cut = cutY;
         access.forget();
+        return true;
+    }
+
+    /**
+     * Draws the view over the screen rectangle (0, 0, width, height) in GUI pixels. The point (centerX, REFERENCE_Y,
+     * centerZ) shows at the middle; {@code scale} is GUI pixels per block. Blocks from {@code cutY} up are left out
+     * ({@link #NO_CUT} for none).
+     */
+    public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
+        int height, int cutY) {
+        if (!begin(dimensionId, cutY)) {
+            return;
+        }
+        preparing = false;
         Minecraft mc = Minecraft.getMinecraft();
-        List<long[]> visible = visibleChunks(store, p, centerX, centerZ, scale, width, height);
+        List<long[]> visible = visibleChunks(access.store, p, centerX, centerZ, scale, width, height);
         lastVisible = visible;
         lastScale = scale;
         build(visible, scale, BUILD_NANOS);
@@ -170,7 +211,8 @@ public final class FreeView {
         try {
             setUp(mc);
             GL11.glTranslated(width / 2.0, height / 2.0, 0);
-            loadView(p, scale);
+            double reach = visible.isEmpty() ? 0 : (Math.sqrt(visible.get(visible.size() - 1)[3]) + 2) * 16;
+            loadView(p, scale, reach);
             if (cut != NO_CUT) {
                 // Drawings made for a higher cut (or none) are cut here until drawn again.
                 plane.clear();
@@ -230,6 +272,9 @@ public final class FreeView {
                 GL11.glPopMatrix();
             }
         } finally {
+            // The map is the background: what is drawn over it (the panels, the markers) mustn't hide behind it.
+            GL11.glDepthMask(true);
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
             GL11.glDisable(GL11.GL_CLIP_PLANE0);
             OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
             GL11.glMatrixMode(GL11.GL_TEXTURE);
@@ -297,7 +342,7 @@ public final class FreeView {
         for (int sky = 0; sky < 16; sky++) {
             for (int block = 0; block < 16; block++) {
                 float b = Math.max(brightness(sky), brightness(block) * 0.95f);
-                b = 0.22f + 0.78f * b;
+                b = 0.38f + 0.62f * b;
                 int v = Math.min(255, (int) (b * 255));
                 pixels.put((byte) v)
                     .put((byte) v)
@@ -325,8 +370,8 @@ public final class FreeView {
      * World offsets from the middle point to the screen: right by u, down by v (as {@link IsoProjection}), and the
      * depth nearer to the viewer the higher, scaled to fit the GUI's depth range (a thousand either way).
      */
-    private void loadView(IsoProjection p, double scale) {
-        double depth = 900.0 / (RADIUS * 16 * 1.42 + 256);
+    private void loadView(IsoProjection p, double scale, double reach) {
+        double depth = 900.0 / (reach + 256 + 160);
         float s = (float) scale;
         matrix.clear();
         matrix.put(
@@ -349,42 +394,55 @@ public final class FreeView {
         double minU = u0 - width / 2.0 / scale, maxU = u0 + width / 2.0 / scale;
         double minV = v0 - height / 2.0 / scale, maxV = v0 + height / 2.0 / scale;
         int middleX = (int) Math.floor(centerX) >> 4, middleZ = (int) Math.floor(centerZ) >> 4;
-        // As far as the screen's corners reach on the ground (at the bottom, at sea level and high up), at most RADIUS.
-        double reach = 0;
+        // The ground the screen's corners reach (at the bottom and high up), at most REACH chunks away.
+        double minX = centerX, maxX = centerX, minZ = centerZ, maxZ = centerZ;
         for (double su : new double[] { minU, maxU }) {
             for (double sv : new double[] { minV, maxV }) {
-                for (double y : new double[] { 0, IsoProjection.REFERENCE_Y, 160 }) {
+                for (double y : new double[] { 0, 256 }) {
                     double[] ground = p.unproject(su, sv, y);
-                    reach = Math.max(reach, Math.hypot(ground[0] - centerX, ground[1] - centerZ));
+                    minX = Math.min(minX, ground[0]);
+                    maxX = Math.max(maxX, ground[0]);
+                    minZ = Math.min(minZ, ground[1]);
+                    maxZ = Math.max(maxZ, ground[1]);
                 }
             }
         }
-        int radius = Math.max(2, Math.min(RADIUS, (int) Math.ceil(reach / 16) + 2));
+        int fromX = Math.max(middleX - REACH, (int) Math.floor(minX) >> 4) - 1;
+        int toX = Math.min(middleX + REACH, (int) Math.floor(maxX) >> 4) + 1;
+        int fromZ = Math.max(middleZ - REACH, (int) Math.floor(minZ) >> 4) - 1;
+        int toZ = Math.min(middleZ + REACH, (int) Math.floor(maxZ) >> 4) + 1;
         List<long[]> chunks = new ArrayList<>();
-        for (int dz = -radius; dz <= radius; dz++) {
-            for (int dx = -radius; dx <= radius; dx++) {
-                if (dx * dx + dz * dz > radius * radius) {
+        for (int rz = fromZ >> 5; rz <= toZ >> 5; rz++) {
+            for (int rx = fromX >> 5; rx <= toX >> 5; rx++) {
+                if (!store.anyInRegion(rx, rz)) {
                     continue;
                 }
-                int cx = middleX + dx, cz = middleZ + dz;
-                long time = store.time(cx, cz);
-                if (time == 0) {
-                    continue;
+                int x0 = Math.max(fromX, rx << 5), x1 = Math.min(toX, (rx << 5) + 31);
+                int z0 = Math.max(fromZ, rz << 5), z1 = Math.min(toZ, (rz << 5) + 31);
+                for (int cz = z0; cz <= z1; cz++) {
+                    for (int cx = x0; cx <= x1; cx++) {
+                        long time = store.time(cx, cz);
+                        if (time == 0) {
+                            continue;
+                        }
+                        int top = store.top(cx, cz);
+                        if (top < 0) {
+                            continue;
+                        }
+                        int bottom = Math.max(0, store.bottom(cx, cz) - 1);
+                        double[] box = p.projectBox(cx << 4, bottom, cz << 4, (cx << 4) + 16, top + 2, (cz << 4) + 16);
+                        if (box[2] < minU || box[0] > maxU || box[3] < minV || box[1] > maxV) {
+                            continue;
+                        }
+                        long dx = cx - middleX, dz = cz - middleZ;
+                        chunks.add(new long[] { cx, cz, time, dx * dx + dz * dz });
+                    }
                 }
-                int top = store.top(cx, cz);
-                if (top < 0) {
-                    continue;
-                }
-                int bottom = Math.max(0, store.bottom(cx, cz) - 1);
-                double[] box = p.projectBox(cx << 4, bottom, cz << 4, (cx << 4) + 16, top + 2, (cz << 4) + 16);
-                if (box[2] < minU || box[0] > maxU || box[3] < minV || box[1] > maxV) {
-                    continue;
-                }
-                chunks.add(new long[] { cx, cz, time, dx * dx + dz * dz });
             }
         }
         chunks.sort((a, b) -> Long.compare(a[3], b[3]));
-        return chunks;
+        // The nearest only, so what is drawn stays within the drawings kept.
+        return chunks.size() > MAX_VISIBLE ? new ArrayList<>(chunks.subList(0, MAX_VISIBLE)) : chunks;
     }
 
     private void trim() {
@@ -454,8 +512,15 @@ public final class FreeView {
                 if (section == null) {
                     section = mesh.sections[s] = new Section();
                 }
-                if (section.list >= 0 && section.time == chunk[2] && section.cutKey == cutKey(s)) {
-                    continue;
+                if (section.list >= 0 && section.cutKey == cutKey(s)) {
+                    if (section.time == chunk[2]) {
+                        continue;
+                    }
+                    // The chunk was recorded again, mostly with the same blocks: only what changed is drawn again.
+                    if (section.hash == hash(cx, cz, s)) {
+                        section.time = chunk[2];
+                        continue;
+                    }
                 }
                 if (System.nanoTime() >= deadline) {
                     pending = true;
@@ -507,11 +572,14 @@ public final class FreeView {
         mesh.sMax = top < low ? (low >> 4) - 1 : top >> 4;
     }
 
-    /** The highest whole block of a column under the cut (what hides what is under it), its floor if none. */
+    /**
+     * The highest whole block of a column under the cut (what hides what is under it), its floor if none; at the edge
+     * of what was explored, the bottom: the side of the map shows there down to it.
+     */
     private int ground(int x, int z) {
         ChunkBlocks blocks = access.chunk(x >> 4, z >> 4);
         if (blocks == null) {
-            return Integer.MAX_VALUE;
+            return 0;
         }
         int from = Math.min(blocks.yMax, cut == NO_CUT ? 255 : cut - 1);
         for (int y = from; y >= blocks.yMin; y--) {
@@ -529,9 +597,32 @@ public final class FreeView {
         return blocks.yMin;
     }
 
+    /**
+     * What a section is drawn from: its blocks under the cut, with their light, and the layers just above and below
+     * (whose blocks hide its faces or not).
+     */
+    private long hash(int cx, int cz, int s) {
+        ChunkBlocks blocks = access.chunk(cx, cz);
+        if (blocks == null) {
+            return 0;
+        }
+        int from = Math.max((s << 4) - 1, blocks.yMin);
+        int to = Math.min((s << 4) + 16, Math.min(blocks.yMax, cut == NO_CUT ? 255 : cut - 1));
+        long h = 0xcbf29ce484222325L ^ from * 31L ^ (long) to << 20 ^ (long) blocks.yMin << 40;
+        for (int y = from; y <= to; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    h = (h ^ blocks.cell(x, y, z)) * 0x100000001b3L;
+                }
+            }
+        }
+        return h;
+    }
+
     private void buildSection(Section section, int cx, int cz, int s, long time) {
         section.time = time;
         section.cutKey = cutKey(s);
+        section.hash = hash(cx, cz, s);
         ChunkBlocks blocks = access.chunk(cx, cz);
         if (section.list < 0) {
             section.list = GL11.glGenLists(2);
