@@ -2401,36 +2401,22 @@ public class GuiWorldMap extends ScaledScreen {
         }
     }
 
-    // ---------------------------------------------------------------- 3D camera panel and cut slider
+    // ---------------------------------------------------------------- 3D cut slider
 
-    /** Under the quality slider on the right: north, from above, the cut; with the cut on, its slider. */
-    private int cameraTop() {
+    /**
+     * Under the quality slider on the right, like the cave layer slider of the flat map: "A" (automatic) shows the
+     * map whole; off, the slider below it picks the height the map is cut at.
+     */
+    private int cutAutoTop() {
         return recordTop() + QUALITY_ROW + 8;
     }
 
-    /** The panel's button under the mouse: 0 north, 1 from above, 2 cut; -1 none. */
-    private int cameraButtonAt(int mouseX, int mouseY) {
-        int x = qualityX(), top = cameraTop();
-        if (mouseX < x || mouseX >= x + QUALITY_WIDTH || mouseY < top || mouseY >= top + 3 * QUALITY_ROW) {
-            return -1;
-        }
-        return (mouseY - top) / QUALITY_ROW;
-    }
-
-    private int cutPlusTop() {
-        return cameraTop() + 3 * QUALITY_ROW + 6;
-    }
-
     private int cutTrackTop() {
-        return cutPlusTop() + QUALITY_ROW + 2;
+        return cutAutoTop() + 18;
     }
 
     private int cutTrackBottom() {
-        return Math.max(cutTrackTop() + 30, Math.min(cutTrackTop() + 160, height - FOOTER_HEIGHT - QUALITY_ROW - 12));
-    }
-
-    private int cutMinusTop() {
-        return cutTrackBottom() + 2;
+        return Math.max(cutTrackTop() + 40, height - FOOTER_HEIGHT - 8);
     }
 
     /** The cut height at a height of the mouse on the track: 256 at the top, 1 at the bottom. */
@@ -2439,36 +2425,20 @@ public class GuiWorldMap extends ScaledScreen {
         return Math.max(1, Math.min(256, (int) Math.round(256 - t * 255)));
     }
 
+    private boolean onCutAuto(int mouseX, int mouseY) {
+        int x = sliderX(), top = cutAutoTop();
+        return Theme.inside(mouseX, mouseY, x - 4, top, x + SLIDER_WIDTH + 4, top + 14);
+    }
+
     private boolean onCutTrack(int mouseX, int mouseY) {
-        int x = qualityX();
+        int x = sliderX();
         return isoCut != FreeView.NO_CUT
-            && Theme.inside(mouseX, mouseY, x - 2, cutTrackTop(), x + QUALITY_WIDTH + 2, cutTrackBottom());
+            && Theme.inside(mouseX, mouseY, x - 4, cutTrackTop(), x + SLIDER_WIDTH + 4, cutTrackBottom());
     }
 
     private boolean clickCameraPanel(int mouseX, int mouseY) {
-        int button = cameraButtonAt(mouseX, mouseY);
-        if (button == 0) {
-            glideNorth();
-            return true;
-        }
-        if (button == 1) {
-            glideTopDown();
-            return true;
-        }
-        if (button == 2) {
+        if (onCutAuto(mouseX, mouseY)) {
             toggleCut();
-            return true;
-        }
-        if (isoCut == FreeView.NO_CUT) {
-            return false;
-        }
-        int x = qualityX();
-        if (Theme.inside(mouseX, mouseY, x, cutPlusTop(), x + QUALITY_WIDTH, cutPlusTop() + QUALITY_ROW)) {
-            moveCut(1);
-            return true;
-        }
-        if (Theme.inside(mouseX, mouseY, x, cutMinusTop(), x + QUALITY_WIDTH, cutMinusTop() + QUALITY_ROW)) {
-            moveCut(-1);
             return true;
         }
         if (onCutTrack(mouseX, mouseY)) {
@@ -2480,79 +2450,45 @@ public class GuiWorldMap extends ScaledScreen {
     }
 
     private void drawCameraPanel(int mouseX, int mouseY) {
-        int x = qualityX(), top = cameraTop();
-        int hovered = menu == null ? cameraButtonAt(mouseX, mouseY) : -1;
-        boolean[] on = { false, isoPitch > MAX_PITCH - 0.5, isoCut != FreeView.NO_CUT };
-        String[][] icons = { null, Icons.TOP_DOWN, Icons.CUT };
-        Theme.fill(x - 1, top - 1, x + QUALITY_WIDTH + 1, top + 3 * QUALITY_ROW, Theme.BORDER);
-        for (int i = 0; i < 3; i++) {
-            int y = top + i * QUALITY_ROW;
-            Theme.fill(
-                x,
-                y,
-                x + QUALITY_WIDTH,
-                y + QUALITY_ROW - 1,
-                on[i] ? Theme.ACCENT_DIM : i == hovered ? Theme.CONTROL_HOVER : Theme.PANEL);
-            int color = on[i] || i == hovered ? Theme.TEXT : Theme.TEXT_MUTED;
-            if (icons[i] == null) {
-                Theme.centered(
-                    fontRendererObj,
-                    "N",
-                    x + QUALITY_WIDTH / 2,
-                    y + 3,
-                    i == hovered ? Theme.TEXT : 0xFFE05050);
-            } else {
-                Icons.draw(icons[i], x + (QUALITY_WIDTH - icons[i][0].length()) / 2, y + 2, color);
-            }
-        }
-        if (isoCut != FreeView.NO_CUT) {
-            drawCutSlider(mouseX, mouseY);
-        }
-        if (hovered >= 0) {
-            String[] keys = { "wayfarmap.gui.iso_north", "wayfarmap.gui.iso_top_down", "wayfarmap.gui.iso_cut" };
-            drawHoveringText(Collections.singletonList(Lang.format(keys[hovered])), mouseX, mouseY, fontRendererObj);
-        }
-    }
-
-    private void drawCutSlider(int mouseX, int mouseY) {
         if (draggingCut) {
-            if (Mouse.isButtonDown(0)) {
+            if (Mouse.isButtonDown(0) && isoCut != FreeView.NO_CUT) {
                 isoCut = cutAt(mouseY);
             } else {
                 draggingCut = false;
             }
         }
-        int x = qualityX();
-        int plus = cutPlusTop(), minus = cutMinusTop(), top = cutTrackTop(), bottom = cutTrackBottom();
-        for (int[] cell : new int[][] { { plus, '+' }, { minus, '-' } }) {
-            boolean hovered = Theme.inside(mouseX, mouseY, x, cell[0], x + QUALITY_WIDTH, cell[0] + QUALITY_ROW);
-            Theme.fill(x - 1, cell[0] - 1, x + QUALITY_WIDTH + 1, cell[0] + QUALITY_ROW, Theme.BORDER);
-            Theme.fill(
-                x,
-                cell[0],
-                x + QUALITY_WIDTH,
-                cell[0] + QUALITY_ROW - 1,
-                hovered ? Theme.CONTROL_HOVER : Theme.PANEL);
-            Theme.centered(
-                fontRendererObj,
-                String.valueOf((char) cell[1]),
-                x + QUALITY_WIDTH / 2,
-                cell[0] + 3,
-                hovered ? Theme.TEXT : Theme.TEXT_MUTED);
+        int x = sliderX();
+        boolean auto = isoCut == FreeView.NO_CUT;
+        int autoTop = cutAutoTop();
+        boolean autoHovered = menu == null && onCutAuto(mouseX, mouseY);
+        Theme.fill(x - 4, autoTop, x + SLIDER_WIDTH + 4, autoTop + 14, auto ? Theme.ACCENT_DIM : Theme.CONTROL);
+        Theme.outline(x - 4, autoTop, x + SLIDER_WIDTH + 4, autoTop + 14, autoHovered ? Theme.ACCENT : Theme.BORDER);
+        Theme.centered(fontRendererObj, "A", x + SLIDER_WIDTH / 2, autoTop + 3, Theme.TEXT);
+        if (!auto) {
+            int top = cutTrackTop(), bottom = cutTrackBottom();
+            Theme.fill(x - 1, top - 1, x + SLIDER_WIDTH + 1, bottom + 1, Theme.BORDER);
+            Theme.fill(x, top, x + SLIDER_WIDTH, bottom, Theme.PANEL);
+            // A mark every 16 blocks, as the cave slider's layers.
+            for (int y = 16; y < 256; y += 16) {
+                int mark = top + (int) Math.round((256 - y) / 255.0 * (bottom - top));
+                Theme.fill(x + 2, mark, x + SLIDER_WIDTH - 2, mark + 1, Theme.CONTROL_HOVER);
+            }
+            int knob = top + (int) Math.round((256 - isoCut) / 255.0 * (bottom - top));
+            Theme.fill(x, knob - 2, x + SLIDER_WIDTH, knob + 2, Theme.ACCENT);
+            boolean hovered = draggingCut || onCutTrack(mouseX, mouseY);
+            String label = "Y " + isoCut;
+            int labelWidth = fontRendererObj.getStringWidth(label);
+            int labelY = knob - 4;
+            Theme.label(x - labelWidth - 10, labelY - 2, x - 4, labelY + 10);
+            Theme.text(fontRendererObj, label, x - labelWidth - 7, labelY, hovered ? Theme.TEXT : Theme.TEXT_MUTED);
         }
-        Theme.fill(x - 1, top - 1, x + QUALITY_WIDTH + 1, bottom + 1, Theme.BORDER);
-        Theme.fill(x, top, x + QUALITY_WIDTH, bottom, Theme.PANEL);
-        int middle = x + QUALITY_WIDTH / 2;
-        Theme.fill(middle - 1, top + 2, middle + 1, bottom - 2, Theme.CONTROL_HOVER);
-        double t = (256 - isoCut) / 255.0;
-        int knob = top + (int) Math.round(t * (bottom - top));
-        Theme.fill(x + 2, knob - 2, x + QUALITY_WIDTH - 2, knob + 2, Theme.ACCENT);
-        boolean hovered = draggingCut || onCutTrack(mouseX, mouseY);
-        String label = "y " + isoCut;
-        int labelWidth = fontRendererObj.getStringWidth(label);
-        int labelY = knob - 4;
-        Theme.label(x - labelWidth - 10, labelY - 2, x - 4, labelY + 10);
-        Theme.text(fontRendererObj, label, x - labelWidth - 7, labelY, hovered ? Theme.TEXT : Theme.ACCENT);
+        if (autoHovered) {
+            drawHoveringText(
+                Collections.singletonList(Lang.format(auto ? "wayfarmap.gui.iso_cut" : "wayfarmap.gui.iso_cut_auto")),
+                mouseX,
+                mouseY,
+                fontRendererObj);
+        }
     }
 
     // ---------------------------------------------------------------- cave layer slider
@@ -4708,6 +4644,10 @@ public class GuiWorldMap extends ScaledScreen {
     public void updateScreen() {
         if (searchField != null) {
             searchField.updateCursorCounter();
+        }
+        if (isoLive()) {
+            // The live 3D view goes on filling in, also while the frame rate is low with nothing moving.
+            FreeView.INSTANCE.tick();
         }
         // Twice a second: free the regions scrolled away from, so a long look around doesn't fill the memory.
         if (++ticks % 10 == 0 && mc.thePlayer != null) {

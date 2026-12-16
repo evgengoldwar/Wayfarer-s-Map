@@ -51,6 +51,8 @@ public final class FreeView {
     private static final int MAX_CHUNKS = 6000;
     /** Time per frame spent building. */
     private static final long BUILD_NANOS = 10_000_000L;
+    /** Time per game tick spent building as well, while something waits. */
+    private static final long TICK_BUILD_NANOS = 20_000_000L;
     /** Light given to the faces the cut opens (the inside of walls and of the ground), of 15. */
     private static final int CUT_LIGHT = 11;
     /** No cut. */
@@ -93,6 +95,9 @@ public final class FreeView {
     private boolean pending;
     /** The cut drawn last: blocks from this height up are left out. */
     private int cut = NO_CUT;
+    /** The chunks in sight when last drawn, and the zoom: building goes on from them between frames. */
+    private List<long[]> lastVisible;
+    private double lastScale;
 
     private FreeView() {}
 
@@ -124,6 +129,17 @@ public final class FreeView {
     }
 
     /**
+     * Goes on building what is in sight, once a game tick while the map is open: frames may be few while nothing
+     * moves (some packs lower the frame rate then), and the view would only fill in when the mouse moved. Render
+     * thread.
+     */
+    public void tick() {
+        if (pending && access != null && lastVisible != null) {
+            build(lastVisible, lastScale, TICK_BUILD_NANOS);
+        }
+    }
+
+    /**
      * Draws the view over the screen rectangle (0, 0, width, height) in GUI pixels. The point (centerX, REFERENCE_Y,
      * centerZ) shows at the middle; {@code scale} is GUI pixels per block. Blocks from {@code cutY} up are left out
      * ({@link #NO_CUT} for none).
@@ -144,8 +160,10 @@ public final class FreeView {
         access.forget();
         Minecraft mc = Minecraft.getMinecraft();
         List<long[]> visible = visibleChunks(store, p, centerX, centerZ, scale, width, height);
-        build(visible, scale);
-        trim();
+        lastVisible = visible;
+        lastScale = scale;
+        build(visible, scale, BUILD_NANOS);
+        drawn.clear();
 
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         GL11.glPushMatrix();
@@ -223,6 +241,8 @@ public final class FreeView {
             GL11.glPopAttrib();
             GL11.glColor4f(1f, 1f, 1f, 1f);
         }
+        // Not what is in sight (drawn above).
+        trim();
     }
 
     /** Whether all of the chunk's sections in sight have a drawing (maybe of older blocks or another cut). */
@@ -390,10 +410,9 @@ public final class FreeView {
     // ---------------------------------------------------------------- building
 
     /** Builds what the frame's time allows: outlines of everything in sight first, then sections, nearest first. */
-    private void build(List<long[]> visible, double scale) {
-        long deadline = System.nanoTime() + BUILD_NANOS;
+    private void build(List<long[]> visible, double scale, long budget) {
+        long deadline = System.nanoTime() + budget;
         pending = false;
-        drawn.clear();
         // Zoomed far out a chunk is a few pixels: its outline is all there is to see.
         int detailRadius = scale >= 1.5 ? RADIUS : scale >= 0.75 ? 10 : scale >= 0.4 ? 4 : 0;
         for (long[] chunk : visible) {

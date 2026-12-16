@@ -238,14 +238,6 @@ public final class Icons {
     /** A cut diamond: items lying on the ground (the item radar). */
     public static final String[] SMALL_DIAMOND = { ".#####.", "#.#.#.#", "#######", ".#####.", "..###..", "...#..." };
 
-    /** A square seen from above with an eye in it: the 3D map straight from above. */
-    public static final String[] TOP_DOWN = { "#########", "#.......#", "#..###..#", "#.#...#.#", "#.#.#.#.#",
-        "#.#...#.#", "#..###..#", "#.......#", "#########" };
-
-    /** A block with its top lifted off along a dashed line: the cut of the 3D map. */
-    public static final String[] CUT = { "#########", "#.......#", "#########", ".........", "#.#.#.#.#", ".........",
-        "#########", "#########", "#########" };
-
     /** Small icons (7x7) of the settings' sections. */
     public static final String[] SMALL_GLOBE = { "..###..", ".#.#.#.", "#..#..#", "#######", "#..#..#", ".#.#.#.",
         "..###.." };
