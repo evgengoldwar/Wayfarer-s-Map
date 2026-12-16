@@ -1002,6 +1002,17 @@ public class GuiWorldMap extends ScaledScreen {
         return isoShown() && (isoFree() || isoCut != FreeView.NO_CUT);
     }
 
+    /** Zoomed out further, the 3D map is drawn from its tiles (when not turned or cut): a chunk is a few pixels. */
+    private static final double LIVE_MIN_SCALE = 0.5;
+
+    /**
+     * Whether the 3D map is drawn from the recorded blocks, not its tiles: always but zoomed far out, so turning,
+     * going back to a view (R) and cutting never change how it looks, and nothing waits for tiles.
+     */
+    private boolean isoDrawnLive() {
+        return isoLive() || isoShown() && Config.record3d && scale >= LIVE_MIN_SCALE;
+    }
+
     /** Turns the cut on (at the block in the middle of the screen, which is taken away) or off. */
     private void toggleCut() {
         if (isoCut != FreeView.NO_CUT) {
@@ -1044,7 +1055,7 @@ public class GuiWorldMap extends ScaledScreen {
     private int[] blockAt(int mouseX, int mouseY) {
         if (isoShown()) {
             IsoProjection p = isoProjection();
-            int[] hit = isoLive()
+            int[] hit = isoDrawnLive()
                 ? FreeView.INSTANCE
                     .pick(viewDimension(), p, centerX, centerZ, scale, mouseX - width / 2.0, mouseY - height / 2.0)
                 : IsoMap.INSTANCE.pick(
@@ -1823,9 +1834,11 @@ public class GuiWorldMap extends ScaledScreen {
         int dimensionId = viewDimension();
         boolean otherDimension = MapManager.INSTANCE.isViewingOtherDimension();
         boolean iso = isoShown();
-        boolean free = iso && isoLive();
-        if (free) {
-            // The camera turned freely, or the map cut: the recorded blocks drawn live.
+        boolean live = iso && isoDrawnLive();
+        // Turned off the four views or cut: the mobs' and teammates' models are drawn on the whole map only.
+        boolean free = iso && (isoFree() || isoCut != FreeView.NO_CUT);
+        if (live) {
+            // The recorded blocks drawn live: at any angle, cut, and the same at the four views.
             FreeView.INSTANCE.draw(dimensionId, isoProjection(), centerX, centerZ, scale, width, height, isoCut);
         } else if (iso) {
             // 3D: the terrain; the mobs and the player come below. The mod layers and the grid are flat only.
