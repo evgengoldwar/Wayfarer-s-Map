@@ -852,7 +852,7 @@ public class GuiWorldMap extends ScaledScreen {
     // The free camera of the 3D map: Q/E turn it around, W/S tilt it, R back to the nearest of the four views.
 
     /** Elevation of the four views the tiles are drawn at, and the free camera's limits, in degrees. */
-    private static final double ISO_PITCH = 30, MIN_PITCH = 10, MAX_PITCH = 89;
+    private static final double ISO_PITCH = 30, MIN_PITCH = 15, MAX_PITCH = 90;
     /** Turning speeds at full hold, degrees a second. */
     private static final double YAW_SPEED = 90, PITCH_SPEED = 45;
     /** The camera's side (as the tiles' azimuth) and height in degrees: NaN until shown. Kept while the game runs. */
@@ -860,8 +860,12 @@ public class GuiWorldMap extends ScaledScreen {
     /** The view the free angles were taken from: when the setting changes elsewhere, the camera follows it. */
     private static int isoSyncedRotation = -1;
     private double yawSpeed, pitchSpeed;
-    /** R was pressed: the camera glides back to the nearest of the four views. */
-    private boolean isoReturning;
+    /** Where the camera glides to (R, north, from above): yaw and pitch, NaN when it doesn't. */
+    private double glideYaw = Double.NaN, glidePitch = Double.NaN;
+    /** The cut of the 3D map: blocks from this height up are left out ({@link FreeView#NO_CUT}: none). */
+    private static int isoCut = FreeView.NO_CUT;
+    /** The cut slider's knob is being dragged. */
+    private boolean draggingCut;
     /** The world point kept in the middle of the screen while the camera turns. */
     private double[] turnPivot;
 
@@ -891,12 +895,15 @@ public class GuiWorldMap extends ScaledScreen {
             && !isCtrlKeyDown();
     }
 
-    /** Turns the camera while Q/E/W/S are held, speeding up and slowing down smoothly, around the middle point. */
+    /**
+     * Turns the camera while Q/E/W/S are held, speeding up and slowing down smoothly, or glides it to a chosen view,
+     * around the world point in the middle of the screen.
+     */
     private void updateIsoTurn(double seconds) {
         if (!isoShown()) {
             yawSpeed = 0;
             pitchSpeed = 0;
-            isoReturning = false;
+            glideYaw = Double.NaN;
             turnPivot = null;
             return;
         }
@@ -908,7 +915,7 @@ public class GuiWorldMap extends ScaledScreen {
             ? (Keyboard.isKeyDown(Keyboard.KEY_W) ? 1 : 0) - (Keyboard.isKeyDown(Keyboard.KEY_S) ? 1 : 0)
             : 0;
         if (yawHeld != 0 || pitchHeld != 0) {
-            isoReturning = false;
+            glideYaw = Double.NaN;
         }
         double ease = 1 - Math.exp(-9 * seconds);
         yawSpeed += (yawHeld * YAW_SPEED - yawSpeed) * ease;
@@ -919,26 +926,29 @@ public class GuiWorldMap extends ScaledScreen {
         if (pitchHeld == 0 && Math.abs(pitchSpeed) < 1) {
             pitchSpeed = 0;
         }
-        if (yawSpeed == 0 && pitchSpeed == 0 && !isoReturning) {
+        boolean gliding = !Double.isNaN(glideYaw);
+        if (yawSpeed == 0 && pitchSpeed == 0 && !gliding) {
             turnPivot = null;
             return;
         }
         if (turnPivot == null || dragging) {
             turnPivot = middlePoint();
         }
-        if (isoReturning) {
-            int nearest = (int) Math.round((isoYaw - 45) / 90);
-            double targetYaw = standardYaw(nearest);
+        if (gliding) {
             double t = 1 - Math.exp(-8 * seconds);
-            isoYaw += (targetYaw - isoYaw) * t;
-            isoPitch += (ISO_PITCH - isoPitch) * t;
-            if (Math.abs(targetYaw - isoYaw) < 0.05 && Math.abs(ISO_PITCH - isoPitch) < 0.05) {
-                isoReturning = false;
-                int rotation = Math.floorMod(nearest, 4);
-                Config.rotateIso(rotation - Config.isoRotation);
-                isoYaw = standardYaw(Config.isoRotation);
-                isoPitch = ISO_PITCH;
-                isoSyncedRotation = Config.isoRotation;
+            isoYaw += (glideYaw - isoYaw) * t;
+            isoPitch += (glidePitch - isoPitch) * t;
+            if (Math.abs(glideYaw - isoYaw) < 0.05 && Math.abs(glidePitch - isoPitch) < 0.05) {
+                isoYaw = glideYaw;
+                isoPitch = glidePitch;
+                glideYaw = Double.NaN;
+                double quarters = (isoYaw - 45) / 90;
+                if (isoPitch == ISO_PITCH && quarters == Math.rint(quarters)) {
+                    // One of the four views: its tiles again.
+                    Config.rotateIso(Math.floorMod((int) quarters, 4) - Config.isoRotation);
+                    isoYaw = standardYaw(Config.isoRotation);
+                    isoSyncedRotation = Config.isoRotation;
+                }
             }
         } else {
             isoYaw += yawSpeed * seconds;
@@ -946,16 +956,66 @@ public class GuiWorldMap extends ScaledScreen {
         }
         // Kept near the setting's view, so the nearest one is found by rounding.
         double base = standardYaw(Config.isoRotation);
-        while (isoYaw - base > 180) {
-            isoYaw -= 360;
+        double shift = 0;
+        while (isoYaw + shift - base > 180) {
+            shift -= 360;
         }
-        while (isoYaw - base < -180) {
-            isoYaw += 360;
+        while (isoYaw + shift - base < -180) {
+            shift += 360;
+        }
+        isoYaw += shift;
+        if (!Double.isNaN(glideYaw)) {
+            glideYaw += shift;
         }
         if (!following()) {
             centerOn(turnPivot[0], turnPivot[1], turnPivot[2]);
         }
         zooming = false;
+    }
+
+    /** Glides the camera to a side ({@code yaw} as the tiles' azimuth, taken the short way round) and height. */
+    private void glideIso(double yaw, double pitch) {
+        syncIsoAngles();
+        double delta = yaw - isoYaw;
+        delta -= 360 * Math.rint(delta / 360);
+        glideYaw = isoYaw + delta;
+        glidePitch = pitch;
+    }
+
+    /** R: back to the nearest of the four views the tiles are drawn at. */
+    private void glideToStandard() {
+        glideIso(standardYaw((int) Math.round((isoYaw - 45) / 90)), ISO_PITCH);
+    }
+
+    /** North up, at the height the camera is. */
+    private void glideNorth() {
+        glideIso(0, isoPitch);
+    }
+
+    /** Straight from above, and back to the usual height from there. */
+    private void glideTopDown() {
+        glideIso(isoYaw, isoPitch > MAX_PITCH - 1 ? ISO_PITCH : MAX_PITCH);
+    }
+
+    /** Whether the 3D map is drawn live (turned freely or cut), not from its tiles. */
+    private boolean isoLive() {
+        return isoShown() && (isoFree() || isoCut != FreeView.NO_CUT);
+    }
+
+    /** Turns the cut on (at the block in the middle of the screen, which is taken away) or off. */
+    private void toggleCut() {
+        if (isoCut != FreeView.NO_CUT) {
+            isoCut = FreeView.NO_CUT;
+            return;
+        }
+        double[] middle = middlePoint();
+        isoCut = Math.max(1, Math.min(256, (int) Math.floor(middle[1]) - 1));
+    }
+
+    private void moveCut(int blocks) {
+        if (isoCut != FreeView.NO_CUT) {
+            isoCut = Math.max(1, Math.min(256, isoCut + blocks));
+        }
     }
 
     /** World move {dx, dz} that shows as the screen move (ox, oy); in 3D on the plane at sea level. */
@@ -984,7 +1044,7 @@ public class GuiWorldMap extends ScaledScreen {
     private int[] blockAt(int mouseX, int mouseY) {
         if (isoShown()) {
             IsoProjection p = isoProjection();
-            int[] hit = p.free
+            int[] hit = isoLive()
                 ? FreeView.INSTANCE
                     .pick(viewDimension(), p, centerX, centerZ, scale, mouseX - width / 2.0, mouseY - height / 2.0)
                 : IsoMap.INSTANCE.pick(
@@ -1763,11 +1823,10 @@ public class GuiWorldMap extends ScaledScreen {
         int dimensionId = viewDimension();
         boolean otherDimension = MapManager.INSTANCE.isViewingOtherDimension();
         boolean iso = isoShown();
-        IsoProjection freeView = iso ? isoProjection() : null;
-        boolean free = freeView != null && freeView.free;
+        boolean free = iso && isoLive();
         if (free) {
-            // The camera turned freely: the recorded blocks drawn live, at its angle.
-            FreeView.INSTANCE.draw(dimensionId, freeView, centerX, centerZ, scale, width, height);
+            // The camera turned freely, or the map cut: the recorded blocks drawn live.
+            FreeView.INSTANCE.draw(dimensionId, isoProjection(), centerX, centerZ, scale, width, height, isoCut);
         } else if (iso) {
             // 3D: the terrain; the mobs and the player come below. The mod layers and the grid are flat only.
             IsoMap.INSTANCE.draw(
@@ -2074,6 +2133,9 @@ public class GuiWorldMap extends ScaledScreen {
             rightColor = Theme.ACCENT;
         } else if (waypointsHidden) {
             right = Lang.format("wayfarmap.gui.waypoints_hidden");
+        } else if (iso && isoCut != FreeView.NO_CUT) {
+            right = Lang.format("wayfarmap.gui.iso_cut_hint", isoCut);
+            rightColor = Theme.ACCENT;
         } else if (iso && isoFree()) {
             right = Lang.format(
                 FreeView.INSTANCE.building() ? "wayfarmap.gui.iso_free_building" : "wayfarmap.gui.iso_free_hint");
@@ -2125,6 +2187,7 @@ public class GuiWorldMap extends ScaledScreen {
             drawCaveSlider(mouseX, mouseY);
         }
         if (iso) {
+            drawCameraPanel(mouseX, mouseY);
             drawQualitySlider(mouseX, mouseY);
             if (!Config.record3d) {
                 // Nothing new comes onto the 3D map: chunks without copied blocks stay empty.
@@ -2336,6 +2399,160 @@ public class GuiWorldMap extends ScaledScreen {
                 + Lang.format("wayfarmap.iso.quality_value", 8 << hovered);
             drawHoveringText(Collections.singletonList(text), mouseX, mouseY, fontRendererObj);
         }
+    }
+
+    // ---------------------------------------------------------------- 3D camera panel and cut slider
+
+    /** Under the quality slider on the right: north, from above, the cut; with the cut on, its slider. */
+    private int cameraTop() {
+        return recordTop() + QUALITY_ROW + 8;
+    }
+
+    /** The panel's button under the mouse: 0 north, 1 from above, 2 cut; -1 none. */
+    private int cameraButtonAt(int mouseX, int mouseY) {
+        int x = qualityX(), top = cameraTop();
+        if (mouseX < x || mouseX >= x + QUALITY_WIDTH || mouseY < top || mouseY >= top + 3 * QUALITY_ROW) {
+            return -1;
+        }
+        return (mouseY - top) / QUALITY_ROW;
+    }
+
+    private int cutPlusTop() {
+        return cameraTop() + 3 * QUALITY_ROW + 6;
+    }
+
+    private int cutTrackTop() {
+        return cutPlusTop() + QUALITY_ROW + 2;
+    }
+
+    private int cutTrackBottom() {
+        return Math.max(cutTrackTop() + 30, Math.min(cutTrackTop() + 160, height - FOOTER_HEIGHT - QUALITY_ROW - 12));
+    }
+
+    private int cutMinusTop() {
+        return cutTrackBottom() + 2;
+    }
+
+    /** The cut height at a height of the mouse on the track: 256 at the top, 1 at the bottom. */
+    private int cutAt(int mouseY) {
+        double t = (mouseY - cutTrackTop()) / (double) Math.max(1, cutTrackBottom() - cutTrackTop());
+        return Math.max(1, Math.min(256, (int) Math.round(256 - t * 255)));
+    }
+
+    private boolean onCutTrack(int mouseX, int mouseY) {
+        int x = qualityX();
+        return isoCut != FreeView.NO_CUT
+            && Theme.inside(mouseX, mouseY, x - 2, cutTrackTop(), x + QUALITY_WIDTH + 2, cutTrackBottom());
+    }
+
+    private boolean clickCameraPanel(int mouseX, int mouseY) {
+        int button = cameraButtonAt(mouseX, mouseY);
+        if (button == 0) {
+            glideNorth();
+            return true;
+        }
+        if (button == 1) {
+            glideTopDown();
+            return true;
+        }
+        if (button == 2) {
+            toggleCut();
+            return true;
+        }
+        if (isoCut == FreeView.NO_CUT) {
+            return false;
+        }
+        int x = qualityX();
+        if (Theme.inside(mouseX, mouseY, x, cutPlusTop(), x + QUALITY_WIDTH, cutPlusTop() + QUALITY_ROW)) {
+            moveCut(1);
+            return true;
+        }
+        if (Theme.inside(mouseX, mouseY, x, cutMinusTop(), x + QUALITY_WIDTH, cutMinusTop() + QUALITY_ROW)) {
+            moveCut(-1);
+            return true;
+        }
+        if (onCutTrack(mouseX, mouseY)) {
+            draggingCut = true;
+            isoCut = cutAt(mouseY);
+            return true;
+        }
+        return false;
+    }
+
+    private void drawCameraPanel(int mouseX, int mouseY) {
+        int x = qualityX(), top = cameraTop();
+        int hovered = menu == null ? cameraButtonAt(mouseX, mouseY) : -1;
+        boolean[] on = { false, isoPitch > MAX_PITCH - 0.5, isoCut != FreeView.NO_CUT };
+        String[][] icons = { null, Icons.TOP_DOWN, Icons.CUT };
+        Theme.fill(x - 1, top - 1, x + QUALITY_WIDTH + 1, top + 3 * QUALITY_ROW, Theme.BORDER);
+        for (int i = 0; i < 3; i++) {
+            int y = top + i * QUALITY_ROW;
+            Theme.fill(
+                x,
+                y,
+                x + QUALITY_WIDTH,
+                y + QUALITY_ROW - 1,
+                on[i] ? Theme.ACCENT_DIM : i == hovered ? Theme.CONTROL_HOVER : Theme.PANEL);
+            int color = on[i] || i == hovered ? Theme.TEXT : Theme.TEXT_MUTED;
+            if (icons[i] == null) {
+                Theme.centered(
+                    fontRendererObj,
+                    "N",
+                    x + QUALITY_WIDTH / 2,
+                    y + 3,
+                    i == hovered ? Theme.TEXT : 0xFFE05050);
+            } else {
+                Icons.draw(icons[i], x + (QUALITY_WIDTH - icons[i][0].length()) / 2, y + 2, color);
+            }
+        }
+        if (isoCut != FreeView.NO_CUT) {
+            drawCutSlider(mouseX, mouseY);
+        }
+        if (hovered >= 0) {
+            String[] keys = { "wayfarmap.gui.iso_north", "wayfarmap.gui.iso_top_down", "wayfarmap.gui.iso_cut" };
+            drawHoveringText(Collections.singletonList(Lang.format(keys[hovered])), mouseX, mouseY, fontRendererObj);
+        }
+    }
+
+    private void drawCutSlider(int mouseX, int mouseY) {
+        if (draggingCut) {
+            if (Mouse.isButtonDown(0)) {
+                isoCut = cutAt(mouseY);
+            } else {
+                draggingCut = false;
+            }
+        }
+        int x = qualityX();
+        int plus = cutPlusTop(), minus = cutMinusTop(), top = cutTrackTop(), bottom = cutTrackBottom();
+        for (int[] cell : new int[][] { { plus, '+' }, { minus, '-' } }) {
+            boolean hovered = Theme.inside(mouseX, mouseY, x, cell[0], x + QUALITY_WIDTH, cell[0] + QUALITY_ROW);
+            Theme.fill(x - 1, cell[0] - 1, x + QUALITY_WIDTH + 1, cell[0] + QUALITY_ROW, Theme.BORDER);
+            Theme.fill(
+                x,
+                cell[0],
+                x + QUALITY_WIDTH,
+                cell[0] + QUALITY_ROW - 1,
+                hovered ? Theme.CONTROL_HOVER : Theme.PANEL);
+            Theme.centered(
+                fontRendererObj,
+                String.valueOf((char) cell[1]),
+                x + QUALITY_WIDTH / 2,
+                cell[0] + 3,
+                hovered ? Theme.TEXT : Theme.TEXT_MUTED);
+        }
+        Theme.fill(x - 1, top - 1, x + QUALITY_WIDTH + 1, bottom + 1, Theme.BORDER);
+        Theme.fill(x, top, x + QUALITY_WIDTH, bottom, Theme.PANEL);
+        int middle = x + QUALITY_WIDTH / 2;
+        Theme.fill(middle - 1, top + 2, middle + 1, bottom - 2, Theme.CONTROL_HOVER);
+        double t = (256 - isoCut) / 255.0;
+        int knob = top + (int) Math.round(t * (bottom - top));
+        Theme.fill(x + 2, knob - 2, x + QUALITY_WIDTH - 2, knob + 2, Theme.ACCENT);
+        boolean hovered = draggingCut || onCutTrack(mouseX, mouseY);
+        String label = "y " + isoCut;
+        int labelWidth = fontRendererObj.getStringWidth(label);
+        int labelY = knob - 4;
+        Theme.label(x - labelWidth - 10, labelY - 2, x - 4, labelY + 10);
+        Theme.text(fontRendererObj, label, x - labelWidth - 7, labelY, hovered ? Theme.TEXT : Theme.ACCENT);
     }
 
     // ---------------------------------------------------------------- cave layer slider
@@ -3421,6 +3638,11 @@ public class GuiWorldMap extends ScaledScreen {
         if (wheel == 0) {
             return;
         }
+        if (isoShown() && isoCut != FreeView.NO_CUT && isShiftKeyDown()) {
+            // Shift and the wheel: the cut one block at a time.
+            moveCut(wheel > 0 ? 1 : -1);
+            return;
+        }
         zoomBy(
             wheel > 0 ? 1 : -1,
             Mouse.getEventX() * (double) width / mc.displayWidth,
@@ -3506,6 +3728,12 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (isoShown() && IsoCompass.contains(mouseX, mouseY, COMPASS_Y)) {
+            if (button == 0) {
+                glideNorth();
+            }
+            return;
+        }
+        if (button == 0 && isoShown() && clickCameraPanel(mouseX, mouseY)) {
             return;
         }
         if (button == 0 && isoShown() && qualityAt(mouseX, mouseY) >= 0) {
@@ -4352,7 +4580,26 @@ public class GuiWorldMap extends ScaledScreen {
         }
         if (isoShown() && keyCode == Keyboard.KEY_R) {
             // Back to the nearest of the four views the map is drawn at.
-            isoReturning = isoFree();
+            if (isoFree()) {
+                glideToStandard();
+            }
+            return;
+        }
+        if (isoShown() && keyCode == Keyboard.KEY_N) {
+            glideNorth();
+            return;
+        }
+        if (isoShown() && keyCode == Keyboard.KEY_T) {
+            glideTopDown();
+            return;
+        }
+        if (isoShown() && keyCode == Keyboard.KEY_C) {
+            toggleCut();
+            return;
+        }
+        if (isoShown() && (keyCode == Keyboard.KEY_PRIOR || keyCode == Keyboard.KEY_NEXT)) {
+            // The cut one block up or down.
+            moveCut(keyCode == Keyboard.KEY_PRIOR ? 1 : -1);
             return;
         }
         if (keyCode == Keyboard.KEY_SPACE && mc.thePlayer != null) {

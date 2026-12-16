@@ -1,5 +1,7 @@
 package WayFarMap.client.map.iso;
 
+import java.nio.ByteBuffer;
+import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderBlocks;
@@ -29,10 +32,14 @@ import org.lwjgl.opengl.GL11;
 import WayFarMap.WayFarMap;
 
 /**
- * The 3D map seen from any side and height (the free camera): the recorded blocks drawn live, as the game draws its
- * world, one display list per chunk and render pass. The tiles of the 3D map only exist for its four fixed views, so
- * while the camera is turned freely the map is drawn from here instead. Only chunks near the middle of the screen are
- * built, nearest first, a few each frame.
+ * The 3D map seen from any side and height (the free camera), and cut open at a height: the recorded blocks drawn
+ * live, as the game draws its world, in sections of 16x16x16 blocks, one display list per section and render pass.
+ * The tiles of the 3D map only exist for its four fixed views and can't be cut, so then the map is drawn from here.
+ * <p>
+ * Every chunk in sight first gets a quick outline (the tops of its columns and the sides they show), so the view is
+ * filled at once wherever it is moved; then the chunks are drawn block by block, nearest first, a few each frame.
+ * When the cut moves, only the sections it passes through are drawn again; until then the old ones are cut by a clip
+ * plane.
  */
 public final class FreeView {
 
@@ -40,40 +47,59 @@ public final class FreeView {
 
     /** Chunks drawn at most this far from the middle of the screen (in chunks). */
     private static final int RADIUS = 40;
-    /**
-     * Chunks this near the middle are drawn block by block as the game does; farther ones only by the tops of their
-     * columns and the sides those show (quick to build, so a moved view fills in at once).
-     */
-    private static final int DETAIL_RADIUS = 9;
-    /** Display lists kept (two per chunk); the least recently drawn are freed. */
-    private static final int MAX_MESHES = 7000;
-    /** Time per frame spent building chunks. */
-    private static final long BUILD_NANOS = 8_000_000L;
+    /** Chunk drawings kept; the least recently drawn are freed. */
+    private static final int MAX_CHUNKS = 6000;
+    /** Time per frame spent building. */
+    private static final long BUILD_NANOS = 10_000_000L;
+    /** Light given to the faces the cut opens (the inside of walls and of the ground), of 15. */
+    private static final int CUT_LIGHT = 11;
+    /** No cut. */
+    public static final int NO_CUT = Integer.MAX_VALUE;
 
-    private static final class Mesh {
+    /** A section's drawing: its two display lists (render passes) and what they were drawn from. */
+    private static final class Section {
 
         int list = -1;
         long time;
-        boolean opaque, translucent, detail;
+        int cutKey;
+        boolean opaque, translucent;
     }
 
-    private final LinkedHashMap<Long, Mesh> meshes = new LinkedHashMap<>(256, 0.75f, true);
+    /** What is drawn of a chunk. */
+    private static final class ChunkMesh {
+
+        int outline = -1;
+        long outlineTime;
+        int outlineCut;
+        boolean outlineAny;
+        final Section[] sections = new Section[16];
+        /** The sections that can be seen: from the lowest ground seen from above (under the cut) to the top. */
+        int sMin, sMax = -1;
+        long rangeTime = -1;
+        int rangeCut;
+    }
+
+    private final LinkedHashMap<Long, ChunkMesh> meshes = new LinkedHashMap<>(256, 0.75f, true);
     /** Chunks drawn in the last frame, the only ones the mouse can point at. */
     private final Set<Long> drawn = new HashSet<>();
     /** Blocks whose renderer failed with the map's world: drawn as plain boxes from then on. */
     private final Set<Block> broken = new HashSet<>();
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
+    private final DoubleBuffer plane = BufferUtils.createDoubleBuffer(4);
     private int dimension = Integer.MIN_VALUE;
     private Access access;
+    private int lightmap = -1;
+    /** Whether anything in sight still waits to be drawn (block by block, or at the current cut). */
+    private boolean pending;
+    /** The cut drawn last: blocks from this height up are left out. */
+    private int cut = NO_CUT;
 
     private FreeView() {}
 
     /** Frees every chunk drawing (resource packs changed, world left). Render thread. */
     public void reset() {
-        for (Mesh mesh : meshes.values()) {
-            if (mesh.list >= 0) {
-                GL11.glDeleteLists(mesh.list, 2);
-            }
+        for (ChunkMesh mesh : meshes.values()) {
+            free(mesh);
         }
         meshes.clear();
         drawn.clear();
@@ -82,8 +108,16 @@ public final class FreeView {
         dimension = Integer.MIN_VALUE;
     }
 
-    /** Whether any chunk near the middle still waits to be built. */
-    private boolean pending;
+    private static void free(ChunkMesh mesh) {
+        if (mesh.outline >= 0) {
+            GL11.glDeleteLists(mesh.outline, 1);
+        }
+        for (Section section : mesh.sections) {
+            if (section != null && section.list >= 0) {
+                GL11.glDeleteLists(section.list, 2);
+            }
+        }
+    }
 
     public boolean building() {
         return pending;
@@ -91,10 +125,11 @@ public final class FreeView {
 
     /**
      * Draws the view over the screen rectangle (0, 0, width, height) in GUI pixels. The point (centerX, REFERENCE_Y,
-     * centerZ) shows at the middle; {@code scale} is GUI pixels per block.
+     * centerZ) shows at the middle; {@code scale} is GUI pixels per block. Blocks from {@code cutY} up are left out
+     * ({@link #NO_CUT} for none).
      */
     public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
-        int height) {
+        int height, int cutY) {
         BlockStore store = IsoMap.INSTANCE.store(dimensionId);
         if (store == null) {
             return;
@@ -104,116 +139,166 @@ public final class FreeView {
             dimension = dimensionId;
             access = new Access(store);
         }
+        cut = cutY;
+        access.cut = cutY;
         access.forget();
         Minecraft mc = Minecraft.getMinecraft();
         List<long[]> visible = visibleChunks(store, p, centerX, centerZ, scale, width, height);
-
-        long deadline = System.nanoTime() + BUILD_NANOS;
-        pending = false;
-        // Close up, chunks block by block; zoomed far out a chunk is a few pixels and its outline is enough.
-        int detailRadius = scale >= 2 ? DETAIL_RADIUS : scale >= 1 ? DETAIL_RADIUS / 2 : 0;
-        // First everything in sight gets a quick drawing (or a fresh one where its blocks changed), nearest first...
-        for (long[] chunk : visible) {
-            int cx = (int) chunk[0], cz = (int) chunk[1];
-            long key = key(cx, cz);
-            Mesh mesh = meshes.get(key);
-            if (mesh != null && mesh.time == chunk[2]) {
-                continue;
-            }
-            if (System.nanoTime() >= deadline) {
-                pending = true;
-                break;
-            }
-            if (mesh == null) {
-                mesh = new Mesh();
-                meshes.put(key, mesh);
-            }
-            boolean detail = mesh.detail && chunk[3] <= (long) detailRadius * detailRadius;
-            build(mc, mesh, cx, cz, chunk[2], detail);
-        }
-        // ...then the chunks near the middle block by block.
-        for (long[] chunk : visible) {
-            if (chunk[3] > (long) detailRadius * detailRadius) {
-                break;
-            }
-            Mesh mesh = meshes.get(key((int) chunk[0], (int) chunk[1]));
-            if (mesh == null || mesh.detail || mesh.list < 0) {
-                continue;
-            }
-            if (System.nanoTime() >= deadline) {
-                pending = true;
-                break;
-            }
-            build(mc, mesh, (int) chunk[0], (int) chunk[1], chunk[2], true);
-        }
-        drawn.clear();
-        List<Mesh> shown = new ArrayList<>();
-        List<long[]> where = new ArrayList<>();
-        for (long[] chunk : visible) {
-            Mesh mesh = meshes.get(key((int) chunk[0], (int) chunk[1]));
-            long key = key((int) chunk[0], (int) chunk[1]);
-            if (mesh != null && mesh.list >= 0) {
-                drawn.add(key);
-                shown.add(mesh);
-                where.add(chunk);
-            }
-        }
+        build(visible, scale);
         trim();
-        if (shown.isEmpty()) {
-            return;
-        }
 
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
         GL11.glPushMatrix();
         try {
-            OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
-            OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
-            GL11.glEnable(GL11.GL_TEXTURE_2D);
-            mc.getTextureManager()
-                .bindTexture(TextureMap.locationBlocksTexture);
-            GL11.glDisable(GL11.GL_LIGHTING);
-            GL11.glDisable(GL11.GL_CULL_FACE);
-            GL11.glShadeModel(GL11.GL_SMOOTH);
-            GL11.glColor4f(1f, 1f, 1f, 1f);
-            GL11.glClearDepth(1.0);
-            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
-            GL11.glEnable(GL11.GL_DEPTH_TEST);
-            GL11.glDepthFunc(GL11.GL_LEQUAL);
-            GL11.glDepthMask(true);
-            GL11.glEnable(GL11.GL_ALPHA_TEST);
-            GL11.glAlphaFunc(GL11.GL_GREATER, 0.1f);
-            GL11.glDisable(GL11.GL_BLEND);
-
+            setUp(mc);
             GL11.glTranslated(width / 2.0, height / 2.0, 0);
             loadView(p, scale);
-            for (int i = 0; i < shown.size(); i++) {
-                Mesh mesh = shown.get(i);
-                if (mesh.opaque) {
-                    drawList(mesh.list, where.get(i), centerX, centerZ);
-                }
+            if (cut != NO_CUT) {
+                // Drawings made for a higher cut (or none) are cut here until drawn again.
+                plane.clear();
+                plane.put(0)
+                    .put(-1)
+                    .put(0)
+                    .put(cut - IsoProjection.REFERENCE_Y + 0.002);
+                plane.flip();
+                GL11.glClipPlane(GL11.GL_CLIP_PLANE0, plane);
+                GL11.glEnable(GL11.GL_CLIP_PLANE0);
             }
-            GL11.glEnable(GL11.GL_BLEND);
-            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            GL11.glDepthMask(false);
-            for (int i = shown.size() - 1; i >= 0; i--) {
-                Mesh mesh = shown.get(i);
-                if (mesh.translucent) {
-                    drawList(mesh.list + 1, where.get(i), centerX, centerZ);
+            List<long[]> translucent = new ArrayList<>();
+            for (long[] chunk : visible) {
+                ChunkMesh mesh = meshes.get(key((int) chunk[0], (int) chunk[1]));
+                if (mesh == null) {
+                    continue;
                 }
+                boolean detailed = detailed(mesh);
+                if (!detailed && mesh.outline < 0) {
+                    continue;
+                }
+                GL11.glPushMatrix();
+                GL11.glTranslated((chunk[0] << 4) - centerX, -IsoProjection.REFERENCE_Y, (chunk[1] << 4) - centerZ);
+                if (detailed) {
+                    boolean any = false;
+                    for (int s = mesh.sMin; s <= mesh.sMax; s++) {
+                        Section section = mesh.sections[s];
+                        if (section.opaque) {
+                            GL11.glCallList(section.list);
+                        }
+                        any |= section.translucent;
+                    }
+                    if (any) {
+                        translucent.add(chunk);
+                    }
+                } else if (mesh.outlineAny) {
+                    GL11.glCallList(mesh.outline);
+                }
+                GL11.glPopMatrix();
+                drawn.add(key((int) chunk[0], (int) chunk[1]));
+            }
+            // Water and glass over what is behind them, the farthest first.
+            GL11.glEnable(GL11.GL_BLEND);
+            OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+            GL11.glDepthMask(false);
+            for (int i = translucent.size() - 1; i >= 0; i--) {
+                long[] chunk = translucent.get(i);
+                ChunkMesh mesh = meshes.get(key((int) chunk[0], (int) chunk[1]));
+                GL11.glPushMatrix();
+                GL11.glTranslated((chunk[0] << 4) - centerX, -IsoProjection.REFERENCE_Y, (chunk[1] << 4) - centerZ);
+                for (int s = mesh.sMin; s <= mesh.sMax; s++) {
+                    Section section = mesh.sections[s];
+                    if (section.translucent) {
+                        GL11.glCallList(section.list + 1);
+                    }
+                }
+                GL11.glPopMatrix();
             }
         } finally {
+            GL11.glDisable(GL11.GL_CLIP_PLANE0);
+            OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+            GL11.glMatrixMode(GL11.GL_TEXTURE);
+            GL11.glLoadIdentity();
+            GL11.glMatrixMode(GL11.GL_MODELVIEW);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
             GL11.glPopMatrix();
             GL11.glPopAttrib();
             GL11.glColor4f(1f, 1f, 1f, 1f);
         }
     }
 
-    private static void drawList(int list, long[] chunk, double centerX, double centerZ) {
-        GL11.glPushMatrix();
-        GL11.glTranslated((chunk[0] << 4) - centerX, -IsoProjection.REFERENCE_Y, (chunk[1] << 4) - centerZ);
-        GL11.glCallList(list);
-        GL11.glPopMatrix();
+    /** Whether all of the chunk's sections in sight have a drawing (maybe of older blocks or another cut). */
+    private static boolean detailed(ChunkMesh mesh) {
+        if (mesh.sMax < mesh.sMin) {
+            return false;
+        }
+        for (int s = mesh.sMin; s <= mesh.sMax; s++) {
+            if (mesh.sections[s] == null || mesh.sections[s].list < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void setUp(Minecraft mc) {
+        // The light map: the light kept with each block, as the game shows it by day, never quite black.
+        OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+        GL11.glMatrixMode(GL11.GL_TEXTURE);
+        GL11.glLoadIdentity();
+        float unit = 1f / 256f;
+        GL11.glScalef(unit, unit, unit);
+        GL11.glTranslatef(8f, 8f, 8f);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightmap());
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240f, 240f);
+        OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        mc.getTextureManager()
+            .bindTexture(TextureMap.locationBlocksTexture);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        GL11.glShadeModel(GL11.GL_SMOOTH);
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+        GL11.glClearDepth(1.0);
+        GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        GL11.glDepthFunc(GL11.GL_LEQUAL);
+        GL11.glDepthMask(true);
+        GL11.glEnable(GL11.GL_ALPHA_TEST);
+        GL11.glAlphaFunc(GL11.GL_GREATER, 0.1f);
+        GL11.glDisable(GL11.GL_BLEND);
+    }
+
+    private int lightmap() {
+        if (lightmap >= 0) {
+            return lightmap;
+        }
+        lightmap = GL11.glGenTextures();
+        ByteBuffer pixels = BufferUtils.createByteBuffer(16 * 16 * 4);
+        for (int sky = 0; sky < 16; sky++) {
+            for (int block = 0; block < 16; block++) {
+                float b = Math.max(brightness(sky), brightness(block) * 0.95f);
+                b = 0.22f + 0.78f * b;
+                int v = Math.min(255, (int) (b * 255));
+                pixels.put((byte) v)
+                    .put((byte) v)
+                    .put((byte) v)
+                    .put((byte) 255);
+            }
+        }
+        pixels.flip();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, lightmap);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, 16, 16, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        return lightmap;
+    }
+
+    /** The game's brightness of a light level. */
+    private static float brightness(int level) {
+        float f = 1f - level / 15f;
+        return (1f - f) / (f * 3f + 1f);
     }
 
     /**
@@ -235,7 +320,8 @@ public final class FreeView {
     }
 
     /**
-     * Chunks with blocks whose boxes show on the screen, nearest to the middle first: {chunkX, chunkZ, time}.
+     * Chunks with blocks whose boxes show on the screen, nearest to the middle first: {chunkX, chunkZ, time,
+     * distance squared}.
      */
     private static List<long[]> visibleChunks(BlockStore store, IsoProjection p, double centerX, double centerZ,
         double scale, int width, int height) {
@@ -243,11 +329,11 @@ public final class FreeView {
         double minU = u0 - width / 2.0 / scale, maxU = u0 + width / 2.0 / scale;
         double minV = v0 - height / 2.0 / scale, maxV = v0 + height / 2.0 / scale;
         int middleX = (int) Math.floor(centerX) >> 4, middleZ = (int) Math.floor(centerZ) >> 4;
-        // As far as the screen's corners reach on the ground (at sea level and at the bottom), at most RADIUS.
+        // As far as the screen's corners reach on the ground (at the bottom, at sea level and high up), at most RADIUS.
         double reach = 0;
         for (double su : new double[] { minU, maxU }) {
             for (double sv : new double[] { minV, maxV }) {
-                for (double y : new double[] { 0, IsoProjection.REFERENCE_Y }) {
+                for (double y : new double[] { 0, IsoProjection.REFERENCE_Y, 160 }) {
                     double[] ground = p.unproject(su, sv, y);
                     reach = Math.max(reach, Math.hypot(ground[0] - centerX, ground[1] - centerZ));
                 }
@@ -282,16 +368,17 @@ public final class FreeView {
     }
 
     private void trim() {
-        Iterator<Map.Entry<Long, Mesh>> it = meshes.entrySet()
+        if (meshes.size() <= MAX_CHUNKS) {
+            return;
+        }
+        Iterator<Map.Entry<Long, ChunkMesh>> it = meshes.entrySet()
             .iterator();
-        while (meshes.size() > MAX_MESHES && it.hasNext()) {
-            Map.Entry<Long, Mesh> entry = it.next();
+        while (meshes.size() > MAX_CHUNKS && it.hasNext()) {
+            Map.Entry<Long, ChunkMesh> entry = it.next();
             if (drawn.contains(entry.getKey())) {
                 continue;
             }
-            if (entry.getValue().list >= 0) {
-                GL11.glDeleteLists(entry.getValue().list, 2);
-            }
+            free(entry.getValue());
             it.remove();
         }
     }
@@ -302,24 +389,145 @@ public final class FreeView {
 
     // ---------------------------------------------------------------- building
 
-    private void build(Minecraft mc, Mesh mesh, int cx, int cz, long time, boolean detail) {
-        mesh.time = time;
-        mesh.detail = detail;
+    /** Builds what the frame's time allows: outlines of everything in sight first, then sections, nearest first. */
+    private void build(List<long[]> visible, double scale) {
+        long deadline = System.nanoTime() + BUILD_NANOS;
+        pending = false;
+        drawn.clear();
+        // Zoomed far out a chunk is a few pixels: its outline is all there is to see.
+        int detailRadius = scale >= 1.5 ? RADIUS : scale >= 0.75 ? 10 : scale >= 0.4 ? 4 : 0;
+        for (long[] chunk : visible) {
+            int cx = (int) chunk[0], cz = (int) chunk[1];
+            long key = key(cx, cz);
+            ChunkMesh mesh = meshes.get(key);
+            if (mesh == null) {
+                mesh = new ChunkMesh();
+                meshes.put(key, mesh);
+            }
+            boolean stale = mesh.outline < 0 || mesh.outlineTime != chunk[2] || mesh.outlineCut != cut;
+            // A chunk drawn block by block needs no outline; the clip plane cuts it until it is drawn again.
+            if (stale && (mesh.outline < 0 || !detailed(mesh))) {
+                if (System.nanoTime() >= deadline) {
+                    pending = true;
+                    break;
+                }
+                buildOutline(mesh, cx, cz, chunk[2]);
+            }
+        }
+        for (long[] chunk : visible) {
+            if (chunk[3] > (long) detailRadius * detailRadius) {
+                break;
+            }
+            int cx = (int) chunk[0], cz = (int) chunk[1];
+            ChunkMesh mesh = meshes.get(key(cx, cz));
+            if (mesh == null) {
+                continue;
+            }
+            if (mesh.rangeTime != chunk[2] || mesh.rangeCut != cut) {
+                if (System.nanoTime() >= deadline) {
+                    pending = true;
+                    return;
+                }
+                range(mesh, cx, cz, chunk[2]);
+            }
+            for (int s = mesh.sMax; s >= mesh.sMin; s--) {
+                Section section = mesh.sections[s];
+                if (section == null) {
+                    section = mesh.sections[s] = new Section();
+                }
+                if (section.list >= 0 && section.time == chunk[2] && section.cutKey == cutKey(s)) {
+                    continue;
+                }
+                if (System.nanoTime() >= deadline) {
+                    pending = true;
+                    return;
+                }
+                buildSection(section, cx, cz, s, chunk[2]);
+            }
+        }
+    }
+
+    /** What of a section depends on the cut: where it passes through or just over it, NO_CUT above. */
+    private int cutKey(int s) {
+        int y0 = s << 4;
+        if (cut == NO_CUT || cut > y0 + 16) {
+            return NO_CUT;
+        }
+        return Math.max(y0, cut);
+    }
+
+    /**
+     * The sections of a chunk that can be seen from above: from the lowest of the highest whole blocks under the cut,
+     * of its columns and those around it (a cliff next door shows the side), to its highest block under the cut.
+     */
+    private void range(ChunkMesh mesh, int cx, int cz, long time) {
+        mesh.rangeTime = time;
+        mesh.rangeCut = cut;
         ChunkBlocks blocks = access.chunk(cx, cz);
         if (blocks == null) {
+            mesh.sMin = 0;
+            mesh.sMax = -1;
             return;
         }
-        if (mesh.list < 0) {
-            mesh.list = GL11.glGenLists(2);
-            if (mesh.list == 0) {
-                mesh.list = -1;
+        int top = Math.min(blocks.yMax, cut == NO_CUT ? 255 : cut - 1);
+        int low = top;
+        int ox = cx << 4, oz = cz << 4;
+        for (int z = -1; z <= 16; z++) {
+            for (int x = -1; x <= 16; x++) {
+                low = Math.min(low, ground(ox + x, oz + z));
+            }
+        }
+        // Cut under the blocks kept: the stone the cut opens there is drawn.
+        if (cut != NO_CUT && cut - 1 < blocks.yMin) {
+            low = Math.max(0, cut - 1);
+            top = low;
+        } else {
+            low = Math.max(Math.max(0, blocks.yMin), low);
+        }
+        mesh.sMin = low >> 4;
+        mesh.sMax = top < low ? (low >> 4) - 1 : top >> 4;
+    }
+
+    /** The highest whole block of a column under the cut (what hides what is under it), its floor if none. */
+    private int ground(int x, int z) {
+        ChunkBlocks blocks = access.chunk(x >> 4, z >> 4);
+        if (blocks == null) {
+            return Integer.MAX_VALUE;
+        }
+        int from = Math.min(blocks.yMax, cut == NO_CUT ? 255 : cut - 1);
+        for (int y = from; y >= blocks.yMin; y--) {
+            int id = ChunkBlocks.blockId(blocks.cell(x & 15, y, z & 15));
+            if (id == 0) {
+                continue;
+            }
+            Block block = Block.getBlockById(id);
+            try {
+                if (block != null && block.isOpaqueCube()) {
+                    return y;
+                }
+            } catch (RuntimeException ignored) {}
+        }
+        return blocks.yMin;
+    }
+
+    private void buildSection(Section section, int cx, int cz, int s, long time) {
+        section.time = time;
+        section.cutKey = cutKey(s);
+        ChunkBlocks blocks = access.chunk(cx, cz);
+        if (section.list < 0) {
+            section.list = GL11.glGenLists(2);
+            if (section.list == 0) {
+                section.list = -1;
                 return;
             }
         }
-        if (!detail) {
-            buildOutline(mesh, blocks, cx, cz);
-            return;
-        }
+        int y0 = s << 4;
+        int yFrom = Math.max(y0, blocks == null ? 0 : blocks.yMin);
+        int yTo = Math.min(y0 + 15, blocks == null ? -1 : Math.min(blocks.yMax, cut == NO_CUT ? 255 : cut - 1));
+        // Under the blocks kept, the ground is taken as stone: drawn only where the cut opens it.
+        int stoneY = blocks != null && cut != NO_CUT && cut - 1 < blocks.yMin && cut - 1 >= y0 && cut - 1 <= y0 + 15
+            ? cut - 1
+            : -1;
         int worldPass = RenderPass.world();
         Tessellator tessellator = Tessellator.instance;
         RenderBlocks renderBlocks = new RenderBlocks(access);
@@ -328,13 +536,20 @@ public final class FreeView {
             for (int pass = 0; pass < 2; pass++) {
                 RenderPass.setWorld(pass);
                 boolean any = false;
-                GL11.glNewList(mesh.list + pass, GL11.GL_COMPILE);
+                GL11.glNewList(section.list + pass, GL11.GL_COMPILE);
                 boolean drawing = false;
                 try {
                     tessellator.startDrawingQuads();
                     drawing = true;
                     tessellator.setTranslation(-ox, 0, -oz);
-                    for (int y = blocks.yMin; y <= blocks.yMax; y++) {
+                    if (pass == 0 && stoneY >= 0) {
+                        for (int z = 0; z < 16; z++) {
+                            for (int x = 0; x < 16; x++) {
+                                any |= drawBlock(renderBlocks, tessellator, Blocks.stone, ox + x, stoneY, oz + z, 0);
+                            }
+                        }
+                    }
+                    for (int y = yFrom; y <= yTo; y++) {
                         for (int z = 0; z < 16; z++) {
                             for (int x = 0; x < 16; x++) {
                                 int id = ChunkBlocks.blockId(blocks.cell(x, y, z));
@@ -357,15 +572,15 @@ public final class FreeView {
                             tessellator.draw();
                         } catch (RuntimeException ignored) {}
                     }
-                    WayFarMap.LOG.debug("Free 3D view: chunk {} {} failed", cx, cz, e);
+                    WayFarMap.LOG.debug("Free 3D view: section {} {} {} failed", cx, s, cz, e);
                 } finally {
                     tessellator.setTranslation(0, 0, 0);
                     GL11.glEndList();
                 }
                 if (pass == 0) {
-                    mesh.opaque = any;
+                    section.opaque = any;
                 } else {
-                    mesh.translucent = any;
+                    section.translucent = any;
                 }
             }
         } finally {
@@ -404,6 +619,11 @@ public final class FreeView {
         return pass == 0 && drawBox(renderBlocks, tessellator, block, x, y, z);
     }
 
+    /** Shading of the sides by their direction, as the game's: bottom, top, north, south, west, east. */
+    private static final float[] SHADE = { 0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f };
+    private static final int[][] NEXT = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 },
+        { 1, 0, 0 } };
+
     /** Chests, machines and anything else drawn by its tile entity: a box of its bounds with its side textures. */
     private boolean drawBox(RenderBlocks renderBlocks, Tessellator tessellator, Block block, int x, int y, int z) {
         int meta = access.getBlockMetadata(x, y, z);
@@ -415,12 +635,11 @@ public final class FreeView {
             renderBlocks.setRenderBounds(0, 0, 0, 1, 1, 1);
         }
         boolean any = false;
-        float[] shade = { 0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f };
-        int[][] next = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
         for (int side = 0; side < 6; side++) {
-            Block neighbor = access.getBlock(x + next[side][0], y + next[side][1], z + next[side][2]);
+            int nx = x + NEXT[side][0], ny = y + NEXT[side][1], nz = z + NEXT[side][2];
             try {
-                if (neighbor.isOpaqueCube()) {
+                if (access.getBlock(nx, ny, nz)
+                    .isOpaqueCube()) {
                     continue;
                 }
             } catch (Throwable ignored) {}
@@ -433,154 +652,25 @@ public final class FreeView {
             if (icon == null) {
                 continue;
             }
-            tessellator.setColorOpaque_F(shade[side], shade[side], shade[side]);
-            switch (side) {
-                case 0:
-                    renderBlocks.renderFaceYNeg(block, x, y, z, icon);
-                    break;
-                case 1:
-                    renderBlocks.renderFaceYPos(block, x, y, z, icon);
-                    break;
-                case 2:
-                    renderBlocks.renderFaceZNeg(block, x, y, z, icon);
-                    break;
-                case 3:
-                    renderBlocks.renderFaceZPos(block, x, y, z, icon);
-                    break;
-                case 4:
-                    renderBlocks.renderFaceXNeg(block, x, y, z, icon);
-                    break;
-                default:
-                    renderBlocks.renderFaceXPos(block, x, y, z, icon);
-                    break;
-            }
-            any = true;
+            any |= face(renderBlocks, tessellator, block, x, y, z, side, icon, 0xFFFFFF);
         }
         return any;
     }
 
-    /** Shading of the sides by their direction, as the game's: bottom, top, north, south, west, east. */
-    private static final float[] SHADE = { 0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f };
-
-    /**
-     * A far chunk, quickly: the top block of each column, and the blocks a column shows on its sides above its
-     * neighbors (cliffs, walls, the edge of what was explored). Plants, torches and the like are left out.
-     */
-    private void buildOutline(Mesh mesh, ChunkBlocks blocks, int cx, int cz) {
-        int ox = cx << 4, oz = cz << 4;
-        // Heights of the chunk's columns and the ring around it; MIN_VALUE where nothing is recorded.
-        int[] heights = new int[18 * 18];
-        for (int z = -1; z <= 16; z++) {
-            for (int x = -1; x <= 16; x++) {
-                heights[(z + 1) * 18 + x + 1] = surface(ox + x, oz + z);
-            }
-        }
-        Tessellator tessellator = Tessellator.instance;
-        RenderBlocks renderBlocks = new RenderBlocks(access);
-        renderBlocks.enableAO = false;
-        renderBlocks.setRenderBounds(0, 0, 0, 1, 1, 1);
-        boolean any = false;
-        GL11.glNewList(mesh.list, GL11.GL_COMPILE);
-        boolean drawing = false;
-        try {
-            tessellator.startDrawingQuads();
-            drawing = true;
-            tessellator.setTranslation(-ox, 0, -oz);
-            int[][] next = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
-            for (int z = 0; z < 16; z++) {
-                for (int x = 0; x < 16; x++) {
-                    int top = heights[(z + 1) * 18 + x + 1];
-                    if (top == Integer.MIN_VALUE) {
-                        continue;
-                    }
-                    int wx = ox + x, wz = oz + z;
-                    any |= face(renderBlocks, tessellator, wx, top, wz, 1);
-                    for (int i = 0; i < 4; i++) {
-                        int beside = heights[(z + 1 + next[i][1]) * 18 + x + 1 + next[i][0]];
-                        int from = beside == Integer.MIN_VALUE ? blocks.yMin : beside + 1;
-                        int side = 2 + i;
-                        for (int y = Math.max(from, blocks.yMin); y <= top; y++) {
-                            any |= face(renderBlocks, tessellator, wx, y, wz, side);
-                        }
-                    }
-                }
-            }
-            drawing = false;
-            tessellator.draw();
-        } catch (RuntimeException e) {
-            if (drawing) {
-                try {
-                    tessellator.draw();
-                } catch (RuntimeException ignored) {}
-            }
-            WayFarMap.LOG.debug("Free 3D view: outline of chunk {} {} failed", cx, cz, e);
-        } finally {
-            tessellator.setTranslation(0, 0, 0);
-            GL11.glEndList();
-        }
-        // The second list is left empty.
-        GL11.glNewList(mesh.list + 1, GL11.GL_COMPILE);
-        GL11.glEndList();
-        mesh.opaque = any;
-        mesh.translucent = false;
-    }
-
-    /** Height of a column's top block that shows from afar (not plants or torches), MIN_VALUE if none is known. */
-    private int surface(int x, int z) {
-        ChunkBlocks blocks = access.chunk(x >> 4, z >> 4);
-        if (blocks == null) {
-            return Integer.MIN_VALUE;
-        }
-        for (int y = blocks.yMax; y >= blocks.yMin; y--) {
-            int id = ChunkBlocks.blockId(blocks.cell(x & 15, y, z & 15));
-            if (id != 0 && shows(Block.getBlockById(id))) {
-                return y;
-            }
-        }
-        return blocks.yMin - 1;
-    }
-
-    /** Whether a block is part of the outline: whole blocks, water and leaves. */
-    private static boolean shows(Block block) {
-        if (block == null || block == Blocks.air) {
-            return false;
-        }
-        try {
-            return block.isOpaqueCube() || block.getRenderType() == 0
-                || block.getMaterial()
-                    .isLiquid()
-                || block.getMaterial() == net.minecraft.block.material.Material.leaves;
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
-    /** One side of the block at (x, y, z) in its own texture and tint; false if it has none to show. */
-    private boolean face(RenderBlocks renderBlocks, Tessellator tessellator, int x, int y, int z, int side) {
-        Block block = access.getBlock(x, y, z);
-        if (!shows(block)) {
-            return false;
-        }
-        int meta = access.getBlockMetadata(x, y, z);
-        IIcon icon;
-        int color = 0xFFFFFF;
-        try {
-            icon = block.getIcon(side, meta);
-            if (side == 1 || block != Blocks.grass) {
-                color = block.colorMultiplier(access, x, y, z);
-            }
-        } catch (Throwable t) {
-            return false;
-        }
-        if (icon == null) {
-            return false;
-        }
+    /** One side of a block, lit by the light of the place in front of it. */
+    private boolean face(RenderBlocks renderBlocks, Tessellator tessellator, Block block, int x, int y, int z, int side,
+        IIcon icon, int color) {
         float shade = SHADE[side];
+        tessellator.setBrightness(
+            access.getLightBrightnessForSkyBlocks(x + NEXT[side][0], y + NEXT[side][1], z + NEXT[side][2], 0));
         tessellator.setColorOpaque_F(
             (color >> 16 & 255) / 255f * shade,
             (color >> 8 & 255) / 255f * shade,
             (color & 255) / 255f * shade);
         switch (side) {
+            case 0:
+                renderBlocks.renderFaceYNeg(block, x, y, z, icon);
+                break;
             case 1:
                 renderBlocks.renderFaceYPos(block, x, y, z, icon);
                 break;
@@ -600,11 +690,135 @@ public final class FreeView {
         return true;
     }
 
+    /**
+     * A chunk, quickly: the top block of each column under the cut, and the blocks a column shows on its sides above
+     * its neighbors (cliffs, walls, the edge of what was explored). Plants, torches and the like are left out.
+     */
+    private void buildOutline(ChunkMesh mesh, int cx, int cz, long time) {
+        mesh.outlineTime = time;
+        mesh.outlineCut = cut;
+        ChunkBlocks blocks = access.chunk(cx, cz);
+        if (blocks == null) {
+            mesh.outlineAny = false;
+            return;
+        }
+        if (mesh.outline < 0) {
+            mesh.outline = GL11.glGenLists(1);
+            if (mesh.outline == 0) {
+                mesh.outline = -1;
+                return;
+            }
+        }
+        int ox = cx << 4, oz = cz << 4;
+        // Heights of the chunk's columns and the ring around it; MIN_VALUE where nothing is recorded.
+        int[] heights = new int[18 * 18];
+        for (int z = -1; z <= 16; z++) {
+            for (int x = -1; x <= 16; x++) {
+                heights[(z + 1) * 18 + x + 1] = surface(ox + x, oz + z);
+            }
+        }
+        Tessellator tessellator = Tessellator.instance;
+        RenderBlocks renderBlocks = new RenderBlocks(access);
+        renderBlocks.enableAO = false;
+        renderBlocks.setRenderBounds(0, 0, 0, 1, 1, 1);
+        boolean any = false;
+        GL11.glNewList(mesh.outline, GL11.GL_COMPILE);
+        boolean drawing = false;
+        try {
+            tessellator.startDrawingQuads();
+            drawing = true;
+            tessellator.setTranslation(-ox, 0, -oz);
+            int[][] next = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    int top = heights[(z + 1) * 18 + x + 1];
+                    if (top == Integer.MIN_VALUE) {
+                        continue;
+                    }
+                    int wx = ox + x, wz = oz + z;
+                    any |= outlineFace(renderBlocks, tessellator, wx, top, wz, 1);
+                    for (int i = 0; i < 4; i++) {
+                        int beside = heights[(z + 1 + next[i][1]) * 18 + x + 1 + next[i][0]];
+                        int from = beside == Integer.MIN_VALUE ? blocks.yMin : beside + 1;
+                        for (int y = Math.max(from, blocks.yMin); y <= top; y++) {
+                            any |= outlineFace(renderBlocks, tessellator, wx, y, wz, 2 + i);
+                        }
+                    }
+                }
+            }
+            drawing = false;
+            tessellator.draw();
+        } catch (RuntimeException e) {
+            if (drawing) {
+                try {
+                    tessellator.draw();
+                } catch (RuntimeException ignored) {}
+            }
+            WayFarMap.LOG.debug("Free 3D view: outline of chunk {} {} failed", cx, cz, e);
+        } finally {
+            tessellator.setTranslation(0, 0, 0);
+            GL11.glEndList();
+        }
+        mesh.outlineAny = any;
+    }
+
+    /** Height of a column's top block under the cut that shows from afar, MIN_VALUE if none is known. */
+    private int surface(int x, int z) {
+        ChunkBlocks blocks = access.chunk(x >> 4, z >> 4);
+        if (blocks == null) {
+            return Integer.MIN_VALUE;
+        }
+        int from = Math.min(blocks.yMax, cut == NO_CUT ? 255 : cut - 1);
+        for (int y = from; y >= blocks.yMin; y--) {
+            int id = ChunkBlocks.blockId(blocks.cell(x & 15, y, z & 15));
+            if (id != 0 && shows(Block.getBlockById(id))) {
+                return y;
+            }
+        }
+        // Nothing kept under the cut: the stone it opens.
+        return Math.min(from, blocks.yMin - 1);
+    }
+
+    /** Whether a block is part of the outline: whole blocks, water and leaves. */
+    private static boolean shows(Block block) {
+        if (block == null || block == Blocks.air) {
+            return false;
+        }
+        try {
+            return block.isOpaqueCube() || block.getRenderType() == 0
+                || block.getMaterial()
+                    .isLiquid()
+                || block.getMaterial() == Material.leaves;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** One side of the block at (x, y, z) in its own texture and tint; false if it has none to show. */
+    private boolean outlineFace(RenderBlocks renderBlocks, Tessellator tessellator, int x, int y, int z, int side) {
+        Block block = access.getBlock(x, y, z);
+        if (!shows(block)) {
+            return false;
+        }
+        int meta = access.getBlockMetadata(x, y, z);
+        IIcon icon;
+        int color = 0xFFFFFF;
+        try {
+            icon = block.getIcon(side, meta);
+            if (side == 1 || block != Blocks.grass) {
+                color = block.colorMultiplier(access, x, y, z);
+            }
+        } catch (Throwable t) {
+            return false;
+        }
+        return icon != null && face(renderBlocks, tessellator, block, x, y, z, side, icon, color);
+    }
+
     // ---------------------------------------------------------------- the mouse
 
     /**
      * The drawn block seen at a screen point (relative to the middle, GUI pixels): {x, y, z, side} as
-     * {@link IsoMap#pick}, or null.
+     * {@link IsoMap#pick}, or null. Blocks above the cut are not there.
      */
     public int[] pick(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, double offsetX,
         double offsetY) {
@@ -613,7 +827,7 @@ public final class FreeView {
         }
         double u = p.u(centerX, centerZ) + offsetX / scale;
         double v = p.v(centerX, IsoProjection.REFERENCE_Y, centerZ) + offsetY / scale;
-        double y0 = 256;
+        double y0 = cut == NO_CUT ? 256 : Math.min(256, cut);
         double[] start = p.unproject(u, v, y0);
         double x = start[0], y = y0 - 1e-6, z = start[1];
         double dx = p.rayX, dy = p.rayY, dz = p.rayZ;
@@ -626,10 +840,13 @@ public final class FreeView {
         double sy = 1 / -dy;
         double sz = Math.abs(dz) < 1e-9 ? Double.MAX_VALUE : 1 / Math.abs(dz);
         int side = 1;
-        for (int i = 0; i < 6000 && by >= 0; i++) {
+        for (int i = 0; i < 8000 && by >= 0; i++) {
             if (by <= 255 && drawn.contains(key(bx >> 4, bz >> 4))) {
                 int cell = access.cellAt(bx, by, bz);
-                if (cell != Access.BELOW && ChunkBlocks.blockId(cell) != 0) {
+                if (cell == Access.BELOW) {
+                    return new int[] { bx, by, bz, side };
+                }
+                if (ChunkBlocks.blockId(cell) != 0) {
                     Block block = Block.getBlockById(ChunkBlocks.blockId(cell));
                     if (block != null && block != Blocks.air) {
                         return new int[] { bx, by, bz, side };
@@ -655,7 +872,7 @@ public final class FreeView {
 
     // ---------------------------------------------------------------- the recorded world
 
-    /** The recorded blocks as a world the game's block renderers can read. */
+    /** The recorded blocks as a world the game's block renderers can read, without what is above the cut. */
     private static final class Access implements IBlockAccess {
 
         /** Below the lowest height kept: solid ground. */
@@ -663,6 +880,7 @@ public final class FreeView {
         private static final ChunkBlocks NONE = new ChunkBlocks(0, -1, new int[0], null, null, null);
 
         final BlockStore store;
+        int cut = NO_CUT;
         private final Map<Long, ChunkBlocks> chunks = new HashMap<>();
         private BiomeGenBase biome;
         private int lastX, lastZ;
@@ -690,8 +908,8 @@ public final class FreeView {
             return blocks == NONE ? null : blocks;
         }
 
-        /** The cell of a block ({@link ChunkBlocks}), open sky where nothing is known, {@link #BELOW} under it. */
-        int cellAt(int x, int y, int z) {
+        /** The cell of a block as recorded ({@link ChunkBlocks}), open sky where nothing is known, BELOW under it. */
+        int recorded(int x, int y, int z) {
             if (y < 0) {
                 return BELOW;
             }
@@ -706,6 +924,17 @@ public final class FreeView {
                 return BELOW;
             }
             return blocks.cell(x & 15, y, z & 15);
+        }
+
+        /** As {@link #recorded}, but from the cut up only air, lit enough to see the faces the cut opens. */
+        int cellAt(int x, int y, int z) {
+            int cell = recorded(x, y, z);
+            if (y < cut) {
+                return cell;
+            }
+            int sky = cell == BELOW ? 0 : ChunkBlocks.skyLight(cell);
+            int light = cell == BELOW ? 0 : ChunkBlocks.blockLight(cell);
+            return Math.max(sky, CUT_LIGHT) << 24 | light << 20;
         }
 
         @Override

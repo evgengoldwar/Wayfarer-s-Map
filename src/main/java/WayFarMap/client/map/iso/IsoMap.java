@@ -1060,7 +1060,7 @@ public final class IsoMap implements BlockStore.Listener {
         long signature = 0;
         boolean refresh = refreshing.contains(key);
         try {
-            blocks = resumed != null ? resumed : BlockCapture.capture(world, chunk, whole);
+            blocks = resumed != null ? resumed : BlockCapture.capture(world, chunk, whole || Config.isoWholeChunks);
             t1 = System.nanoTime();
             if (resumed != null) {
                 // Looked at when it was copied: only its pictures are to finish.

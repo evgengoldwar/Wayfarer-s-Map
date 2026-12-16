@@ -222,6 +222,8 @@ public class Config {
     public static int isoCaptureMs = 5;
     /** Keep the blocks of explored chunks, which the 3D map is drawn from. */
     public static boolean record3d = false;
+    /** Keep every block of a chunk down to the bottom of the world, so the 3D map's cut shows caves and ores. */
+    public static boolean isoWholeChunks = true;
     /**
      * Write a detailed log of how chunks get onto the 3D map ({@code .minecraft/wayfarmap/logs/3d-*.log}), for finding
      * why some take long.
@@ -1132,6 +1134,14 @@ public class Config {
             () -> record3d,
             v -> record3d = v);
         parent("record3d");
+        bool(
+            c,
+            "isoWholeChunks",
+            "Keep every block of a chunk down to the bottom of the world (caves, ores), so the 3D map can be cut open "
+                + "anywhere. Takes more room on disk.",
+            true,
+            () -> isoWholeChunks,
+            v -> isoWholeChunks = v);
         integer(
             c,
             "isoCaptureMs",
