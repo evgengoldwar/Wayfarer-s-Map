@@ -39,17 +39,22 @@ public final class FreeView {
     public static final FreeView INSTANCE = new FreeView();
 
     /** Chunks drawn at most this far from the middle of the screen (in chunks). */
-    private static final int RADIUS = 20;
+    private static final int RADIUS = 40;
+    /**
+     * Chunks this near the middle are drawn block by block as the game does; farther ones only by the tops of their
+     * columns and the sides those show (quick to build, so a moved view fills in at once).
+     */
+    private static final int DETAIL_RADIUS = 9;
     /** Display lists kept (two per chunk); the least recently drawn are freed. */
-    private static final int MAX_MESHES = 2200;
+    private static final int MAX_MESHES = 7000;
     /** Time per frame spent building chunks. */
-    private static final long BUILD_NANOS = 7_000_000L;
+    private static final long BUILD_NANOS = 8_000_000L;
 
     private static final class Mesh {
 
         int list = -1;
         long time;
-        boolean opaque, translucent;
+        boolean opaque, translucent, detail;
     }
 
     private final LinkedHashMap<Long, Mesh> meshes = new LinkedHashMap<>(256, 0.75f, true);
@@ -105,25 +110,48 @@ public final class FreeView {
 
         long deadline = System.nanoTime() + BUILD_NANOS;
         pending = false;
+        // Close up, chunks block by block; zoomed far out a chunk is a few pixels and its outline is enough.
+        int detailRadius = scale >= 2 ? DETAIL_RADIUS : scale >= 1 ? DETAIL_RADIUS / 2 : 0;
+        // First everything in sight gets a quick drawing (or a fresh one where its blocks changed), nearest first...
+        for (long[] chunk : visible) {
+            int cx = (int) chunk[0], cz = (int) chunk[1];
+            long key = key(cx, cz);
+            Mesh mesh = meshes.get(key);
+            if (mesh != null && mesh.time == chunk[2]) {
+                continue;
+            }
+            if (System.nanoTime() >= deadline) {
+                pending = true;
+                break;
+            }
+            if (mesh == null) {
+                mesh = new Mesh();
+                meshes.put(key, mesh);
+            }
+            boolean detail = mesh.detail && chunk[3] <= (long) detailRadius * detailRadius;
+            build(mc, mesh, cx, cz, chunk[2], detail);
+        }
+        // ...then the chunks near the middle block by block.
+        for (long[] chunk : visible) {
+            if (chunk[3] > (long) detailRadius * detailRadius) {
+                break;
+            }
+            Mesh mesh = meshes.get(key((int) chunk[0], (int) chunk[1]));
+            if (mesh == null || mesh.detail || mesh.list < 0) {
+                continue;
+            }
+            if (System.nanoTime() >= deadline) {
+                pending = true;
+                break;
+            }
+            build(mc, mesh, (int) chunk[0], (int) chunk[1], chunk[2], true);
+        }
         drawn.clear();
         List<Mesh> shown = new ArrayList<>();
         List<long[]> where = new ArrayList<>();
         for (long[] chunk : visible) {
-            int cx = (int) chunk[0], cz = (int) chunk[1];
-            long key = key(cx, cz);
-            long time = chunk[2];
-            Mesh mesh = meshes.get(key);
-            if (mesh == null || mesh.time != time) {
-                if (System.nanoTime() < deadline) {
-                    if (mesh == null) {
-                        mesh = new Mesh();
-                        meshes.put(key, mesh);
-                    }
-                    build(mc, mesh, cx, cz, time);
-                } else {
-                    pending = true;
-                }
-            }
+            Mesh mesh = meshes.get(key((int) chunk[0], (int) chunk[1]));
+            long key = key((int) chunk[0], (int) chunk[1]);
             if (mesh != null && mesh.list >= 0) {
                 drawn.add(key);
                 shown.add(mesh);
@@ -193,7 +221,7 @@ public final class FreeView {
      * depth nearer to the viewer the higher, scaled to fit the GUI's depth range (a thousand either way).
      */
     private void loadView(IsoProjection p, double scale) {
-        double depth = 900.0 / (RADIUS * 16 * 1.5 + 256);
+        double depth = 900.0 / (RADIUS * 16 * 1.42 + 256);
         float s = (float) scale;
         matrix.clear();
         matrix.put(
@@ -215,10 +243,21 @@ public final class FreeView {
         double minU = u0 - width / 2.0 / scale, maxU = u0 + width / 2.0 / scale;
         double minV = v0 - height / 2.0 / scale, maxV = v0 + height / 2.0 / scale;
         int middleX = (int) Math.floor(centerX) >> 4, middleZ = (int) Math.floor(centerZ) >> 4;
+        // As far as the screen's corners reach on the ground (at sea level and at the bottom), at most RADIUS.
+        double reach = 0;
+        for (double su : new double[] { minU, maxU }) {
+            for (double sv : new double[] { minV, maxV }) {
+                for (double y : new double[] { 0, IsoProjection.REFERENCE_Y }) {
+                    double[] ground = p.unproject(su, sv, y);
+                    reach = Math.max(reach, Math.hypot(ground[0] - centerX, ground[1] - centerZ));
+                }
+            }
+        }
+        int radius = Math.max(2, Math.min(RADIUS, (int) Math.ceil(reach / 16) + 2));
         List<long[]> chunks = new ArrayList<>();
-        for (int dz = -RADIUS; dz <= RADIUS; dz++) {
-            for (int dx = -RADIUS; dx <= RADIUS; dx++) {
-                if (dx * dx + dz * dz > RADIUS * RADIUS) {
+        for (int dz = -radius; dz <= radius; dz++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                if (dx * dx + dz * dz > radius * radius) {
                     continue;
                 }
                 int cx = middleX + dx, cz = middleZ + dz;
@@ -263,8 +302,9 @@ public final class FreeView {
 
     // ---------------------------------------------------------------- building
 
-    private void build(Minecraft mc, Mesh mesh, int cx, int cz, long time) {
+    private void build(Minecraft mc, Mesh mesh, int cx, int cz, long time, boolean detail) {
         mesh.time = time;
+        mesh.detail = detail;
         ChunkBlocks blocks = access.chunk(cx, cz);
         if (blocks == null) {
             return;
@@ -275,6 +315,10 @@ public final class FreeView {
                 mesh.list = -1;
                 return;
             }
+        }
+        if (!detail) {
+            buildOutline(mesh, blocks, cx, cz);
+            return;
         }
         int worldPass = RenderPass.world();
         Tessellator tessellator = Tessellator.instance;
@@ -413,6 +457,147 @@ public final class FreeView {
             any = true;
         }
         return any;
+    }
+
+    /** Shading of the sides by their direction, as the game's: bottom, top, north, south, west, east. */
+    private static final float[] SHADE = { 0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f };
+
+    /**
+     * A far chunk, quickly: the top block of each column, and the blocks a column shows on its sides above its
+     * neighbors (cliffs, walls, the edge of what was explored). Plants, torches and the like are left out.
+     */
+    private void buildOutline(Mesh mesh, ChunkBlocks blocks, int cx, int cz) {
+        int ox = cx << 4, oz = cz << 4;
+        // Heights of the chunk's columns and the ring around it; MIN_VALUE where nothing is recorded.
+        int[] heights = new int[18 * 18];
+        for (int z = -1; z <= 16; z++) {
+            for (int x = -1; x <= 16; x++) {
+                heights[(z + 1) * 18 + x + 1] = surface(ox + x, oz + z);
+            }
+        }
+        Tessellator tessellator = Tessellator.instance;
+        RenderBlocks renderBlocks = new RenderBlocks(access);
+        renderBlocks.enableAO = false;
+        renderBlocks.setRenderBounds(0, 0, 0, 1, 1, 1);
+        boolean any = false;
+        GL11.glNewList(mesh.list, GL11.GL_COMPILE);
+        boolean drawing = false;
+        try {
+            tessellator.startDrawingQuads();
+            drawing = true;
+            tessellator.setTranslation(-ox, 0, -oz);
+            int[][] next = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    int top = heights[(z + 1) * 18 + x + 1];
+                    if (top == Integer.MIN_VALUE) {
+                        continue;
+                    }
+                    int wx = ox + x, wz = oz + z;
+                    any |= face(renderBlocks, tessellator, wx, top, wz, 1);
+                    for (int i = 0; i < 4; i++) {
+                        int beside = heights[(z + 1 + next[i][1]) * 18 + x + 1 + next[i][0]];
+                        int from = beside == Integer.MIN_VALUE ? blocks.yMin : beside + 1;
+                        int side = 2 + i;
+                        for (int y = Math.max(from, blocks.yMin); y <= top; y++) {
+                            any |= face(renderBlocks, tessellator, wx, y, wz, side);
+                        }
+                    }
+                }
+            }
+            drawing = false;
+            tessellator.draw();
+        } catch (RuntimeException e) {
+            if (drawing) {
+                try {
+                    tessellator.draw();
+                } catch (RuntimeException ignored) {}
+            }
+            WayFarMap.LOG.debug("Free 3D view: outline of chunk {} {} failed", cx, cz, e);
+        } finally {
+            tessellator.setTranslation(0, 0, 0);
+            GL11.glEndList();
+        }
+        // The second list is left empty.
+        GL11.glNewList(mesh.list + 1, GL11.GL_COMPILE);
+        GL11.glEndList();
+        mesh.opaque = any;
+        mesh.translucent = false;
+    }
+
+    /** Height of a column's top block that shows from afar (not plants or torches), MIN_VALUE if none is known. */
+    private int surface(int x, int z) {
+        ChunkBlocks blocks = access.chunk(x >> 4, z >> 4);
+        if (blocks == null) {
+            return Integer.MIN_VALUE;
+        }
+        for (int y = blocks.yMax; y >= blocks.yMin; y--) {
+            int id = ChunkBlocks.blockId(blocks.cell(x & 15, y, z & 15));
+            if (id != 0 && shows(Block.getBlockById(id))) {
+                return y;
+            }
+        }
+        return blocks.yMin - 1;
+    }
+
+    /** Whether a block is part of the outline: whole blocks, water and leaves. */
+    private static boolean shows(Block block) {
+        if (block == null || block == Blocks.air) {
+            return false;
+        }
+        try {
+            return block.isOpaqueCube() || block.getRenderType() == 0
+                || block.getMaterial()
+                    .isLiquid()
+                || block.getMaterial() == net.minecraft.block.material.Material.leaves;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** One side of the block at (x, y, z) in its own texture and tint; false if it has none to show. */
+    private boolean face(RenderBlocks renderBlocks, Tessellator tessellator, int x, int y, int z, int side) {
+        Block block = access.getBlock(x, y, z);
+        if (!shows(block)) {
+            return false;
+        }
+        int meta = access.getBlockMetadata(x, y, z);
+        IIcon icon;
+        int color = 0xFFFFFF;
+        try {
+            icon = block.getIcon(side, meta);
+            if (side == 1 || block != Blocks.grass) {
+                color = block.colorMultiplier(access, x, y, z);
+            }
+        } catch (Throwable t) {
+            return false;
+        }
+        if (icon == null) {
+            return false;
+        }
+        float shade = SHADE[side];
+        tessellator.setColorOpaque_F(
+            (color >> 16 & 255) / 255f * shade,
+            (color >> 8 & 255) / 255f * shade,
+            (color & 255) / 255f * shade);
+        switch (side) {
+            case 1:
+                renderBlocks.renderFaceYPos(block, x, y, z, icon);
+                break;
+            case 2:
+                renderBlocks.renderFaceZNeg(block, x, y, z, icon);
+                break;
+            case 3:
+                renderBlocks.renderFaceZPos(block, x, y, z, icon);
+                break;
+            case 4:
+                renderBlocks.renderFaceXNeg(block, x, y, z, icon);
+                break;
+            default:
+                renderBlocks.renderFaceXPos(block, x, y, z, icon);
+                break;
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- the mouse
