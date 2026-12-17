@@ -1152,6 +1152,14 @@ public final class FreeView {
         tileBytes += tile.bytes;
     }
 
+    /** A view of the buffer's data from {@code offset} to its limit, in the machine's byte order. */
+    private static ByteBuffer from(ByteBuffer buffer, int offset) {
+        ByteBuffer view = buffer.duplicate();
+        view.order(ByteOrder.nativeOrder());
+        view.position(offset);
+        return view;
+    }
+
     /** A display list of quads from vertex arrays ({@link FreeMesher} or {@link FreeLod} vertices). */
     private int compile(int[] data, int ints, boolean textured) {
         if (data.length == 0) {
@@ -1174,21 +1182,19 @@ public final class FreeView {
         if (GLContext.getCapabilities().OpenGL15) {
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         }
-        scratch.position(0);
-        GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, scratch);
+        // One view of the data per array, each starting at its own place: renderers that keep the buffer given
+        // (Angelica reads it when the list is recorded, from the buffer's position then) must not see one moved.
+        GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, from(scratch, 0));
         GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         int colorAt = textured ? 20 : 12, lightAt = textured ? 24 : 16;
         if (textured) {
-            scratch.position(12);
-            GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, scratch);
+            GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, from(scratch, 12));
             GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         }
-        scratch.position(colorAt);
-        GL11.glColorPointer(4, true, stride, scratch);
+        GL11.glColorPointer(4, true, stride, from(scratch, colorAt));
         GL11.glEnableClientState(GL11.GL_COLOR_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
-        scratch.position(lightAt);
-        GL11.glTexCoordPointer(2, GL11.GL_SHORT, stride, scratch);
+        GL11.glTexCoordPointer(2, GL11.GL_SHORT, stride, from(scratch, lightAt));
         GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
         GL11.glNewList(list, GL11.GL_COMPILE);
@@ -1406,7 +1412,7 @@ public final class FreeView {
         private final ByteBuffer heads = BufferUtils.createByteBuffer(TILE_TEXELS * TILE_TEXELS * 4);
         private final ByteBuffer runs = BufferUtils.createByteBuffer(BLOCK * 4);
         private final ByteBuffer material = BufferUtils.createByteBuffer(16);
-        private FloatBuffer quads = BufferUtils.createFloatBuffer(4096 * 20);
+        private ByteBuffer quads = BufferUtils.createByteBuffer(4096 * 80);
         /** Whether a slot the frame draws has no runs yet. */
         private boolean missing;
         /** Runs of the slot being made, before they go to the card. */
@@ -1947,8 +1953,8 @@ public final class FreeView {
         }
 
         private int quad(double x, double z, double size, float y, int index, int texelsPerSide) {
-            if (quads.remaining() < 20) {
-                FloatBuffer bigger = BufferUtils.createFloatBuffer(quads.capacity() * 2);
+            if (quads.remaining() < 80) {
+                ByteBuffer bigger = BufferUtils.createByteBuffer(quads.capacity() * 2);
                 quads.flip();
                 bigger.put(quads);
                 quads = bigger;
@@ -1962,27 +1968,19 @@ public final class FreeView {
             float x0 = (float) (x - over), z0 = (float) (z - over), x1 = (float) (x + size + over),
                 z1 = (float) (z + size + over);
             float s1 = sx + texelsPerSide - 2 * inset, t1 = sy + texelsPerSide - 2 * inset;
-            quads.put(x0)
-                .put(y)
-                .put(z0)
-                .put(sx)
-                .put(sy);
-            quads.put(x1)
-                .put(y)
-                .put(z0)
-                .put(s1)
-                .put(sy);
-            quads.put(x1)
-                .put(y)
-                .put(z1)
-                .put(s1)
-                .put(t1);
-            quads.put(x0)
-                .put(y)
-                .put(z1)
-                .put(sx)
-                .put(t1);
+            vertex(x0, y, z0, sx, sy);
+            vertex(x1, y, z0, s1, sy);
+            vertex(x1, y, z1, s1, t1);
+            vertex(x0, y, z1, sx, t1);
             return 1;
+        }
+
+        private void vertex(float x, float y, float z, float s, float t) {
+            quads.putFloat(x)
+                .putFloat(y)
+                .putFloat(z)
+                .putFloat(s)
+                .putFloat(t);
         }
 
         private void flush(int count) {
@@ -1993,10 +1991,8 @@ public final class FreeView {
             if (GLContext.getCapabilities().OpenGL15) {
                 GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
             }
-            quads.position(0);
-            GL11.glVertexPointer(3, 20, quads);
-            quads.position(3);
-            GL11.glTexCoordPointer(2, 20, quads);
+            GL11.glVertexPointer(3, GL11.GL_FLOAT, 20, from(quads, 0));
+            GL11.glTexCoordPointer(2, GL11.GL_FLOAT, 20, from(quads, 12));
             GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
             GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
             GL11.glDrawArrays(GL11.GL_QUADS, 0, count * 4);
