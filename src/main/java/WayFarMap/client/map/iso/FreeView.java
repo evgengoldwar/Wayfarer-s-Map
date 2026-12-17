@@ -1223,6 +1223,7 @@ public final class FreeView {
         Tessellator tessellator = Tessellator.instance;
         RenderBlocks renderBlocks = new RenderBlocks(access);
         boolean[] any = new boolean[2];
+        BlockModels.loadTextures(access.chunk(near.cx, near.cz));
         try {
             for (int pass = 0; pass < 2; pass++) {
                 RenderPass.setWorld(pass);

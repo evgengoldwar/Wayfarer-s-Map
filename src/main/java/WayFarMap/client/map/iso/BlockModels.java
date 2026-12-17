@@ -15,7 +15,9 @@ import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.shader.TesselatorVertexState;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
@@ -429,7 +431,309 @@ final class BlockModels {
                 }
             }
         }
+        // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
+        TileEntity tileEntity = world.getTileEntity(x, y, z);
+        if (tileEntity != null && !feedbackFailed) {
+            boolean special;
+            try {
+                special = TileEntityRendererDispatcher.instance.hasSpecialRenderer(tileEntity);
+            } catch (RuntimeException e) {
+                special = false;
+            }
+            if (special) {
+                for (int pass = 0; pass < 2; pass++) {
+                    boolean inPass;
+                    try {
+                        inPass = tileEntity.shouldRenderInPass(pass);
+                    } catch (RuntimeException e) {
+                        inPass = pass == 0;
+                    }
+                    if (inPass) {
+                        int[] made = feedback(tileEntity, pass, sprites, names, nameIndex);
+                        if (made != null && made.length > 0) {
+                            if (size + made.length > data.length) {
+                                data = Arrays.copyOf(data, Math.max(data.length * 2, size + made.length));
+                            }
+                            System.arraycopy(made, 0, data, size, made.length);
+                            size += made.length;
+                        }
+                    }
+                }
+            }
+        }
         return new Model(look, Arrays.copyOf(data, size), names.toArray(new String[0]));
+    }
+
+    /** Sprite names of textures not in the block atlas: this, then the texture's resource location. */
+    static final String TEXTURE = "#tex:";
+    /** Half the size of the box a tile entity's model is taken in, in blocks, around the block's corner. */
+    private static final float BOX = 4;
+    private static final int VIEWPORT = 1024;
+    private static java.nio.FloatBuffer feedbackBuffer;
+    private static boolean feedbackFailed, feedbackLogged;
+
+    /** The texture manager while a model is taken: marks in the feedback which texture is bound from there on. */
+    private static final class Recording extends net.minecraft.client.renderer.texture.TextureManager {
+
+        final net.minecraft.client.renderer.texture.TextureManager real;
+        final List<net.minecraft.util.ResourceLocation> bound = new ArrayList<>();
+
+        Recording(net.minecraft.client.renderer.texture.TextureManager real) {
+            super(
+                Minecraft.getMinecraft()
+                    .getResourceManager());
+            this.real = real;
+        }
+
+        @Override
+        public void bindTexture(net.minecraft.util.ResourceLocation location) {
+            int index = bound.indexOf(location);
+            if (index < 0) {
+                index = bound.size();
+                bound.add(location);
+            }
+            org.lwjgl.opengl.GL11.glPassThrough(index);
+            real.bindTexture(location);
+        }
+
+        @Override
+        public net.minecraft.util.ResourceLocation getResourceLocation(int id) {
+            return real.getResourceLocation(id);
+        }
+
+        @Override
+        public boolean loadTextureMap(net.minecraft.util.ResourceLocation location,
+            net.minecraft.client.renderer.texture.TextureMap map) {
+            return real.loadTextureMap(location, map);
+        }
+
+        @Override
+        public boolean loadTickableTexture(net.minecraft.util.ResourceLocation location,
+            net.minecraft.client.renderer.texture.ITickableTextureObject texture) {
+            return real.loadTickableTexture(location, texture);
+        }
+
+        @Override
+        public boolean loadTexture(net.minecraft.util.ResourceLocation location,
+            net.minecraft.client.renderer.texture.ITextureObject texture) {
+            return real.loadTexture(location, texture);
+        }
+
+        @Override
+        public net.minecraft.client.renderer.texture.ITextureObject getTexture(
+            net.minecraft.util.ResourceLocation location) {
+            return real.getTexture(location);
+        }
+
+        @Override
+        public net.minecraft.util.ResourceLocation getDynamicTextureLocation(String name,
+            net.minecraft.client.renderer.texture.DynamicTexture texture) {
+            return real.getDynamicTextureLocation(name, texture);
+        }
+
+        @Override
+        public void deleteTexture(net.minecraft.util.ResourceLocation location) {
+            real.deleteTexture(location);
+        }
+    }
+
+    /**
+     * What the tile entity's own renderer draws in a pass, as quads: drawn in OpenGL's feedback mode, which gives
+     * back every polygon instead of drawing it, from no particular side (nothing is culled), lit as tile entities
+     * are in the world. Null if it failed.
+     */
+    private static int[] feedback(TileEntity tileEntity, int pass, SpriteIndex sprites, List<String> names,
+        Map<String, Integer> nameIndex) {
+        Minecraft mc = Minecraft.getMinecraft();
+        TileEntityRendererDispatcher dispatcher = TileEntityRendererDispatcher.instance;
+        net.minecraft.client.renderer.texture.TextureManager real = dispatcher.field_147553_e != null
+            ? dispatcher.field_147553_e
+            : mc.getTextureManager();
+        if (real == null) {
+            return null;
+        }
+        if (feedbackBuffer == null) {
+            feedbackBuffer = org.lwjgl.BufferUtils.createFloatBuffer(1 << 20);
+        }
+        Recording recording = new Recording(real);
+        net.minecraft.client.renderer.texture.TextureManager realEngine = mc.renderEngine;
+        int entityPass = RenderPass.entity();
+        int rendered;
+        org.lwjgl.opengl.GL11.glPushAttrib(org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS);
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glLoadIdentity();
+        org.lwjgl.opengl.GL11.glOrtho(-BOX, BOX, -BOX, BOX, -BOX, BOX);
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glLoadIdentity();
+        try {
+            org.lwjgl.opengl.GL11.glViewport(0, 0, VIEWPORT, VIEWPORT);
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_CULL_FACE);
+            real.bindTexture(TextureMap.locationBlocksTexture);
+            feedbackBuffer.clear();
+            org.lwjgl.opengl.GL11.glFeedbackBuffer(org.lwjgl.opengl.GL11.GL_3D_COLOR_TEXTURE, feedbackBuffer);
+            org.lwjgl.opengl.GL11.glRenderMode(org.lwjgl.opengl.GL11.GL_FEEDBACK);
+            try {
+                dispatcher.field_147553_e = recording;
+                mc.renderEngine = recording;
+                RenderPass.setEntity(pass);
+                net.minecraft.client.renderer.RenderHelper.enableStandardItemLighting();
+                net.minecraft.client.renderer.OpenGlHelper
+                    .setLightmapTextureCoords(net.minecraft.client.renderer.OpenGlHelper.lightmapTexUnit, 240f, 240f);
+                org.lwjgl.opengl.GL11.glColor4f(1, 1, 1, 1);
+                dispatcher.renderTileEntityAt(tileEntity, 0, 0, 0, 0f);
+            } finally {
+                dispatcher.field_147553_e = real;
+                mc.renderEngine = realEngine;
+                RenderPass.setEntity(entityPass);
+                net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
+                rendered = org.lwjgl.opengl.GL11.glRenderMode(org.lwjgl.opengl.GL11.GL_RENDER);
+            }
+        } catch (Throwable t) {
+            if (!feedbackLogged) {
+                feedbackLogged = true;
+                WayFarMap.LOG.debug(
+                    "3D map: the model of {} could not be taken",
+                    tileEntity.getClass()
+                        .getName(),
+                    t);
+            }
+            return null;
+        } finally {
+            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
+            org.lwjgl.opengl.GL11.glPopMatrix();
+            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
+            org.lwjgl.opengl.GL11.glPopMatrix();
+            org.lwjgl.opengl.GL11.glPopAttrib();
+            real.bindTexture(TextureMap.locationBlocksTexture);
+        }
+        if (DEBUG) {
+            WayFarMap.LOG.info(
+                "3D map models: tile entity {} pass {}: feedback {} floats, textures {}",
+                tileEntity.getClass()
+                    .getSimpleName(),
+                pass,
+                rendered,
+                recording.bound);
+        }
+        if (rendered < 0) {
+            // More than the buffer holds: a model that big is left out.
+            return new int[0];
+        }
+        int[] out = new int[1024];
+        int size = 0;
+        int texture = -1;
+        float[] v = new float[11 * 64];
+        int i = 0;
+        while (i < rendered) {
+            int token = Math.round(feedbackBuffer.get(i++));
+            switch (token) {
+                case 0x0700: // pass through
+                    texture = Math.round(feedbackBuffer.get(i++));
+                    break;
+                case 0x0701: // point
+                case 0x0704: // bitmap
+                case 0x0705: // draw pixel
+                case 0x0706: // copy pixel
+                    i += 11;
+                    break;
+                case 0x0702: // line
+                case 0x0707: // line reset
+                    i += 22;
+                    break;
+                case 0x0703: { // polygon
+                    int n = Math.round(feedbackBuffer.get(i++));
+                    if (n < 3 || n > 64 || i + n * 11 > rendered) {
+                        i += Math.max(0, n) * 11;
+                        break;
+                    }
+                    for (int k = 0; k < n * 11; k++) {
+                        v[k] = feedbackBuffer.get(i + k);
+                    }
+                    i += n * 11;
+                    if (DEBUG && size == 0) {
+                        WayFarMap.LOG
+                            .info("3D map models: first polygon {}", Arrays.toString(Arrays.copyOf(v, n * 11)));
+                    }
+                    // The polygon as a fan of quads (a triangle: a quad with its last corner twice).
+                    for (int f = 1; f + 1 < n; f += 2) {
+                        int c2 = Math.min(f + 2, n - 1);
+                        int[] corners = { 0, f, f + 1, c2 };
+                        size = quad(out, size, v, corners, texture, recording, sprites, names, nameIndex, pass);
+                        if (size < 0) {
+                            return new int[0];
+                        }
+                        out = ensure(out, size);
+                    }
+                    break;
+                }
+                default:
+                    // Not understood: the rest can't be read.
+                    i = rendered;
+            }
+        }
+        return Arrays.copyOf(out, size);
+    }
+
+    private static int[] ensure(int[] out, int size) {
+        return size + QUAD > out.length ? Arrays.copyOf(out, out.length * 2) : out;
+    }
+
+    /** One quad of a polygon given back by the feedback, appended; -1 if it can't be. */
+    private static int quad(int[] out, int size, float[] v, int[] corners, int texture, Recording recording,
+        SpriteIndex sprites, List<String> names, Map<String, Integer> nameIndex, int pass) {
+        float[] us = new float[4], vs = new float[4];
+        float cu = 0, cv = 0;
+        for (int c = 0; c < 4; c++) {
+            int b = corners[c] * 11;
+            float q = v[b + 10] == 0 ? 1 : v[b + 10];
+            us[c] = v[b + 7] / q;
+            vs[c] = v[b + 8] / q;
+            cu += us[c];
+            cv += vs[c];
+        }
+        String name;
+        float u0 = 0, du = 1, v0 = 0, dv = 1;
+        if (texture < 0 || texture >= recording.bound.size()
+            || TextureMap.locationBlocksTexture.equals(recording.bound.get(texture))) {
+            TextureAtlasSprite sprite = sprites.find(cu / 4, cv / 4);
+            if (sprite == null) {
+                return size;
+            }
+            name = sprite.getIconName();
+            u0 = sprite.getMinU();
+            du = sprite.getMaxU() - u0;
+            v0 = sprite.getMinV();
+            dv = sprite.getMaxV() - v0;
+        } else {
+            name = TEXTURE + recording.bound.get(texture);
+        }
+        Integer index = nameIndex.get(name);
+        if (index == null) {
+            index = names.size();
+            names.add(name);
+            nameIndex.put(name, index);
+        }
+        out[size++] = pass << 24 | index;
+        float half = VIEWPORT / 2f;
+        for (int c = 0; c < 4; c++) {
+            int b = corners[c] * 11;
+            float px = (v[b] / half - 1) * BOX, py = (v[b + 1] / half - 1) * BOX, pz = BOX * (1 - 2 * v[b + 2]);
+            int color = Math.round(clamp(v[b + 6]) * 255) << 24 | Math.round(clamp(v[b + 3]) * 255) << 16
+                | Math.round(clamp(v[b + 4]) * 255) << 8
+                | Math.round(clamp(v[b + 5]) * 255);
+            out[size++] = pos(px) << 16 | pos(py) & 0xFFFF;
+            out[size++] = pos(pz) << 16 | uv(du == 0 ? 0 : (us[c] - u0) / du);
+            // No light of its own: the light of the place, as the game lights tile entities.
+            out[size++] = uv(dv == 0 ? 0 : (vs[c] - v0) / dv) << 16;
+            out[size++] = color;
+        }
+        return size;
+    }
+
+    private static float clamp(float f) {
+        return Math.max(0, Math.min(1, f));
     }
 
     /** The tessellator's color (bytes in memory order R, G, B, A) as ARGB. */
@@ -544,73 +848,147 @@ final class BlockModels {
      */
     static boolean draw(Tessellator tessellator, ChunkBlocks blocks, int model, int pass, int x, int y, int z,
         FreeAccess access) {
-        if (DEBUG) {
-            WayFarMap.LOG.info("3D map models: drawing model {} pass {} at {} {} {}", model, pass, x, y, z);
-        }
         int[] data = blocks.modelData;
         int from = blocks.modelOffsets[model], to = blocks.modelOffsets[model + 1];
         TextureMap atlas = atlas();
         if (atlas == null) {
             return false;
         }
-        IIcon[] icons = new IIcon[blocks.modelSprites.length];
+        String[] names = blocks.modelSprites;
+        IIcon[] icons = new IIcon[names.length];
         boolean any = false;
-        float[] p = new float[12];
+        java.util.BitSet textures = null;
+        // The block atlas first (the tessellator draws with it bound), then each texture of its own.
         for (int q = from; q + QUAD <= to; q += QUAD) {
             int head = data[q];
-            if ((head >>> 24) != pass) {
+            int index = head & 0xFFFFFF;
+            if ((head >>> 24) != pass || index >= names.length) {
                 continue;
             }
-            int index = head & 0xFFFFFF;
-            if (index >= icons.length) {
+            if (names[index].startsWith(TEXTURE)) {
+                if (textures == null) {
+                    textures = new java.util.BitSet();
+                }
+                textures.set(index);
                 continue;
             }
             IIcon icon = icons[index];
             if (icon == null) {
-                icon = icons[index] = atlas.getAtlasSprite(blocks.modelSprites[index]);
+                icon = icons[index] = atlas.getAtlasSprite(names[index]);
             }
-            float u0 = icon.getMinU(), du = icon.getMaxU() - u0, v0 = icon.getMinV(), dv = icon.getMaxV() - v0;
-            for (int c = 0; c < 4; c++) {
-                int b = q + 1 + c * 4;
-                p[c * 3] = unpos(data[b] >> 16);
-                p[c * 3 + 1] = unpos(data[b]);
-                p[c * 3 + 2] = unpos(data[b + 1] >> 16);
-            }
-            // The face's outward side: the light of the place it faces.
-            float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
-            float bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
-            float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-            int fx = 0, fy = 0, fz = 0;
-            if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
-                fx = nx > 0 ? 1 : -1;
-            } else if (Math.abs(ny) >= Math.abs(nz)) {
-                fy = ny > 0 ? 1 : -1;
-            } else {
-                fz = nz > 0 ? 1 : -1;
-            }
-            float cx = (p[0] + p[3] + p[6] + p[9]) / 4, cy = (p[1] + p[4] + p[7] + p[10]) / 4,
-                cz = (p[2] + p[5] + p[8] + p[11]) / 4;
-            int lx = x + (int) Math.floor(cx + fx * 0.51f), ly = y + (int) Math.floor(cy + fy * 0.51f),
-                lz = z + (int) Math.floor(cz + fz * 0.51f);
-            int around = access.getLightBrightnessForSkyBlocks(lx, ly, lz, 0);
-            int skyAround = around >> 20 & 15, blockAround = around >> 4 & 15;
-            for (int c = 0; c < 4; c++) {
-                int b = q + 1 + c * 4;
-                int light = data[b + 2];
-                int sky = Math.max(light >> 4 & 15, skyAround), blockLight = Math.max(light & 15, blockAround);
-                int color = data[b + 3];
-                tessellator.setBrightness(sky << 20 | blockLight << 4);
-                tessellator.setColorRGBA(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
-                tessellator.addVertexWithUV(
-                    x + p[c * 3],
-                    y + p[c * 3 + 1],
-                    z + p[c * 3 + 2],
-                    u0 + unuv(data[b + 1]) * du,
-                    v0 + unuv(data[b + 2] >>> 16) * dv);
-            }
+            emit(
+                tessellator,
+                data,
+                q,
+                icon.getMinU(),
+                icon.getMaxU() - icon.getMinU(),
+                icon.getMinV(),
+                icon.getMaxV() - icon.getMinV(),
+                x,
+                y,
+                z,
+                access);
             any = true;
         }
+        if (textures != null) {
+            net.minecraft.client.renderer.texture.TextureManager manager = Minecraft.getMinecraft()
+                .getTextureManager();
+            for (int t = textures.nextSetBit(0); t >= 0; t = textures.nextSetBit(t + 1)) {
+                tessellator.draw();
+                try {
+                    manager.bindTexture(new net.minecraft.util.ResourceLocation(names[t].substring(TEXTURE.length())));
+                } catch (RuntimeException e) {
+                    // Drawn with whatever is bound: better than nothing.
+                }
+                tessellator.startDrawingQuads();
+                for (int q = from; q + QUAD <= to; q += QUAD) {
+                    int head = data[q];
+                    if ((head >>> 24) == pass && (head & 0xFFFFFF) == t) {
+                        emit(tessellator, data, q, 0, 1, 0, 1, x, y, z, access);
+                        any = true;
+                    }
+                }
+                tessellator.draw();
+                manager.bindTexture(TextureMap.locationBlocksTexture);
+                tessellator.startDrawingQuads();
+            }
+        }
         return any;
+    }
+
+    /**
+     * Loads the textures of a chunk's models that aren't yet: call it before compiling a display list, as a texture
+     * loaded while one is compiled is uploaded into the list, not onto the card.
+     */
+    static void loadTextures(ChunkBlocks blocks) {
+        if (blocks == null || blocks.modelSprites == null) {
+            return;
+        }
+        net.minecraft.client.renderer.texture.TextureManager manager = Minecraft.getMinecraft()
+            .getTextureManager();
+        boolean loaded = false;
+        for (String name : blocks.modelSprites) {
+            if (!name.startsWith(TEXTURE)) {
+                continue;
+            }
+            try {
+                net.minecraft.util.ResourceLocation location = new net.minecraft.util.ResourceLocation(
+                    name.substring(TEXTURE.length()));
+                if (manager.getTexture(location) == null) {
+                    manager.bindTexture(location);
+                    loaded = true;
+                }
+            } catch (RuntimeException e) {
+                // Not a texture the game has: drawn with whatever is bound.
+            }
+        }
+        if (loaded) {
+            manager.bindTexture(TextureMap.locationBlocksTexture);
+        }
+    }
+
+    /** One quad, its texture coordinates in the box given, lit at least as the place it faces. */
+    private static void emit(Tessellator tessellator, int[] data, int q, float u0, float du, float v0, float dv, int x,
+        int y, int z, FreeAccess access) {
+        float[] p = new float[12];
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            p[c * 3] = unpos(data[b] >> 16);
+            p[c * 3 + 1] = unpos(data[b]);
+            p[c * 3 + 2] = unpos(data[b + 1] >> 16);
+        }
+        // The face's outward side: the light of the place it faces.
+        float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
+        float bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        int fx = 0, fy = 0, fz = 0;
+        if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+            fx = nx > 0 ? 1 : -1;
+        } else if (Math.abs(ny) >= Math.abs(nz)) {
+            fy = ny > 0 ? 1 : -1;
+        } else {
+            fz = nz > 0 ? 1 : -1;
+        }
+        float cx = (p[0] + p[3] + p[6] + p[9]) / 4, cy = (p[1] + p[4] + p[7] + p[10]) / 4,
+            cz = (p[2] + p[5] + p[8] + p[11]) / 4;
+        int lx = x + (int) Math.floor(cx + fx * 0.51f), ly = y + (int) Math.floor(cy + fy * 0.51f),
+            lz = z + (int) Math.floor(cz + fz * 0.51f);
+        int around = access.getLightBrightnessForSkyBlocks(lx, ly, lz, 0);
+        int skyAround = around >> 20 & 15, blockAround = around >> 4 & 15;
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            int light = data[b + 2];
+            int sky = Math.max(light >> 4 & 15, skyAround), blockLight = Math.max(light & 15, blockAround);
+            int color = data[b + 3];
+            tessellator.setBrightness(sky << 20 | blockLight << 4);
+            tessellator.setColorRGBA(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
+            tessellator.addVertexWithUV(
+                x + p[c * 3],
+                y + p[c * 3 + 1],
+                z + p[c * 3 + 2],
+                u0 + unuv(data[b + 1]) * du,
+                v0 + unuv(data[b + 2] >>> 16) * dv);
+        }
     }
 
     private static TextureMap atlas() {
