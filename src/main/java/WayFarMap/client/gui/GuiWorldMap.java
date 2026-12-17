@@ -1003,11 +1003,11 @@ public class GuiWorldMap extends ScaledScreen {
     }
 
     /**
-     * Whether the 3D map is drawn from the recorded blocks, not its tiles: at every zoom while blocks are recorded,
-     * so turning, going back to a view (R), zooming and cutting never change how it looks.
+     * Whether the 3D map is drawn from the recorded blocks: always. One renderer for the four views, any angle and the
+     * cut, so turning, going back to a view (R), zooming and cutting never change how it looks.
      */
     private boolean isoDrawnLive() {
-        return isoLive() || isoShown() && Config.record3d;
+        return isoShown();
     }
 
     /** The scripted run over the 3D map, while one goes ({@link IsoBench}). */

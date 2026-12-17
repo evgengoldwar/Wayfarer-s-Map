@@ -260,6 +260,8 @@ final class BlockCapture {
         }
         ChunkBlocks blocks = new ChunkBlocks(yMin, yMax, cells, grass, foliage, water);
         blocks.picturesFrom = picturesFrom;
+        // The blocks drawn from their tile entities, as the game draws them: the map can't once the chunk is gone.
+        BlockModels.capture(world, chunk, blocks);
         return blocks;
     }
 

@@ -71,6 +71,55 @@ public final class ChunkBlocks {
      * before are kept for them.
      */
     int[] unsureCells = new int[0];
+    /**
+     * Blocks drawn from their tile entity's data, with the 3D models the game made of them ({@link BlockModels}):
+     * their cells (indices into {@link #cells}, ascending), where each one's quads start in {@link #modelData} (one
+     * more at the end), the quads, and the names of the sprites they use.
+     */
+    int[] modelCells = new int[0], modelOffsets = { 0 }, modelData = new int[0];
+    String[] modelSprites = new String[0];
+
+    void setModels(int[] cells, int[] offsets, int[] data, String[] sprites) {
+        modelCells = cells;
+        modelOffsets = offsets;
+        modelData = data;
+        modelSprites = sprites;
+    }
+
+    /** The index of the cell's model, -1 if it has none. */
+    int model(int cellIndex) {
+        return modelCells.length == 0 ? -1 : Math.max(-1, Arrays.binarySearch(modelCells, cellIndex));
+    }
+
+    /** Hash of the models; without their light if {@code quiet}. */
+    private long modelHash(long h, boolean quiet) {
+        if (modelCells.length == 0) {
+            return h;
+        }
+        h = (h ^ 0x4D4F444CL) * 0x100000001B3L;
+        for (int value : modelCells) {
+            h = (h ^ value) * 0x100000001B3L;
+        }
+        for (int i = 0; i < modelData.length; i++) {
+            int value = modelData[i];
+            if (quiet && i % BlockModels.QUAD % 4 == 3) {
+                // The texture coordinate v and the light: v only.
+                value &= 0xFFFF0000;
+            }
+            h = (h ^ value) * 0x100000001B3L;
+        }
+        for (String name : modelSprites) {
+            h = (h ^ name.hashCode()) * 0x100000001B3L;
+        }
+        return h;
+    }
+
+    /** Whether the models are the same as the old copy's. */
+    boolean sameModels(ChunkBlocks old) {
+        return Arrays.equals(old.modelCells, modelCells) && Arrays.equals(old.modelOffsets, modelOffsets)
+            && Arrays.equals(old.modelData, modelData)
+            && Arrays.equals(old.modelSprites, modelSprites);
+    }
 
     public ChunkBlocks(int yMin, int yMax, int[] cells, int[] grass, int[] foliage, int[] water) {
         this.yMin = yMin;
@@ -256,6 +305,7 @@ public final class ChunkBlocks {
                 h = (h ^ value) * 0x100000001B3L;
             }
         }
+        h = modelHash(h, false);
         // 0 stands for "no signature".
         return h == 0 ? 1 : h;
     }
@@ -276,6 +326,7 @@ public final class ChunkBlocks {
                 h = (h ^ value) * 0x100000001B3L;
             }
         }
+        h = modelHash(h, true);
         return h == 0 ? 1 : h;
     }
 
@@ -290,7 +341,8 @@ public final class ChunkBlocks {
             || old.faceGeneration != faceGeneration
             || !Arrays.equals(old.grass, grass)
             || !Arrays.equals(old.foliage, foliage)
-            || !Arrays.equals(old.water, water)) {
+            || !Arrays.equals(old.water, water)
+            || old.modelHash(0, true) != modelHash(0, true)) {
             return false;
         }
         for (int i = 0; i < cells.length; i++) {
@@ -354,6 +406,29 @@ public final class ChunkBlocks {
                 b++;
             }
         }
+        // Models: blocks with a model in one copy only, or another one.
+        for (int n = 0; n < modelCells.length; n++) {
+            int j = old.model(modelCells[n]);
+            if (j < 0 || !sameRange(
+                modelData,
+                modelOffsets[n],
+                modelOffsets[n + 1],
+                old.modelData,
+                old.modelOffsets[j],
+                old.modelOffsets[j + 1])) {
+                include(box, modelCells[n]);
+            }
+        }
+        for (int cell : old.modelCells) {
+            if (model(cell) < 0) {
+                include(box, cell);
+            }
+        }
+        if (!Arrays.equals(old.modelSprites, modelSprites)) {
+            for (int cell : modelCells) {
+                include(box, cell);
+            }
+        }
         return box[3] < 0 ? new int[0] : box;
     }
 
@@ -395,7 +470,8 @@ public final class ChunkBlocks {
             || !Arrays.equals(old.cells, cells)
             || !Arrays.equals(old.grass, grass)
             || !Arrays.equals(old.foliage, foliage)
-            || !Arrays.equals(old.water, water)) {
+            || !Arrays.equals(old.water, water)
+            || !sameModels(old)) {
             return false;
         }
         for (int n = 0; n < faceCells.length; n++) {
@@ -456,7 +532,13 @@ public final class ChunkBlocks {
     public byte[] encode() {
         // Layer by layer and field by field: long runs of the same bytes compress far better.
         int faces = faceCells.length;
-        byte[] raw = new byte[5 + cells.length * 4 + 3 * 3 * 256 + 8 + faces * 4 + faces * PER_CELL * 4];
+        byte[] models = encodeModels();
+        byte[] raw = new byte[5 + cells.length * 4
+            + 3 * 3 * 256
+            + 8
+            + faces * 4
+            + faces * PER_CELL * 4
+            + models.length];
         raw[0] = FORMAT;
         raw[1] = (byte) (yMin >> 8);
         raw[2] = (byte) yMin;
@@ -483,6 +565,8 @@ public final class ChunkBlocks {
         for (int id : faceIds) {
             n = putInt(raw, n, id);
         }
+        // After all the rest: copies of older versions of the map, which don't know them, read without them.
+        System.arraycopy(models, 0, raw, n, models.length);
         Deflater deflater = new Deflater(6);
         try {
             deflater.setInput(raw);
@@ -495,6 +579,99 @@ public final class ChunkBlocks {
             return bytes.toByteArray();
         } finally {
             deflater.end();
+        }
+    }
+
+    private static boolean sameRange(int[] a, int aFrom, int aTo, int[] b, int bFrom, int bTo) {
+        if (aTo - aFrom != bTo - bFrom) {
+            return false;
+        }
+        for (int i = 0; i < aTo - aFrom; i++) {
+            if (a[aFrom + i] != b[bFrom + i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 1;
+
+    private byte[] encodeModels() {
+        if (modelCells.length == 0) {
+            return new byte[0];
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(modelData.length * 4 + 64);
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(bytes)) {
+            out.writeInt(MODELS_MAGIC);
+            out.writeByte(MODELS_VERSION);
+            out.writeInt(modelSprites.length);
+            for (String name : modelSprites) {
+                out.writeUTF(name);
+            }
+            out.writeInt(modelCells.length);
+            for (int cell : modelCells) {
+                out.writeInt(cell);
+            }
+            for (int offset : modelOffsets) {
+                out.writeInt(offset);
+            }
+            out.writeInt(modelData.length);
+            // Field by field of the quads: alike values next to each other compress better.
+            for (int field = 0; field < BlockModels.QUAD; field++) {
+                for (int i = field; i < modelData.length; i += BlockModels.QUAD) {
+                    out.writeInt(modelData[i]);
+                }
+            }
+        } catch (IOException e) {
+            return new byte[0];
+        }
+        return bytes.toByteArray();
+    }
+
+    /** The models after the rest, if there are (none in copies made before they were recorded). */
+    private void decodeModels(DataInputStream in) throws IOException {
+        int magic;
+        try {
+            magic = in.readInt();
+        } catch (EOFException e) {
+            return;
+        }
+        if (magic != MODELS_MAGIC || in.readUnsignedByte() != MODELS_VERSION) {
+            return;
+        }
+        try {
+            int sprites = in.readInt();
+            if (sprites < 0 || sprites > 1 << 16) {
+                return;
+            }
+            String[] names = new String[sprites];
+            for (int i = 0; i < sprites; i++) {
+                names[i] = in.readUTF();
+            }
+            int count = in.readInt();
+            if (count < 0 || count > cells.length) {
+                return;
+            }
+            int[] modelCellsRead = new int[count], offsets = new int[count + 1];
+            for (int i = 0; i < count; i++) {
+                modelCellsRead[i] = in.readInt();
+            }
+            for (int i = 0; i <= count; i++) {
+                offsets[i] = in.readInt();
+            }
+            int length = in.readInt();
+            if (length < 0 || length % BlockModels.QUAD != 0 || length > 64 << 20 || offsets[count] != length) {
+                return;
+            }
+            int[] data = new int[length];
+            for (int field = 0; field < BlockModels.QUAD; field++) {
+                for (int i = field; i < length; i += BlockModels.QUAD) {
+                    data[i] = in.readInt();
+                }
+            }
+            setModels(modelCellsRead, offsets, data, names);
+        } catch (EOFException e) {
+            // Cut short: without models.
         }
     }
 
@@ -559,6 +736,7 @@ public final class ChunkBlocks {
                 }
                 if (format == FORMAT) {
                     blocks.setFaces(generation, faceCells, ids);
+                    blocks.decodeModels(in);
                 }
                 // Older pictures (version 2: sides of every block, 3: sprites of every block) are taken again.
             }

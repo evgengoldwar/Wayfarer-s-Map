@@ -1232,10 +1232,26 @@ public final class FreeView {
                     tessellator.startDrawingQuads();
                     drawing = true;
                     tessellator.setTranslation(-ox, 0, -oz);
+                    ChunkBlocks recorded = access.chunk(near.cx, near.cz);
+                    if (Boolean.getBoolean("wayfarmap.debugModels")) {
+                        WayFarMap.LOG.info(
+                            "3D map models: specials of {} {}: {} cells, {} models",
+                            near.cx,
+                            near.cz,
+                            build.specials.length,
+                            recorded == null ? -1 : recorded.modelCells.length);
+                    }
                     for (int cell : build.specials) {
                         int x = ox + (cell & 15), z = oz + (cell >> 4 & 15), y = cell >> 8;
                         Block block = access.getBlock(x, y, z);
                         if (block == null || block == Blocks.air) {
+                            continue;
+                        }
+                        // Drawn from its tile entity: the model the game made of it, if it was recorded.
+                        int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
+                            : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
+                        if (model >= 0) {
+                            any[pass] |= BlockModels.draw(tessellator, recorded, model, pass, x, y, z, access);
                             continue;
                         }
                         any[pass] |= drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
