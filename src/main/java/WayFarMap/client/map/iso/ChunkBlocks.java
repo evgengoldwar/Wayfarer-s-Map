@@ -10,6 +10,8 @@ import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 
+import net.minecraft.block.Block;
+
 /**
  * The blocks of one chunk the 3D map is drawn from: every block from the lowest floor the sky can see (under water,
  * leaves and glass) up to the highest block, with their light, and the biome colors of each column. What is below
@@ -77,6 +79,40 @@ public final class ChunkBlocks {
         this.grass = grass;
         this.foliage = foliage;
         this.water = water;
+        skyFromAbove(cells, yMin, yMax);
+    }
+
+    /**
+     * Raises the sky light of the cells the sky reaches straight down to, to what it is there at least: 15 through
+     * air, less through each block that lets some light through (leaves, water, ice), none under a solid block. The
+     * light the game had in a chunk can be missing (a lighting mod that works it out later, a chunk lit while the
+     * player was far down in a cave): the surface would be drawn black.
+     */
+    private static void skyFromAbove(int[] cells, int yMin, int yMax) {
+        int height = yMax - yMin + 1;
+        if (height <= 0 || cells.length < height << 8) {
+            return;
+        }
+        for (int column = 0; column < 256; column++) {
+            int light = 15;
+            for (int i = ((height - 1) << 8) | column; i >= 0 && light > 0; i -= 256) {
+                int cell = cells[i];
+                int id = cell & 0xFFFF;
+                if (id != 0) {
+                    int opacity;
+                    try {
+                        Block block = Block.getBlockById(id);
+                        opacity = block == null ? 0 : block.getLightOpacity();
+                    } catch (RuntimeException e) {
+                        opacity = 15;
+                    }
+                    light = Math.max(0, light - opacity);
+                }
+                if (((cell >>> 24) & 15) < light) {
+                    cells[i] = (cell & ~(15 << 24)) | light << 24;
+                }
+            }
+        }
     }
 
     public static int index(int x, int y, int z, int yMin) {
