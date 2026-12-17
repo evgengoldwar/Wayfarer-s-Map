@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
@@ -847,7 +848,7 @@ final class BlockModels {
      * the recorded one, but at least what the map has next to each face (light recorded while unlit is not kept).
      */
     static boolean draw(Tessellator tessellator, ChunkBlocks blocks, int model, int pass, int x, int y, int z,
-        FreeAccess access) {
+        FreeAccess access, boolean texturesOnly) {
         int[] data = blocks.modelData;
         int from = blocks.modelOffsets[model], to = blocks.modelOffsets[model + 1];
         TextureMap atlas = atlas();
@@ -870,6 +871,10 @@ final class BlockModels {
                     textures = new java.util.BitSet();
                 }
                 textures.set(index);
+                continue;
+            }
+            if (texturesOnly) {
+                // Its atlas quads are in the chunk's drawing already.
                 continue;
             }
             IIcon icon = icons[index];
@@ -988,6 +993,203 @@ final class BlockModels {
                 z + p[c * 3 + 2],
                 u0 + unuv(data[b + 1]) * du,
                 v0 + unuv(data[b + 2] >>> 16) * dv);
+        }
+    }
+
+    // ---------------------------------------------------------------- the models on builder threads
+
+    /** The atlas icons of a chunk's models' sprites (null for textures of their own); null if not ready. */
+    static IIcon[] icons(ChunkBlocks blocks) {
+        TextureMap atlas = FreeBlocks.atlasMap();
+        if (atlas == null) {
+            return null;
+        }
+        Object cached = blocks.modelIcons;
+        if (cached instanceof Object[] && ((Object[]) cached)[0] == atlas) {
+            return (IIcon[]) ((Object[]) cached)[1];
+        }
+        String[] names = blocks.modelSprites;
+        IIcon[] icons = new IIcon[names.length];
+        for (int i = 0; i < names.length; i++) {
+            if (!names[i].startsWith(TEXTURE)) {
+                icons[i] = atlas.getAtlasSprite(names[i]);
+            }
+        }
+        blocks.modelIcons = new Object[] { atlas, icons };
+        return icons;
+    }
+
+    /** Whether the model has quads of textures of their own (a tile entity's renderer): drawn on the render thread. */
+    static boolean hasTextures(ChunkBlocks blocks, int model) {
+        int[] data = blocks.modelData;
+        String[] names = blocks.modelSprites;
+        for (int q = blocks.modelOffsets[model]; q + QUAD <= blocks.modelOffsets[model + 1]; q += QUAD) {
+            int index = data[q] & 0xFFFFFF;
+            if (index < names.length && names[index].startsWith(TEXTURE)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Average colors (ARGB) of textures of their own, by resource name; read once. */
+    private static final ConcurrentHashMap<String, Integer> TEXTURE_COLORS = new ConcurrentHashMap<>();
+
+    private static int textureColor(String name) {
+        Integer known = TEXTURE_COLORS.get(name);
+        if (known != null) {
+            return known;
+        }
+        int value = 0xFF808080;
+        try (java.io.InputStream in = Minecraft.getMinecraft()
+            .getResourceManager()
+            .getResource(new net.minecraft.util.ResourceLocation(name.substring(TEXTURE.length())))
+            .getInputStream()) {
+            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(in);
+            if (image != null) {
+                long r = 0, g = 0, b = 0, n = 0;
+                for (int y = 0; y < image.getHeight(); y++) {
+                    for (int x = 0; x < image.getWidth(); x++) {
+                        int p = image.getRGB(x, y);
+                        if (p >>> 24 < 128) {
+                            continue;
+                        }
+                        r += p >> 16 & 255;
+                        g += p >> 8 & 255;
+                        b += p & 255;
+                        n++;
+                    }
+                }
+                if (n > 0) {
+                    value = 0xFF000000 | (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (b / n);
+                }
+            }
+        } catch (Throwable t) {
+            // Grey.
+        }
+        TEXTURE_COLORS.put(name, value);
+        return value;
+    }
+
+    /** Colors from afar of models, by id: {top, side} ARGB; the id is kept in a palette key's high bits. */
+    private static final ConcurrentHashMap<Long, Integer> LOD_IDS = new ConcurrentHashMap<>();
+    private static volatile int[][] lodColors = new int[1][];
+    private static final int MAX_LOD_IDS = 2047;
+
+    /** A key from afar's colors, if it is a model's ({@link #lodKey}): {top, side}, else null. */
+    static int[] lodColors(int key) {
+        int id = key >>> 20;
+        int[][] colors = lodColors;
+        return id == 0 || id >= colors.length ? null : colors[id];
+    }
+
+    /**
+     * The key a block drawn from its model has from afar: the block's key with its model's colors (top, sides, as
+     * the model's textures and shades average) in the high bits; 0 if the model is small and thin (a rod, a lamp):
+     * left out from afar rather than shown as a whole cube. -1 if not known yet (the atlas isn't read). Any thread.
+     */
+    static int lodKey(ChunkBlocks blocks, int model, int key) {
+        int[] cache = blocks.modelLod;
+        if (cache == null || cache.length != blocks.modelCells.length) {
+            cache = new int[blocks.modelCells.length];
+            blocks.modelLod = cache;
+        }
+        if (cache[model] != 0) {
+            return cache[model] == Integer.MIN_VALUE ? 0 : cache[model];
+        }
+        IIcon[] icons = icons(blocks);
+        if (icons == null || !FreeBlocks.colorsReady()) {
+            return -1;
+        }
+        int[] data = blocks.modelData;
+        String[] names = blocks.modelSprites;
+        float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
+        double[] top = new double[4], side = new double[4];
+        float[] p = new float[12];
+        for (int q = blocks.modelOffsets[model]; q + QUAD <= blocks.modelOffsets[model + 1]; q += QUAD) {
+            int index = data[q] & 0xFFFFFF;
+            if (index >= names.length) {
+                continue;
+            }
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                p[c * 3] = unpos(data[b] >> 16);
+                p[c * 3 + 1] = unpos(data[b]);
+                p[c * 3 + 2] = unpos(data[b + 1] >> 16);
+                minX = Math.min(minX, p[c * 3]);
+                maxX = Math.max(maxX, p[c * 3]);
+                minY = Math.min(minY, p[c * 3 + 1]);
+                maxY = Math.max(maxY, p[c * 3 + 1]);
+                minZ = Math.min(minZ, p[c * 3 + 2]);
+                maxZ = Math.max(maxZ, p[c * 3 + 2]);
+            }
+            float ax = p[6] - p[0], ay = p[7] - p[1], az = p[8] - p[2];
+            float bx = p[9] - p[3], by = p[10] - p[4], bz = p[11] - p[5];
+            float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+            double area = Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
+            if (area < 1e-6) {
+                continue;
+            }
+            double up = ny / (area * 2);
+            int texture = icons[index] != null ? FreeBlocks.average(icons[index]) : textureColor(names[index]);
+            int r = 0, g = 0, bl = 0;
+            for (int c = 0; c < 4; c++) {
+                int color = data[q + 1 + c * 4 + 3];
+                r += color >> 16 & 255;
+                g += color >> 8 & 255;
+                bl += color & 255;
+            }
+            double[] sum = up > 0.5 ? top : up < -0.5 ? null : side;
+            if (sum == null) {
+                continue;
+            }
+            sum[0] += (texture >> 16 & 255) * (r / 1020.0) * area;
+            sum[1] += (texture >> 8 & 255) * (g / 1020.0) * area;
+            sum[2] += (texture & 255) * (bl / 1020.0) * area;
+            sum[3] += area;
+        }
+        int result;
+        float ex = Math.max(0, Math.min(1, maxX) - Math.max(0, minX));
+        float ey = Math.max(0, Math.min(1, maxY) - Math.max(0, minY));
+        float ez = Math.max(0, Math.min(1, maxZ) - Math.max(0, minZ));
+        boolean thin = ex * ey * ez < 0.2f && Math.max(ex * ez, Math.max(ex * ey, ey * ez)) < 0.7f;
+        if (top[3] + side[3] <= 0 || thin) {
+            result = Integer.MIN_VALUE;
+        } else {
+            double[] t = top[3] > 0 ? top : side, sd = side[3] > 0 ? side : top;
+            int topColor = 0xFF000000 | (int) Math.min(255, t[0] / t[3]) << 16
+                | (int) Math.min(255, t[1] / t[3]) << 8
+                | (int) Math.min(255, t[2] / t[3]);
+            int sideColor = 0xFF000000 | (int) Math.min(255, sd[0] / sd[3]) << 16
+                | (int) Math.min(255, sd[1] / sd[3]) << 8
+                | (int) Math.min(255, sd[2] / sd[3]);
+            int id = lodId(topColor, sideColor);
+            result = id == 0 ? key : (key & 0xFFFFF) | id << 20;
+        }
+        cache[model] = result;
+        return result == Integer.MIN_VALUE ? 0 : result;
+    }
+
+    private static int lodId(int top, int side) {
+        long pair = (long) (FreeBlocks.to565(top) & 0xFFFF) << 16 | (FreeBlocks.to565(side) & 0xFFFF);
+        Integer known = LOD_IDS.get(pair);
+        if (known != null) {
+            return known;
+        }
+        synchronized (LOD_IDS) {
+            known = LOD_IDS.get(pair);
+            if (known != null) {
+                return known;
+            }
+            int id = lodColors.length;
+            if (id > MAX_LOD_IDS) {
+                return 0;
+            }
+            int[][] grown = Arrays.copyOf(lodColors, id + 1);
+            grown[id] = new int[] { top, side };
+            lodColors = grown;
+            LOD_IDS.put(pair, id);
+            return id;
         }
     }
 

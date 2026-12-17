@@ -83,7 +83,19 @@ final class FreeColumns {
             int runIndex = -1, runTop = -1, runTint = 0;
             for (int y = blocks.yMax; y >= blocks.yMin; y--) {
                 int key = FreeBlocks.key(blocks.cell(x, y, z));
-                if (FreeBlocks.look(key) == FreeBlocks.LOOK_NONE) {
+                if (FreeBlocks.draw(key) == FreeBlocks.DRAW_SPECIAL && blocks.modelCells.length > 0) {
+                    // Drawn from its model: as the model looks (left out if small and thin).
+                    int model = blocks.model(ChunkBlocks.index(x, y, z, blocks.yMin));
+                    if (model >= 0) {
+                        int lod = BlockModels.lodKey(blocks, model, key);
+                        if (lod == 0) {
+                            key = 0;
+                        } else if (lod > 0) {
+                            key = lod;
+                        }
+                    }
+                }
+                if (key == 0 || FreeBlocks.look(key) == FreeBlocks.LOOK_NONE) {
                     if (runIndex >= 0) {
                         if (count == runs.length) {
                             runs = Arrays.copyOf(runs, count * 2);
@@ -109,7 +121,7 @@ final class FreeColumns {
                 }
                 runIndex = index;
                 runTop = y;
-                runTint = FreeBlocks.to565(tint(access, key, ox + x, y, oz + z));
+                runTint = FreeBlocks.to565(key >>> 20 != 0 ? 0xFFFFFF : tint(access, key, ox + x, y, oz + z));
             }
             // The ground under what is kept: one run down to the bottom.
             int filler = blocks.yMin > 0 ? Palette.index(FreeAccess.filler(blocks, x, z)) : -1;
@@ -237,6 +249,10 @@ final class FreeColumns {
         }
 
         private static int work(int index, int side) {
+            int[] model = BlockModels.lodColors(key(index));
+            if (model != null) {
+                return model[side == 1 ? 0 : 1];
+            }
             IIcon icon = FreeBlocks.icon(key(index), side);
             int value = FreeBlocks.average(icon);
             return value == 0 ? 0x01808080 : value;

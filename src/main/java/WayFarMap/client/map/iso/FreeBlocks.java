@@ -189,7 +189,15 @@ final class FreeBlocks {
 
     static void clearColors() {
         atlas = null;
+        atlasMap = null;
         AVERAGES.clear();
+    }
+
+    /** The block atlas the colors were read from: its sprites by name, for builders (read only). */
+    private static volatile TextureMap atlasMap;
+
+    static TextureMap atlasMap() {
+        return atlasMap;
     }
 
     /** Reads the block atlas for average colors, once. Render thread. */
@@ -233,6 +241,10 @@ final class FreeBlocks {
             atlasWidth = width;
             atlasHeight = height;
             atlasShift = level;
+            Object map = Minecraft.getMinecraft()
+                .getTextureManager()
+                .getTexture(TextureMap.locationBlocksTexture);
+            atlasMap = map instanceof TextureMap ? (TextureMap) map : null;
             atlas = pixels;
             WayFarMap.LOG
                 .info("Free 3D view: block atlas {}x{} read at level {} for colors from afar", width0, height0, level);

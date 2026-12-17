@@ -153,9 +153,20 @@ final class FreeMesher {
                             case FreeBlocks.DRAW_SNOW:
                                 snow(key, ox + x, y, oz + z);
                                 break;
-                            case FreeBlocks.DRAW_SPECIAL:
-                                specials.add(x | z << 4 | y << 8);
+                            case FreeBlocks.DRAW_SPECIAL: {
+                                // Its recorded model here; the render thread only draws what needs the game's
+                                // renderers or textures of their own.
+                                int model = blocks.modelCells.length == 0 ? -1
+                                    : blocks.model(ChunkBlocks.index(x, y, z, blocks.yMin));
+                                if (model >= 0 && model(blocks, model, ox + x, y, oz + z)) {
+                                    if (BlockModels.hasTextures(blocks, model)) {
+                                        specials.add(x | z << 4 | y << 8 | SPECIAL_TEXTURES_ONLY);
+                                    }
+                                } else {
+                                    specials.add(x | z << 4 | y << 8);
+                                }
                                 break;
+                            }
                             default:
                                 break;
                         }
@@ -171,6 +182,76 @@ final class FreeMesher {
         result.translucent = translucent.copy();
         result.specials = specials.copy();
         return result;
+    }
+
+    // ---------------------------------------------------------------- recorded models
+
+    /** In {@link Result#specials}: only the model's quads of textures of their own are left to draw. */
+    static final int SPECIAL_TEXTURES_ONLY = 1 << 16;
+
+    /**
+     * A block's recorded model, its quads of the block atlas: lit as recorded, at least as the place each faces.
+     * False if the atlas isn't ready (the render thread draws it all then).
+     */
+    private boolean model(ChunkBlocks blocks, int model, int x, int y, int z) {
+        IIcon[] icons = BlockModels.icons(blocks);
+        if (icons == null) {
+            return false;
+        }
+        int[] data = blocks.modelData;
+        float[] p = new float[12];
+        for (int q = blocks.modelOffsets[model]; q + BlockModels.QUAD
+            <= blocks.modelOffsets[model + 1]; q += BlockModels.QUAD) {
+            int head = data[q];
+            int index = head & 0xFFFFFF;
+            if (index >= icons.length || icons[index] == null) {
+                continue;
+            }
+            IIcon icon = icons[index];
+            Ints target = (head >>> 24) == 1 ? translucent : opaque;
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                p[c * 3] = BlockModels.unpos(data[b] >> 16);
+                p[c * 3 + 1] = BlockModels.unpos(data[b]);
+                p[c * 3 + 2] = BlockModels.unpos(data[b + 1] >> 16);
+            }
+            float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
+            float bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
+            float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+            int fx = 0, fy = 0, fz = 0;
+            if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+                fx = nx > 0 ? 1 : -1;
+            } else if (Math.abs(ny) >= Math.abs(nz)) {
+                fy = ny > 0 ? 1 : -1;
+            } else {
+                fz = nz > 0 ? 1 : -1;
+            }
+            float cx = (p[0] + p[3] + p[6] + p[9]) / 4, cy = (p[1] + p[4] + p[7] + p[10]) / 4,
+                cz = (p[2] + p[5] + p[8] + p[11]) / 4;
+            int around = access.cell(
+                x + (int) Math.floor(cx + fx * 0.51f),
+                y + (int) Math.floor(cy + fy * 0.51f),
+                z + (int) Math.floor(cz + fz * 0.51f));
+            int skyAround = around == FreeAccess.BELOW ? 0 : ChunkBlocks.skyLight(around);
+            int blockAround = around == FreeAccess.BELOW ? 0 : ChunkBlocks.blockLight(around);
+            float u0 = icon.getMinU(), du = icon.getMaxU() - u0, v0 = icon.getMinV(), dv = icon.getMaxV() - v0;
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                int recorded = data[b + 2];
+                int sky = Math.max(recorded >> 4 & 15, skyAround), blockLight = Math.max(recorded & 15, blockAround);
+                int color = data[b + 3];
+                vertex(
+                    target,
+                    x - ox + p[c * 3],
+                    y + p[c * 3 + 1],
+                    z - oz + p[c * 3 + 2],
+                    u0 + BlockModels.unuv(data[b + 1]) * du,
+                    v0 + BlockModels.unuv(data[b + 2] >>> 16) * dv,
+                    rgba(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24),
+                    light(blockLight, sky));
+            }
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- cubes

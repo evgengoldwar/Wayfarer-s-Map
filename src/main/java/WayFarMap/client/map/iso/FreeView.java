@@ -1423,7 +1423,8 @@ public final class FreeView {
                             recorded == null ? -1 : recorded.modelCells.length);
                     }
                     for (int cell : build.specials) {
-                        int x = ox + (cell & 15), z = oz + (cell >> 4 & 15), y = cell >> 8;
+                        int x = ox + (cell & 15), z = oz + (cell >> 4 & 15), y = cell >> 8 & 255;
+                        boolean texturesOnly = (cell & FreeMesher.SPECIAL_TEXTURES_ONLY) != 0;
                         Block block = access.getBlock(x, y, z);
                         if (block == null || block == Blocks.air) {
                             continue;
@@ -1432,7 +1433,8 @@ public final class FreeView {
                         int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
                             : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
                         if (model >= 0) {
-                            any[pass] |= BlockModels.draw(tessellator, recorded, model, pass, x, y, z, access);
+                            any[pass] |= BlockModels
+                                .draw(tessellator, recorded, model, pass, x, y, z, access, texturesOnly);
                             continue;
                         }
                         any[pass] |= drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
@@ -1687,7 +1689,8 @@ public final class FreeView {
             }
             materialIndex.put(k, index);
             int key = FreeColumns.Palette.key(paletteIndex);
-            IIcon icon = FreeBlocks.icon(key, 1);
+            // A block drawn from its model: its model's color (its own icon may be anything).
+            IIcon icon = key >>> 20 != 0 ? null : FreeBlocks.icon(key, 1);
             int tint = FreeBlocks.from565((short) tint565);
             boolean water = FreeBlocks.look(key) == FreeBlocks.LOOK_WATER;
             material.clear();

@@ -78,6 +78,10 @@ public final class ChunkBlocks {
      */
     int[] modelCells = new int[0], modelOffsets = { 0 }, modelData = new int[0];
     String[] modelSprites = new String[0];
+    /** Worked out from the models when first needed (any thread; the same each time): their atlas icons. */
+    volatile Object modelIcons;
+    /** Per model, its key from afar ({@link BlockModels#lodKey}), 0 until worked out. */
+    volatile int[] modelLod;
 
     void setModels(int[] cells, int[] offsets, int[] data, String[] sprites) {
         modelCells = cells;
