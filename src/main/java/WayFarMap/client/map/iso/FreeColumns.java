@@ -167,10 +167,14 @@ final class FreeColumns {
     static final class Palette {
 
         private static final ConcurrentHashMap<Integer, Integer> INDICES = new ConcurrentHashMap<>();
-        private static int[] keys = new int[256];
+        /**
+         * Read without a lock by every builder (each cell of a tile): replaced whole when they grow, written under the
+         * lock; an index is published in {@link #INDICES} only after its key is in place.
+         */
+        private static volatile int[] keys = new int[256];
         private static int size;
         /** Per index, worked out on first use: average colors of the top and of the sides (ARGB), 0 if not yet. */
-        private static int[] tops = new int[256], sides = new int[256];
+        private static volatile int[] tops = new int[256], sides = new int[256];
 
         private Palette() {}
 
@@ -188,48 +192,44 @@ final class FreeColumns {
                     return 0;
                 }
                 if (size == keys.length) {
-                    keys = Arrays.copyOf(keys, size * 2);
+                    int[] k = Arrays.copyOf(keys, size * 2);
+                    k[size] = key;
                     tops = Arrays.copyOf(tops, size * 2);
                     sides = Arrays.copyOf(sides, size * 2);
+                    keys = k;
+                } else {
+                    keys[size] = key;
                 }
-                keys[size] = key;
                 INDICES.put(key, size);
                 return size++;
             }
         }
 
-        static synchronized int key(int index) {
-            return index < size ? keys[index] : 0;
+        static int key(int index) {
+            int[] k = keys;
+            return index < k.length ? k[index] : 0;
         }
 
         /** Average color of the block's top (ARGB). Any thread, once the atlas colors are ready. */
         static int top(int index) {
-            int value;
-            synchronized (Palette.class) {
-                value = index < size ? tops[index] : 0;
-            }
-            if (value == 0) {
-                value = work(index, 1);
-                synchronized (Palette.class) {
-                    if (index < size) {
-                        tops[index] = value;
-                    }
-                }
-            }
-            return value;
+            return color(index, 1);
         }
 
         /** Average color of the block's sides (ARGB). */
         static int side(int index) {
-            int value;
-            synchronized (Palette.class) {
-                value = index < size ? sides[index] : 0;
-            }
+            return color(index, 2);
+        }
+
+        private static int color(int index, int side) {
+            int[] colors = side == 1 ? tops : sides;
+            int value = index < colors.length ? colors[index] : 0;
             if (value == 0) {
-                value = work(index, 2);
+                // Worked out by whoever gets there first; at worst twice, the same.
+                value = work(index, side);
                 synchronized (Palette.class) {
-                    if (index < size) {
-                        sides[index] = value;
+                    int[] now = side == 1 ? tops : sides;
+                    if (index < now.length) {
+                        now[index] = value;
                     }
                 }
             }

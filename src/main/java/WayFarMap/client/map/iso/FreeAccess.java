@@ -21,13 +21,63 @@ final class FreeAccess implements IBlockAccess {
     static final int BELOW = -1;
     private static final ChunkBlocks NONE = new ChunkBlocks(0, -1, new int[0], null, null, null);
 
+    /** Where the chunks come from. */
+    interface Source {
+
+        /** The chunk's blocks, null if it has none, {@link #NOT_LOADED} if they aren't in memory now. */
+        ChunkBlocks chunk(int cx, int cz);
+
+        /** When the chunk's blocks last changed, 0 if it has none, -1 if not known now. */
+        long time(int cx, int cz);
+    }
+
+    /** What a source gives for a chunk whose blocks aren't in memory: not the same as a chunk without blocks. */
+    static final ChunkBlocks NOT_LOADED = new ChunkBlocks(0, -1, new int[0], null, null, null);
+
+    /** Thrown by a strict access reading a chunk that isn't in memory: the work is put off, not waited for. */
+    static final class NotReady extends RuntimeException {
+
+        final int cx, cz;
+
+        NotReady(int cx, int cz) {
+            super(null, null, false, false);
+            this.cx = cx;
+            this.cz = cz;
+        }
+    }
+
+    /** Reads the store as it is, from disk if need be (for code not on the 3D map's own threads). */
+    static Source of(BlockStore store) {
+        return new Source() {
+
+            @Override
+            public ChunkBlocks chunk(int cx, int cz) {
+                return store.time(cx, cz) == 0 ? null : store.chunk(cx, cz);
+            }
+
+            @Override
+            public long time(int cx, int cz) {
+                return store.time(cx, cz);
+            }
+        };
+    }
+
     final BlockStore store;
+    final Source source;
+    /** Whether a chunk not in memory stops the work ({@link NotReady}) rather than reading as empty. */
+    private final boolean strict;
     private final Map<Long, ChunkBlocks> chunks = new HashMap<>();
     private BiomeGenBase biome;
     private int lastX, lastZ;
 
     FreeAccess(BlockStore store) {
+        this(store, of(store), false);
+    }
+
+    FreeAccess(BlockStore store, Source source, boolean strict) {
         this.store = store;
+        this.source = source;
+        this.strict = strict;
     }
 
     static long key(int cx, int cz) {
@@ -48,6 +98,21 @@ final class FreeAccess implements IBlockAccess {
         }
     }
 
+    /** Gives the chunk's blocks without asking the source (null: it has none). */
+    void preset(int cx, int cz, ChunkBlocks blocks) {
+        chunks.put(key(cx, cz), blocks == null ? NONE : blocks);
+        last = null;
+    }
+
+    /** When the chunk's blocks last changed, as the source has it (-1 if not known: strict, {@link NotReady}). */
+    long time(int cx, int cz) {
+        long time = source.time(cx, cz);
+        if (time < 0 && strict) {
+            throw new NotReady(cx, cz);
+        }
+        return time;
+    }
+
     ChunkBlocks chunk(int cx, int cz) {
         if (last != null && cx == lastCx && cz == lastCz) {
             return last == NONE ? null : last;
@@ -56,9 +121,16 @@ final class FreeAccess implements IBlockAccess {
         ChunkBlocks blocks = chunks.get(key);
         if (blocks == null) {
             try {
-                blocks = store.time(cx, cz) == 0 ? null : store.chunk(cx, cz);
+                blocks = source.chunk(cx, cz);
             } catch (RuntimeException e) {
                 blocks = null;
+            }
+            if (blocks == NOT_LOADED) {
+                if (strict) {
+                    throw new NotReady(cx, cz);
+                }
+                // Not in memory: shown as nothing for now, asked for again next time.
+                return null;
             }
             if (blocks == null) {
                 blocks = NONE;

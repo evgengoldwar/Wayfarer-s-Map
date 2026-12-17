@@ -549,6 +549,12 @@ wayfarmap.gui.waypoints_hidden=Waypoints hidden (H shows them)
 wayfarmap.gui.iso_not_recording=Block recording is off: new places don't come onto the 3D map (REC switch under the quality, or the settings)
 wayfarmap.option.map.isoCaptureMs=Chunk copying, ms per tick
 wayfarmap.option.map.isoCaptureMs.desc=Time per game tick spent copying the blocks of loaded chunks into the 3D map. More puts new chunks on it sooner, but may cost frames while flying over new land.
+wayfarmap.option.map.isoWorkers=3D map builder threads
+wayfarmap.option.map.isoWorkers.desc=Threads building the 3D map's drawings; 0 = all processor cores but two. Takes effect when the map is next opened in a world.
+wayfarmap.option.map.isoRegionsMax=3D map regions in memory
+wayfarmap.option.map.isoRegionsMax.desc=Regions (32x32 chunks) kept unpacked in memory at once at most; 0 = 24. At least 4.
+wayfarmap.option.map.isoRegionMemoryMb=3D map region memory, MB
+wayfarmap.option.map.isoRegionMemoryMb.desc=Memory for unpacked regions; 0 = a sixth of the game's memory (256 MB to 2 GB). A region kept whole down to bedrock can take up to 256 MB.
 wayfarmap.option.logs.log3d=3D map log
 wayfarmap.option.logs.log3d.desc=Write a detailed log of how chunks get onto the 3D map and of what the mod costs: FPS and frame times, client and server TPS, each part of the mod per frame and tick, its threads' CPU, how fast chunks come, and what to change (.minecraft/wayfarmap/logs/3d-*.log). Takes effect when a world is joined.
 wayfarmap.option.logs.log2d=Flat map log

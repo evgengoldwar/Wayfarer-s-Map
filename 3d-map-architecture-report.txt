@@ -1,6 +1,7 @@
 ОТЧЁТ: АРХИТЕКТУРА 3D-КАРТЫ WAYFARER'S MAP
 Ветка test-rework-3d, коммит ca837e7
 Код: src/main/java/WayFarMap/client/map/iso/
+Многопоточность с тех пор переделана: см. 3d-map-pipeline-report.txt (раздел 2 ниже - старая схема).
 (FreeView, FreeMesher, FreeLod, FreeColumns, FreeAccess, FreeBlocks, FreeShaders, BlockStore, ChunkBlocks, IsoMap)
 
 Обозначения:

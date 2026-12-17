@@ -8,12 +8,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import net.minecraft.block.Block;
@@ -103,6 +101,8 @@ public final class FreeView {
         long time, around;
         int opaque = -1, translucent = -1;
         int[] specials;
+        /** The chunks the drawing was made from (3x3), for the game's renderers; dropped once they are done. */
+        ChunkBlocks[] around3;
         long bytes;
     }
 
@@ -129,6 +129,8 @@ public final class FreeView {
         int count, yMax = -1;
         long hash;
         int checked = Integer.MIN_VALUE;
+        /** Some of its regions' chunk lists weren't read yet: looked at again next frame. */
+        boolean incomplete;
     }
 
     private final Map<Long, Near> nears = new HashMap<>();
@@ -138,7 +140,8 @@ public final class FreeView {
     @SuppressWarnings("unchecked")
     private final Map<Long, TileMeta>[] metas = new Map[FreeLod.LEVELS + 1];
     private long tileBytes;
-    private final ColumnsCache columns = new ColumnsCache();
+    /** Reads, unpacks and builds for the dimension shown; null until shown. */
+    private FreePipeline pipeline;
     /** Chunks drawn block by block waiting for their blocks the game draws (render thread). */
     private final ArrayDeque<Near> specialsQueue = new ArrayDeque<>();
 
@@ -173,9 +176,9 @@ public final class FreeView {
     /** Frees everything (resource packs changed, world left). Render thread. */
     public void reset() {
         generation++;
-        synchronized (plan) {
-            plan.clear();
-            planPos = 0;
+        if (pipeline != null) {
+            pipeline.close();
+            pipeline = null;
         }
         for (Near near : nears.values()) {
             free(near);
@@ -192,8 +195,6 @@ public final class FreeView {
         tileBytes = 0;
         specialsQueue.clear();
         results.clear();
-        inFlight.clear();
-        columns.clear();
         lid.clear();
         broken.clear();
         FreeBlocks.clear();
@@ -245,9 +246,18 @@ public final class FreeView {
             reset();
             dimension = dimensionId;
             store = s;
-            access = new FreeAccess(s);
         }
-        startWorkers();
+        if (THROUGHPUT != null && !throughputStarted) {
+            throughputStarted = true;
+            Thread bench = new Thread(() -> throughput(s), "WayFarMap 3D throughput bench");
+            bench.setDaemon(true);
+            bench.start();
+        }
+        if (pipeline == null) {
+            pipeline = new FreePipeline(s, this::run, COLUMNS_BYTES);
+            pipeline.start(benchWorkers > 0 ? benchWorkers : FreePipeline.workerCount());
+            access = new FreeAccess(s, pipeline.inMemory, false);
+        }
         FreeBlocks.prepareColors();
         return true;
     }
@@ -475,6 +485,219 @@ public final class FreeView {
         }
         stats.pending = pending;
         stats.frame(level, f.near.size(), f.tiles.size(), uploaded - started, planned - uploaded, drawn - planned);
+        bench(level, drawn - started);
+    }
+
+    // ---------------------------------------------------------------- measuring how it scales
+
+    /**
+     * {@code -Dwayfarmap.pipelineBench=1,2,4,6,8}: with the 3D map left still, everything is thrown away and built
+     * again once per number of builders, timed until the view is drawn whole; the results go to the log.
+     */
+    private static final String BENCH = System.getProperty("wayfarmap.pipelineBench");
+    private int[] benchCounts;
+    private int benchIndex = -1, benchSettled, benchFrames;
+    private long benchStart, benchFrameNanos, benchMaxFrame;
+    private long[] benchTotals;
+    private int benchWorkers;
+    private final List<String> benchLines = new ArrayList<>();
+
+    private void bench(int level, long frameNanos) {
+        if (BENCH == null) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (benchCounts == null) {
+            String[] parts = BENCH.split(",");
+            benchCounts = new int[parts.length];
+            for (int i = 0; i < parts.length; i++) {
+                benchCounts[i] = Integer.parseInt(parts[i].trim());
+            }
+            benchStart = now;
+            return;
+        }
+        if (benchIndex >= benchCounts.length) {
+            return;
+        }
+        if (benchIndex < 0) {
+            // A few seconds for the game to settle after the map opened.
+            if (now - benchStart > 8_000_000_000L) {
+                benchNext(now);
+            }
+            return;
+        }
+        benchFrames++;
+        benchFrameNanos += frameNanos;
+        benchMaxFrame = Math.max(benchMaxFrame, frameNanos);
+        boolean done = settled() && pipeline != null && pipeline.idle();
+        benchSettled = done ? benchSettled + 1 : 0;
+        if (benchSettled < 20) {
+            return;
+        }
+        long[] totals = pipeline.totals(), nanos = pipeline.workerNanos();
+        long all = Math.max(1, nanos[0] + nanos[1] + nanos[2]);
+        String line = String.format(
+            "PIPELINE_BENCH level %d, builders %d: %.0f ms; regions %d, chunks unpacked %d, near %d, columns %d,"
+                + " tiles %d; builders busy %d%%, idle %d%%, waiting data %d%%; frames %d, avg %.1f ms, max %.1f ms",
+            level,
+            benchWorkers,
+            (now - benchStart) / 1e6,
+            totals[0] - benchTotals[0],
+            totals[1] - benchTotals[1],
+            totals[2] - benchTotals[2],
+            totals[3] - benchTotals[3],
+            totals[4] - benchTotals[4],
+            nanos[0] * 100 / all,
+            nanos[1] * 100 / all,
+            nanos[2] * 100 / all,
+            benchFrames,
+            benchFrameNanos / 1e6 / benchFrames,
+            benchMaxFrame / 1e6);
+        benchLines.add(line);
+        WayFarMap.LOG.info(line);
+        WayFarMap.LOG.info("PIPELINE_BENCH stats: {}", pipeline.line());
+        benchNext(now);
+        if (benchIndex >= benchCounts.length) {
+            for (String l : benchLines) {
+                WayFarMap.LOG.info("PIPELINE_BENCH_SUMMARY {}", l);
+            }
+        }
+    }
+
+    /**
+     * {@code -Dwayfarmap.pipelineThroughput=1,2,4,6,8}: the builders' pace alone, without the screen: for each number
+     * of builders a pipeline of its own starts cold (nothing unpacked, no columns) and builds every recorded chunk
+     * block by block and the tiles of levels 1 to 3 over them; the drawings are thrown away. Results go to the log.
+     */
+    private static final String THROUGHPUT = System.getProperty("wayfarmap.pipelineThroughput");
+    private boolean throughputStarted;
+
+    private void throughput(BlockStore s) {
+        try {
+            Thread.sleep(20_000L);
+            net.minecraft.entity.player.EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+            int prx = player == null ? 0 : (int) Math.floor(player.posX) >> 9;
+            int prz = player == null ? 0 : (int) Math.floor(player.posZ) >> 9;
+            List<long[]> plan = new ArrayList<>();
+            Set<Long> ids = new HashSet<>();
+            Set<Long> tileKeys = new HashSet<>();
+            long order = 0;
+            for (int rz = prz - 8; rz <= prz + 8; rz++) {
+                for (int rx = prx - 8; rx <= prx + 8; rx++) {
+                    if (!s.anyInRegion(rx, rz)) {
+                        continue;
+                    }
+                    for (int i = 0; i < 1024; i++) {
+                        int cx = (rx << 5) + (i & 31), cz = (rz << 5) + (i >> 5);
+                        if (s.time(cx, cz) == 0 || s.top(cx, cz) < 0) {
+                            continue;
+                        }
+                        plan.add(new long[] { JOB_NEAR, 0, cx, cz, order++ });
+                        ids.add(FreePipeline.Job.id(JOB_NEAR, 0, cx, cz));
+                        for (int level = 1; level <= 3; level++) {
+                            int chunks = FreeLod.tileChunks(level);
+                            int tx = Math.floorDiv(cx, chunks), tz = Math.floorDiv(cz, chunks);
+                            if (tileKeys.add(FreePipeline.Job.id(JOB_TILE, level, tx, tz))) {
+                                plan.add(new long[] { JOB_TILE, level, tx, tz, 1_000_000L + order++, 0 });
+                                ids.add(FreePipeline.Job.id(JOB_TILE, level, tx, tz));
+                            }
+                        }
+                    }
+                }
+            }
+            List<String> lines = new ArrayList<>();
+            for (String part : THROUGHPUT.split(",")) {
+                int n = Integer.parseInt(part.trim());
+                java.util.concurrent.atomic.AtomicInteger finished = new java.util.concurrent.atomic.AtomicInteger();
+                Set<Long> done = java.util.concurrent.ConcurrentHashMap.newKeySet();
+                FreePipeline[] holder = new FreePipeline[1];
+                FreePipeline p = new FreePipeline(s, (job, worker) -> {
+                    FreePipeline q = holder[0];
+                    if (job.kind == JOB_NEAR) {
+                        FreeColumns had = q.columns.get(key(job.x, job.z));
+                        worker.mesher.makeColumns = had == null || had.time != worker.access.time(job.x, job.z);
+                        FreeMesher.Result r = worker.mesher.build(job.x, job.z);
+                        if (r.columns != null) {
+                            q.columns.put(key(job.x, job.z), r.columns);
+                        }
+                    } else if (job.kind == JOB_TILE) {
+                        worker.lod.build(job.level, job.x, job.z, (cx, cz) -> tileColumns(q, worker, cx, cz), job.hash);
+                    } else {
+                        long time = worker.access.time(job.x, job.z);
+                        FreeColumns c = q.columns.get(key(job.x, job.z));
+                        if (time > 0 && (c == null || c.time != time)) {
+                            ChunkBlocks blocks = worker.access.chunk(job.x, job.z);
+                            if (blocks != null) {
+                                q.columns.put(
+                                    key(job.x, job.z),
+                                    FreeColumns.build(worker.access, blocks, job.x, job.z, time));
+                            }
+                        }
+                    }
+                    if (ids.contains(job.id) && done.add(job.id)) {
+                        finished.incrementAndGet();
+                    }
+                }, COLUMNS_BYTES);
+                holder[0] = p;
+                System.gc();
+                Thread.sleep(2000L);
+                long start = System.nanoTime();
+                long gcStart = FreePipeline.gcNanos();
+                p.start(n);
+                p.setPlan(plan);
+                while (finished.get() < ids.size() && System.nanoTime() - start < 300_000_000_000L) {
+                    Thread.sleep(5L);
+                }
+                long elapsed = System.nanoTime() - start;
+                long[] totals = p.totals(), nanos = p.workerNanos();
+                long all = Math.max(1, nanos[0] + nanos[1] + nanos[2]);
+                String line = String.format(
+                    "PIPELINE_THROUGHPUT builders %d: %.0f ms for %d jobs (%d of them done); regions %d, chunks unpacked"
+                        + " %d, near %d (%.0f/s), columns %d, tiles %d; builders busy %d%%, idle %d%%, waiting data %d%%;"
+                        + " builders' processor time %.0f ms (%.0f%% of busy); GC %.0f ms",
+                    n,
+                    elapsed / 1e6,
+                    ids.size(),
+                    finished.get(),
+                    totals[0],
+                    totals[1],
+                    totals[2],
+                    totals[2] / (elapsed / 1e9),
+                    totals[3],
+                    totals[4],
+                    nanos[0] * 100 / all,
+                    nanos[1] * 100 / all,
+                    nanos[2] * 100 / all,
+                    nanos[3] / 1e6,
+                    nanos[3] * 100.0 / Math.max(1, nanos[0]),
+                    (FreePipeline.gcNanos() - gcStart) / 1e6);
+                WayFarMap.LOG.info(line);
+                WayFarMap.LOG.info("PIPELINE_THROUGHPUT stats: {}", p.line());
+                lines.add(line);
+                p.close();
+            }
+            for (String line : lines) {
+                WayFarMap.LOG.info("PIPELINE_THROUGHPUT_SUMMARY {}", line);
+            }
+        } catch (Throwable t) {
+            WayFarMap.LOG.warn("Free 3D view: throughput bench failed", t);
+        }
+    }
+
+    private void benchNext(long now) {
+        benchIndex++;
+        if (benchIndex >= benchCounts.length) {
+            benchWorkers = 0;
+            return;
+        }
+        benchWorkers = benchCounts[benchIndex];
+        int keepDimension = dimension;
+        reset();
+        begin(keepDimension);
+        benchStart = System.nanoTime();
+        benchSettled = benchFrames = 0;
+        benchFrameNanos = benchMaxFrame = 0;
+        benchTotals = pipeline == null ? new long[5] : pipeline.totals();
     }
 
     private void at(int x, int z, double centerX, double centerZ) {
@@ -511,7 +734,7 @@ public final class FreeView {
         List<long[]> chunks = new ArrayList<>();
         for (int rz = view.fromZ >> 5; rz <= view.toZ >> 5; rz++) {
             for (int rx = view.fromX >> 5; rx <= view.toX >> 5; rx++) {
-                if (!store.anyInRegion(rx, rz)) {
+                if (!anyInRegion(rx, rz)) {
                     continue;
                 }
                 int x0 = Math.max(view.fromX, rx << 5), x1 = Math.min(view.toX, (rx << 5) + 31);
@@ -595,7 +818,7 @@ public final class FreeView {
             pending = true;
             return;
         }
-        if (near.time != store.time(cx, cz) || near.around != FreeMesher.around(store, cx, cz)) {
+        if (near.time != time(cx, cz) || near.around != around(cx, cz)) {
             // Recorded again: drawn again, the old drawing shown meanwhile.
             f.plan.add(new long[] { JOB_NEAR, 0, cx, cz, priority + 4_000_000L });
         }
@@ -678,12 +901,13 @@ public final class FreeView {
         long k = key(tx, tz);
         Tile tile = tiles[level].get(k);
         if (tile == null) {
-            f.plan.add(new long[] { JOB_TILE, level, tx, tz, priority + (needed ? 0 : 2_000_000L) });
+            TileMeta meta = meta(level, tx, tz);
+            f.plan.add(new long[] { JOB_TILE, level, tx, tz, priority + (needed ? 0 : 2_000_000L), meta.hash });
             return;
         }
         TileMeta meta = meta(level, tx, tz);
-        if (meta.hash != tile.timeHash) {
-            f.plan.add(new long[] { JOB_TILE, level, tx, tz, priority + 4_000_000L });
+        if (meta.hash != tile.timeHash && !meta.incomplete) {
+            f.plan.add(new long[] { JOB_TILE, level, tx, tz, priority + 4_000_000L, meta.hash });
         }
     }
 
@@ -702,8 +926,15 @@ public final class FreeView {
             int count = 0, yMax = -1;
             long hash = 1125899906842597L;
             int cx0 = tx * chunks, cz0 = tz * chunks;
+            boolean incomplete = false;
             for (int rz = cz0 >> 5; rz <= (cz0 + chunks - 1) >> 5; rz++) {
                 for (int rx = cx0 >> 5; rx <= (cx0 + chunks - 1) >> 5; rx++) {
+                    if (!store.headerKnown(rx, rz)) {
+                        pipeline.wantHeader(rx, rz);
+                        incomplete = true;
+                        pending = true;
+                        continue;
+                    }
                     if (!store.anyInRegion(rx, rz)) {
                         continue;
                     }
@@ -725,6 +956,10 @@ public final class FreeView {
             meta.count = count;
             meta.yMax = yMax;
             meta.hash = hash;
+            meta.incomplete = incomplete;
+            if (incomplete) {
+                meta.checked = Integer.MIN_VALUE;
+            }
         }
         return meta;
     }
@@ -747,7 +982,7 @@ public final class FreeView {
                     if (r++ > MAX_NEAR / 2) {
                         break;
                     }
-                    if (store.time(cx, cz) != 0 && store.top(cx, cz) >= 0) {
+                    if (time(cx, cz) > 0 && store.top(cx, cz) >= 0) {
                         wantNear(f, cx, cz, 8_000_000L + view.distance(cx, cz));
                     }
                 }
@@ -821,7 +1056,7 @@ public final class FreeView {
                     continue;
                 }
                 int cx = pcx + dx, cz = pcz + dz;
-                if (store.time(cx, cz) != 0 && store.top(cx, cz) >= 0) {
+                if (time(cx, cz) > 0 && store.top(cx, cz) >= 0) {
                     wantNear(f, cx, cz, d);
                 }
             }
@@ -861,196 +1096,120 @@ public final class FreeView {
 
     // ---------------------------------------------------------------- the builders
 
-    private static final int JOB_NEAR = 0, JOB_TILE = 1, JOB_COLUMNS = 2;
-    /** Jobs in order of priority, replaced each frame: {kind, level, x, z, priority}. */
-    private final List<long[]> plan = new ArrayList<>();
-    private int planPos;
-    private int planGeneration;
-    private final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
+    private static final int JOB_NEAR = FreePipeline.NEAR, JOB_TILE = FreePipeline.TILE,
+        JOB_COLUMNS = FreePipeline.COLUMNS;
+    /** Built and waiting for the render thread: {job, result}. */
     private final ConcurrentLinkedQueue<Object> results = new ConcurrentLinkedQueue<>();
-    private final List<Thread> workers = new ArrayList<>();
-
-    private static long jobId(long[] job) {
-        return job[0] << 61 | job[1] << 57 | (job[2] & 0xFFFFFFFL) << 28 | job[3] & 0xFFFFFFFL;
-    }
 
     private void setPlan(List<long[]> wanted) {
         wanted.sort((a, b) -> Long.compare(a[4], b[4]));
         if (wanted.size() > 4000) {
             wanted = new ArrayList<>(wanted.subList(0, 4000));
         }
-        synchronized (plan) {
-            plan.clear();
-            plan.addAll(wanted);
-            planPos = 0;
-            planGeneration = generation;
-            plan.notifyAll();
-        }
+        pipeline.setPlan(wanted);
         stats.planned = wanted.size();
     }
 
-    private void startWorkers() {
-        if (!workers.isEmpty()) {
+    // ---------------------------------------------------------------- reading the store without waiting on it
+
+    /**
+     * When the chunk was recorded (0: never), as the store knows it; a region whose chunk list isn't read yet reads
+     * as nothing recorded, and its list is asked for (the render thread reads no file). Render thread.
+     */
+    private long time(int cx, int cz) {
+        long time = store.timeIfKnown(cx, cz);
+        if (time < 0) {
+            pipeline.wantHeader(cx >> 5, cz >> 5);
+            pending = true;
+            return 0;
+        }
+        return time;
+    }
+
+    private boolean anyInRegion(int rx, int rz) {
+        if (!store.headerKnown(rx, rz)) {
+            pipeline.wantHeader(rx, rz);
+            pending = true;
+            return false;
+        }
+        return store.anyInRegion(rx, rz);
+    }
+
+    /** {@link FreeMesher#around} from what is known now. */
+    private long around(int cx, int cz) {
+        long h = 17;
+        h = h * 31 + time(cx - 1, cz);
+        h = h * 31 + time(cx + 1, cz);
+        h = h * 31 + time(cx, cz - 1);
+        h = h * 31 + time(cx, cz + 1);
+        return h;
+    }
+
+    // ---------------------------------------------------------------- the builders' work
+
+    /** Does a job on a builder thread, from the regions unpacked only. */
+    private void run(FreePipeline.Job job, FreePipeline.Worker worker) {
+        int jobGeneration = generation;
+        FreePipeline p = pipeline;
+        if (p == null || p.store != store) {
             return;
         }
-        int count = Math.max(
-            1,
-            Math.min(
-                3,
-                Runtime.getRuntime()
-                    .availableProcessors() - 3));
-        for (int i = 0; i < count; i++) {
-            Thread thread = new Thread(this::work, "WayFarMap 3D builder " + (i + 1));
-            thread.setDaemon(true);
-            thread.setPriority(Thread.MIN_PRIORITY + 1);
-            thread.start();
-            workers.add(thread);
-        }
-        WayFarMap.LOG.info("Free 3D view: {} builder threads", count);
-    }
-
-    private long[] take() throws InterruptedException {
-        synchronized (plan) {
-            while (true) {
-                while (planPos < plan.size()) {
-                    long[] job = plan.get(planPos++);
-                    if (inFlight.add(jobId(job))) {
-                        return new long[] { job[0], job[1], job[2], job[3], planGeneration };
-                    }
-                }
-                plan.wait(250);
+        int x = job.x, z = job.z;
+        if (job.kind == JOB_NEAR) {
+            FreeColumns had = p.columns.get(key(x, z));
+            worker.mesher.makeColumns = had == null || had.time != worker.access.time(x, z);
+            FreeMesher.Result result = worker.mesher.build(x, z);
+            result.generation = jobGeneration;
+            if (result.columns != null) {
+                p.columns.put(key(x, z), result.columns);
             }
-        }
-    }
-
-    private void work() {
-        FreeAccess workerAccess = null;
-        FreeMesher mesher = null;
-        FreeLod lod = new FreeLod();
-        while (true) {
-            long[] job;
-            try {
-                job = take();
-            } catch (InterruptedException e) {
+            results.add(new Object[] { job, result });
+        } else if (job.kind == JOB_TILE) {
+            if (!FreeBlocks.colorsReady()) {
+                throw new FreeAccess.NotReady(x, z);
+            }
+            FreeLod.Result result = worker.lod
+                .build(job.level, x, z, (cx, cz) -> tileColumns(p, worker, cx, cz), job.hash);
+            result.generation = jobGeneration;
+            results.add(new Object[] { job, result });
+        } else {
+            long time = worker.access.time(x, z);
+            if (time <= 0) {
                 return;
             }
-            int jobGeneration = (int) job[4];
-            BlockStore s = store;
-            try {
-                if (s == null || jobGeneration != generation) {
-                    inFlight.remove(jobId(job));
-                    continue;
-                }
-                if (workerAccess == null || workerAccess.store != s) {
-                    workerAccess = new FreeAccess(s);
-                    mesher = new FreeMesher(workerAccess);
-                }
-                workerAccess.forget();
-                int x = (int) job[2], z = (int) job[3];
-                if (job[0] == JOB_NEAR) {
-                    FreeMesher.Result result = mesher.build(x, z);
-                    result.generation = jobGeneration;
-                    if (result.columns != null) {
-                        columns.put(key(x, z), result.columns);
-                    }
-                    results.add(new Object[] { job, result });
-                } else if (job[0] == JOB_TILE) {
-                    if (!FreeBlocks.colorsReady()) {
-                        inFlight.remove(jobId(job));
-                        continue;
-                    }
-                    int level = (int) job[1];
-                    final FreeAccess a = workerAccess;
-                    long hash = tileHash(s, level, x, z);
-                    FreeLod.Result result = lod.build(level, x, z, (cx, cz) -> columnsOf(a, s, cx, cz), hash);
-                    result.generation = jobGeneration;
-                    results.add(new Object[] { job, result });
-                } else {
-                    columnsOf(workerAccess, s, x, z);
-                    inFlight.remove(jobId(job));
-                }
-            } catch (Throwable t) {
-                WayFarMap.LOG.warn("Free 3D view: building {} {} {} failed", job[0], job[2], job[3], t);
-                inFlight.remove(jobId(job));
+            FreeColumns c = p.columns.get(key(x, z));
+            if (c != null && c.time == time) {
+                return;
+            }
+            worker.access.limit(48);
+            ChunkBlocks blocks = worker.access.chunk(x, z);
+            if (blocks != null) {
+                p.columns.put(key(x, z), FreeColumns.build(worker.access, blocks, x, z, time));
             }
         }
     }
 
-    /** A tile's chunk times, as {@link #meta} works them out. Any thread. */
-    private static long tileHash(BlockStore s, int level, int tx, int tz) {
-        int chunks = FreeLod.tileChunks(level);
-        long hash = 1125899906842597L;
-        int cx0 = tx * chunks, cz0 = tz * chunks;
-        for (int rz = cz0 >> 5; rz <= (cz0 + chunks - 1) >> 5; rz++) {
-            for (int rx = cx0 >> 5; rx <= (cx0 + chunks - 1) >> 5; rx++) {
-                if (!s.anyInRegion(rx, rz)) {
-                    continue;
-                }
-                int x0 = Math.max(cx0, rx << 5), x1 = Math.min(cx0 + chunks - 1, (rx << 5) + 31);
-                int z0 = Math.max(cz0, rz << 5), z1 = Math.min(cz0 + chunks - 1, (rz << 5) + 31);
-                for (int cz = z0; cz <= z1; cz++) {
-                    for (int cx = x0; cx <= x1; cx++) {
-                        long time = s.time(cx, cz);
-                        if (time != 0) {
-                            hash = hash * 31 + time * 1000003L + cx * 31L + cz;
-                        }
-                    }
-                }
-            }
+    /**
+     * A chunk's columns for a tile: as made, or made now if its region is unpacked; else the tile is put off (its
+     * builder never reads the store).
+     */
+    private static FreeColumns tileColumns(FreePipeline p, FreePipeline.Worker worker, int cx, int cz) {
+        long time = p.store.timeIfKnown(cx, cz);
+        if (time < 0) {
+            throw new FreeAccess.NotReady(cx, cz);
         }
-        return hash;
-    }
-
-    /** A chunk's columns: kept, or built (on a builder thread). Null if it has no blocks. */
-    private FreeColumns columnsOf(FreeAccess a, BlockStore s, int cx, int cz) {
-        long time = s.time(cx, cz);
         if (time == 0) {
             return null;
         }
-        long k = key(cx, cz);
-        FreeColumns c = columns.get(k);
+        FreeColumns c = p.columns.get(key(cx, cz));
         if (c != null && c.time == time) {
             return c;
         }
-        a.limit(48);
-        ChunkBlocks blocks = a.chunk(cx, cz);
-        if (blocks == null) {
-            return null;
+        c = p.columnsNow(worker, cx, cz);
+        if (c == null) {
+            throw new FreeAccess.NotReady(cx, cz);
         }
-        c = FreeColumns.build(a, blocks, cx, cz, time);
-        columns.put(k, c);
         return c;
-    }
-
-    /** The chunks' columns kept, the least recently used dropped past the budget. Any thread. */
-    private static final class ColumnsCache {
-
-        private final LinkedHashMap<Long, FreeColumns> map = new LinkedHashMap<>(1024, 0.75f, true);
-        private long bytes;
-
-        synchronized FreeColumns get(long key) {
-            return map.get(key);
-        }
-
-        synchronized void put(long key, FreeColumns c) {
-            FreeColumns old = map.put(key, c);
-            if (old != null) {
-                bytes -= old.bytes();
-            }
-            bytes += c.bytes();
-            Iterator<FreeColumns> it = map.values()
-                .iterator();
-            while (bytes > COLUMNS_BYTES && it.hasNext()) {
-                bytes -= it.next()
-                    .bytes();
-                it.remove();
-            }
-        }
-
-        synchronized void clear() {
-            map.clear();
-            bytes = 0;
-        }
     }
 
     // ---------------------------------------------------------------- handing drawings to the graphics card
@@ -1069,8 +1228,10 @@ public final class FreeView {
             if (done == null) {
                 break;
             }
-            long[] job = (long[]) done[0];
-            inFlight.remove(jobId(job));
+            FreePipeline.Job job = (FreePipeline.Job) done[0];
+            if (pipeline != null) {
+                pipeline.done(job.id);
+            }
             if (done[1] instanceof FreeMesher.Result) {
                 FreeMesher.Result r = (FreeMesher.Result) done[1];
                 if (r.generation == generation) {
@@ -1103,6 +1264,7 @@ public final class FreeView {
         build.translucent = compile(r.translucent, FreeMesher.INTS, true);
         build.bytes = (r.opaque.length + r.translucent.length) * 4L + 256;
         build.specials = r.specials;
+        build.around3 = r.specials.length == 0 ? null : r.around3;
         near.pending = build;
         near.lastFrame = Math.max(near.lastFrame, frame - 1);
         if (r.specials.length == 0) {
@@ -1213,6 +1375,24 @@ public final class FreeView {
     /** The blocks the game draws in its own ways, drawn by its renderers (render thread). */
     private void buildSpecials(Near near) {
         Build build = near.pending;
+        // Read from the chunks the drawing was made from: nothing read from the store here.
+        FreeAccess saved = access;
+        FreeAccess own = new FreeAccess(store, pipeline.inMemory, false);
+        if (build.around3 != null) {
+            for (int i = 0; i < 9; i++) {
+                own.preset(near.cx + i % 3 - 1, near.cz + i / 3 - 1, build.around3[i]);
+            }
+        }
+        access = own;
+        try {
+            buildSpecials(near, build);
+        } finally {
+            access = saved;
+            build.around3 = null;
+        }
+    }
+
+    private void buildSpecials(Near near, Build build) {
         int lists = GL11.glGenLists(2);
         if (lists <= 0) {
             finish(near, -1, false, false);
@@ -1634,7 +1814,7 @@ public final class FreeView {
         /** Whether the chunk's runs are on the card as they are now (made now when {@code late} is false). */
         private boolean chunk(int cx, int cz, boolean late) {
             long k = key(cx, cz);
-            long time = store.time(cx, cz);
+            long time = time(cx, cz);
             Slot slot = chunkSlots.get(k);
             if (slot != null) {
                 slot.lastFrame = frame;
@@ -1642,7 +1822,7 @@ public final class FreeView {
                     return true;
                 }
             }
-            FreeColumns c = columns.get(k);
+            FreeColumns c = pipeline.columns.get(k);
             if (c == null || c.time != time) {
                 askColumns(cx, cz);
                 return slot != null && slot.time != Long.MIN_VALUE;
@@ -1681,11 +1861,11 @@ public final class FreeView {
             for (int j = 0; j < chunks; j++) {
                 for (int i = 0; i < chunks; i++) {
                     int cx = tile.tx * chunks + i, cz = tile.tz * chunks + j;
-                    long time = store.time(cx, cz);
+                    long time = time(cx, cz);
                     if (time == 0) {
                         continue;
                     }
-                    FreeColumns c = columns.get(key(cx, cz));
+                    FreeColumns c = pipeline.columns.get(key(cx, cz));
                     if (c == null) {
                         askColumns(cx, cz);
                         complete = false;
@@ -2131,7 +2311,7 @@ public final class FreeView {
         int side = 1;
         access.limit(64);
         for (int i = 0; i < 8000 && by >= 0; i++) {
-            if (by <= 255 && store.time(bx >> 4, bz >> 4) != 0) {
+            if (by <= 255 && store.timeIfKnown(bx >> 4, bz >> 4) > 0) {
                 int cell = access.cell(bx, by, bz);
                 if (cell == FreeAccess.BELOW) {
                     return new int[] { bx, by, bz, side };
@@ -2200,9 +2380,7 @@ public final class FreeView {
 
     /** Builder jobs waiting or running, and results not handed over yet. */
     public int backlog() {
-        synchronized (plan) {
-            return plan.size() - planPos + inFlight.size();
-        }
+        return pipeline == null ? 0 : pipeline.backlog();
     }
 
     /** Whether the frame drew everything as it should be (nothing standing in, nothing missing). */

@@ -549,6 +549,12 @@ wayfarmap.gui.waypoints_hidden=路径点已隐藏（按 H 显示）
 wayfarmap.gui.iso_not_recording=方块记录已关闭：新地点不会出现在 3D 地图上（画质下方的 REC 开关或设置）
 wayfarmap.option.map.isoCaptureMs=区块复制时间，每刻毫秒数
 wayfarmap.option.map.isoCaptureMs.desc=每个游戏刻用于将已加载区块中的方块复制到 3D 地图的时间。数值越高，新区块越快显示在地图上，但飞越新区域时可能降低帧率。
+wayfarmap.option.map.isoWorkers=3D 地图构建线程
+wayfarmap.option.map.isoWorkers.desc=构建 3D 地图几何体的线程数；0 = 处理器核心数减二。下次在世界中打开地图时生效。
+wayfarmap.option.map.isoRegionsMax=内存中的 3D 地图区域
+wayfarmap.option.map.isoRegionsMax.desc=同时保持解压的区域（32×32 区块）最多数量；0 = 24。至少为 4。
+wayfarmap.option.map.isoRegionMemoryMb=3D 地图区域内存（MB）
+wayfarmap.option.map.isoRegionMemoryMb.desc=解压区域所用内存；0 = 游戏内存的六分之一（256 MB 至 2 GB）。完整保存到基岩的区域最多可占 256 MB。
 wayfarmap.option.logs.log3d=3D 地图日志
 wayfarmap.option.logs.log3d.desc=记录区块如何进入 3D 地图的详细日志（.minecraft/wayfarmap/logs/3d-*.log），用于查找某些区块加载缓慢的原因。进入世界后生效。
 wayfarmap.option.logs.log2d=平面地图日志

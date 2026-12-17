@@ -220,6 +220,12 @@ public class Config {
     public static boolean isoSmooth = true;
     /** Milliseconds per game tick spent copying chunks' blocks for the 3D map. */
     public static int isoCaptureMs = 5;
+    /** Threads building the 3D map's drawings; 0: all cores but two. */
+    public static int isoWorkers = 0;
+    /** Regions (32x32 chunks) of the 3D map unpacked in memory at once at most; 0: 24. */
+    public static int isoRegionsMax = 0;
+    /** Memory for the 3D map's unpacked regions, in MB; 0: a sixth of the game's memory (256 MB to 2 GB). */
+    public static int isoRegionMemoryMb = 0;
     /** Keep the blocks of explored chunks, which the 3D map is drawn from. */
     public static boolean record3d = false;
     /** Keep every block of a chunk down to the bottom of the world, so the 3D map's cut shows caves and ores. */
@@ -1153,6 +1159,38 @@ public class Config {
             1,
             () -> isoCaptureMs,
             v -> isoCaptureMs = v);
+        integer(
+            c,
+            "isoWorkers",
+            "Threads building the 3D map's drawings from the unpacked blocks; 0 = all processor cores but two. "
+                + "Takes effect when the map is next opened in a world.",
+            0,
+            0,
+            32,
+            1,
+            () -> isoWorkers,
+            v -> isoWorkers = v);
+        integer(
+            c,
+            "isoRegionsMax",
+            "Regions (32x32 chunks) of the 3D map kept unpacked in memory at once at most; 0 = 24. At least 4.",
+            0,
+            0,
+            256,
+            1,
+            () -> isoRegionsMax,
+            v -> isoRegionsMax = v);
+        integer(
+            c,
+            "isoRegionMemoryMb",
+            "Memory for the 3D map's unpacked regions, in MB; 0 = a sixth of the game's memory (256 MB to 2 GB). "
+                + "A region kept whole down to bedrock can take up to 256 MB.",
+            0,
+            0,
+            8192,
+            64,
+            () -> isoRegionMemoryMb,
+            v -> isoRegionMemoryMb = v);
         tab(TAB_MOD_LAYERS);
         group("oreVeins");
         parent(null);

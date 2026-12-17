@@ -71,12 +71,16 @@ final class FreeMesher {
         /** Blocks for the game's renderers: x | z << 4 | y << 8 (from the chunk's corner). */
         int[] specials;
         FreeColumns columns;
+        /** The chunk and the ones around it as built from (x + 1 + (z + 1) * 3), for the game's renderers. */
+        ChunkBlocks[] around3 = new ChunkBlocks[9];
         int generation;
     }
 
     private final FreeAccess access;
     private final Ints opaque = new Ints(), translucent = new Ints(), specials = new Ints();
     private int ox, oz;
+    /** Whether {@link #build} makes the chunk's columns too (not if they are made already as they are). */
+    boolean makeColumns = true;
 
     FreeMesher(FreeAccess access) {
         this.access = access;
@@ -90,6 +94,16 @@ final class FreeMesher {
     static int light(float block, float sky) {
         int s = Math.round(block * 16), t = Math.round(sky * 16);
         return LITTLE ? (s & 0xFFFF) | t << 16 : s << 16 | (t & 0xFFFF);
+    }
+
+    /** Times of the chunks next to it, as the access reads them (strict: all known). */
+    static long around(FreeAccess access, int cx, int cz) {
+        long h = 17;
+        h = h * 31 + access.time(cx - 1, cz);
+        h = h * 31 + access.time(cx + 1, cz);
+        h = h * 31 + access.time(cx, cz - 1);
+        h = h * 31 + access.time(cx, cz + 1);
+        return h;
     }
 
     /** Times of the chunks next to it: the drawing depends on them (which sides show, light). */
@@ -106,10 +120,15 @@ final class FreeMesher {
         Result result = new Result();
         result.cx = cx;
         result.cz = cz;
-        result.time = access.store.time(cx, cz);
-        result.around = around(access.store, cx, cz);
+        result.time = access.time(cx, cz);
+        result.around = around(access, cx, cz);
         access.limit(48);
         ChunkBlocks blocks = access.chunk(cx, cz);
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                result.around3[(dz + 1) * 3 + dx + 1] = dx == 0 && dz == 0 ? blocks : access.chunk(cx + dx, cz + dz);
+            }
+        }
         opaque.clear();
         translucent.clear();
         specials.clear();
@@ -144,7 +163,9 @@ final class FreeMesher {
                 }
             }
             edgeWalls(blocks, cx, cz);
-            result.columns = FreeColumns.build(access, blocks, cx, cz, result.time);
+            if (makeColumns) {
+                result.columns = FreeColumns.build(access, blocks, cx, cz, result.time);
+            }
         }
         result.opaque = opaque.copy();
         result.translucent = translucent.copy();
