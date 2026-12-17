@@ -1,0 +1,311 @@
+package WayFarMap.client.map.iso;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
+import java.util.Arrays;
+import java.util.concurrent.ConcurrentHashMap;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockLiquid;
+import net.minecraft.block.BlockSlab;
+import net.minecraft.block.BlockSnow;
+import net.minecraft.block.material.Material;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.init.Blocks;
+import net.minecraft.util.IIcon;
+import net.minecraftforge.fluids.IFluidBlock;
+
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+
+import WayFarMap.WayFarMap;
+
+/**
+ * What the free 3D view knows of block kinds: how each is drawn up close (by the view's own builders off the render
+ * thread, or by the game's block renderers on it), how it shows from afar and in the cut, and the average colors of
+ * its textures. Shared by all threads; read-only once worked out.
+ */
+final class FreeBlocks {
+
+    private FreeBlocks() {}
+
+    // ---------------------------------------------------------------- how a block is drawn up close
+
+    /** Nothing to draw (air, invisible blocks). */
+    static final int DRAW_NONE = 0;
+    /** A cube, drawn by the view's builders: stone, ores, logs, leaves, glass. */
+    static final int DRAW_CUBE = 1;
+    /** Water and lava. */
+    static final int DRAW_LIQUID = 2;
+    /** A snow layer. */
+    static final int DRAW_SNOW = 3;
+    /** Anything else: drawn by the game's renderer for it, on the render thread. */
+    static final int DRAW_SPECIAL = 4;
+
+    // ---------------------------------------------------------------- how a block shows from afar and in the cut
+
+    /** Not seen from afar: plants, torches, rails. */
+    static final int LOOK_NONE = 0;
+    /** Solid, hides what is behind it and keeps the sky light out. */
+    static final int LOOK_OPAQUE = 1;
+    /** Solid with holes or see-through: leaves, glass, ice. */
+    static final int LOOK_CUTOUT = 2;
+    /** Water: see-through, drawn last. */
+    static final int LOOK_WATER = 3;
+
+    private static final int IDS = 1 << 16;
+    /** Per block key (id | meta << 16), 0 until worked out, else 1 + draw | look << 4 | opaque << 8. */
+    private static final ConcurrentHashMap<Integer, Integer> KINDS = new ConcurrentHashMap<>();
+    /** Fast path for the usual ids: same, by id * 16 + meta. */
+    private static final byte[] FAST_DRAW = new byte[4096 * 16];
+    private static final byte[] FAST_LOOK = new byte[4096 * 16];
+    private static final byte[] FAST_OPAQUE = new byte[4096 * 16];
+
+    /** Key of a cell's block: id | meta << 16. */
+    static int key(int cell) {
+        return cell & 0xFFFFF;
+    }
+
+    static int draw(int key) {
+        return kind(key) & 15;
+    }
+
+    static int look(int key) {
+        return kind(key) >> 4 & 15;
+    }
+
+    /** Whether the block is a whole opaque cube (hides the sides of those next to it). */
+    static boolean opaque(int key) {
+        return (kind(key) >> 8 & 1) != 0;
+    }
+
+    private static int kind(int key) {
+        int id = key & 0xFFFF, meta = key >>> 16 & 15;
+        if (id < 4096) {
+            int i = id << 4 | meta;
+            int d = FAST_DRAW[i];
+            if (d != 0) {
+                return (d - 1) | (FAST_LOOK[i] << 4) | (FAST_OPAQUE[i] << 8);
+            }
+            int k = work(id, meta);
+            FAST_LOOK[i] = (byte) (k >> 4 & 15);
+            FAST_OPAQUE[i] = (byte) (k >> 8 & 1);
+            FAST_DRAW[i] = (byte) ((k & 15) + 1);
+            return k;
+        }
+        Integer known = KINDS.get(key);
+        if (known != null) {
+            return known;
+        }
+        int k = work(id, meta);
+        KINDS.put(key, k);
+        return k;
+    }
+
+    /** Works out a block's kinds (any thread: only reads the block's constant properties). */
+    private static int work(int id, int meta) {
+        Block block = id == 0 ? null : Block.getBlockById(id);
+        if (block == null || block == Blocks.air) {
+            return DRAW_NONE | LOOK_NONE << 4;
+        }
+        int draw, look;
+        boolean opaque = false;
+        try {
+            Material material = block.getMaterial();
+            int type = block.getRenderType();
+            opaque = block.isOpaqueCube();
+            boolean full = block.getBlockBoundsMinX() == 0 && block.getBlockBoundsMinY() == 0
+                && block.getBlockBoundsMinZ() == 0
+                && block.getBlockBoundsMaxX() == 1
+                && block.getBlockBoundsMaxY() == 1
+                && block.getBlockBoundsMaxZ() == 1;
+            if (block instanceof BlockLiquid) {
+                draw = DRAW_LIQUID;
+                look = block.getRenderBlockPass() == 1 || material == Material.water ? LOOK_WATER : LOOK_OPAQUE;
+            } else if (block instanceof IFluidBlock || material.isLiquid()) {
+                draw = DRAW_SPECIAL;
+                look = block.getRenderBlockPass() == 1 ? LOOK_WATER : LOOK_OPAQUE;
+            } else if (block == Blocks.snow_layer || block instanceof BlockSnow) {
+                draw = block == Blocks.snow_layer ? DRAW_SNOW : DRAW_SPECIAL;
+                look = LOOK_OPAQUE;
+            } else if ((type == 0 || type == 31 || type == 39) && (full || opaque)) {
+                draw = DRAW_CUBE;
+                look = opaque ? LOOK_OPAQUE : LOOK_CUTOUT;
+            } else if (type < 0 && !block.hasTileEntity(meta)) {
+                draw = DRAW_NONE;
+                look = LOOK_NONE;
+            } else {
+                draw = DRAW_SPECIAL;
+                if (block instanceof BlockSlab || material == Material.craftedSnow) {
+                    look = LOOK_OPAQUE;
+                } else if (!material.isSolid() || type == 1 || type == 6 || type == 8 || type == 9 || type == 20) {
+                    look = LOOK_NONE;
+                } else {
+                    look = LOOK_OPAQUE;
+                }
+            }
+        } catch (Throwable t) {
+            draw = DRAW_SPECIAL;
+            look = LOOK_OPAQUE;
+        }
+        return draw | look << 4 | (opaque ? 1 : 0) << 8;
+    }
+
+    /** Forgets what was worked out (blocks may change with resource packs, not usually). */
+    static void clear() {
+        KINDS.clear();
+        Arrays.fill(FAST_DRAW, (byte) 0);
+    }
+
+    // ---------------------------------------------------------------- icons
+
+    /** A block's icon for a side by its metadata, null if it has none. Any thread. */
+    static IIcon icon(int key, int side) {
+        try {
+            Block block = Block.getBlockById(key & 0xFFFF);
+            return block == null ? null : block.getIcon(side, key >>> 16 & 15);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------- average colors of icons
+
+    /**
+     * The block texture atlas, reduced so that a 16x16 icon is a few pixels: icons' average colors are worked out from
+     * it on any thread. Read from the graphics card on the render thread ({@link #prepareColors}).
+     */
+    private static volatile int[] atlas;
+    private static volatile int atlasWidth, atlasHeight, atlasShift;
+    private static final ConcurrentHashMap<IIcon, Integer> AVERAGES = new ConcurrentHashMap<>();
+
+    static boolean colorsReady() {
+        return atlas != null;
+    }
+
+    static void clearColors() {
+        atlas = null;
+        AVERAGES.clear();
+    }
+
+    /** Reads the block atlas for average colors, once. Render thread. */
+    static void prepareColors() {
+        if (atlas != null) {
+            return;
+        }
+        int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        try {
+            Minecraft.getMinecraft()
+                .getTextureManager()
+                .bindTexture(TextureMap.locationBlocksTexture);
+            int width0 = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+            int height0 = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+            if (width0 <= 0 || height0 <= 0) {
+                return;
+            }
+            // The level where an icon of 16 pixels is 4 (or the most reduced one there is).
+            int level = 0;
+            for (int l = 1; l <= 2; l++) {
+                if (GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, l, GL11.GL_TEXTURE_WIDTH) > 0) {
+                    level = l;
+                }
+            }
+            int width = Math.max(1, width0 >> level), height = Math.max(1, height0 >> level);
+            int[] pixels;
+            if ((long) width * height <= 16L << 20) {
+                ByteBuffer buffer = BufferUtils.createByteBuffer(width * height * 4);
+                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, level, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
+                IntBuffer ints = buffer.order(ByteOrder.nativeOrder())
+                    .asIntBuffer();
+                pixels = new int[width * height];
+                ints.get(pixels);
+            } else {
+                // Far too big to read whole: grey, the view still works.
+                width = 1;
+                height = 1;
+                level = 31;
+                pixels = new int[] { 0xFF808080 };
+            }
+            atlasWidth = width;
+            atlasHeight = height;
+            atlasShift = level;
+            atlas = pixels;
+            WayFarMap.LOG
+                .info("Free 3D view: block atlas {}x{} read at level {} for colors from afar", width0, height0, level);
+        } catch (Throwable t) {
+            WayFarMap.LOG.warn("Free 3D view: could not read the block atlas", t);
+            atlasWidth = 1;
+            atlasHeight = 1;
+            atlasShift = 31;
+            atlas = new int[] { 0xFF808080 };
+        } finally {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
+        }
+    }
+
+    /** Average color (ARGB, alpha the share of pixels that show) of an icon; grey if not known. Any thread. */
+    static int average(IIcon icon) {
+        if (icon == null) {
+            return 0;
+        }
+        Integer known = AVERAGES.get(icon);
+        if (known != null) {
+            return known;
+        }
+        int value = 0xFF808080;
+        int[] pixels = atlas;
+        if (pixels != null && icon instanceof TextureAtlasSprite && atlasShift < 31) {
+            TextureAtlasSprite sprite = (TextureAtlasSprite) icon;
+            int x0 = sprite.getOriginX() >> atlasShift, y0 = sprite.getOriginY() >> atlasShift;
+            int x1 = Math.max(x0 + 1, (sprite.getOriginX() + sprite.getIconWidth()) >> atlasShift);
+            int y1 = Math.max(y0 + 1, (sprite.getOriginY() + sprite.getIconHeight()) >> atlasShift);
+            long r = 0, g = 0, b = 0, a = 0;
+            int n = 0;
+            for (int y = Math.max(0, y0); y < Math.min(atlasHeight, y1); y++) {
+                for (int x = Math.max(0, x0); x < Math.min(atlasWidth, x1); x++) {
+                    int p = pixels[y * atlasWidth + x];
+                    int alpha = p >>> 24;
+                    r += (p >> 16 & 255) * alpha;
+                    g += (p >> 8 & 255) * alpha;
+                    b += (p & 255) * alpha;
+                    a += alpha;
+                    n++;
+                }
+            }
+            if (a > 0) {
+                value = (int) Math.min(255, a / Math.max(1, n)) << 24 | (int) (r / a) << 16
+                    | (int) (g / a) << 8
+                    | (int) (b / a);
+            }
+        } else if (pixels != null) {
+            value = pixels[0];
+        }
+        AVERAGES.put(icon, value);
+        return value;
+    }
+
+    /** {@code color} (RGB) tinted by {@code tint} (RGB). */
+    static int tint(int color, int tint) {
+        int r = (color >> 16 & 255) * (tint >> 16 & 255) / 255;
+        int g = (color >> 8 & 255) * (tint >> 8 & 255) / 255;
+        int b = (color & 255) * (tint & 255) / 255;
+        return r << 16 | g << 8 | b;
+    }
+
+    static short to565(int rgb) {
+        return (short) ((rgb >> 19 & 31) << 11 | (rgb >> 10 & 63) << 5 | (rgb >> 3 & 31));
+    }
+
+    static int from565(short v) {
+        int r = v >> 11 & 31, g = v >> 5 & 63, b = v & 31;
+        return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+    }
+
+    static int ids() {
+        return IDS;
+    }
+}

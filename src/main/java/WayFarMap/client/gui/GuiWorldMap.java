@@ -1002,15 +1002,75 @@ public class GuiWorldMap extends ScaledScreen {
         return isoShown() && (isoFree() || isoCut != FreeView.NO_CUT);
     }
 
-    /** Zoomed out further, the 3D map is drawn from its tiles (when not turned or cut): a chunk is a few pixels. */
-    private static final double LIVE_MIN_SCALE = 0.5;
-
     /**
-     * Whether the 3D map is drawn from the recorded blocks, not its tiles: always but zoomed far out, so turning,
-     * going back to a view (R) and cutting never change how it looks, and nothing waits for tiles.
+     * Whether the 3D map is drawn from the recorded blocks, not its tiles: at every zoom while blocks are recorded,
+     * so turning, going back to a view (R), zooming and cutting never change how it looks.
      */
     private boolean isoDrawnLive() {
-        return isoLive() || isoShown() && Config.record3d && scale >= LIVE_MIN_SCALE;
+        return isoLive() || isoShown() && Config.record3d;
+    }
+
+    /** The scripted run over the 3D map, while one goes ({@link IsoBench}). */
+    private IsoBench bench;
+
+    private IsoBench.Camera benchCamera() {
+        syncIsoAngles();
+        followPaused = true;
+        return new IsoBench.Camera() {
+
+            @Override
+            public double yaw() {
+                return isoYaw;
+            }
+
+            @Override
+            public double standardYaw() {
+                return GuiWorldMap.standardYaw(Config.isoRotation);
+            }
+
+            @Override
+            public void set(double yaw, double pitch, double scale, double x, double z, int cut) {
+                isoYaw = yaw;
+                isoPitch = pitch;
+                GuiWorldMap.this.scale = scale;
+                zooming = false;
+                glideYaw = Double.NaN;
+                followPaused = true;
+                centerX = x;
+                centerZ = z;
+                isoCut = cut;
+            }
+
+            @Override
+            public double scale() {
+                return scale;
+            }
+
+            @Override
+            public double centerX() {
+                return centerX;
+            }
+
+            @Override
+            public double centerZ() {
+                return centerZ;
+            }
+
+            @Override
+            public double groundY() {
+                return middlePoint()[1];
+            }
+
+            @Override
+            public void pressR() {
+                glideToStandard();
+            }
+
+            @Override
+            public boolean gliding() {
+                return !Double.isNaN(glideYaw);
+            }
+        };
     }
 
     /** Turns the cut on (at the block in the middle of the screen, which is taken away) or off. */
@@ -1829,6 +1889,9 @@ public class GuiWorldMap extends ScaledScreen {
         updateLayerButtons();
 
         updateView(partialTicks);
+        if (bench != null) {
+            bench.beforeFrame();
+        }
         MapDrawer.clearHoveredItem();
         // The dimension shown: the player's, or another one picked from the title.
         int dimensionId = viewDimension();
@@ -1840,6 +1903,12 @@ public class GuiWorldMap extends ScaledScreen {
         if (live) {
             // The recorded blocks drawn live: at any angle, cut, and the same at the four views.
             FreeView.INSTANCE.draw(dimensionId, isoProjection(), centerX, centerZ, scale, width, height, isoCut);
+            if (bench != null) {
+                bench.afterMap();
+                if (bench.done()) {
+                    bench = null;
+                }
+            }
         } else if (iso) {
             // 3D: the terrain; the mobs and the player come below. The mod layers and the grid are flat only.
             IsoMap.INSTANCE.draw(
@@ -1853,10 +1922,6 @@ public class GuiWorldMap extends ScaledScreen {
                 0,
                 width,
                 height);
-            // The blocks drawn ahead for the free camera, so it turns at once.
-            if (Config.record3d) {
-                FreeView.INSTANCE.prepare(dimensionId, isoProjection(), centerX, centerZ, scale, width, height);
-            }
         } else {
             drawFlatLayers(dimension, dimensionId, otherDimension, mouseX, mouseY, partialTicks);
         }
@@ -4536,6 +4601,10 @@ public class GuiWorldMap extends ScaledScreen {
             if (isoFree()) {
                 glideToStandard();
             }
+            return;
+        }
+        if (IsoBench.ENABLED && isoShown() && keyCode == Keyboard.KEY_F9) {
+            bench = bench == null ? new IsoBench(benchCamera(), mc.mcDataDir) : null;
             return;
         }
         if (isoShown() && keyCode == Keyboard.KEY_N) {

@@ -1,0 +1,251 @@
+package WayFarMap.client.map.iso;
+
+import java.util.Arrays;
+import java.util.concurrent.ConcurrentHashMap;
+
+import net.minecraft.block.Block;
+import net.minecraft.util.IIcon;
+
+/**
+ * A chunk's columns as the free 3D view sees them from afar and in the cut: from the top down, runs of the same block
+ * (blocks seen from afar only, {@link FreeBlocks#look}), down to the bottom of the world (the ground under what is kept
+ * is one run). A few kilobytes per chunk instead of the chunk's blocks: the view from afar and the lid of the cut are
+ * made from these, at once, for any height. Immutable; built off the render thread.
+ */
+final class FreeColumns {
+
+    /** When the chunk was recorded ({@link BlockStore#time}). */
+    final long time;
+    /** Lowest and highest height kept of the chunk, as recorded. */
+    final int yMin, yMax;
+    /** Where each column's runs start ({@code z * 16 + x}), and the end. */
+    final short[] start;
+    /** Per run: top << 24 | bottom << 16 | palette index. */
+    final int[] runs;
+    /** Per run: the tint of its blocks (RGB 565). */
+    final short[] tints;
+    /** Per run as the cut's lid keeps it (top, bottom, material): made on the render thread when first needed. */
+    int[] lid;
+
+    private FreeColumns(long time, int yMin, int yMax, short[] start, int[] runs, short[] tints) {
+        this.time = time;
+        this.yMin = yMin;
+        this.yMax = yMax;
+        this.start = start;
+        this.runs = runs;
+        this.tints = tints;
+    }
+
+    static int top(int run) {
+        return run >>> 24;
+    }
+
+    static int bottom(int run) {
+        return run >>> 16 & 255;
+    }
+
+    static int index(int run) {
+        return run & 0xFFFF;
+    }
+
+    long bytes() {
+        return 64 + start.length * 2L + runs.length * 6L;
+    }
+
+    /** The run of the column holding height y, -1 if none. */
+    int at(int column, int y) {
+        for (int r = start[column]; r < start[column + 1]; r++) {
+            int run = runs[r];
+            if (bottom(run) <= y) {
+                return top(run) >= y ? r : -1;
+            }
+        }
+        return -1;
+    }
+
+    /** Highest block of the column (any kind seen from afar), -1 if none. */
+    int highest(int column) {
+        return start[column] == start[column + 1] ? -1 : top(runs[start[column]]);
+    }
+
+    // ---------------------------------------------------------------- building
+
+    /** Builds a chunk's columns from its blocks. Any thread, with that thread's access. */
+    static FreeColumns build(FreeAccess access, ChunkBlocks blocks, int cx, int cz, long time) {
+        short[] start = new short[257];
+        int capacity = 1024, count = 0;
+        int[] runs = new int[capacity];
+        short[] tints = new short[capacity];
+        int ox = cx << 4, oz = cz << 4;
+        for (int column = 0; column < 256; column++) {
+            start[column] = (short) count;
+            int x = column & 15, z = column >> 4;
+            int runIndex = -1, runTop = -1, runTint = 0;
+            for (int y = blocks.yMax; y >= blocks.yMin; y--) {
+                int key = FreeBlocks.key(blocks.cell(x, y, z));
+                if (FreeBlocks.look(key) == FreeBlocks.LOOK_NONE) {
+                    if (runIndex >= 0) {
+                        if (count == runs.length) {
+                            runs = Arrays.copyOf(runs, count * 2);
+                            tints = Arrays.copyOf(tints, count * 2);
+                        }
+                        runs[count] = runTop << 24 | (y + 1) << 16 | runIndex;
+                        tints[count++] = (short) runTint;
+                        runIndex = -1;
+                    }
+                    continue;
+                }
+                int index = Palette.index(key);
+                if (index == runIndex) {
+                    continue;
+                }
+                if (runIndex >= 0) {
+                    if (count == runs.length) {
+                        runs = Arrays.copyOf(runs, count * 2);
+                        tints = Arrays.copyOf(tints, count * 2);
+                    }
+                    runs[count] = runTop << 24 | (y + 1) << 16 | runIndex;
+                    tints[count++] = (short) runTint;
+                }
+                runIndex = index;
+                runTop = y;
+                runTint = FreeBlocks.to565(tint(access, key, ox + x, y, oz + z));
+            }
+            // The ground under what is kept: one run down to the bottom.
+            int filler = blocks.yMin > 0 ? Palette.index(FreeAccess.filler(blocks, x, z)) : -1;
+            if (runIndex >= 0 && runIndex == filler) {
+                runIndex = filler;
+                // The run goes on down.
+                if (count == runs.length) {
+                    runs = Arrays.copyOf(runs, count * 2);
+                    tints = Arrays.copyOf(tints, count * 2);
+                }
+                runs[count] = runTop << 24 | runIndex;
+                tints[count++] = (short) runTint;
+                continue;
+            }
+            if (runIndex >= 0) {
+                if (count + 1 >= runs.length) {
+                    runs = Arrays.copyOf(runs, count * 2 + 2);
+                    tints = Arrays.copyOf(tints, count * 2 + 2);
+                }
+                runs[count] = runTop << 24 | blocks.yMin << 16 | runIndex;
+                tints[count++] = (short) runTint;
+            }
+            if (filler >= 0) {
+                if (count == runs.length) {
+                    runs = Arrays.copyOf(runs, count * 2);
+                    tints = Arrays.copyOf(tints, count * 2);
+                }
+                runs[count] = (blocks.yMin - 1) << 24 | filler;
+                tints[count++] = (short) 0xFFFF;
+            }
+        }
+        start[256] = (short) count;
+        return new FreeColumns(
+            time,
+            blocks.yMin,
+            blocks.yMax,
+            start,
+            Arrays.copyOf(runs, count),
+            Arrays.copyOf(tints, count));
+    }
+
+    /** The color a block is tinted with where it is (grass, leaves, water by the biome). */
+    private static int tint(FreeAccess access, int key, int x, int y, int z) {
+        try {
+            Block block = Block.getBlockById(key & 0xFFFF);
+            return block == null ? 0xFFFFFF : block.colorMultiplier(access, x, y, z) & 0xFFFFFF;
+        } catch (Throwable t) {
+            return 0xFFFFFF;
+        }
+    }
+
+    // ---------------------------------------------------------------- the blocks in runs
+
+    /** The blocks found in runs, by index: all threads share it; indices stay as long as the game runs. */
+    static final class Palette {
+
+        private static final ConcurrentHashMap<Integer, Integer> INDICES = new ConcurrentHashMap<>();
+        private static int[] keys = new int[256];
+        private static int size;
+        /** Per index, worked out on first use: average colors of the top and of the sides (ARGB), 0 if not yet. */
+        private static int[] tops = new int[256], sides = new int[256];
+
+        private Palette() {}
+
+        static int index(int key) {
+            Integer index = INDICES.get(key);
+            if (index != null) {
+                return index;
+            }
+            synchronized (Palette.class) {
+                index = INDICES.get(key);
+                if (index != null) {
+                    return index;
+                }
+                if (size >= 0xFFFF) {
+                    return 0;
+                }
+                if (size == keys.length) {
+                    keys = Arrays.copyOf(keys, size * 2);
+                    tops = Arrays.copyOf(tops, size * 2);
+                    sides = Arrays.copyOf(sides, size * 2);
+                }
+                keys[size] = key;
+                INDICES.put(key, size);
+                return size++;
+            }
+        }
+
+        static synchronized int key(int index) {
+            return index < size ? keys[index] : 0;
+        }
+
+        /** Average color of the block's top (ARGB). Any thread, once the atlas colors are ready. */
+        static int top(int index) {
+            int value;
+            synchronized (Palette.class) {
+                value = index < size ? tops[index] : 0;
+            }
+            if (value == 0) {
+                value = work(index, 1);
+                synchronized (Palette.class) {
+                    if (index < size) {
+                        tops[index] = value;
+                    }
+                }
+            }
+            return value;
+        }
+
+        /** Average color of the block's sides (ARGB). */
+        static int side(int index) {
+            int value;
+            synchronized (Palette.class) {
+                value = index < size ? sides[index] : 0;
+            }
+            if (value == 0) {
+                value = work(index, 2);
+                synchronized (Palette.class) {
+                    if (index < size) {
+                        sides[index] = value;
+                    }
+                }
+            }
+            return value;
+        }
+
+        private static int work(int index, int side) {
+            IIcon icon = FreeBlocks.icon(key(index), side);
+            int value = FreeBlocks.average(icon);
+            return value == 0 ? 0x01808080 : value;
+        }
+
+        /** Colors are worked out again (the atlas changed). */
+        static synchronized void clearColors() {
+            Arrays.fill(tops, 0);
+            Arrays.fill(sides, 0);
+        }
+    }
+}

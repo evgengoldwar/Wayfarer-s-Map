@@ -1,0 +1,504 @@
+package WayFarMap.client.map.iso;
+
+import java.nio.ByteOrder;
+import java.util.Arrays;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockGrass;
+import net.minecraft.block.BlockLiquid;
+import net.minecraft.client.renderer.RenderBlocks;
+import net.minecraft.init.Blocks;
+import net.minecraft.util.IIcon;
+
+/**
+ * Builds the free 3D view's drawing of a chunk up close, off the render thread: its cubes (stone, ores, logs, leaves,
+ * glass), water and snow layers, with the game's smooth light and shading of corners, into vertex arrays the render
+ * thread only hands to the graphics card. Blocks the game draws in its own ways (plants, torches, stairs, machines)
+ * are listed for the render thread to draw with the game's renderers.
+ * <p>
+ * A vertex is {@link #INTS} ints: x, y, z, u, v (floats), color (RGBA bytes), light (block, sky: shorts as the game's
+ * light map coordinates). Positions are in blocks from the chunk's corner (x, z), heights as in the world.
+ */
+final class FreeMesher {
+
+    static final int INTS = 7;
+    static final boolean LITTLE = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
+    /** Shading of the sides by their direction, as the game's: bottom, top, north, south, west, east. */
+    static final float[] SHADE = { 0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f };
+    static final int[][] NEXT = { { 0, -1, 0 }, { 0, 1, 0 }, { 0, 0, -1 }, { 0, 0, 1 }, { -1, 0, 0 }, { 1, 0, 0 } };
+    /**
+     * The corners of each side in the order the game draws them, with their texture corner: x, y, z (0 or 1), u, v (0
+     * for the icon's min, 1 for its max).
+     */
+    private static final int[][][] CORNERS = {
+        { { 0, 0, 1, 0, 1 }, { 0, 0, 0, 0, 0 }, { 1, 0, 0, 1, 0 }, { 1, 0, 1, 1, 1 } },
+        { { 1, 1, 1, 1, 1 }, { 1, 1, 0, 1, 0 }, { 0, 1, 0, 0, 0 }, { 0, 1, 1, 0, 1 } },
+        { { 0, 1, 0, 1, 0 }, { 1, 1, 0, 0, 0 }, { 1, 0, 0, 0, 1 }, { 0, 0, 0, 1, 1 } },
+        { { 0, 1, 1, 0, 0 }, { 0, 0, 1, 0, 1 }, { 1, 0, 1, 1, 1 }, { 1, 1, 1, 1, 0 } },
+        { { 0, 1, 1, 1, 0 }, { 0, 1, 0, 0, 0 }, { 0, 0, 0, 0, 1 }, { 0, 0, 1, 1, 1 } },
+        { { 1, 0, 1, 0, 1 }, { 1, 0, 0, 1, 1 }, { 1, 1, 0, 1, 0 }, { 1, 1, 1, 0, 0 } } };
+    /** How dark a corner gets with 0..3 whole blocks around it, as the game's smooth light. */
+    private static final float[] OCCLUSION = { 1f, 0.8f, 0.65f, 0.5f };
+
+    /** A growing list of ints. */
+    static final class Ints {
+
+        int[] data = new int[4096];
+        int size;
+
+        void add(int v) {
+            if (size == data.length) {
+                data = Arrays.copyOf(data, size * 2);
+            }
+            data[size++] = v;
+        }
+
+        void clear() {
+            size = 0;
+        }
+
+        int[] copy() {
+            return Arrays.copyOf(data, size);
+        }
+    }
+
+    /** What is built of a chunk. */
+    static final class Result {
+
+        int cx, cz;
+        long time, around;
+        int[] opaque, translucent;
+        /** Blocks for the game's renderers: x | z << 4 | y << 8 (from the chunk's corner). */
+        int[] specials;
+        FreeColumns columns;
+        int generation;
+    }
+
+    private final FreeAccess access;
+    private final Ints opaque = new Ints(), translucent = new Ints(), specials = new Ints();
+    private int ox, oz;
+
+    FreeMesher(FreeAccess access) {
+        this.access = access;
+    }
+
+    static int rgba(int r, int g, int b, int a) {
+        return LITTLE ? a << 24 | b << 16 | g << 8 | r : r << 24 | g << 16 | b << 8 | a;
+    }
+
+    /** Light map coordinates of block and sky light levels (0..15, fractions for averages). */
+    static int light(float block, float sky) {
+        int s = Math.round(block * 16), t = Math.round(sky * 16);
+        return LITTLE ? (s & 0xFFFF) | t << 16 : s << 16 | (t & 0xFFFF);
+    }
+
+    /** Times of the chunks next to it: the drawing depends on them (which sides show, light). */
+    static long around(BlockStore store, int cx, int cz) {
+        long h = 17;
+        h = h * 31 + store.time(cx - 1, cz);
+        h = h * 31 + store.time(cx + 1, cz);
+        h = h * 31 + store.time(cx, cz - 1);
+        h = h * 31 + store.time(cx, cz + 1);
+        return h;
+    }
+
+    Result build(int cx, int cz) {
+        Result result = new Result();
+        result.cx = cx;
+        result.cz = cz;
+        result.time = access.store.time(cx, cz);
+        result.around = around(access.store, cx, cz);
+        access.limit(48);
+        ChunkBlocks blocks = access.chunk(cx, cz);
+        opaque.clear();
+        translucent.clear();
+        specials.clear();
+        if (blocks != null) {
+            ox = cx << 4;
+            oz = cz << 4;
+            for (int y = blocks.yMin; y <= blocks.yMax; y++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int x = 0; x < 16; x++) {
+                        int cell = blocks.cell(x, y, z);
+                        int key = FreeBlocks.key(cell);
+                        if ((key & 0xFFFF) == 0) {
+                            continue;
+                        }
+                        switch (FreeBlocks.draw(key)) {
+                            case FreeBlocks.DRAW_CUBE:
+                                cube(key, ox + x, y, oz + z);
+                                break;
+                            case FreeBlocks.DRAW_LIQUID:
+                                liquid(key, ox + x, y, oz + z);
+                                break;
+                            case FreeBlocks.DRAW_SNOW:
+                                snow(key, ox + x, y, oz + z);
+                                break;
+                            case FreeBlocks.DRAW_SPECIAL:
+                                specials.add(x | z << 4 | y << 8);
+                                break;
+                            default:
+                                break;
+                        }
+                    }
+                }
+            }
+            edgeWalls(blocks, cx, cz);
+            result.columns = FreeColumns.build(access, blocks, cx, cz, result.time);
+        }
+        result.opaque = opaque.copy();
+        result.translucent = translucent.copy();
+        result.specials = specials.copy();
+        return result;
+    }
+
+    // ---------------------------------------------------------------- cubes
+
+    private boolean opaqueAt(int x, int y, int z) {
+        int cell = access.cell(x, y, z);
+        return cell == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(cell));
+    }
+
+    private void cube(int key, int x, int y, int z) {
+        Block block = Block.getBlockById(key & 0xFFFF);
+        if (block == null) {
+            return;
+        }
+        boolean selfOpaque = FreeBlocks.opaque(key);
+        int color;
+        try {
+            color = block.colorMultiplier(access, x, y, z);
+        } catch (Throwable t) {
+            color = 0xFFFFFF;
+        }
+        boolean translucentPass;
+        try {
+            translucentPass = block.getRenderBlockPass() == 1;
+        } catch (Throwable t) {
+            translucentPass = false;
+        }
+        Ints target = translucentPass ? translucent : opaque;
+        boolean grass = block == Blocks.grass;
+        for (int side = 0; side < 6; side++) {
+            int nx = x + NEXT[side][0], ny = y + NEXT[side][1], nz = z + NEXT[side][2];
+            int next = access.cell(nx, ny, nz);
+            if (next == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(next))) {
+                continue;
+            }
+            if (!selfOpaque) {
+                try {
+                    if (!block.shouldSideBeRendered(access, nx, ny, nz, side)) {
+                        continue;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            IIcon icon;
+            try {
+                icon = block.getIcon(access, x, y, z, side);
+            } catch (Throwable t) {
+                icon = FreeBlocks.icon(key, side);
+            }
+            if (icon == null) {
+                continue;
+            }
+            if (grass && side >= 2) {
+                face(target, x, y, z, side, icon, 0xFFFFFF, 0, 1);
+                if (RenderBlocks.fancyGrass && "grass_side".equals(icon.getIconName())) {
+                    face(target, x, y, z, side, BlockGrass.getIconSideOverlay(), color, 0, 1);
+                }
+            } else {
+                face(target, x, y, z, side, icon, color, 0, 1);
+            }
+        }
+    }
+
+    /**
+     * One side of the block at (x, y, z) in the world, from height {@code y0} to {@code y1} of the block (0..1, for
+     * the sides of a snow layer), lit smoothly by the places in front of it.
+     */
+    private void face(Ints target, int x, int y, int z, int side, IIcon icon, int color, float y0, float y1) {
+        int[] n = NEXT[side];
+        int fx = x + n[0], fy = y + n[1], fz = z + n[2];
+        int front = access.cell(fx, fy, fz);
+        float frontSky = front == FreeAccess.BELOW ? 0 : ChunkBlocks.skyLight(front);
+        float frontBlock = front == FreeAccess.BELOW ? 0 : ChunkBlocks.blockLight(front);
+        float shade = SHADE[side];
+        float r = (color >> 16 & 255) / 255f * shade, g = (color >> 8 & 255) / 255f * shade,
+            b = (color & 255) / 255f * shade;
+        float u0 = icon.getMinU(), u1 = icon.getMaxU(), v0 = icon.getMinV(), v1 = icon.getMaxV();
+        boolean partial = y0 != 0 || y1 != 1;
+        int axis = n[0] != 0 ? 0 : n[1] != 0 ? 1 : 2;
+        for (int[] corner : CORNERS[side]) {
+            // The places around the corner in front of the side: two beside it and the one diagonal.
+            int ax = corner[0] == 0 ? -1 : 1, ay = corner[1] == 0 ? -1 : 1, az = corner[2] == 0 ? -1 : 1;
+            int e1x = fx, e1y = fy, e1z = fz, e2x = fx, e2y = fy, e2z = fz;
+            if (axis == 0) {
+                e1y += ay;
+                e2z += az;
+            } else if (axis == 1) {
+                e1x += ax;
+                e2z += az;
+            } else {
+                e1x += ax;
+                e2y += ay;
+            }
+            int c1 = access.cell(e1x, e1y, e1z), c2 = access.cell(e2x, e2y, e2z);
+            boolean o1 = c1 == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(c1));
+            boolean o2 = c2 == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(c2));
+            int c3;
+            boolean o3;
+            if (o1 && o2) {
+                c3 = FreeAccess.BELOW;
+                o3 = true;
+            } else {
+                c3 = access.cell(e1x + e2x - fx, e1y + e2y - fy, e1z + e2z - fz);
+                o3 = c3 == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(c3));
+            }
+            float sky = frontSky, blockLight = frontBlock;
+            int lit = 1;
+            if (!o1) {
+                sky += ChunkBlocks.skyLight(c1);
+                blockLight += ChunkBlocks.blockLight(c1);
+                lit++;
+            }
+            if (!o2) {
+                sky += ChunkBlocks.skyLight(c2);
+                blockLight += ChunkBlocks.blockLight(c2);
+                lit++;
+            }
+            if (!o3) {
+                sky += ChunkBlocks.skyLight(c3);
+                blockLight += ChunkBlocks.blockLight(c3);
+                lit++;
+            }
+            float ao = OCCLUSION[(o1 ? 1 : 0) + (o2 ? 1 : 0) + (o3 && !(o1 && o2) ? 1 : 0) + (o1 && o2 ? 1 : 0)];
+            float cy = corner[1] == 0 ? y0 : y1;
+            float u = corner[3] == 0 ? u0 : u1;
+            float v = corner[4] == 0 ? v0 : v1;
+            if (partial && side >= 2) {
+                // A side lower than a block: the lower part of the texture, as the game draws it.
+                v = v0 + (v1 - v0) * (1 - cy);
+            }
+            vertex(
+                target,
+                x - ox + corner[0],
+                y + cy,
+                z - oz + corner[2],
+                u,
+                v,
+                rgba(clamp(r * ao), clamp(g * ao), clamp(b * ao), 255),
+                light(blockLight / lit, sky / lit));
+        }
+    }
+
+    private static int clamp(float f) {
+        return Math.max(0, Math.min(255, Math.round(f * 255)));
+    }
+
+    private static void vertex(Ints target, float x, float y, float z, float u, float v, int color, int light) {
+        target.add(Float.floatToRawIntBits(x));
+        target.add(Float.floatToRawIntBits(y));
+        target.add(Float.floatToRawIntBits(z));
+        target.add(Float.floatToRawIntBits(u));
+        target.add(Float.floatToRawIntBits(v));
+        target.add(color);
+        target.add(light);
+    }
+
+    // ---------------------------------------------------------------- snow layers
+
+    private void snow(int key, int x, int y, int z) {
+        Block block = Block.getBlockById(key & 0xFFFF);
+        if (block == null) {
+            return;
+        }
+        float height = ((key >>> 16 & 7) + 1) / 8f;
+        for (int side = 0; side < 6; side++) {
+            if (side != 1 && opaqueAt(x + NEXT[side][0], y + NEXT[side][1], z + NEXT[side][2])) {
+                continue;
+            }
+            IIcon icon = FreeBlocks.icon(key, side);
+            if (icon == null) {
+                continue;
+            }
+            if (side == 1) {
+                // The top, lit by the place it is in.
+                flat(opaque, x, y, z, icon, height, block, x, y, z);
+            } else if (side == 0) {
+                face(opaque, x, y, z, side, icon, 0xFFFFFF, 0, height);
+            } else {
+                face(opaque, x, y, z, side, icon, 0xFFFFFF, 0, height);
+            }
+        }
+    }
+
+    /** A top at {@code height} of the block, lit by the place (lx, ly, lz). */
+    private void flat(Ints target, int x, int y, int z, IIcon icon, float height, Block block, int lx, int ly, int lz) {
+        int cell = access.cell(lx, ly, lz);
+        float sky = cell == FreeAccess.BELOW ? 0 : ChunkBlocks.skyLight(cell);
+        float blockLight = cell == FreeAccess.BELOW ? 0 : ChunkBlocks.blockLight(cell);
+        int above = access.cell(lx, ly + 1, lz);
+        if (above != FreeAccess.BELOW && !FreeBlocks.opaque(FreeBlocks.key(above))) {
+            sky = Math.max(sky, ChunkBlocks.skyLight(above));
+            blockLight = Math.max(blockLight, ChunkBlocks.blockLight(above));
+        }
+        int color = rgba(255, 255, 255, 255);
+        int light = light(blockLight, sky);
+        float u0 = icon.getMinU(), u1 = icon.getMaxU(), v0 = icon.getMinV(), v1 = icon.getMaxV();
+        float px = x - ox, pz = z - oz, py = y + height;
+        vertex(target, px + 1, py, pz + 1, u1, v1, color, light);
+        vertex(target, px + 1, py, pz, u1, v0, color, light);
+        vertex(target, px, py, pz, u0, v0, color, light);
+        vertex(target, px, py, pz + 1, u0, v1, color, light);
+    }
+
+    // ---------------------------------------------------------------- water and lava
+
+    private int liquidKey(int x, int y, int z) {
+        int cell = access.cell(x, y, z);
+        return cell == FreeAccess.BELOW ? -1 : FreeBlocks.key(cell);
+    }
+
+    private void liquid(int key, int x, int y, int z) {
+        Block block = Block.getBlockById(key & 0xFFFF);
+        if (!(block instanceof BlockLiquid)) {
+            return;
+        }
+        int color;
+        try {
+            color = block.colorMultiplier(access, x, y, z);
+        } catch (Throwable t) {
+            color = 0xFFFFFF;
+        }
+        boolean water = FreeBlocks.look(key) == FreeBlocks.LOOK_WATER;
+        Ints target = water ? translucent : opaque;
+        Block above = Block.getBlockById(liquidKey(x, y + 1, z) & 0xFFFF);
+        boolean filled = above != null && above.getMaterial() == block.getMaterial();
+        int meta = key >>> 16 & 15;
+        float height = filled ? 1f : 1f - BlockLiquid.getLiquidHeightPercent(meta);
+        int cell = access.cell(x, y, z);
+        float sky = ChunkBlocks.skyLight(cell), blockLight = ChunkBlocks.blockLight(cell);
+        int up = access.cell(x, y + 1, z);
+        if (up != FreeAccess.BELOW) {
+            sky = Math.max(sky, ChunkBlocks.skyLight(up));
+            blockLight = Math.max(blockLight, ChunkBlocks.blockLight(up));
+        }
+        int light = light(blockLight, sky);
+        float px = x - ox, pz = z - oz;
+        for (int side = 0; side < 6; side++) {
+            int nx = x + NEXT[side][0], ny = y + NEXT[side][1], nz = z + NEXT[side][2];
+            int next = access.cell(nx, ny, nz);
+            if (next == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(next))) {
+                continue;
+            }
+            Block beside = Block.getBlockById(ChunkBlocks.blockId(next));
+            if (beside != null && beside.getMaterial() == block.getMaterial()) {
+                continue;
+            }
+            IIcon icon = FreeBlocks.icon(key, side == 0 || side == 1 ? 1 : 2);
+            if (icon == null) {
+                continue;
+            }
+            float shade = SHADE[side];
+            int c = rgba(
+                clamp((color >> 16 & 255) / 255f * shade),
+                clamp((color >> 8 & 255) / 255f * shade),
+                clamp((color & 255) / 255f * shade),
+                255);
+            float u0 = icon.getMinU(), u1 = icon.getMaxU(), v0 = icon.getMinV(), v1 = icon.getMaxV();
+            if (side == 1) {
+                float py = y + height;
+                vertex(target, px + 1, py, pz + 1, u1, v1, c, light);
+                vertex(target, px + 1, py, pz, u1, v0, c, light);
+                vertex(target, px, py, pz, u0, v0, c, light);
+                vertex(target, px, py, pz + 1, u0, v1, c, light);
+            } else if (side == 0) {
+                vertex(target, px, y, pz + 1, u0, v1, c, light);
+                vertex(target, px, y, pz, u0, v0, c, light);
+                vertex(target, px + 1, y, pz, u1, v0, c, light);
+                vertex(target, px + 1, y, pz + 1, u1, v1, c, light);
+            } else {
+                // The flowing texture's half, as the game draws a liquid's sides.
+                float uA = u0, uB = u0 + (u1 - u0) * 0.5f;
+                float vTop = v0 + (v1 - v0) * (1 - height) * 0.5f, vBottom = v0 + (v1 - v0) * 0.5f;
+                float ty = y + height;
+                float ax, az, bx, bz;
+                switch (side) {
+                    case 2:
+                        ax = px;
+                        az = pz;
+                        bx = px + 1;
+                        bz = pz;
+                        break;
+                    case 3:
+                        ax = px + 1;
+                        az = pz + 1;
+                        bx = px;
+                        bz = pz + 1;
+                        break;
+                    case 4:
+                        ax = px;
+                        az = pz + 1;
+                        bx = px;
+                        bz = pz;
+                        break;
+                    default:
+                        ax = px + 1;
+                        az = pz;
+                        bx = px + 1;
+                        bz = pz + 1;
+                        break;
+                }
+                vertex(target, ax, ty, az, uA, vTop, c, light);
+                vertex(target, bx, ty, bz, uB, vTop, c, light);
+                vertex(target, bx, y, bz, uB, vBottom, c, light);
+                vertex(target, ax, y, az, uA, vBottom, c, light);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the edge of the map
+
+    /**
+     * Where the chunk is at the edge of what was recorded, its side shows down to the bottom of the world: under the
+     * height kept, the ground it was recorded on.
+     */
+    private void edgeWalls(ChunkBlocks blocks, int cx, int cz) {
+        if (blocks.yMin <= 0) {
+            return;
+        }
+        int sky = 15;
+        int lightValue = light(0, sky);
+        for (int side = 2; side < 6; side++) {
+            int ncx = cx + NEXT[side][0], ncz = cz + NEXT[side][2];
+            if (access.recordedChunk(ncx, ncz)) {
+                continue;
+            }
+            for (int i = 0; i < 16; i++) {
+                int x = side == 4 ? 0 : side == 5 ? 15 : i;
+                int z = side == 2 ? 0 : side == 3 ? 15 : i;
+                int filler = FreeAccess.filler(blocks, x, z);
+                IIcon icon = FreeBlocks.icon(filler, side);
+                if (icon == null) {
+                    continue;
+                }
+                float shade = SHADE[side];
+                int c = rgba(clamp(shade), clamp(shade), clamp(shade), 255);
+                float u0 = icon.getMinU(), u1 = icon.getMaxU(), v0 = icon.getMinV(), v1 = icon.getMaxV();
+                for (int y = 0; y < blocks.yMin; y++) {
+                    for (int[] corner : CORNERS[side]) {
+                        vertex(
+                            opaque,
+                            x + corner[0],
+                            y + corner[1],
+                            z + corner[2],
+                            corner[3] == 0 ? u0 : u1,
+                            corner[4] == 0 ? v0 : v1,
+                            c,
+                            lightValue);
+                    }
+                }
+            }
+        }
+    }
+}
