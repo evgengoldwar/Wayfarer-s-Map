@@ -32,6 +32,7 @@ import org.lwjgl.opengl.GLContext;
 
 import WayFarMap.WayFarMap;
 import WayFarMap.client.gui.ui.ScaledScreen;
+import WayFarMap.share.DevStress;
 
 /**
  * The 3D map, drawn from the recorded blocks at any angle, zoom and cut: the only way the 3D map is drawn, so turning,
@@ -1294,6 +1295,7 @@ public final class FreeView {
         near.bytes = build.bytes + (build.specials == null ? 0 : build.specials.length * 256L);
         nearBytes += near.bytes;
         near.ready = true;
+        DevStress.step("on the 3D map (near)", near.cx, near.cz);
     }
 
     private void tileBuilt(FreeLod.Result r) {
@@ -1312,6 +1314,10 @@ public final class FreeView {
         tile.timeHash = r.timeHash;
         tile.yMax = r.yMax;
         tileBytes += tile.bytes;
+        if (DevStress.ENABLED) {
+            int chunks = FreeLod.tileChunks(r.level);
+            DevStress.stepArea("on the 3D map (level " + r.level + ")", r.tx * chunks, r.tz * chunks, chunks);
+        }
     }
 
     /** A view of the buffer's data from {@code offset} to its limit, in the machine's byte order. */

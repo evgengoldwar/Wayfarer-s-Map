@@ -154,14 +154,22 @@ final class FreeMesher {
                                 snow(key, ox + x, y, oz + z);
                                 break;
                             case FreeBlocks.DRAW_SPECIAL: {
+                                int index = ChunkBlocks.index(x, y, z, blocks.yMin);
+                                if (ChunkBlocks.deep(blocks.cells, index)) {
+                                    // Deep inside blocks: nothing of it can be seen.
+                                    break;
+                                }
                                 // Its recorded model here; the render thread only draws what needs the game's
                                 // renderers or textures of their own.
-                                int model = blocks.modelCells.length == 0 ? -1
-                                    : blocks.model(ChunkBlocks.index(x, y, z, blocks.yMin));
+                                int model = blocks.modelCells.length == 0 ? -1 : blocks.model(index);
                                 if (model >= 0 && model(blocks, model, ox + x, y, oz + z)) {
                                     if (BlockModels.hasTextures(blocks, model)) {
                                         specials.add(x | z << 4 | y << 8 | SPECIAL_TEXTURES_ONLY);
                                     }
+                                } else if (model < 0 && blocks.modelsPending) {
+                                    // Its model is still to be made: a cube meanwhile, not the game's renderer on
+                                    // the render thread (a chunk of thousands of them stalled the game).
+                                    cube(key, ox + x, y, oz + z);
                                 } else {
                                     specials.add(x | z << 4 | y << 8);
                                 }

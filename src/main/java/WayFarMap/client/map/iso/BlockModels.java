@@ -90,6 +90,8 @@ final class BlockModels {
         final int lookKey;
         final int[] quads;
         final String[] sprites;
+        /** What it was made in ({@link #context}), 0 if not known. */
+        long context;
 
         Model(int lookKey, int[] quads, String[] sprites) {
             this.lookKey = lookKey;
@@ -114,7 +116,7 @@ final class BlockModels {
         }
     };
     /** Places marked to be drawn again since their model was made, per chunk. */
-    private static final Map<Long, java.util.Set<Integer>> DIRTY = new HashMap<>();
+    private static final Map<Long, java.util.BitSet> DIRTY = new HashMap<>();
     private static World listened;
     /** Time for making models per chunk copy: the rest is made at the next copies. */
     private static final long BUDGET_NANOS = 6_000_000L;
@@ -131,8 +133,8 @@ final class BlockModels {
         if (!MADE.containsKey(key)) {
             return;
         }
-        DIRTY.computeIfAbsent(key, k -> new java.util.HashSet<>())
-            .add(y << 8 | (z & 15) << 4 | (x & 15));
+        DIRTY.computeIfAbsent(key, k -> new java.util.BitSet())
+            .set(y << 8 | (z & 15) << 4 | (x & 15));
     }
 
     private static void forgetChunk(int cx, int cz) {
@@ -148,6 +150,7 @@ final class BlockModels {
         }
         MADE.clear();
         DIRTY.clear();
+        ALIKE.clear();
         listened = world;
         world.addWorldAccess(new net.minecraft.world.IWorldAccess() {
 
@@ -231,6 +234,18 @@ final class BlockModels {
      * the chunk loaded).
      */
     static void capture(World world, Chunk chunk, ChunkBlocks blocks) {
+        capture(world, chunk, blocks, true);
+    }
+
+    /**
+     * Makes more of the models of a chunk whose models are still being made, within the time for it, from its last
+     * copy, without putting them in a copy (that is done when it is copied next).
+     */
+    static void advance(World world, Chunk chunk, ChunkBlocks blocks) {
+        capture(world, chunk, blocks, false);
+    }
+
+    private static void capture(World world, Chunk chunk, ChunkBlocks blocks, boolean build) {
         if (OFF || world == null || blocks == null || blocks.cells.length == 0) {
             return;
         }
@@ -243,15 +258,17 @@ final class BlockModels {
             return;
         }
         listen(world);
+        takeSeeds();
         long started = System.nanoTime();
         long key = chunkKey(chunk.xPosition, chunk.zPosition);
         Map<Integer, Model> made = MADE.get(key);
         if (made == null) {
             MADE.put(key, made = new HashMap<>());
         }
-        java.util.Set<Integer> dirty = DIRTY.remove(key);
-        java.util.Set<Integer> stillDirty = null;
-        Map<Integer, Model> kept = new HashMap<>();
+        java.util.BitSet dirty = DIRTY.remove(key);
+        java.util.BitSet stillDirty = null;
+        // Models of the places in this copy; the others are forgotten after.
+        java.util.BitSet kept = new java.util.BitSet();
         int ox = chunk.xPosition << 4, oz = chunk.zPosition << 4;
         int[] cells = blocks.cells;
         List<String> names = new ArrayList<>();
@@ -263,32 +280,85 @@ final class BlockModels {
         int size = 0;
         RenderBlocks renderBlocks = null;
         int worldPass = RenderPass.world();
-        int madeNow = 0, reused = 0;
+        int madeNow = 0, reused = 0, shared = 0;
+        long contextNanos = 0, makeNanos = 0;
+        Around around = null;
+        boolean capped = false;
         try {
-            for (int i = 0; i < cells.length && size < MAX_INTS; i++) {
-                int cell = cells[i];
-                int look = FreeBlocks.key(cell);
-                if (ChunkBlocks.blockId(cell) == 0 || FreeBlocks.draw(look) != FreeBlocks.DRAW_SPECIAL) {
-                    continue;
+            // Blocks seen from outside first, then the ones closed in on every side (seen only in a cut): when a
+            // chunk has more models than are kept, the closed-in ones are left out (drawn as cubes), and a chunk of
+            // such blocks no longer waits for models that can't be kept.
+            int[] order = new int[cells.length];
+            int total = 0;
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = 0; i < cells.length; i++) {
+                    int cell = cells[i];
+                    if (ChunkBlocks.blockId(cell) == 0
+                        || FreeBlocks.draw(FreeBlocks.key(cell)) != FreeBlocks.DRAW_SPECIAL) {
+                        continue;
+                    }
+                    if (ChunkBlocks.deep(cells, i)) {
+                        // Can't be seen: left out of the map, not made.
+                        continue;
+                    }
+                    if (ChunkBlocks.closedIn(cells, i) == (pass == 1)) {
+                        order[total++] = i;
+                    }
                 }
+            }
+            Model[] chosen = new Model[cells.length];
+            long ints = 0;
+            for (int n = 0; n < total; n++) {
+                int i = order[n];
+                int look = FreeBlocks.key(cells[i]);
                 int lx = i & 15, lz = i >> 4 & 15, y = blocks.yMin + (i >> 8);
                 int place = y << 8 | lz << 4 | lx;
                 Model model = made.get(place);
-                boolean fresh = model != null && model.lookKey == look && (dirty == null || !dirty.contains(place));
+                boolean fresh = model != null && model.lookKey == look && (dirty == null || !dirty.get(place));
                 if (!fresh) {
+                    if (ints >= MAX_INTS) {
+                        // No room left for it: a cube, not made at all.
+                        capped = true;
+                        continue;
+                    }
                     boolean inTime = System.nanoTime() - started < BUDGET_NANOS;
+                    long context = 0;
                     if (inTime) {
-                        if (renderBlocks == null) {
-                            renderBlocks = new RenderBlocks(world);
+                        long c0 = System.nanoTime();
+                        if (around == null) {
+                            around = new Around(world, blocks, ox, oz);
                         }
-                        model = make(world, chunk, tessellator, renderBlocks, sprites, look, ox + lx, y, oz + lz);
-                        madeNow++;
+                        context = context(around, look, ox + lx, y, oz + lz);
+                        contextNanos += System.nanoTime() - c0;
+                    }
+                    if (inTime && model != null && model.lookKey == look && context != 0 && model.context == context) {
+                        // Marked again but nothing it is made from changed (light changing marks blocks too): kept.
+                        reused++;
+                    } else if (inTime) {
+                        // A block like one made before, with the same blocks and data around: its model.
+                        Model same = context == 0 ? null : ALIKE.get(context);
+                        if (same != null && same.lookKey == look) {
+                            model = lit(around, same, ox + lx, y, oz + lz);
+                            shared++;
+                        } else {
+                            if (renderBlocks == null) {
+                                renderBlocks = new RenderBlocks(world);
+                            }
+                            long m0 = System.nanoTime();
+                            model = make(world, chunk, tessellator, renderBlocks, sprites, look, ox + lx, y, oz + lz);
+                            makeNanos += System.nanoTime() - m0;
+                            madeNow++;
+                            model.context = context;
+                            if (context != 0) {
+                                ALIKE.put(context, model);
+                            }
+                        }
                     } else {
                         // Made at the next copy; meanwhile the one before, if it is of the same block.
                         if (stillDirty == null) {
-                            stillDirty = new java.util.HashSet<>();
+                            stillDirty = new java.util.BitSet();
                         }
-                        stillDirty.add(place);
+                        stillDirty.set(place);
                         if (model != null && model.lookKey != look) {
                             model = null;
                         }
@@ -299,8 +369,24 @@ final class BlockModels {
                 if (model == null) {
                     continue;
                 }
-                kept.put(place, model);
+                if (model != made.get(place)) {
+                    made.put(place, model);
+                }
+                kept.set(place);
                 if (model.quads.length == 0) {
+                    continue;
+                }
+                if (ints + model.quads.length > MAX_INTS) {
+                    capped = true;
+                    continue;
+                }
+                chosen[i] = model;
+                ints += model.quads.length;
+            }
+            // Kept in the order of their cells.
+            for (int i = 0; build && i < cells.length; i++) {
+                Model model = chosen[i];
+                if (model == null) {
                     continue;
                 }
                 int[] remap = new int[model.sprites.length];
@@ -336,10 +422,30 @@ final class BlockModels {
             RenderPass.setWorld(worldPass);
         }
         // Only the blocks there now are kept: removed ones are forgotten.
-        MADE.put(key, kept);
+        if (made.size() > kept.cardinality()) {
+            made.keySet()
+                .removeIf(place -> !kept.get(place));
+        }
         if (stillDirty != null) {
-            DIRTY.computeIfAbsent(key, k -> new java.util.HashSet<>())
-                .addAll(stillDirty);
+            DIRTY.computeIfAbsent(key, k -> new java.util.BitSet())
+                .or(stillDirty);
+        }
+        if (!build) {
+            lastLeft = stillDirty == null ? 0 : stillDirty.cardinality();
+            return;
+        }
+        // Cells left without a model (to make at the next copies, or past the size kept): drawn as cubes meanwhile.
+        blocks.modelsPending = stillDirty != null || capped;
+        if (stillDirty != null || shared > 0) {
+            lastMade = madeNow;
+            lastShared = shared;
+            lastLeft = stillDirty == null ? 0 : stillDirty.cardinality();
+            lastTimes = "context " + contextNanos / 1000
+                + " us, make "
+                + makeNanos / 1000
+                + " us, all "
+                + (System.nanoTime() - started) / 1000
+                + " us";
         }
         if (DEBUG && count > 0) {
             WayFarMap.LOG.info(
@@ -357,6 +463,233 @@ final class BlockModels {
             Arrays.copyOf(offsets, count + 1),
             Arrays.copyOf(data, size),
             names.toArray(new String[0]));
+    }
+
+    /** Models of blocks alike ({@link #context}), shared by the blocks that look the same. */
+    private static final Map<Long, Model> ALIKE = new java.util.LinkedHashMap<Long, Model>(1024, 0.75f, true) {
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Model> eldest) {
+            return size() > 50_000;
+        }
+    };
+    /** Made and shared at the last copy that made any, for the log. */
+    static int lastMade, lastShared, lastLeft;
+    static String lastTimes = "";
+
+    /** Stored copies whose models are taken for the chunk's (writer thread to render thread). */
+    private static final java.util.concurrent.ConcurrentLinkedQueue<Object[]> SEEDS = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Gives the models of a stored copy of the chunk to the ones being made (any thread). */
+    static void seed(int chunkX, int chunkZ, ChunkBlocks stored) {
+        SEEDS.add(new Object[] { chunkKey(chunkX, chunkZ), stored });
+    }
+
+    /** The models of the stored copies given, for the places that have none made yet (render thread). */
+    private static void takeSeeds() {
+        Object[] seed;
+        while ((seed = SEEDS.poll()) != null) {
+            long key = (Long) seed[0];
+            ChunkBlocks stored = (ChunkBlocks) seed[1];
+            Map<Integer, Model> made = MADE.get(key);
+            if (made == null) {
+                continue;
+            }
+            java.util.BitSet dirty = DIRTY.get(key);
+            int taken = 0;
+            for (int n = 0; n < stored.modelCells.length; n++) {
+                int i = stored.modelCells[n];
+                int place = (stored.yMin + (i >> 8)) << 8 | i & 255;
+                int look = FreeBlocks.key(stored.cells[i]);
+                Model have = made.get(place);
+                if (have != null && have.lookKey == look && (dirty == null || !dirty.get(place))) {
+                    continue;
+                }
+                made.put(
+                    place,
+                    new Model(
+                        look,
+                        Arrays.copyOfRange(stored.modelData, stored.modelOffsets[n], stored.modelOffsets[n + 1]),
+                        stored.modelSprites));
+                if (dirty != null) {
+                    dirty.clear(place);
+                }
+                taken++;
+            }
+            if (DEBUG) {
+                WayFarMap.LOG.info("3D map models: {} taken from the stored copy", taken);
+            }
+        }
+    }
+
+    /** Whether some models of a chunk are still to be made: it is to be copied again soon. */
+    static boolean pending(int chunkX, int chunkZ) {
+        java.util.BitSet dirty = DIRTY.get(chunkKey(chunkX, chunkZ));
+        return dirty != null && !dirty.isEmpty();
+    }
+
+    /** What a block's model is worked out from: the chunk's copy, and the world past its edges. */
+    private static final class Around {
+
+        final World world;
+        final int[] cells;
+        final int yMin, layers, ox, oz;
+        /** Hashes of what the tile entities keep, by cell (0: not yet), each written once per copy. */
+        final long[] dataHashes;
+        final Map<TileEntity, Long> outside = new java.util.IdentityHashMap<>();
+
+        Around(World world, ChunkBlocks blocks, int ox, int oz) {
+            this.world = world;
+            cells = blocks.cells;
+            yMin = blocks.yMin;
+            layers = cells.length >> 8;
+            this.ox = ox;
+            this.oz = oz;
+            if (blocks.modelDataHashes == null || blocks.modelDataHashes.length != cells.length) {
+                blocks.modelDataHashes = new long[cells.length];
+            }
+            dataHashes = blocks.modelDataHashes;
+        }
+
+        /** The cell's index in the copy, or -1 if it is outside it. */
+        int index(int x, int y, int z) {
+            int lx = x - ox, lz = z - oz, layer = y - yMin;
+            if (lx < 0 || lx > 15 || lz < 0 || lz > 15 || layer < 0 || layer >= layers) {
+                return -1;
+            }
+            return layer << 8 | lz << 4 | lx;
+        }
+
+        /** Block, data and light of a cell as {@link ChunkBlocks} keeps them. */
+        int cell(int x, int y, int z) {
+            int i = index(x, y, z);
+            if (i >= 0) {
+                return cells[i];
+            }
+            Block block = world.getBlock(x, y, z);
+            int light = world.getLightBrightnessForSkyBlocks(x, y, z, 0);
+            return Block.getIdFromBlock(block) & 0xFFFF | (world.getBlockMetadata(x, y, z) & 15) << 16
+                | (light >> 4 & 15) << 20
+                | (light >> 20 & 15) << 24;
+        }
+
+        long dataHash(int x, int y, int z) {
+            int i = index(x, y, z);
+            if (i >= 0 && dataHashes[i] != 0) {
+                return dataHashes[i];
+            }
+            TileEntity te = world.getTileEntity(x, y, z);
+            if (te == null) {
+                return 0;
+            }
+            long hash;
+            if (i < 0) {
+                Long known = outside.get(te);
+                if (known != null) {
+                    return known;
+                }
+                hash = BlockModels.dataHash(te);
+                outside.put(te, hash);
+            } else {
+                hash = BlockModels.dataHash(te);
+                dataHashes[i] = hash;
+            }
+            return hash;
+        }
+    }
+
+    /**
+     * What a block's model may depend on but light: the block, what its tile entity keeps, and the blocks and their
+     * data in the 3x3x3 cells around it. Blocks alike in all that are drawn alike ({@link #lit} for the light). 0 if
+     * it can't be worked out.
+     */
+    private static long context(Around around, int look, int x, int y, int z) {
+        try {
+            long h = 0xCBF29CE484222325L ^ look;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = x + dx, ny = y + dy, nz = z + dz;
+                        if (ny < 0 || ny > 255) {
+                            h = (h ^ -1) * 0x100000001B3L;
+                            continue;
+                        }
+                        int cell = around.cell(nx, ny, nz);
+                        int id = ChunkBlocks.blockId(cell), meta = ChunkBlocks.meta(cell);
+                        h = (h ^ (id | (long) meta << 16)) * 0x100000001B3L;
+                        Block block = Block.getBlockById(id);
+                        if (block != null && block.hasTileEntity(meta)) {
+                            h = (h ^ around.dataHash(nx, ny, nz)) * 0x100000001B3L;
+                        }
+                    }
+                }
+            }
+            return h == 0 ? 1 : h;
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * A model made elsewhere, for a block alike here: its light no brighter than the brightest around this block (the
+     * map makes it at least that of the cell each face looks at).
+     */
+    private static Model lit(Around around, Model model, int x, int y, int z) {
+        int sky = 0, block = 0;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int ny = y + dy;
+                    if (ny < 0 || ny > 255) {
+                        continue;
+                    }
+                    int cell = around.cell(x + dx, ny, z + dz);
+                    sky = Math.max(sky, ChunkBlocks.skyLight(cell));
+                    block = Math.max(block, ChunkBlocks.blockLight(cell));
+                }
+            }
+        }
+        if (sky == 15 && block == 15) {
+            return model;
+        }
+        boolean darker = false;
+        for (int q = 0; q + QUAD <= model.quads.length && !darker; q += QUAD) {
+            for (int c = 0; c < 4; c++) {
+                int v = model.quads[q + 1 + c * 4 + 2];
+                if ((v >> 4 & 15) > sky || (v & 15) > block) {
+                    darker = true;
+                    break;
+                }
+            }
+        }
+        if (!darker) {
+            return model;
+        }
+        int[] quads = model.quads.clone();
+        for (int q = 0; q + QUAD <= quads.length; q += QUAD) {
+            for (int c = 0; c < 4; c++) {
+                int at = q + 1 + c * 4 + 2;
+                int v = quads[at];
+                int s = Math.min(v >> 4 & 15, sky), b = Math.min(v & 15, block);
+                quads[at] = v & ~0xFF | s << 4 | b;
+            }
+        }
+        Model lit = new Model(model.lookKey, quads, model.sprites);
+        lit.context = model.context;
+        return lit;
+    }
+
+    /** A hash of what a tile entity keeps, but where it is. */
+    private static long dataHash(TileEntity te) {
+        net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
+        te.writeToNBT(tag);
+        tag.removeTag("x");
+        tag.removeTag("y");
+        tag.removeTag("z");
+        long hash = (long) tag.hashCode() * 31 + te.getClass()
+            .getName()
+            .hashCode();
+        return hash == 0 ? 1 : hash;
     }
 
     /** Makes a block's model by its renderer; null if it isn't drawn from its tile entity. */

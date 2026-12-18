@@ -1322,6 +1322,9 @@ final class FaceRenderer {
      * @param onMap    whether the map has a chunk (by key): only their blocks hide others ({@link MapVisibility})
      * @return false if some pictures weren't taken in time (or are still being read back)
      */
+    /** Past this many blocks drawn by tile entities or their own renderers in a chunk, it gets no pictures. */
+    private static final int MAX_PICTURE_BLOCKS = 8192;
+
     static boolean addFaces(World world, Chunk chunk, ChunkBlocks blocks, FacePalette palette, long deadline,
         boolean async, LongPredicate onMap) {
         resetStats();
@@ -1342,6 +1345,28 @@ final class FaceRenderer {
             return true;
         }
         offLogged = false;
+        int special = 0;
+        for (int cell : blocks.cells) {
+            if (ChunkBlocks.blockId(cell) != 0 && FreeBlocks.draw(FreeBlocks.key(cell)) == FreeBlocks.DRAW_SPECIAL) {
+                special++;
+            }
+        }
+        if (special > MAX_PICTURE_BLOCKS) {
+            // A chunk packed with such blocks: finding which need pictures alone held the game up for most of a
+            // second, and taking them all took an hour. The map draws them by their models; pictures of the map draw
+            // them from their icons.
+            IsoLog.log(
+                "PICTURES_SKIPPED " + chunk.xPosition
+                    + ","
+                    + chunk.zPosition
+                    + " "
+                    + special
+                    + " blocks drawn by their tile entities or renderers (over "
+                    + MAX_PICTURE_BLOCKS
+                    + ")");
+            blocks.setFaces(palette.generation, new int[0], new int[0]);
+            return true;
+        }
         if (cacheGeneration != palette.generation) {
             BY_SURROUNDINGS.clear();
             BY_KIND.clear();
@@ -1372,6 +1397,20 @@ final class FaceRenderer {
             // Same blocks as last tick: go on where it stopped.
             sessionReused = 1;
         } else {
+            if (session != null && IsoLog.on()) {
+                IsoLog.log(
+                    "SESSION_MISS " + chunk.xPosition
+                        + ","
+                        + chunk.zPosition
+                        + " signature="
+                        + (session.signature == signature)
+                        + " generation="
+                        + (session.generation == palette.generation)
+                        + " around="
+                        + Arrays.toString(session.around)
+                        + "->"
+                        + Arrays.toString(around));
+            }
             session = find(world, chunk, blocks, around, signature, palette.generation, onMap);
             SESSIONS.put(chunkKey, session);
         }

@@ -1,0 +1,274 @@
+package WayFarMap.share;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import net.minecraft.block.Block;
+import net.minecraft.command.CommandBase;
+import net.minecraft.command.ICommandSender;
+import net.minecraft.command.WrongUsageException;
+import net.minecraft.init.Blocks;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.world.World;
+
+import WayFarMap.WayFarMap;
+
+/**
+ * A test of how fast heavy chunks get onto the 3D map: {@code /wfstress fill} fills a whole chunk, from the bottom
+ * to the top of the world, with one block (its tile entity copied from a sample block, or Little Tiles made here),
+ * and the client logs when the chunk reaches each step of the map. Only with {@code -Dwayfarmap.devStress=true}.
+ */
+public final class DevStress {
+
+    public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.devStress");
+
+    /** Filled chunks: when the fill ended ({@link System#nanoTime()}). Shared by the server and the client. */
+    private static final Map<Long, Long> FILLED = new ConcurrentHashMap<>();
+    private static final Set<String> SEEN = ConcurrentHashMap.newKeySet();
+    private static final Map<Long, String> NAMES = new ConcurrentHashMap<>();
+
+    private DevStress() {}
+
+    private static long key(int cx, int cz) {
+        return ((long) cx << 32) | (cz & 0xFFFFFFFFL);
+    }
+
+    /** A step a chunk reached on the client; logged the first time after its fill, with the time since. */
+    public static void step(String what, int cx, int cz) {
+        step(what, cx, cz, "");
+    }
+
+    /** {@link #step} for each filled chunk of a square of chunks. */
+    public static void stepArea(String what, int cx0, int cz0, int size) {
+        if (FILLED.isEmpty()) {
+            return;
+        }
+        for (long k : FILLED.keySet()) {
+            int cx = (int) (k >> 32), cz = (int) k;
+            if (cx >= cx0 && cx < cx0 + size && cz >= cz0 && cz < cz0 + size) {
+                step(what, cx, cz);
+            }
+        }
+    }
+
+    public static void step(String what, int cx, int cz, String detail) {
+        if (!ENABLED || FILLED.isEmpty()) {
+            return;
+        }
+        long k = key(cx, cz);
+        Long since = FILLED.get(k);
+        if (since == null || what.startsWith("on the 3D map") && !SEEN.contains(k + " stored")) {
+            // On the map: only once the copy made after the fill is stored (the one before may be shown first).
+            return;
+        }
+        if (!SEEN.add(k + " " + what)) {
+            return;
+        }
+        WayFarMap.LOG.info(
+            "STRESS {} chunk {} {} ({}): {} ms after the fill {}",
+            what,
+            cx,
+            cz,
+            NAMES.get(k),
+            (System.nanoTime() - since) / 1_000_000,
+            detail);
+    }
+
+    public static final class Command extends CommandBase {
+
+        @Override
+        public String getCommandName() {
+            return "wfstress";
+        }
+
+        @Override
+        public String getCommandUsage(ICommandSender sender) {
+            return "/wfstress list x0 y0 z0 x1 y1 z1 | fill cx cz (sample x y z | littletiles | block name meta)";
+        }
+
+        @Override
+        public int getRequiredPermissionLevel() {
+            return 2;
+        }
+
+        @Override
+        public void processCommand(ICommandSender sender, String[] args) {
+            if (args.length == 0) {
+                throw new WrongUsageException(getCommandUsage(sender));
+            }
+            World world = sender.getEntityWorld();
+            if (args[0].equals("list") && args.length == 7) {
+                list(sender, world, args);
+            } else if (args[0].equals("fill") && args.length >= 4) {
+                fill(sender, world, args);
+            } else {
+                throw new WrongUsageException(getCommandUsage(sender));
+            }
+        }
+
+        private static void list(ICommandSender sender, World world, String[] a) {
+            int x0 = parseInt(sender, a[1]), y0 = parseInt(sender, a[2]), z0 = parseInt(sender, a[3]);
+            int x1 = parseInt(sender, a[4]), y1 = parseInt(sender, a[5]), z1 = parseInt(sender, a[6]);
+            for (int x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
+                for (int y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) {
+                    for (int z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) {
+                        Block block = world.getBlock(x, y, z);
+                        if (block == Blocks.air) {
+                            continue;
+                        }
+                        TileEntity te = world.getTileEntity(x, y, z);
+                        String line = x + " "
+                            + y
+                            + " "
+                            + z
+                            + " "
+                            + Block.blockRegistry.getNameForObject(block)
+                            + " "
+                            + world.getBlockMetadata(x, y, z)
+                            + (te == null ? ""
+                                : " " + te.getClass()
+                                    .getName());
+                        WayFarMap.LOG.info("STRESS list {}", line);
+                    }
+                }
+            }
+            sender.addChatMessage(new ChatComponentText("listed in the log"));
+        }
+
+        private static void fill(ICommandSender sender, World world, String[] a) {
+            int cx = parseInt(sender, a[1]), cz = parseInt(sender, a[2]);
+            Block block;
+            int meta;
+            NBTTagCompound sample = null;
+            boolean little = false;
+            String name;
+            if (a[3].equals("sample") && a.length == 7) {
+                int x = parseInt(sender, a[4]), y = parseInt(sender, a[5]), z = parseInt(sender, a[6]);
+                block = world.getBlock(x, y, z);
+                meta = world.getBlockMetadata(x, y, z);
+                TileEntity te = world.getTileEntity(x, y, z);
+                if (te != null) {
+                    sample = new NBTTagCompound();
+                    te.writeToNBT(sample);
+                }
+                name = Block.blockRegistry.getNameForObject(block);
+            } else if (a[3].equals("littletiles")) {
+                block = (Block) Block.blockRegistry.getObject("littletiles:BlockLittleTiles");
+                meta = 0;
+                little = true;
+                name = "littletiles";
+            } else if (a[3].equals("block") && a.length == 6) {
+                block = (Block) Block.blockRegistry.getObject(a[4]);
+                meta = parseInt(sender, a[5]);
+                name = a[4];
+            } else {
+                throw new WrongUsageException("/wfstress fill cx cz (sample x y z | littletiles | block name meta)");
+            }
+            if (block == null) {
+                throw new WrongUsageException("no such block");
+            }
+            long t0 = System.nanoTime();
+            int ox = cx << 4, oz = cz << 4, tiles = 0;
+            NBTTagCompound littleSample = null;
+            for (int y = 0; y < 256; y++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int x = 0; x < 16; x++) {
+                        int wx = ox + x, wz = oz + z;
+                        world.setBlock(wx, y, wz, block, meta, 2);
+                        TileEntity te = world.getTileEntity(wx, y, wz);
+                        if (little) {
+                            if (littleSample == null) {
+                                littleSample = littleTiles(world, wx, y, wz);
+                                if (littleSample == null) {
+                                    throw new WrongUsageException("Little Tiles could not be made");
+                                }
+                                tiles++;
+                                continue;
+                            }
+                            te = load(world, te, littleSample, wx, y, wz);
+                        } else if (sample != null) {
+                            te = load(world, te, sample, wx, y, wz);
+                        }
+                        if (te != null) {
+                            tiles++;
+                        }
+                    }
+                }
+            }
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            long k = key(cx, cz);
+            NAMES.put(k, name);
+            FILLED.put(k, System.nanoTime());
+            final long key = k;
+            SEEN.removeIf(s -> s.startsWith(key + " "));
+            WayFarMap.LOG.info(
+                "STRESS filled chunk {} {} ({}): 65536 blocks, {} tile entities in {} ms",
+                cx,
+                cz,
+                name,
+                tiles,
+                ms);
+            sender.addChatMessage(
+                new ChatComponentText("filled " + cx + " " + cz + " with " + name + " in " + ms + " ms"));
+        }
+
+        private static TileEntity load(World world, TileEntity te, NBTTagCompound sample, int x, int y, int z) {
+            NBTTagCompound tag = (NBTTagCompound) sample.copy();
+            tag.setInteger("x", x);
+            tag.setInteger("y", y);
+            tag.setInteger("z", z);
+            if (te == null) {
+                te = TileEntity.createAndLoadEntity(tag);
+                if (te != null) {
+                    world.setTileEntity(x, y, z, te);
+                }
+            } else {
+                te.readFromNBT(tag);
+            }
+            if (te != null) {
+                te.markDirty();
+            }
+            return te;
+        }
+
+        /** A Little Tiles block of a few parts of different blocks, made at the place given; its tile entity data. */
+        private static NBTTagCompound littleTiles(World world, int x, int y, int z) {
+            try {
+                Class<?> teClass = Class.forName("com.creativemd.littletiles.common.tileentity.TileEntityLittleTiles");
+                Class<?> tileClass = Class.forName("com.creativemd.littletiles.common.utils.LittleTileBlock");
+                Class<?> littleTile = Class.forName("com.creativemd.littletiles.common.utils.LittleTile");
+                Class<?> boxClass = Class.forName("com.creativemd.littletiles.common.utils.small.LittleTileBox");
+                TileEntity te = world.getTileEntity(x, y, z);
+                if (!teClass.isInstance(te)) {
+                    te = (TileEntity) teClass.newInstance();
+                    world.setTileEntity(x, y, z, te);
+                }
+                Object[][] parts = { { Blocks.planks, 0, 0, 0, 0, 16, 8, 16 }, { Blocks.stone, 0, 0, 8, 0, 4, 16, 4 },
+                    { Blocks.wool, 14, 8, 8, 8, 14, 12, 14 }, { Blocks.glass, 0, 12, 8, 0, 16, 16, 4 } };
+                for (Object[] p : parts) {
+                    Object tile = tileClass.getConstructor(Block.class, int.class)
+                        .newInstance(p[0], p[1]);
+                    Object box = boxClass
+                        .getConstructor(int.class, int.class, int.class, int.class, int.class, int.class)
+                        .newInstance(p[2], p[3], p[4], p[5], p[6], p[7]);
+                    littleTile.getField("te")
+                        .set(tile, te);
+                    littleTile.getField("boundingBox")
+                        .set(tile, box);
+                    littleTile.getMethod("place")
+                        .invoke(tile);
+                }
+                NBTTagCompound tag = new NBTTagCompound();
+                te.writeToNBT(tag);
+                world.markBlockForUpdate(x, y, z);
+                return tag;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                WayFarMap.LOG.warn("STRESS Little Tiles failed", e);
+                return null;
+            }
+        }
+    }
+}

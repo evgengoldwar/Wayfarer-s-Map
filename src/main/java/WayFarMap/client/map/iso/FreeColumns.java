@@ -77,6 +77,8 @@ final class FreeColumns {
         int[] runs = new int[capacity];
         short[] tints = new short[capacity];
         int ox = cx << 4, oz = cz << 4;
+        // Per block (id, meta), the key from afar its models gave: blocks deep inside have no model of their own.
+        java.util.HashMap<Integer, Integer> modelKeys = null;
         for (int column = 0; column < 256; column++) {
             start[column] = (short) count;
             int x = column & 15, z = column >> 4;
@@ -88,10 +90,21 @@ final class FreeColumns {
                     int model = blocks.model(ChunkBlocks.index(x, y, z, blocks.yMin));
                     if (model >= 0) {
                         int lod = BlockModels.lodKey(blocks, model, key);
+                        if (lod >= 0) {
+                            if (modelKeys == null) {
+                                modelKeys = new java.util.HashMap<>();
+                            }
+                            modelKeys.putIfAbsent(key, lod);
+                        }
                         if (lod == 0) {
                             key = 0;
                         } else if (lod > 0) {
                             key = lod;
+                        }
+                    } else if (modelKeys != null) {
+                        Integer like = modelKeys.get(key);
+                        if (like != null) {
+                            key = like;
                         }
                     }
                 }

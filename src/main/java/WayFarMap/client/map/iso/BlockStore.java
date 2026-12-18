@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.share.DevStress;
 
 /**
  * The blocks of the explored chunks of one dimension, for the 3D map: {@code dim<id>/blocks/r.X.Z.wfb}, one file per
@@ -486,6 +487,11 @@ public final class BlockStore {
      *               {@link ChunkBlocks#changedBox})
      */
     void put(int chunkX, int chunkZ, ChunkBlocks blocks, long[] timing, int[] box) {
+        DevStress.step(
+            "stored",
+            chunkX,
+            chunkZ,
+            "(" + (blocks.modelOffsets == null ? 0 : blocks.modelOffsets.length - 1) + " models)");
         long t0 = System.nanoTime();
         byte[] blob = blocks.encode();
         long t1 = System.nanoTime();

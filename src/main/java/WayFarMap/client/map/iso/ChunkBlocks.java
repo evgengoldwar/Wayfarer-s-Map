@@ -77,6 +77,13 @@ public final class ChunkBlocks {
      * more at the end), the quads, and the names of the sprites they use.
      */
     int[] modelCells = new int[0], modelOffsets = { 0 }, modelData = new int[0];
+    /**
+     * Some models are still to be made (they are made a few at a time): the map draws those blocks as plain cubes
+     * meanwhile, not by the game's renderers on the render thread.
+     */
+    boolean modelsPending;
+    /** Hashes of what its tile entities keep, by cell, while its models are made (render thread; not stored). */
+    long[] modelDataHashes;
     String[] modelSprites = new String[0];
     /** Worked out from the models when first needed (any thread; the same each time): their atlas icons. */
     volatile Object modelIcons;
@@ -120,7 +127,8 @@ public final class ChunkBlocks {
 
     /** Whether the models are the same as the old copy's. */
     boolean sameModels(ChunkBlocks old) {
-        return Arrays.equals(old.modelCells, modelCells) && Arrays.equals(old.modelOffsets, modelOffsets)
+        return old.modelsPending == modelsPending && Arrays.equals(old.modelCells, modelCells)
+            && Arrays.equals(old.modelOffsets, modelOffsets)
             && Arrays.equals(old.modelData, modelData)
             && Arrays.equals(old.modelSprites, modelSprites);
     }
@@ -174,6 +182,32 @@ public final class ChunkBlocks {
 
     public int cell(int x, int y, int z) {
         return cells[((y - yMin) << 8) | (z << 4) | x];
+    }
+
+    /** Whether the cells on all six sides of a cell hold blocks (the edges of the copy count as open). */
+    static boolean closedIn(int[] cells, int i) {
+        int x = i & 15, z = i >> 4 & 15, layer = i >> 8, layers = cells.length >> 8;
+        if (x == 0 || x == 15 || z == 0 || z == 15 || layer == 0 || layer == layers - 1) {
+            return false;
+        }
+        return blockId(cells[i - 1]) != 0 && blockId(cells[i + 1]) != 0
+            && blockId(cells[i - 16]) != 0
+            && blockId(cells[i + 16]) != 0
+            && blockId(cells[i - 256]) != 0
+            && blockId(cells[i + 256]) != 0;
+    }
+
+    /**
+     * Whether a cell is deep inside blocks: closed in, and so are the six cells around it. Nothing of it can be seen
+     * (a cut shows its lid, made from the columns), so a block drawn by its model there is left out of the map.
+     */
+    static boolean deep(int[] cells, int i) {
+        return closedIn(cells, i) && closedIn(cells, i - 1)
+            && closedIn(cells, i + 1)
+            && closedIn(cells, i - 16)
+            && closedIn(cells, i + 16)
+            && closedIn(cells, i - 256)
+            && closedIn(cells, i + 256);
     }
 
     public static int blockId(int cell) {
@@ -598,16 +632,17 @@ public final class ChunkBlocks {
         return true;
     }
 
-    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 1;
+    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 2;
 
     private byte[] encodeModels() {
-        if (modelCells.length == 0) {
+        if (modelCells.length == 0 && !modelsPending) {
             return new byte[0];
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(modelData.length * 4 + 64);
         try (java.io.DataOutputStream out = new java.io.DataOutputStream(bytes)) {
             out.writeInt(MODELS_MAGIC);
             out.writeByte(MODELS_VERSION);
+            out.writeByte(modelsPending ? 1 : 0);
             out.writeInt(modelSprites.length);
             for (String name : modelSprites) {
                 out.writeUTF(name);
@@ -640,10 +675,14 @@ public final class ChunkBlocks {
         } catch (EOFException e) {
             return;
         }
-        if (magic != MODELS_MAGIC || in.readUnsignedByte() != MODELS_VERSION) {
+        int version = magic == MODELS_MAGIC ? in.readUnsignedByte() : -1;
+        if (version != 1 && version != MODELS_VERSION) {
             return;
         }
         try {
+            if (version >= 2) {
+                modelsPending = in.readUnsignedByte() != 0;
+            }
             int sprites = in.readInt();
             if (sprites < 0 || sprites > 1 << 16) {
                 return;
