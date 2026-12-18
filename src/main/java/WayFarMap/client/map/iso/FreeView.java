@@ -2056,7 +2056,31 @@ public final class FreeView {
                         }
                         tessellator.setTranslation(-ox, 0, -oz);
                         int start = TessGuard.start(tessellator);
-                        any[pass] |= drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
+                        // Whatever the renderer does to the matrix (a scale or a move it doesn't undo) is undone
+                        // after it: else every block after it in the chunk was drawn moved and bigger, a copy of
+                        // part of a building floating where nothing is.
+                        float[] before = ViewLog.on() ? modelview() : null;
+                        GL11.glPushMatrix();
+                        try {
+                            any[pass] |= drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
+                        } finally {
+                            if (before != null) {
+                                float[] after = modelview();
+                                if (!Arrays.equals(before, after)) {
+                                    ViewLog.once(
+                                        "matrix " + block,
+                                        "MATRIX",
+                                        ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
+                                            + x
+                                            + " "
+                                            + y
+                                            + " "
+                                            + z
+                                            + ": its renderer changed the matrix and left it so (undone)");
+                                }
+                            }
+                            GL11.glPopMatrix();
+                        }
                         if (!TessGuard.drawing(tessellator)) {
                             tessellator.startDrawingQuads();
                         } else {
@@ -2080,6 +2104,17 @@ public final class FreeView {
         } finally {
             RenderPass.setWorld(worldPass);
         }
+    }
+
+    private final FloatBuffer modelviewRead = BufferUtils.createFloatBuffer(16);
+
+    /** The modelview matrix as the GL state has it now (for the log: a renderer that moves it). */
+    private float[] modelview() {
+        modelviewRead.clear();
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, modelviewRead);
+        float[] m = new float[16];
+        modelviewRead.get(m);
+        return m;
     }
 
     /** One block in one pass, as the world draws it, or as a plain box if its renderer can't. */
@@ -3153,6 +3188,10 @@ public final class FreeView {
                     .append(' ')
                     .append(ViewLog.block(runKey))
                     .append(runKey >>> 20 != 0 ? " (model)" : "")
+                    .append(String.format(
+                        " #%06x/#%06x",
+                        FreeColumns.Palette.top(FreeColumns.index(run)) & 0xFFFFFF,
+                        FreeColumns.Palette.side(FreeColumns.index(run)) & 0xFFFFFF))
                     .append(';');
             }
             ViewLog.log("PICK", runs.toString());
@@ -3239,9 +3278,27 @@ public final class FreeView {
                     int model = blocks.model(index);
                     if (model >= 0) {
                         float[] box = modelBox(blocks, model);
-                        r.append(", model of ")
-                            .append((blocks.quadsTo(model) - blocks.quadsFrom(model)) / BlockModels.QUAD)
-                            .append(" quads from ")
+                        int[] passes = new int[4];
+                        IIcon[] icons = BlockModels.icons(blocks);
+                        int[] data = blocks.modelData;
+                        for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
+                            int pass = data[q] >>> 24 == 1 ? 1 : 0;
+                            int sprite = data[q] & 0xFFFFFF;
+                            IIcon icon = icons == null || sprite >= icons.length ? null : icons[sprite];
+                            boolean solid = icon != null && FreeMesher.solid(data, q, icon);
+                            passes[pass * 2 + (solid ? 0 : 1)]++;
+                        }
+                        r.append(", model: pass 0 ")
+                            .append(passes[0])
+                            .append(" solid + ")
+                            .append(passes[1])
+                            .append(" see-through quads, pass 1 ")
+                            .append(passes[2])
+                            .append(" solid + ")
+                            .append(passes[3])
+                            .append(" see-through")
+                            .append(icons == null ? " (icons not ready)" : "")
+                            .append(", from ")
                             .append(String.format("%.2f %.2f %.2f to %.2f %.2f %.2f", box[0], box[1], box[2], box[3], box[4], box[5]));
                     } else {
                         r.append(blocks.modelsPending ? ", no model yet (a cube)" : ", no model (the game's renderer)");

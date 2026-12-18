@@ -1636,8 +1636,6 @@ final class BlockModels {
     private static final ConcurrentHashMap<Long, Integer> LOD_IDS = new ConcurrentHashMap<>();
     private static volatile int[][] lodColors = new int[1][];
     private static final int MAX_LOD_IDS = 2047;
-    /** The shade the view from afar gives the sides, on average (0.8 and 0.6). */
-    private static final double SIDE_SHADE = 0.7;
 
     /** A key from afar's colors, if it is a model's ({@link #lodKey}): {top, side}, else null. */
     static int[] lodColors(int key) {
@@ -1741,7 +1739,10 @@ final class BlockModels {
             if (sum == null) {
                 continue;
             }
-            double unshade = 1 / (1020.0 * (sum == top || sum == topIn ? 1 : SIDE_SHADE));
+            // The corners' color as a tint only, without its brightness (the light and the shading at the corners,
+            // which differ block by block): blocks of one look have one color from afar, which shades it itself.
+            int brightest = Math.max(r, Math.max(g, bl));
+            double unshade = brightest <= 0 ? 0 : 1.0 / brightest;
             sum[0] += (texture >> 16 & 255) * r * unshade * area;
             sum[1] += (texture >> 8 & 255) * g * unshade * area;
             sum[2] += (texture & 255) * bl * unshade * area;

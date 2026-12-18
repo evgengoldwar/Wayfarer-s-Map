@@ -113,6 +113,23 @@ public final class DevStress {
                 fill(sender, world, args);
             } else if (args[0].equals("allblocks") && args.length >= 3) {
                 allBlocks(sender, world, args);
+            } else if (args[0].equals("pick") && args.length == 4) {
+                // What the 3D map has at a block, written to its view log (as I over it does): on the client.
+                int dimension = world.provider.dimensionId;
+                int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
+                net.minecraft.client.Minecraft.getMinecraft()
+                    .func_152344_a(() -> {
+                        try {
+                            Object view = Class.forName("WayFarMap.client.map.iso.FreeView")
+                                .getField("INSTANCE")
+                                .get(null);
+                            view.getClass()
+                                .getMethod("inspect", int.class, int.class, int.class, int.class)
+                                .invoke(view, dimension, x, y, z);
+                        } catch (ReflectiveOperationException e) {
+                            WayFarMap.LOG.warn("STRESS pick failed", e);
+                        }
+                    });
             } else {
                 throw new WrongUsageException(getCommandUsage(sender));
             }

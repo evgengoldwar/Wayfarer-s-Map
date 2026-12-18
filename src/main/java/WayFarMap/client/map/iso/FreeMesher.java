@@ -672,7 +672,7 @@ final class FreeMesher {
     }
 
     /** Whether a model's quad is solid: its texture without see-through pixels, its corners not faded. */
-    private static boolean solid(int[] data, int q, IIcon icon) {
+    static boolean solid(int[] data, int q, IIcon icon) {
         if (FreeBlocks.average(icon) >>> 24 != 255) {
             return false;
         }
