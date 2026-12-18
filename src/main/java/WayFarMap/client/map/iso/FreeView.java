@@ -86,7 +86,11 @@ public final class FreeView {
         final int cx, cz;
         long time, around;
         int opaque = -1, translucent = -1, special = -1;
-        boolean specialOpaque, specialTranslucent;
+        /**
+         * Which of the 4 lists from {@link #special} have something: recorded models (pass 0, 1), then what the game's
+         * renderers drew (pass 0, 1), by bit.
+         */
+        int specialParts;
         long bytes;
         boolean ready;
         int lastFrame;
@@ -236,7 +240,7 @@ public final class FreeView {
         deleteList(near.opaque);
         deleteList(near.translucent);
         if (near.special >= 0) {
-            GL11.glDeleteLists(near.special, 2);
+            GL11.glDeleteLists(near.special, SPECIAL_LISTS);
         }
         if (near.pending != null) {
             deleteBuild(near.pending);
@@ -492,7 +496,7 @@ public final class FreeView {
             // Opaque: block by block, the game's blocks, from afar, the lid.
             textured(shaders, true);
             for (Near near : f.near) {
-                if (near.opaque >= 0 || near.specialOpaque) {
+                if (near.opaque >= 0 || (near.specialParts & 5) != 0) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
                     if (near.opaque >= 0 && shown(LAYER_BLOCKS)) {
                         // Only if asked: the backs left out (half the work for a chunk packed with models).
@@ -502,8 +506,11 @@ public final class FreeView {
                         GL11.glCallList(near.opaque);
                         GL11.glDisable(GL11.GL_CULL_FACE);
                     }
-                    if (near.specialOpaque && shown(LAYER_GAME)) {
+                    if ((near.specialParts & 1) != 0 && shown(LAYER_MODELS)) {
                         callGame(near, near.special, shaders);
+                    }
+                    if ((near.specialParts & 4) != 0 && shown(LAYER_GAME)) {
+                        callGame(near, near.special + 2, shaders);
                     }
                     GL11.glPopMatrix();
                 }
@@ -532,13 +539,16 @@ public final class FreeView {
             sortFarFirst(f, p);
             textured(shaders, true);
             for (Near near : f.near) {
-                if (near.translucent >= 0 || near.specialTranslucent) {
+                if (near.translucent >= 0 || (near.specialParts & 10) != 0) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
                     if (near.translucent >= 0 && shown(LAYER_SEE_THROUGH)) {
                         GL11.glCallList(near.translucent);
                     }
-                    if (near.specialTranslucent && shown(LAYER_GAME)) {
+                    if ((near.specialParts & 2) != 0 && shown(LAYER_MODELS)) {
                         callGame(near, near.special + 1, shaders);
+                    }
+                    if ((near.specialParts & 8) != 0 && shown(LAYER_GAME)) {
+                        callGame(near, near.special + 3, shaders);
                     }
                     GL11.glPopMatrix();
                 }
@@ -1836,27 +1846,26 @@ public final class FreeView {
             IsoLog.log(build.bigLog + " compileMs=" + build.compileNanos / 1_000_000.0);
         }
         if (build.specials.length == 0) {
-            finish(near, -1, false, false);
+            finish(near, -1, 0);
         } else {
             specialsQueue.add(near);
         }
     }
 
     /** Shows a chunk's new drawing. */
-    private void finish(Near near, int special, boolean specialOpaque, boolean specialTranslucent) {
+    private void finish(Near near, int special, int specialParts) {
         Build build = near.pending;
         near.pending = null;
         deleteList(near.opaque);
         deleteList(near.translucent);
         if (near.special >= 0) {
-            GL11.glDeleteLists(near.special, 2);
+            GL11.glDeleteLists(near.special, SPECIAL_LISTS);
         }
         nearBytes -= near.bytes;
         near.opaque = build.opaque;
         near.translucent = build.translucent;
         near.special = special;
-        near.specialOpaque = specialOpaque;
-        near.specialTranslucent = specialTranslucent;
+        near.specialParts = specialParts;
         near.time = build.time;
         near.around = build.around;
         near.bytes = build.bytes + (build.specials == null ? 0 : build.specials.length * 256L);
@@ -1970,36 +1979,43 @@ public final class FreeView {
     }
 
     private void buildSpecials(Near near, Build build) {
-        int lists = GL11.glGenLists(2);
+        int lists = GL11.glGenLists(SPECIAL_LISTS);
         if (lists <= 0) {
-            finish(near, -1, false, false);
+            finish(near, -1, 0);
             return;
         }
         int ox = near.cx << 4, oz = near.cz << 4;
         Tessellator tessellator = Tessellator.instance;
         RenderBlocks renderBlocks = new RenderBlocks(access);
-        boolean[] any = new boolean[2];
+        boolean[] any = new boolean[SPECIAL_LISTS];
         BlockModels.loadTextures(access.chunk(near.cx, near.cz));
         // Again if a renderer failed: what it recorded before failing (a matrix pushed, the blocks after it moved) is
         // left out, the block drawn as a box from then on.
         for (int attempt = 0; attempt < 2; attempt++) {
             int brokenBefore = broken.size();
-            any[0] = any[1] = false;
+            Arrays.fill(any, false);
             buildSpecials(near, build, lists, ox, oz, tessellator, renderBlocks, any);
             if (broken.size() == brokenBefore) {
                 break;
             }
         }
-        finish(near, lists, any[0], any[1]);
+        int parts = 0;
+        for (int i = 0; i < SPECIAL_LISTS; i++) {
+            parts |= any[i] ? 1 << i : 0;
+        }
+        finish(near, lists, parts);
     }
 
     private void buildSpecials(Near near, Build build, int lists, int ox, int oz, Tessellator tessellator,
         RenderBlocks renderBlocks, boolean[] any) {
         int worldPass = RenderPass.world();
         try {
-            for (int pass = 0; pass < 2; pass++) {
+            for (int list = 0; list < SPECIAL_LISTS; list++) {
+                // Recorded models and what the game's renderers draw in lists of their own: each can be hidden.
+                int pass = list & 1;
+                boolean models = list < 2;
                 RenderPass.setWorld(pass);
-                GL11.glNewList(lists + pass, GL11.GL_COMPILE);
+                GL11.glNewList(lists + list, GL11.GL_COMPILE);
                 boolean drawing = false;
                 try {
                     tessellator.startDrawingQuads();
@@ -2018,16 +2034,22 @@ public final class FreeView {
                         int x = ox + (cell & 15), z = oz + (cell >> 4 & 15), y = cell >> 8 & 255;
                         boolean texturesOnly = (cell & FreeMesher.SPECIAL_TEXTURES_ONLY) != 0;
                         Block block = access.getBlock(x, y, z);
-                        if (block == null || block == Blocks.air) {
+                        if (block == null || block == Blocks.air || hiddenKinds.contains(block)) {
                             continue;
                         }
                         // Drawn from its tile entity: the model the game made of it, if it was recorded.
                         int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
                             : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
+                        if (model >= 0 != models) {
+                            continue;
+                        }
+                        if (pass == 0) {
+                            seen(block, models, x, y, z);
+                        }
                         if (model >= 0) {
                             tessellator.setTranslation(-ox, 0, -oz);
                             try {
-                                any[pass] |= BlockModels
+                                any[list] |= BlockModels
                                     .draw(tessellator, recorded, model, pass, x, y, z, access, texturesOnly);
                             } catch (RuntimeException e) {
                                 // This block only: the chunk's others are still drawn.
@@ -2051,14 +2073,9 @@ public final class FreeView {
                         }
                         // As the chunk's drawing has it, whatever the block before left: a renderer that moved the
                         // translation shifted every block after it (buildings floating where nothing is).
-                        // What is drawn so far is drawn now, under the map's matrix: a renderer that scales or moves
-                        // the matrix and then draws the tessellator itself (a pushed scale, its own draw, popped) drew
-                        // the blocks before it too, moved and bigger (a copy of part of a building floating where
-                        // nothing is, gone at another zoom).
-                        if (TessGuard.drawing(tessellator)) {
-                            tessellator.draw();
+                        if (!TessGuard.drawing(tessellator)) {
+                            tessellator.startDrawingQuads();
                         }
-                        tessellator.startDrawingQuads();
                         tessellator.setTranslation(-ox, 0, -oz);
                         int start = TessGuard.start(tessellator);
                         // Whatever the renderer does to the matrix (a scale or a move it doesn't undo) is undone
@@ -2067,7 +2084,7 @@ public final class FreeView {
                         float[] before = ViewLog.on() ? modelview() : null;
                         GL11.glPushMatrix();
                         try {
-                            any[pass] |= drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
+                            any[list] |= drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
                         } finally {
                             if (before != null) {
                                 float[] after = modelview();
@@ -2086,14 +2103,11 @@ public final class FreeView {
                             }
                             GL11.glPopMatrix();
                         }
-                        // Its own vertices too, under the map's matrix again (as the game draws them, whatever the
-                        // renderer left), before the next renderer can draw them under its own.
-                        if (TessGuard.drawing(tessellator)) {
+                        if (!TessGuard.drawing(tessellator)) {
+                            tessellator.startDrawingQuads();
+                        } else {
                             TessGuard.keepNear(tessellator, start, x - ox, y, z - oz);
-                            tessellator.draw();
                         }
-                        tessellator.startDrawingQuads();
-                        tessellator.setTranslation(-ox, 0, -oz);
                     }
                     drawing = false;
                     tessellator.draw();
@@ -3008,8 +3022,80 @@ public final class FreeView {
     // ---------------------------------------------------------------- layers (finding what draws a wrong thing)
 
     /** Up close: blocks and their models; see-through blocks; what the game's renderers draw. From afar: tiles. */
-    public static final int LAYER_BLOCKS = 1, LAYER_SEE_THROUGH = 2, LAYER_GAME = 4, LAYER_FAR = 8;
+    public static final int LAYER_BLOCKS = 1, LAYER_SEE_THROUGH = 2, LAYER_GAME = 4, LAYER_FAR = 8, LAYER_MODELS = 16;
     private static int hiddenLayers;
+    /** The lists of a chunk's blocks drawn their own way: recorded models (2 passes), the game's renderers (2). */
+    private static final int SPECIAL_LISTS = 4;
+    /** The kinds of blocks drawn their own way so far, in the order first met (to hide one kind after another). */
+    private static final java.util.List<Block> seenKinds = new java.util.ArrayList<>();
+    private static final java.util.Set<Block> seenSet = new java.util.HashSet<>();
+    /** The kinds of block left out up close (keys 6 and 7), empty for none. */
+    private static final java.util.Set<Block> hiddenKinds = new java.util.HashSet<>();
+    /** The search for the kind that draws a wrong thing: the kinds still suspected, [searchFrom, searchTo). */
+    private static java.util.List<Block> searched;
+    private static int searchFrom, searchTo;
+
+    private static void seen(Block block, boolean model, int x, int y, int z) {
+        if (seenSet.add(block)) {
+            seenKinds.add(block);
+            ViewLog.log(
+                "KIND",
+                "#" + seenKinds.size()
+                    + " "
+                    + ViewLog.block(block, 0)
+                    + " drawn "
+                    + (model ? "from its recorded model" : "by the game's renderer")
+                    + ", first at "
+                    + x
+                    + " "
+                    + y
+                    + " "
+                    + z);
+        }
+    }
+
+    /**
+     * Finds the kind of block drawn its own way that draws a wrong thing, by halves: the first half of the suspected
+     * kinds is left out up close, everything drawn again; {@code gone} says whether the wrong thing went away with
+     * them (else it is in the other half). Starts a search if none is going on. Returns what to tell the player.
+     */
+    public String searchKinds(boolean gone) {
+        if (searched == null) {
+            searched = new java.util.ArrayList<>(seenKinds);
+            searchFrom = 0;
+            searchTo = searched.size();
+        } else {
+            int middle = (searchFrom + searchTo + 1) / 2;
+            if (gone) {
+                searchTo = middle;
+            } else {
+                searchFrom = middle;
+            }
+        }
+        hiddenKinds.clear();
+        String say;
+        if (searchTo - searchFrom <= 1) {
+            String found = searchFrom < searched.size() ? ViewLog.block(searched.get(searchFrom), 0) : "none";
+            say = "found: " + found + " (all shown again)";
+            ViewLog.log("LAYERS", "the kind drawing the wrong thing: " + found);
+            searched = null;
+        } else {
+            int middle = (searchFrom + searchTo + 1) / 2;
+            hiddenKinds.addAll(searched.subList(searchFrom, middle));
+            say = "left out " + (middle - searchFrom)
+                + " kinds of "
+                + (searchTo - searchFrom)
+                + " suspected: 6 if the wrong thing is gone, 7 if not";
+            StringBuilder names = new StringBuilder();
+            for (Block block : searched.subList(searchFrom, middle)) {
+                names.append(' ')
+                    .append(ViewLog.block(block, 0));
+            }
+            ViewLog.log("LAYERS", "left out now:" + names);
+        }
+        reset();
+        return say;
+    }
 
     private static boolean shown(int layer) {
         return (hiddenLayers & layer) == 0;
@@ -3024,13 +3110,19 @@ public final class FreeView {
                 : ((hiddenLayers & LAYER_BLOCKS) != 0 ? "1 blocks and models " : "")
                     + ((hiddenLayers & LAYER_SEE_THROUGH) != 0 ? "2 see-through " : "")
                     + ((hiddenLayers & LAYER_GAME) != 0 ? "3 the game's renderers " : "")
-                    + ((hiddenLayers & LAYER_FAR) != 0 ? "4 from afar" : "")));
+                    + ((hiddenLayers & LAYER_FAR) != 0 ? "4 from afar " : "")
+                    + ((hiddenLayers & LAYER_MODELS) != 0 ? "5 recorded models" : "")));
         return shown(layer);
     }
 
     /** All layers shown again (the log turned off, the map closed). */
     public static void showAllLayers() {
         hiddenLayers = 0;
+        searched = null;
+        if (!hiddenKinds.isEmpty()) {
+            hiddenKinds.clear();
+            INSTANCE.reset();
+        }
     }
 
     // ---------------------------------------------------------------- the mouse
