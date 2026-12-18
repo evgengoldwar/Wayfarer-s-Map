@@ -4,6 +4,8 @@ import java.lang.reflect.Field;
 
 import net.minecraft.client.renderer.Tessellator;
 
+import org.lwjgl.opengl.GL11;
+
 import WayFarMap.WayFarMap;
 
 /**
@@ -150,5 +152,50 @@ final class TessGuard {
             }
         }
         return false;
+    }
+
+    /**
+     * The depths of the matrix and attribute stacks and the matrix mode, before the game's renderers run: one that
+     * fails half way (after a push, before its pop) leaves them deeper, and every drawing after it is moved.
+     */
+    static int[] stacks() {
+        return new int[] { GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH),
+            GL11.glGetInteger(GL11.GL_PROJECTION_STACK_DEPTH), GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH),
+            GL11.glGetInteger(GL11.GL_MATRIX_MODE) };
+    }
+
+    /** Puts the stacks back as {@link #stacks()} found them; whether they were not. */
+    static boolean restore(int[] saved, Object what) {
+        int attribs = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
+        for (int i = attribs; i > saved[2]; i--) {
+            GL11.glPopAttrib();
+        }
+        int projection = fix(GL11.GL_PROJECTION, GL11.GL_PROJECTION_STACK_DEPTH, saved[1]);
+        int modelview = fix(GL11.GL_MODELVIEW, GL11.GL_MODELVIEW_STACK_DEPTH, saved[0]);
+        GL11.glMatrixMode(saved[3]);
+        boolean off = attribs != saved[2] || projection != 0 || modelview != 0;
+        if (off && leftovers++ < 8) {
+            WayFarMap.LOG.warn(
+                "3D map: {} left {} matrices, {} projections and {} attribute sets on the stacks, undone",
+                what,
+                modelview,
+                projection,
+                attribs - saved[2]);
+        }
+        return off;
+    }
+
+    private static int leftovers;
+
+    private static int fix(int mode, int depthName, int depth) {
+        GL11.glMatrixMode(mode);
+        int now = GL11.glGetInteger(depthName), off = now - depth;
+        for (; now > depth; now--) {
+            GL11.glPopMatrix();
+        }
+        for (; now < depth; now++) {
+            GL11.glPushMatrix();
+        }
+        return off;
     }
 }

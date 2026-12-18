@@ -461,6 +461,8 @@ public final class FreeView {
             GL11.glTranslated(width / 2.0, height / 2.0, 0);
             double reach = (height / 2.0 / scale + 256) / Math.max(0.05, p.sinE) + width / 2.0 / scale;
             loadView(p, scale, reach);
+            viewMatrix.clear();
+            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, viewMatrix);
             depthView = p;
             depthCenterX = centerX;
             depthCenterZ = centerZ;
@@ -497,7 +499,7 @@ public final class FreeView {
                         GL11.glDisable(GL11.GL_CULL_FACE);
                     }
                     if (near.specialOpaque) {
-                        GL11.glCallList(near.special);
+                        callGame(near, near.special, shaders);
                     }
                     GL11.glPopMatrix();
                 }
@@ -532,7 +534,7 @@ public final class FreeView {
                         GL11.glCallList(near.translucent);
                     }
                     if (near.specialTranslucent) {
-                        GL11.glCallList(near.special + 1);
+                        callGame(near, near.special + 1, shaders);
                     }
                     GL11.glPopMatrix();
                 }
@@ -822,6 +824,63 @@ public final class FreeView {
                 }
             }
             GL11.glPopMatrix();
+        }
+    }
+
+    /** The map's view (before a chunk's place), to put back what a renderer took off the stack. */
+    private final FloatBuffer viewMatrix = BufferUtils.createFloatBuffer(16);
+    private int gameLeftovers;
+
+    /**
+     * A chunk's blocks the game's renderers drew. What they did to the drawing is recorded with them: a renderer that
+     * failed half way left a matrix pushed (or popped one more), another matrix mode, its texture, its program. Undone
+     * after each chunk, or every chunk drawn after it was moved (blocks of other places shown where there are none,
+     * changing with the zoom and the angle as the chunks drawn and their order do).
+     */
+    private void callGame(Near near, int list, boolean shaders) {
+        int matrices = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
+        int attribs = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
+        GL11.glPushAttrib(
+            GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT
+                | GL11.GL_CURRENT_BIT
+                | GL11.GL_COLOR_BUFFER_BIT
+                | GL11.GL_DEPTH_BUFFER_BIT
+                | GL11.GL_LIGHTING_BIT
+                | GL11.GL_POLYGON_BIT);
+        GL11.glCallList(list);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        int nowAttribs = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
+        for (; nowAttribs > attribs + 1; nowAttribs--) {
+            GL11.glPopAttrib();
+        }
+        if (nowAttribs == attribs + 1) {
+            GL11.glPopAttrib();
+        }
+        int nowMatrices = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
+        if (nowMatrices != matrices || nowAttribs != attribs + 1) {
+            if (gameLeftovers++ < 8) {
+                WayFarMap.LOG.warn(
+                    "3D map: the blocks of chunk {} {} left {} matrices and {} attribute sets on the stacks, undone",
+                    near.cx,
+                    near.cz,
+                    nowMatrices - matrices,
+                    nowAttribs - attribs - 1);
+            }
+            for (; nowMatrices > matrices; nowMatrices--) {
+                GL11.glPopMatrix();
+            }
+            for (; nowMatrices < matrices; nowMatrices++) {
+                GL11.glPushMatrix();
+                GL11.glLoadMatrix(viewMatrix);
+            }
+            // The chunk's own place again (popped with the renderer's).
+            viewMatrix.rewind();
+            GL11.glLoadMatrix(viewMatrix);
+            GL11.glTranslated((near.cx << 4) - depthCenterX, -IsoProjection.REFERENCE_Y, (near.cz << 4) - depthCenterZ);
+        }
+        OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        if (shaders && GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) != FreeShaders.terrain) {
+            GL20.glUseProgram(FreeShaders.terrain);
         }
     }
 
@@ -1748,11 +1807,26 @@ public final class FreeView {
             return;
         }
         int ox = near.cx << 4, oz = near.cz << 4;
-        int worldPass = RenderPass.world();
         Tessellator tessellator = Tessellator.instance;
         RenderBlocks renderBlocks = new RenderBlocks(access);
         boolean[] any = new boolean[2];
         BlockModels.loadTextures(access.chunk(near.cx, near.cz));
+        // Again if a renderer failed: what it recorded before failing (a matrix pushed, the blocks after it moved) is
+        // left out, the block drawn as a box from then on.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            int brokenBefore = broken.size();
+            any[0] = any[1] = false;
+            buildSpecials(near, build, lists, ox, oz, tessellator, renderBlocks, any);
+            if (broken.size() == brokenBefore) {
+                break;
+            }
+        }
+        finish(near, lists, any[0], any[1]);
+    }
+
+    private void buildSpecials(Near near, Build build, int lists, int ox, int oz, Tessellator tessellator,
+        RenderBlocks renderBlocks, boolean[] any) {
+        int worldPass = RenderPass.world();
         try {
             for (int pass = 0; pass < 2; pass++) {
                 RenderPass.setWorld(pass);
@@ -1783,8 +1857,16 @@ public final class FreeView {
                             : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
                         if (model >= 0) {
                             tessellator.setTranslation(-ox, 0, -oz);
-                            any[pass] |= BlockModels
-                                .draw(tessellator, recorded, model, pass, x, y, z, access, texturesOnly);
+                            try {
+                                any[pass] |= BlockModels
+                                    .draw(tessellator, recorded, model, pass, x, y, z, access, texturesOnly);
+                            } catch (RuntimeException e) {
+                                // This block only: the chunk's others are still drawn.
+                                WayFarMap.LOG.debug("Free 3D view: the model at {} {} {} failed", x, y, z, e);
+                                if (!TessGuard.drawing(tessellator)) {
+                                    tessellator.startDrawingQuads();
+                                }
+                            }
                             continue;
                         }
                         // As the chunk's drawing has it, whatever the block before left: a renderer that moved the
@@ -1818,7 +1900,6 @@ public final class FreeView {
         } finally {
             RenderPass.setWorld(worldPass);
         }
-        finish(near, lists, any[0], any[1]);
     }
 
     /** One block in one pass, as the world draws it, or as a plain box if its renderer can't. */

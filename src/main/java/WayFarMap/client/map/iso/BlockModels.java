@@ -972,6 +972,7 @@ final class BlockModels {
         org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
         org.lwjgl.opengl.GL11.glPushMatrix();
         org.lwjgl.opengl.GL11.glLoadIdentity();
+        int[] stacks = TessGuard.stacks();
         try {
             org.lwjgl.opengl.GL11.glViewport(0, 0, VIEWPORT, VIEWPORT);
             org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_CULL_FACE);
@@ -1006,6 +1007,11 @@ final class BlockModels {
             }
             return null;
         } finally {
+            // A renderer that failed half way: what it pushed is not taken for ours.
+            TessGuard.restore(
+                stacks,
+                tileEntity.getClass()
+                    .getName());
             org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
             org.lwjgl.opengl.GL11.glPopMatrix();
             org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
@@ -1162,6 +1168,7 @@ final class BlockModels {
     private static TesselatorVertexState draw(Tessellator tessellator, RenderBlocks renderBlocks, Block block, int x,
         int y, int z) {
         boolean started = false;
+        int[] stacks = TessGuard.stacks();
         try {
             tessellator.startDrawingQuads();
             started = true;
@@ -1191,6 +1198,7 @@ final class BlockModels {
             }
             return null;
         } finally {
+            TessGuard.restore(stacks, block.getUnlocalizedName());
             tessellator.setTranslation(0, 0, 0);
             if (started) {
                 discard(tessellator);
