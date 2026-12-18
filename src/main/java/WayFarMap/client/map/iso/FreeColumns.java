@@ -1,6 +1,9 @@
 package WayFarMap.client.map.iso;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.block.Block;
@@ -26,8 +29,14 @@ final class FreeColumns {
     final short[] tints;
     /** Per run as the cut's lid keeps it (top, bottom, material): made on the render thread when first needed. */
     int[] lid;
+    /**
+     * Built from the blocks with every model's colors known, to be kept on disk ({@link FreeColumnsCache}); false for
+     * ones read from there and for ones made before the atlas was read (made again later).
+     */
+    final boolean toSave;
 
-    private FreeColumns(long time, int yMin, int yMax, short[] start, int[] runs, short[] tints) {
+    private FreeColumns(long time, int yMin, int yMax, short[] start, int[] runs, short[] tints, boolean toSave) {
+        this.toSave = toSave;
         this.time = time;
         this.yMin = yMin;
         this.yMax = yMax;
@@ -79,6 +88,7 @@ final class FreeColumns {
         int ox = cx << 4, oz = cz << 4;
         // Per block (id, meta), the key from afar its models gave: blocks deep inside have no model of their own.
         java.util.HashMap<Integer, Integer> modelKeys = null;
+        boolean exact = true;
         for (int column = 0; column < 256; column++) {
             start[column] = (short) count;
             int x = column & 15, z = column >> 4;
@@ -97,6 +107,9 @@ final class FreeColumns {
                                 modelKeys = new java.util.HashMap<>();
                             }
                             modelKeys.putIfAbsent(key, lod);
+                        }
+                        if (lod < 0) {
+                            exact = false;
                         }
                         if (lod == 0) {
                             key = 0;
@@ -175,7 +188,101 @@ final class FreeColumns {
             blocks.yMax,
             start,
             Arrays.copyOf(runs, count),
-            Arrays.copyOf(tints, count));
+            Arrays.copyOf(tints, count),
+            exact);
+    }
+
+    // ---------------------------------------------------------------- on disk
+
+    /**
+     * The columns as bytes that stay good from one game to the next: the blocks of the runs by their keys (a model's
+     * look by its two colors, as its id in {@link BlockModels} is only for this game). Not compressed.
+     */
+    byte[] pack() {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(256 * 2 + runs.length * 6 + 64);
+        java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+        try {
+            out.writeShort(yMin);
+            out.writeShort(yMax);
+            out.writeInt(runs.length);
+            for (short s : start) {
+                out.writeShort(s);
+            }
+            // The blocks of this chunk, numbered from 0 here.
+            HashMap<Integer, Integer> local = new HashMap<>();
+            List<Integer> keys = new ArrayList<>();
+            short[] numbers = new short[runs.length];
+            for (int r = 0; r < runs.length; r++) {
+                int index = index(runs[r]);
+                Integer n = local.get(index);
+                if (n == null) {
+                    n = keys.size();
+                    local.put(index, n);
+                    keys.add(Palette.key(index));
+                }
+                numbers[r] = (short) (int) n;
+            }
+            out.writeShort(keys.size());
+            for (int key : keys) {
+                out.writeInt(key);
+                if (key >>> 20 != 0) {
+                    int[] colors = BlockModels.lodColors(key);
+                    out.writeInt(colors == null ? 0 : colors[0]);
+                    out.writeInt(colors == null ? 0 : colors[1]);
+                }
+            }
+            for (int r = 0; r < runs.length; r++) {
+                out.writeByte(top(runs[r]));
+                out.writeByte(bottom(runs[r]));
+                out.writeShort(numbers[r]);
+                out.writeShort(tints[r]);
+            }
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return bytes.toByteArray();
+    }
+
+    /** Columns from {@link #pack()}'s bytes; null if they make no sense. */
+    static FreeColumns unpack(byte[] data, long time) {
+        java.nio.ByteBuffer in = java.nio.ByteBuffer.wrap(data);
+        try {
+            int yMin = in.getShort(), yMax = in.getShort();
+            int count = in.getInt();
+            if (count < 0 || count > 256 * 256) {
+                return null;
+            }
+            short[] start = new short[257];
+            for (int i = 0; i < 257; i++) {
+                start[i] = in.getShort();
+            }
+            if (start[256] != count) {
+                return null;
+            }
+            int[] indices = new int[in.getShort() & 0xFFFF];
+            for (int i = 0; i < indices.length; i++) {
+                int key = in.getInt();
+                if (key >>> 20 != 0) {
+                    int top = in.getInt(), side = in.getInt();
+                    int id = top == 0 && side == 0 ? 0 : BlockModels.lodId(top, side);
+                    key = id == 0 ? key & 0xFFFFF : (key & 0xFFFFF) | id << 20;
+                }
+                indices[i] = Palette.index(key);
+            }
+            int[] runs = new int[count];
+            short[] tints = new short[count];
+            for (int r = 0; r < count; r++) {
+                int top = in.get() & 255, bottom = in.get() & 255, n = in.getShort() & 0xFFFF;
+                if (n >= indices.length) {
+                    return null;
+                }
+                runs[r] = top << 24 | bottom << 16 | indices[n];
+                tints[r] = in.getShort();
+            }
+            return new FreeColumns(time, yMin, yMax, start, runs, tints, false);
+        } catch (java.nio.BufferUnderflowException e) {
+            return null;
+        }
     }
 
     /** The color a block is tinted with where it is (grass, leaves, water by the biome). */

@@ -1867,7 +1867,8 @@ final class BlockModels {
         return r * r + g * g + bl * bl;
     }
 
-    private static int lodId(int top, int side) {
+    /** The id of a model's look from afar by its colors (top, sides). Any thread. */
+    static int lodId(int top, int side) {
         // 4 bits a channel: colors only the light or the shading at the corners sets apart are one from afar (else
         // a big base fills the ids within seconds).
         long pair = (long) to444(top) << 12 | to444(side);

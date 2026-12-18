@@ -261,6 +261,7 @@ final class FreePipeline {
             }
             version.incrementAndGet();
             changed = true;
+            cache.remember((int) (key >> 32), (int) key, c);
         }
 
         long bytes() {
@@ -277,6 +278,8 @@ final class FreePipeline {
 
     final BlockStore store;
     final Columns columns = new Columns();
+    /** The chunks' columns on disk, for the view from afar after a restart. */
+    final FreeColumnsCache cache;
     private final long columnsBudget;
     private final Runner runner;
     private volatile boolean closed;
@@ -320,6 +323,11 @@ final class FreePipeline {
         this.store = store;
         this.runner = runner;
         this.columnsBudget = columnsBudget;
+        this.cache = new FreeColumnsCache(
+            new java.io.File(
+                store.directory()
+                    .getParentFile(),
+                "columns"));
     }
 
     static long key(int x, int z) {
@@ -684,6 +692,7 @@ final class FreePipeline {
                     List<Long> regions = new ArrayList<>();
                     Map<Long, Long> regionPriority = new HashMap<>();
                     publish(wanted, regions, regionPriority);
+                    cache.write(false);
                     if (loadNext(regions, regionPriority)) {
                         // Its jobs at once; the next region is read while they are built.
                         changed = true;
@@ -720,6 +729,8 @@ final class FreePipeline {
                 }
             }
         }
+        // Left (world, dimension): what was made is kept.
+        cache.write(true);
     }
 
     /** Reads the chunk lists asked for, until the deadline. */
@@ -978,6 +989,15 @@ final class FreePipeline {
             if (hasColumns(cx, cz)) {
                 continue;
             }
+            long time = store.timeIfKnown(cx, cz);
+            if (time > 0) {
+                // As made in an earlier game from the chunk as it is now: no need to unpack its region.
+                FreeColumns kept = cache.get(cx, cz, time);
+                if (kept != null) {
+                    columns.put(key(cx, cz), kept);
+                    continue;
+                }
+            }
             all = false;
             Job columnsJob = new Job(COLUMNS, 0, cx, cz, job.priority, 0);
             if (seen.add(columnsJob.id) && !inFlight.contains(columnsJob.id)) {
@@ -1164,7 +1184,8 @@ final class FreePipeline {
                 "unpacked %.0f/s, columns %.0f/s, near %.0f/s, tiles %.0f/s | regions read %d (%.1f MB, read %.0f ms,"
                     + " unpack %.0f ms, %.2f ms/chunk), headers %d (%.0f ms), refreshed %d, dropped %d | resident %d"
                     + " regions %.0f MB, columns %.0f MB, heap %d MB | ready %d, blocked %d, in flight %d, plan %d,"
-                    + " deferred %d | repeats: reads %d, columns %d | loader busy %.0f ms, lock wait %.1f ms |",
+                    + " deferred %d | repeats: reads %d, columns %d | columns on disk: read %d (%d files, %.0f ms),"
+                    + " written %d (%d files, %.0f ms) | loader busy %.0f ms, lock wait %.1f ms |",
                 (counts[0] - lastCounts[0]) / seconds,
                 (counts[1] - lastCounts[1]) / seconds,
                 (counts[2] - lastCounts[2]) / seconds,
@@ -1193,6 +1214,12 @@ final class FreePipeline {
                 deferred.get(),
                 repeatedReads.get(),
                 repeatedColumns.get(),
+                cache.chunksRead,
+                cache.filesRead,
+                cache.readNanos / 1e6,
+                cache.chunksWritten,
+                cache.filesWritten,
+                cache.writeNanos / 1e6,
                 loaderBusy.get() / 1e6,
                 lockWaitNanos.get() / 1e6));
         for (Worker w : workers) {

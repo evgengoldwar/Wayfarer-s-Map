@@ -114,6 +114,11 @@ public final class BlockStore {
         return ((long) x << 32) | (z & 0xFFFFFFFFL);
     }
 
+    /** Where the regions' files are. */
+    File directory() {
+        return directory;
+    }
+
     private File file(int rx, int rz) {
         return new File(directory, "r." + rx + "." + rz + ".wfb");
     }
