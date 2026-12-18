@@ -131,8 +131,10 @@ public final class FreeView {
     /** Chunks put off as the regions in memory are older than the store: since when. */
     private final java.util.concurrent.ConcurrentHashMap<Long, Long> staleSince = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** At most this many ints of a chunk's drawing are handed to the card at once (32768 quads). */
-    private static final int PART_INTS = 32768 * 4 * FreeMesher.INTS;
+    /** At most this many ints of a chunk's drawing are handed to the card at once (16384 quads). */
+    private static final int PART_INTS = 16384 * 4 * FreeMesher.INTS;
+    /** Quads of the blocks for the game's renderers handed to the card at once (a list each). */
+    private static final int SPECIAL_PART_INTS = 8192 * 4 * FreeMesher.INTS;
     /** Drawings being handed to the card, part by part, oldest first. */
     private final java.util.ArrayDeque<Object[]> compiling = new java.util.ArrayDeque<>();
     /** Lists made of parts: the parts' own lists, deleted with them. */
@@ -227,6 +229,10 @@ public final class FreeView {
         }
         tileBytes = 0;
         specialsQueue.clear();
+        if (specialsJob != null) {
+            specialsJob.drop();
+            specialsJob = null;
+        }
         compiling.clear();
         results.clear();
         lid.clear();
@@ -1013,7 +1019,7 @@ public final class FreeView {
                 String.format(
                     java.util.Locale.ROOT,
                     "frames=%d avgMs=%.1f maxMs=%.1f near=%d tiles=%d clips=%d holes=%d planned=%d compiling=%d "
-                        + "specialsWaiting=%d results=%d nearMB=%d tileMB=%d pending=%s",
+                        + "specialsWaiting=%d results=%d nearMB=%d tileMB=%d pending=%s uploadMaxMs=%.1f slowestStep=%s:%.1fms",
                     secondFrames,
                     secondNanos / 1e6 / Math.max(1, secondFrames),
                     secondMaxNanos / 1e6,
@@ -1023,11 +1029,16 @@ public final class FreeView {
                     secondHolesMax,
                     f.plan.size(),
                     compiling.size(),
-                    specialsQueue.size(),
+                    specialsQueue.size() + (specialsJob == null ? 0 : 1),
                     results.size(),
                     nearBytes >> 20,
                     tileBytes >> 20,
-                    pending));
+                    pending,
+                    uploadMaxNanos / 1e6,
+                    slowest,
+                    slowestNanos / 1e6));
+            uploadMaxNanos = slowestNanos = 0;
+            slowest = "-";
             secondStart = now;
             secondFrames = 0;
             secondNanos = secondMaxNanos = 0;
@@ -2026,7 +2037,28 @@ public final class FreeView {
 
     // ---------------------------------------------------------------- handing drawings to the graphics card
 
+    /** The longest a hand-over to the card took this second, and its longest step (for the log). */
+    private long uploadMaxNanos, slowestNanos;
+    private String slowest = "-";
+
+    private void slow(String what, long since) {
+        long took = System.nanoTime() - since;
+        if (took > slowestNanos) {
+            slowestNanos = took;
+            slowest = what;
+        }
+    }
+
     private void upload(long budget) {
+        long started = System.nanoTime();
+        try {
+            uploadWithin(budget);
+        } finally {
+            uploadMaxNanos = Math.max(uploadMaxNanos, System.nanoTime() - started);
+        }
+    }
+
+    private void uploadWithin(long budget) {
         long deadline = System.nanoTime() + budget;
         while (System.nanoTime() < deadline) {
             Object[] part = compiling.peek();
@@ -2043,16 +2075,41 @@ public final class FreeView {
                 }
                 // Not freed for the budget while it is handed over.
                 near.lastFrame = Math.max(near.lastFrame, frame - 1);
+                long t = System.nanoTime();
                 if (compilePart(build)) {
                     compiling.poll();
                     compiled(near, build);
                 }
+                slow("compile", t);
                 continue;
             }
-            Near waiting = specialsQueue.poll();
-            if (waiting != null) {
-                if (waiting.pending != null && nears.get(key(waiting.cx, waiting.cz)) == waiting) {
-                    buildSpecials(waiting);
+            SpecialsJob specials = specialsJob;
+            if (specials == null) {
+                Near waiting = specialsQueue.poll();
+                if (waiting != null) {
+                    if (waiting.pending != null && nears.get(key(waiting.cx, waiting.cz)) == waiting) {
+                        specialsJob = new SpecialsJob(waiting);
+                        // Not freed for the budget while its blocks are drawn.
+                        waiting.lastFrame = Math.max(waiting.lastFrame, frame - 1);
+                    }
+                    continue;
+                }
+            } else {
+                if (!specials.wanted()) {
+                    specialsJob = null;
+                    specials.drop();
+                } else {
+                    specials.near.lastFrame = Math.max(specials.near.lastFrame, frame - 1);
+                    long t = System.nanoTime();
+                    if (!specials.drawn) {
+                        specials.drawn = specials.step(deadline);
+                        slow("specials", t);
+                    } else {
+                        if (specials.lists(deadline)) {
+                            specialsJob = null;
+                        }
+                        slow("specialsLists", t);
+                    }
                 }
                 continue;
             }
@@ -2067,12 +2124,16 @@ public final class FreeView {
             if (done[1] instanceof FreeMesher.Result) {
                 FreeMesher.Result r = (FreeMesher.Result) done[1];
                 if (r.generation == generation) {
+                    long t = System.nanoTime();
                     nearBuilt(r);
+                    slow("near", t);
                 }
             } else {
                 FreeLod.Result r = (FreeLod.Result) done[1];
                 if (r.generation == generation) {
+                    long t = System.nanoTime();
                     tileBuilt(r);
+                    slow("tile", t);
                 }
             }
         }
@@ -2315,26 +2376,6 @@ public final class FreeView {
         return list;
     }
 
-    /** The blocks the game draws in its own ways, drawn by its renderers (render thread). */
-    private void buildSpecials(Near near) {
-        Build build = near.pending;
-        // Read from the chunks the drawing was made from: nothing read from the store here.
-        FreeAccess saved = access;
-        FreeAccess own = new FreeAccess(store, pipeline.inMemory, false);
-        if (build.around3 != null) {
-            for (int i = 0; i < 9; i++) {
-                own.preset(near.cx + i % 3 - 1, near.cz + i / 3 - 1, build.around3[i]);
-            }
-        }
-        access = own;
-        try {
-            buildSpecials(near, build);
-        } finally {
-            access = saved;
-            build.around3 = null;
-        }
-    }
-
     /** What one part's blocks drew, taken from the tessellator by texture (0: the block atlas). */
     private static final class Taken implements BlockModels.Sink {
 
@@ -2363,167 +2404,230 @@ public final class FreeView {
         }
     }
 
-    private void buildSpecials(Near near, Build build) {
-        int ox = near.cx << 4, oz = near.cz << 4;
-        Tessellator tessellator = Tessellator.instance;
-        RenderBlocks renderBlocks = new RenderBlocks(access);
-        Taken[] taken = new Taken[SPECIAL_LISTS];
-        BlockModels.loadTextures(access.chunk(near.cx, near.cz));
-        // Again if a renderer failed: what it drew before failing is left out, the block drawn as a box from then on.
-        for (int attempt = 0; attempt < 2; attempt++) {
-            int brokenBefore = broken.size();
+    /** The chunk whose blocks for the game's renderers are being drawn, a few at a time (render thread). */
+    private SpecialsJob specialsJob;
+
+    /**
+     * The blocks the game draws in its own ways, drawn by its renderers on the render thread: as many each frame as
+     * its time allows, going on the next frame where it stopped (a chunk of thousands of them took whole seconds of
+     * one frame).
+     */
+    private final class SpecialsJob {
+
+        final Near near;
+        final Build build;
+        final FreeAccess own;
+        final Taken[] taken = new Taken[SPECIAL_LISTS];
+        final RenderBlocks renderBlocks;
+        final int ox, oz;
+        /** The part being drawn and the next of its blocks. */
+        int list, next;
+        boolean texturesLoaded;
+        /** All its blocks drawn: their lists being made. */
+        boolean drawn;
+
+        SpecialsJob(Near near) {
+            this.near = near;
+            this.build = near.pending;
+            // Read from the chunks the drawing was made from: nothing read from the store here.
+            own = new FreeAccess(store, pipeline.inMemory, false);
+            if (build.around3 != null) {
+                for (int i = 0; i < 9; i++) {
+                    own.preset(near.cx + i % 3 - 1, near.cz + i / 3 - 1, build.around3[i]);
+                }
+                build.around3 = null;
+            }
+            renderBlocks = new RenderBlocks(own);
+            ox = near.cx << 4;
+            oz = near.cz << 4;
             for (int i = 0; i < SPECIAL_LISTS; i++) {
                 taken[i] = new Taken();
             }
-            buildSpecials(near, build, ox, oz, tessellator, renderBlocks, taken);
-            if (broken.size() == brokenBefore) {
-                break;
-            }
         }
-        // Drawn as the chunk's own blocks are: vertex arrays in lists, not the tessellator recorded into one (with
-        // Angelica a tessellator drawn into a list showed nothing, or blocks where there are none).
-        int[][] special = new int[SPECIAL_LISTS][];
-        int parts = 0;
-        long bytes = 0;
-        for (int i = 0; i < SPECIAL_LISTS; i++) {
-            int[] pieces = new int[0];
-            for (Map.Entry<Integer, FreeMesher.Ints> e : taken[i].byTexture.entrySet()) {
-                FreeMesher.Ints ints = e.getValue();
-                int count = ints.size - ints.size % (FreeMesher.INTS * 4);
-                int list = compile(ints.data, 0, count, FreeMesher.INTS, true);
-                if (list < 0) {
-                    continue;
-                }
-                pieces = Arrays.copyOf(pieces, pieces.length + 2);
-                pieces[pieces.length - 2] = e.getKey();
-                pieces[pieces.length - 1] = list;
-                bytes += count * 4L;
-            }
-            if (pieces.length > 0) {
-                special[i] = pieces;
-                parts |= 1 << i;
-            }
-        }
-        finish(near, special, parts, bytes + 256);
-    }
 
-    private void buildSpecials(Near near, Build build, int ox, int oz, Tessellator tessellator,
-        RenderBlocks renderBlocks, Taken[] taken) {
-        int worldPass = RenderPass.world();
-        try {
-            for (int list = 0; list < SPECIAL_LISTS; list++) {
-                // Recorded models and what the game's renderers draw in parts of their own: each can be hidden.
-                int pass = list & 1;
-                boolean models = list < 2;
-                Taken into = taken[list];
-                RenderPass.setWorld(pass);
-                boolean drawing = false;
-                try {
-                    tessellator.startDrawingQuads();
-                    drawing = true;
-                    tessellator.setTranslation(-ox, 0, -oz);
-                    ChunkBlocks recorded = access.chunk(near.cx, near.cz);
-                    if (Boolean.getBoolean("wayfarmap.debugModels")) {
-                        WayFarMap.LOG.info(
-                            "3D map models: specials of {} {}: {} cells, {} models",
-                            near.cx,
-                            near.cz,
-                            build.specials.length,
-                            recorded == null ? -1 : recorded.modelCells.length);
+        /** Still wanted: not dropped nor drawn again meanwhile. */
+        boolean wanted() {
+            return near.pending == build && nears.get(key(near.cx, near.cz)) == near;
+        }
+
+        /** Draws blocks until the deadline (one at least); true once all are. */
+        boolean step(long deadline) {
+            FreeAccess saved = access;
+            access = own;
+            int worldPass = RenderPass.world();
+            Tessellator tessellator = Tessellator.instance;
+            try {
+                if (!texturesLoaded) {
+                    texturesLoaded = true;
+                    BlockModels.loadTextures(own.chunk(near.cx, near.cz));
+                }
+                ChunkBlocks recorded = own.chunk(near.cx, near.cz);
+                boolean first = true;
+                for (; list < SPECIAL_LISTS; list++, next = 0) {
+                    int pass = list & 1;
+                    boolean models = list < 2;
+                    Taken into = taken[list];
+                    RenderPass.setWorld(pass);
+                    if (!TessGuard.drawing(tessellator)) {
+                        tessellator.startDrawingQuads();
                     }
-                    for (int cell : build.specials) {
-                        int x = ox + (cell & 15), z = oz + (cell >> 4 & 15), y = cell >> 8 & 255;
-                        boolean texturesOnly = (cell & FreeMesher.SPECIAL_TEXTURES_ONLY) != 0;
-                        Block block = access.getBlock(x, y, z);
-                        if (block == null || block == Blocks.air || hiddenKinds.contains(block)) {
-                            continue;
-                        }
-                        // Drawn from its tile entity: the model the game made of it, if it was recorded.
-                        int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
-                            : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
-                        if (model >= 0 != models) {
-                            continue;
-                        }
-                        if (pass == 0) {
-                            seen(block, models, x, y, z);
-                        }
-                        if (!TessGuard.drawing(tessellator)) {
-                            tessellator.startDrawingQuads();
-                        }
-                        // As the chunk's drawing has it, whatever the block before left: a renderer that moved the
-                        // translation shifted every block after it (buildings floating where nothing is).
-                        tessellator.setTranslation(-ox, 0, -oz);
-                        if (model >= 0) {
-                            try {
-                                BlockModels
-                                    .draw(tessellator, recorded, model, pass, x, y, z, access, texturesOnly, into);
-                            } catch (RuntimeException e) {
-                                // This block only: the chunk's others are still drawn.
-                                WayFarMap.LOG.debug("Free 3D view: the model at {} {} {} failed", x, y, z, e);
-                                ViewLog.once(
-                                    "model " + block,
-                                    "MODEL_FAILED",
-                                    ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
-                                        + x
-                                        + " "
-                                        + y
-                                        + " "
-                                        + z
-                                        + ": "
-                                        + ViewLog.error(e));
-                                if (!TessGuard.drawing(tessellator)) {
-                                    tessellator.startDrawingQuads();
-                                }
+                    try {
+                        for (; next < build.specials.length; next++) {
+                            if (!first && System.nanoTime() > deadline) {
+                                return false;
                             }
-                            into.texture(tessellator, 0);
-                            continue;
+                            first = false;
+                            drawSpecial(build.specials[next], pass, models, recorded, into, tessellator);
                         }
-                        int start = TessGuard.start(tessellator);
-                        // Whatever the renderer does to the matrix (a scale or a move it doesn't undo) is undone
-                        // after it.
-                        float[] before = ViewLog.on() ? modelview() : null;
-                        GL11.glPushMatrix();
-                        try {
-                            drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
-                        } finally {
-                            if (before != null) {
-                                float[] after = modelview();
-                                if (!Arrays.equals(before, after)) {
-                                    ViewLog.once(
-                                        "matrix " + block,
-                                        "MATRIX",
-                                        ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
-                                            + x
-                                            + " "
-                                            + y
-                                            + " "
-                                            + z
-                                            + ": its renderer changed the matrix and left it so (undone)");
-                                }
-                            }
-                            GL11.glPopMatrix();
-                        }
-                        if (TessGuard.drawing(tessellator)) {
-                            TessGuard.keepNear(tessellator, start, x - ox, y, z - oz);
-                        }
-                        // Each block's own vertices taken at once: a renderer that draws the tessellator itself
-                        // draws only its own.
+                    } finally {
                         into.take(tessellator);
-                    }
-                    into.take(tessellator);
-                    drawing = false;
-                    discardAll(tessellator);
-                } catch (RuntimeException e) {
-                    if (drawing) {
                         discardAll(tessellator);
+                        tessellator.setTranslation(0, 0, 0);
                     }
-                    WayFarMap.LOG.debug("Free 3D view: blocks of chunk {} {} failed", near.cx, near.cz, e);
-                } finally {
-                    tessellator.setTranslation(0, 0, 0);
+                }
+                return true;
+            } finally {
+                RenderPass.setWorld(worldPass);
+                access = saved;
+            }
+        }
+
+        private void drawSpecial(int cell, int pass, boolean models, ChunkBlocks recorded, Taken into,
+            Tessellator tessellator) {
+            int x = ox + (cell & 15), z = oz + (cell >> 4 & 15), y = cell >> 8 & 255;
+            boolean texturesOnly = (cell & FreeMesher.SPECIAL_TEXTURES_ONLY) != 0;
+            Block block = own.getBlock(x, y, z);
+            if (block == null || block == Blocks.air || hiddenKinds.contains(block)) {
+                return;
+            }
+            // Drawn from its tile entity: the model the game made of it, if it was recorded.
+            int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
+                : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
+            if (model >= 0 != models) {
+                return;
+            }
+            if (pass == 0) {
+                seen(block, models, x, y, z);
+            }
+            if (!TessGuard.drawing(tessellator)) {
+                tessellator.startDrawingQuads();
+            }
+            // As the chunk's drawing has it, whatever the block before left: a renderer that moved the translation
+            // shifted every block after it (buildings floating where nothing is).
+            tessellator.setTranslation(-ox, 0, -oz);
+            if (model >= 0) {
+                try {
+                    BlockModels.draw(tessellator, recorded, model, pass, x, y, z, own, texturesOnly, into);
+                } catch (RuntimeException e) {
+                    // This block only: the chunk's others are still drawn.
+                    WayFarMap.LOG.debug("Free 3D view: the model at {} {} {} failed", x, y, z, e);
+                    ViewLog.once(
+                        "model " + block,
+                        "MODEL_FAILED",
+                        ViewLog.block(
+                            block,
+                            own.getBlockMetadata(x, y, z)) + " at " + x + " " + y + " " + z + ": " + ViewLog.error(e));
+                    // What it drew before failing is left out.
+                    discardAll(tessellator);
+                    tessellator.startDrawingQuads();
+                }
+                into.texture(tessellator, 0);
+                return;
+            }
+            int brokenBefore = broken.size();
+            drawWithMatrix(tessellator, block, x, y, z, pass);
+            if (broken.size() != brokenBefore) {
+                // Its renderer failed half way: what it drew is left out, the block drawn as a box instead.
+                discardAll(tessellator);
+                tessellator.startDrawingQuads();
+                tessellator.setTranslation(-ox, 0, -oz);
+                drawWithMatrix(tessellator, block, x, y, z, pass);
+            }
+            // Each block's own vertices taken at once: a renderer that draws the tessellator itself draws only its
+            // own.
+            into.take(tessellator);
+        }
+
+        private void drawWithMatrix(Tessellator tessellator, Block block, int x, int y, int z, int pass) {
+            int start = TessGuard.start(tessellator);
+            // Whatever the renderer does to the matrix (a scale or a move it doesn't undo) is undone after it.
+            float[] before = ViewLog.on() ? modelview() : null;
+            GL11.glPushMatrix();
+            try {
+                drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
+            } finally {
+                if (before != null) {
+                    float[] after = modelview();
+                    if (!Arrays.equals(before, after)) {
+                        ViewLog.once(
+                            "matrix " + block,
+                            "MATRIX",
+                            ViewLog.block(block, own.getBlockMetadata(x, y, z)) + " at "
+                                + x
+                                + " "
+                                + y
+                                + " "
+                                + z
+                                + ": its renderer changed the matrix and left it so (undone)");
+                    }
+                }
+                GL11.glPopMatrix();
+            }
+            if (TessGuard.drawing(tessellator)) {
+                TessGuard.keepNear(tessellator, start, x - ox, y, z - oz);
+            }
+        }
+
+        /** The lists made so far, per part: pairs of texture and list. */
+        private final int[][] special = new int[SPECIAL_LISTS][];
+        private int listsPart, listsGroup, listsFrom;
+        private long listsBytes;
+
+        /**
+         * Hands what was drawn to the card as the chunk's own blocks are (vertex arrays in lists, by texture), a part
+         * of it per call until the deadline; true once all is, and the chunk is shown. Not the tessellator recorded
+         * into a list: with Angelica that showed nothing, or blocks where there are none.
+         */
+        boolean lists(long deadline) {
+            boolean first = true;
+            for (; listsPart < SPECIAL_LISTS; listsPart++, listsGroup = 0, listsFrom = 0) {
+                List<Map.Entry<Integer, FreeMesher.Ints>> groups = new ArrayList<>(
+                    taken[listsPart].byTexture.entrySet());
+                for (; listsGroup < groups.size(); listsGroup++, listsFrom = 0) {
+                    Map.Entry<Integer, FreeMesher.Ints> e = groups.get(listsGroup);
+                    FreeMesher.Ints ints = e.getValue();
+                    int count = ints.size - ints.size % (FreeMesher.INTS * 4);
+                    while (listsFrom < count) {
+                        if (!first && System.nanoTime() > deadline) {
+                            return false;
+                        }
+                        first = false;
+                        int to = Math.min(count, listsFrom + SPECIAL_PART_INTS);
+                        int list = compile(ints.data, listsFrom, to, FreeMesher.INTS, true);
+                        listsBytes += (to - listsFrom) * 4L;
+                        listsFrom = to;
+                        if (list < 0) {
+                            continue;
+                        }
+                        int[] pieces = special[listsPart] == null ? new int[0] : special[listsPart];
+                        pieces = Arrays.copyOf(pieces, pieces.length + 2);
+                        pieces[pieces.length - 2] = e.getKey();
+                        pieces[pieces.length - 1] = list;
+                        special[listsPart] = pieces;
+                    }
                 }
             }
-        } finally {
-            RenderPass.setWorld(worldPass);
+            int parts = 0;
+            for (int i = 0; i < SPECIAL_LISTS; i++) {
+                parts |= special[i] != null ? 1 << i : 0;
+            }
+            FreeView.this.finish(near, special, parts, listsBytes + 256);
+            return true;
+        }
+
+        /** Its lists made so far, when it is dropped before shown. */
+        void drop() {
+            deleteSpecials(special);
         }
     }
 
@@ -3928,7 +4032,7 @@ public final class FreeView {
 
     /** Whether the frame drew everything as it should be (nothing standing in, nothing missing). */
     public boolean settled() {
-        return !pending && results.isEmpty() && specialsQueue.isEmpty();
+        return !pending && results.isEmpty() && specialsQueue.isEmpty() && specialsJob == null;
     }
 
 }
