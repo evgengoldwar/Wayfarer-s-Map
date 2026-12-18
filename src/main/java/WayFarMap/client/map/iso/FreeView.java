@@ -482,6 +482,7 @@ public final class FreeView {
             depthScale = scale;
             if (shaders) {
                 GL20.glUseProgram(FreeShaders.terrain);
+                FreeMeshes.terrain(FreeShaders.tPlace);
                 GL20.glUniform1i(FreeShaders.tAtlas, 0);
                 GL20.glUniform1i(FreeShaders.tLightmap, 1);
                 GL20.glUniform1f(FreeShaders.tCut, cut == NO_CUT ? 1e6f : cut - 0.002f);
@@ -532,6 +533,7 @@ public final class FreeView {
             if (cut != NO_CUT && shaders) {
                 lid.draw(f, centerX, centerZ, 0);
                 GL20.glUseProgram(FreeShaders.terrain);
+                FreeMeshes.terrain(FreeShaders.tPlace);
             }
             // See-through, the farthest first.
             GL11.glEnable(GL11.GL_BLEND);
@@ -578,6 +580,7 @@ public final class FreeView {
         } finally {
             if (shaders) {
                 GL20.glUseProgram(0);
+                FreeMeshes.terrain(-1);
             }
             // The map is the background: what is drawn over it (the panels, the markers) mustn't hide behind it.
             GL11.glDepthMask(true);
@@ -3168,6 +3171,7 @@ public final class FreeView {
                 return;
             }
             GL20.glUseProgram(FreeShaders.lid);
+            FreeMeshes.terrain(-1);
             GL20.glUniform1i(FreeShaders.lAtlas, 0);
             GL20.glUniform1i(FreeShaders.lHeads, 2);
             GL20.glUniform1i(FreeShaders.lRuns, 3);

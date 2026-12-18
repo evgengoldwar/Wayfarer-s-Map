@@ -22,13 +22,17 @@ final class FreeShaders {
         + "varying vec2 vLight;\n"
         + "varying float vY;\n"
         + "varying vec2 vXZ;\n"
+        // Where the mesh's positions are from and their step (positions kept as shorts, FreeMeshes): the cut and the
+        // box are in blocks of the chunk or tile.
+        + "uniform vec4 place;\n"
         + "void main() {\n"
         + "  gl_Position = ftransform();\n"
         + "  vColor = gl_Color;\n"
         + "  vUv = gl_MultiTexCoord0.xy;\n"
         + "  vLight = (gl_MultiTexCoord1.xy + 8.0) / 256.0;\n"
-        + "  vY = gl_Vertex.y;\n"
-        + "  vXZ = gl_Vertex.xz;\n"
+        + "  vec3 at = gl_Vertex.xyz * place.w + place.xyz;\n"
+        + "  vY = at.y;\n"
+        + "  vXZ = at.xz;\n"
         + "}\n";
 
     private static final String TERRAIN_FRAGMENT = "#version 120\n" //
@@ -132,7 +136,7 @@ final class FreeShaders {
     }
 
     static int terrain = -1, lid = -1;
-    static int tCut, tTextured, tAlphaRef, tAtlas, tLightmap, tBox;
+    static int tCut, tTextured, tAlphaRef, tAtlas, tLightmap, tBox, tPlace;
     static int lAtlas, lHeads, lRuns, lMaterials, lHeadsSize, lRunsSize, lMaterialsSize, lLayer, lTextured, lPass,
         lLight;
     private static Boolean ready;
@@ -165,6 +169,7 @@ final class FreeShaders {
             tAtlas = GL20.glGetUniformLocation(terrain, "atlas");
             tLightmap = GL20.glGetUniformLocation(terrain, "lightmap");
             tBox = GL20.glGetUniformLocation(terrain, "box");
+            tPlace = GL20.glGetUniformLocation(terrain, "place");
             lAtlas = GL20.glGetUniformLocation(lid, "atlas");
             lHeads = GL20.glGetUniformLocation(lid, "heads");
             lRuns = GL20.glGetUniformLocation(lid, "runs");

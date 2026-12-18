@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GLContext;
 
 /**
@@ -40,7 +41,21 @@ final class FreeMeshes {
     private static ByteBuffer scratch = BufferUtils.createByteBuffer(1 << 20);
     private static long bytes;
 
+    /** The uniform of the view's terrain shader for where positions are from and their step; -1 if not in use. */
+    private static int place = -1;
+
     private FreeMeshes() {}
+
+    /**
+     * The terrain shader is in use from now on, with this uniform for the place of a mesh's positions ({@code x, y, z}
+     * from, step); -1: no shader of the view. Render thread.
+     */
+    static void terrain(int uniform) {
+        place = uniform;
+        if (uniform >= 0) {
+            GL20.glUniform4f(uniform, 0, 0, 0, 1);
+        }
+    }
 
     /** Bytes of the vertices on the card. */
     static long bytes() {
@@ -226,6 +241,9 @@ final class FreeMeshes {
             GL11.glTranslatef(mesh.originX, mesh.originY, mesh.originZ);
             float step = 1 / mesh.scale;
             GL11.glScalef(step, step, step);
+            if (place >= 0) {
+                GL20.glUniform4f(place, mesh.originX, mesh.originY, mesh.originZ, step);
+            }
         }
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, mesh.name);
         pointers(mesh, null);
@@ -234,6 +252,10 @@ final class FreeMeshes {
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         if (mesh.scale > 0) {
             GL11.glPopMatrix();
+            if (place >= 0) {
+                // Back as floats are: what the game's renderers draw next goes by its own positions.
+                GL20.glUniform4f(place, 0, 0, 0, 1);
+            }
         }
     }
 
