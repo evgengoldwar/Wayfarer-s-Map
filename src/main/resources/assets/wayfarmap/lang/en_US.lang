@@ -557,6 +557,8 @@ wayfarmap.option.map.isoRegionMemoryMb=3D map region memory, MB
 wayfarmap.option.map.isoRegionMemoryMb.desc=Memory for unpacked regions; 0 = a sixth of the game's memory (256 MB to 2 GB). A region kept whole down to bedrock can take up to 256 MB.
 wayfarmap.option.logs.log3d=3D map log
 wayfarmap.option.logs.log3d.desc=Write a detailed log of how chunks get onto the 3D map and of what the mod costs: FPS and frame times, client and server TPS, each part of the mod per frame and tick, its threads' CPU, how fast chunks come, and what to change (.minecraft/wayfarmap/logs/3d-*.log). Takes effect when a world is joined.
+wayfarmap.option.logs.logView3d=3D map view log
+wayfarmap.option.logs.logView3d.desc=Write a log of the open 3D map and of looking at it (.minecraft/wayfarmap/logs/view3d-*.log): each view (zoom, turn, tilt, cut), what each second drew, holes, renderers of blocks that failed, blocks drawn as a box, colors from afar that are a guess, OpenGL errors. To catch what the map draws wrong. Takes effect at once.
 wayfarmap.option.logs.log2d=Flat map log
 wayfarmap.option.logs.log2d.desc=Write a detailed log of the flat map (.minecraft/wayfarmap/logs/2d-*.log): chunks scanned, regions read from and saved to disk, textures and drawing. Takes effect when a world is joined.
 wayfarmap.option.commands.chunkloadServerMs=Server time per tick, ms

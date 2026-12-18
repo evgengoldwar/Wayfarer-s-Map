@@ -236,6 +236,11 @@ public class Config {
      */
     public static boolean log3d = false;
     /**
+     * Write a log of the 3D map while it is open ({@code .minecraft/wayfarmap/logs/view3d-*.log}): views, what is
+     * drawn, renderers that failed, holes, colors from afar, OpenGL errors; for catching what it draws wrong.
+     */
+    public static boolean logView3d = false;
+    /**
      * Write a detailed log of the flat map ({@code .minecraft/wayfarmap/logs/2d-*.log}): chunks scanned, regions read,
      * saved and drawn, for finding what is slow or wrong.
      */
@@ -1914,6 +1919,16 @@ public class Config {
             false,
             () -> log3d,
             v -> log3d = v);
+        bool(
+            c,
+            "logView3d",
+            "Write a log of the open 3D map and of looking at it (.minecraft/wayfarmap/logs/view3d-*.log): each view "
+                + "(zoom, turn, tilt, cut), what each second drew, holes, renderers of blocks that failed, blocks drawn "
+                + "as a box, colors from afar that are a guess, OpenGL errors. To catch what the map draws wrong. "
+                + "Takes effect at once.",
+            false,
+            () -> logView3d,
+            v -> logView3d = v);
         bool(
             c,
             "log2d",

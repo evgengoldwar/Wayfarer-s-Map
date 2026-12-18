@@ -200,6 +200,7 @@ public final class FreeView {
     /** Frees everything (resource packs changed, world left). Render thread. */
     public void reset() {
         generation++;
+        ViewLog.log("RESET", "everything drawn thrown away (resource packs changed, world left or other dimension)");
         if (pipeline != null) {
             pipeline.close();
             pipeline = null;
@@ -395,6 +396,8 @@ public final class FreeView {
         final List<Tile> tiles = new ArrayList<>();
         final List<Clip> clips = new ArrayList<>();
         final List<long[]> plan = new ArrayList<>();
+        /** Recorded chunks in sight drawn by nothing (not built yet, no tile to stand in). */
+        final List<Long> holes = new ArrayList<>();
     }
 
     // ---------------------------------------------------------------- drawing
@@ -573,12 +576,147 @@ public final class FreeView {
             GL11.glColor4f(1f, 1f, 1f, 1f);
         }
         long drawn = System.nanoTime();
+        if (ViewLog.on()) {
+            ViewLog.glErrors("drawing the 3D map");
+            viewLog(
+                dimensionId,
+                p,
+                centerX,
+                centerZ,
+                scale * ScaledScreen.currentFactor(),
+                level,
+                width,
+                height,
+                f,
+                drawn - started);
+        }
         if (frame % 30 == 0) {
             evict();
         }
         stats.pending = pending;
         stats.frame(level, f.near.size(), f.tiles.size(), uploaded - started, planned - uploaded, drawn - planned);
         bench(level, drawn - started);
+    }
+
+    // ---------------------------------------------------------------- the view's log
+
+    private String loggedView = "";
+    private long loggedViewAt, lastFrameAt, secondStart;
+    private int secondFrames, secondHolesMax, secondClipsMax;
+    private long secondNanos, secondMaxNanos;
+    /** Holes in sight: since when, and whether logged. */
+    private final Map<Long, long[]> holeSince = new HashMap<>();
+
+    private void viewLog(int dimensionId, IsoProjection p, double centerX, double centerZ, double pixelsPerBlock,
+        int level, int width, int height, Frame f, long frameNanos) {
+        long now = System.nanoTime();
+        if (now - lastFrameAt > 5_000_000_000L) {
+            ViewLog.log(
+                "OPEN",
+                "dimension=" + dimensionId
+                    + " gl="
+                    + GL11.glGetString(GL11.GL_VERSION)
+                    + " | "
+                    + GL11.glGetString(GL11.GL_RENDERER)
+                    + " angelica="
+                    + angelica()
+                    + " shaders="
+                    + FreeShaders.ready()
+                    + " cullBacks="
+                    + CULL_BACKS
+                    + " near="
+                    + nears.size()
+                    + " java="
+                    + System.getProperty("java.version"));
+            secondStart = now;
+            loggedView = "";
+        }
+        lastFrameAt = now;
+        double turn = Math.toDegrees(Math.atan2(p.rightZ, p.rightX)), tilt = Math.toDegrees(Math.atan2(p.sinE, p.cosE));
+        String view = String.format(
+            java.util.Locale.ROOT,
+            "level=%d pixelsPerBlock=%.2f turn=%.0f tilt=%.0f middle=%.0f,%.0f cut=%s screen=%dx%d",
+            level,
+            pixelsPerBlock,
+            turn,
+            tilt,
+            centerX,
+            centerZ,
+            cut == NO_CUT ? "none" : String.valueOf(cut),
+            width,
+            height);
+        if (!view.equals(loggedView) && now - loggedViewAt > 250_000_000L) {
+            loggedView = view;
+            loggedViewAt = now;
+            ViewLog.log("VIEW", view);
+        }
+        secondFrames++;
+        secondNanos += frameNanos;
+        secondMaxNanos = Math.max(secondMaxNanos, frameNanos);
+        secondHolesMax = Math.max(secondHolesMax, f.holes.size());
+        secondClipsMax = Math.max(secondClipsMax, f.clips.size());
+        // Holes kept for long: logged once each.
+        Set<Long> seen = new HashSet<>(f.holes);
+        holeSince.keySet()
+            .retainAll(seen);
+        for (long k : f.holes) {
+            long[] since = holeSince.computeIfAbsent(k, x -> new long[] { now, 0 });
+            if (since[1] == 0 && now - since[0] > 5_000_000_000L) {
+                since[1] = 1;
+                Near near = nears.get(k);
+                ViewLog.log(
+                    "HOLE",
+                    "chunk " + (int) (k >> 32)
+                        + " "
+                        + (int) k
+                        + " in sight drawn by nothing for 5 s: "
+                        + (near == null ? "not built" : near.pending != null ? "being built" : "built, not ready")
+                        + ", tile "
+                        + (tiles[1].get(key((int) (k >> 32) >> 2, (int) k >> 2)) == null ? "none" : "there")
+                        + ", recorded at "
+                        + time((int) (k >> 32), (int) k));
+            }
+        }
+        if (now - secondStart >= 1_000_000_000L) {
+            ViewLog.log(
+                "SECOND",
+                String.format(
+                    java.util.Locale.ROOT,
+                    "frames=%d avgMs=%.1f maxMs=%.1f near=%d tiles=%d clips=%d holes=%d planned=%d compiling=%d "
+                        + "specialsWaiting=%d results=%d nearMB=%d tileMB=%d pending=%s",
+                    secondFrames,
+                    secondNanos / 1e6 / Math.max(1, secondFrames),
+                    secondMaxNanos / 1e6,
+                    f.near.size(),
+                    f.tiles.size(),
+                    secondClipsMax,
+                    secondHolesMax,
+                    f.plan.size(),
+                    compiling.size(),
+                    specialsQueue.size(),
+                    results.size(),
+                    nearBytes >> 20,
+                    tileBytes >> 20,
+                    pending));
+            secondStart = now;
+            secondFrames = 0;
+            secondNanos = secondMaxNanos = 0;
+            secondHolesMax = secondClipsMax = 0;
+        }
+    }
+
+    private static Boolean angelica;
+
+    private static boolean angelica() {
+        if (angelica == null) {
+            try {
+                Class.forName("com.gtnewhorizons.angelica.glsm.GLStateManager", false, FreeView.class.getClassLoader());
+                angelica = true;
+            } catch (Throwable t) {
+                angelica = false;
+            }
+        }
+        return angelica;
     }
 
     // ---------------------------------------------------------------- measuring how it scales
@@ -858,6 +996,16 @@ public final class FreeView {
         }
         int nowMatrices = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
         if (nowMatrices != matrices || nowAttribs != attribs + 1) {
+            ViewLog.log(
+                "STACKS",
+                "the blocks of chunk " + near.cx
+                    + " "
+                    + near.cz
+                    + " left "
+                    + (nowMatrices - matrices)
+                    + " matrices and "
+                    + (nowAttribs - attribs - 1)
+                    + " attribute sets (undone)");
             if (gameLeftovers++ < 8) {
                 WayFarMap.LOG.warn(
                     "3D map: the blocks of chunk {} {} left {} matrices and {} attribute sets on the stacks, undone",
@@ -992,6 +1140,8 @@ public final class FreeView {
                     if (near != null && near.ready) {
                         near.lastFrame = frame;
                         f.near.add(near);
+                    } else {
+                        f.holes.add(key((int) c[0], (int) c[1]));
                     }
                 }
                 pending = true;
@@ -1594,6 +1744,21 @@ public final class FreeView {
                 + r.hiddenQuads;
         }
         build.around3 = r.specials.length == 0 ? null : r.around3;
+        if (ViewLog.on()) {
+            ViewLog.log(
+                "NEAR",
+                r.cx + " "
+                    + r.cz
+                    + (near.ready ? " again" : " first")
+                    + " quads="
+                    + (r.opaque.length + r.translucent.length) / FreeMesher.INTS / 4
+                    + " specials="
+                    + r.specials.length
+                    + " modelQuads="
+                    + r.modelQuads
+                    + " hidden="
+                    + r.hiddenQuads);
+        }
         near.pending = build;
         near.lastFrame = Math.max(near.lastFrame, frame - 1);
         compiling.add(new Object[] { near, build });
@@ -1863,6 +2028,17 @@ public final class FreeView {
                             } catch (RuntimeException e) {
                                 // This block only: the chunk's others are still drawn.
                                 WayFarMap.LOG.debug("Free 3D view: the model at {} {} {} failed", x, y, z, e);
+                                ViewLog.once(
+                                    "model " + block,
+                                    "MODEL_FAILED",
+                                    ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
+                                        + x
+                                        + " "
+                                        + y
+                                        + " "
+                                        + z
+                                        + ": "
+                                        + ViewLog.error(e));
                                 if (!TessGuard.drawing(tessellator)) {
                                     tessellator.startDrawingQuads();
                                 }
@@ -1922,12 +2098,37 @@ public final class FreeView {
                 }
                 // Nothing drawn: on purpose, or the block is drawn by its tile entity, which the map doesn't have.
                 boolean byTileEntity = type == 22 || type < 0 || type > 41;
-                return pass == 0 && byTileEntity
-                    && block.hasTileEntity(access.getBlockMetadata(x, y, z))
-                    && drawBox(renderBlocks, tessellator, block, x, y, z);
+                boolean box = pass == 0 && byTileEntity && block.hasTileEntity(access.getBlockMetadata(x, y, z));
+                if (box) {
+                    ViewLog.once(
+                        "box " + block,
+                        "AS_BOX",
+                        ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
+                            + x
+                            + " "
+                            + y
+                            + " "
+                            + z
+                            + ": drawn by its tile entity, no model recorded (render type "
+                            + type
+                            + ")");
+                }
+                return box && drawBox(renderBlocks, tessellator, block, x, y, z);
             } catch (Throwable t) {
                 broken.add(block);
                 WayFarMap.LOG.debug("Free 3D view: {} is drawn as a box", block.getUnlocalizedName(), t);
+                ViewLog.once(
+                    "failed " + block,
+                    "RENDERER_FAILED",
+                    ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
+                        + x
+                        + " "
+                        + y
+                        + " "
+                        + z
+                        + ": "
+                        + ViewLog.error(t)
+                        + " (drawn as a box from now on)");
             }
         }
         return pass == 0 && drawBox(renderBlocks, tessellator, block, x, y, z);

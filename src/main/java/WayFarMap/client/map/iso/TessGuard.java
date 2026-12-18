@@ -117,6 +117,20 @@ final class TessGuard {
                 to += quad;
             }
             if (dropped > 0) {
+                if (ViewLog.on() && farLogged < 200) {
+                    farLogged++;
+                    ViewLog.log(
+                        "FAR_OFF",
+                        dropped + " of "
+                            + (end - start) / quad
+                            + " quads drawn far from the block at "
+                            + x0
+                            + " "
+                            + y0
+                            + " "
+                            + z0
+                            + " (place in its drawing) left out");
+                }
                 if (logged < 5) {
                     logged++;
                     WayFarMap.LOG.info(
@@ -174,6 +188,17 @@ final class TessGuard {
         int modelview = fix(GL11.GL_MODELVIEW, GL11.GL_MODELVIEW_STACK_DEPTH, saved[0]);
         GL11.glMatrixMode(saved[3]);
         boolean off = attribs != saved[2] || projection != 0 || modelview != 0;
+        if (off) {
+            ViewLog.log(
+                "STACKS",
+                what + " left "
+                    + modelview
+                    + " matrices, "
+                    + projection
+                    + " projections and "
+                    + (attribs - saved[2])
+                    + " attribute sets (undone)");
+        }
         if (off && leftovers++ < 8) {
             WayFarMap.LOG.warn(
                 "3D map: {} left {} matrices, {} projections and {} attribute sets on the stacks, undone",
@@ -185,7 +210,7 @@ final class TessGuard {
         return off;
     }
 
-    private static int leftovers;
+    private static int leftovers, farLogged;
 
     private static int fix(int mode, int depthName, int depth) {
         GL11.glMatrixMode(mode);

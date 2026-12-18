@@ -264,11 +264,37 @@ final class FreeColumns {
         private static int work(int index, int side) {
             int[] model = BlockModels.lodColors(key(index));
             if (model != null) {
-                return model[side == 1 ? 0 : 1];
+                int value = model[side == 1 ? 0 : 1];
+                logColor(index, side, "model", value);
+                return value;
             }
             IIcon icon = FreeBlocks.icon(key(index), side);
             int value = FreeBlocks.average(icon);
-            return value == 0 ? 0x01808080 : value;
+            if (value == 0) {
+                logColor(
+                    index,
+                    side,
+                    "guess (" + (icon == null ? "no icon" : "icon " + icon.getIconName() + " empty") + ")",
+                    0x01808080);
+                return 0x01808080;
+            }
+            logColor(index, side, "icon " + (icon == null ? "?" : icon.getIconName()), value);
+            return value;
+        }
+
+        private static void logColor(int index, int side, String from, int color) {
+            if (ViewLog.on()) {
+                int key = key(index);
+                ViewLog.once(
+                    "color " + key + " " + side,
+                    "LOD_COLOR",
+                    ViewLog.block(key) + (key > 0xFFFFF ? " (as its model looks)" : "")
+                        + (side == 1 ? " top" : " side")
+                        + " #"
+                        + String.format("%06x", color & 0xFFFFFF)
+                        + " from "
+                        + from);
+            }
         }
 
         /** Colors are worked out again (the atlas changed). */
