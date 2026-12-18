@@ -1538,9 +1538,7 @@ final class BlockModels {
             for (int q = blocks.modelOffsets[shape]; q + QUAD <= blocks.modelOffsets[shape + 1]; q += QUAD) {
                 int head = data[q];
                 int index = head & 0xFFFFFF;
-                if (index >= icons.length
-                    || icons[index] == null
-                    || FreeBlocks.average(icons[index]) >>> 24 != 255) {
+                if (index >= icons.length || icons[index] == null || FreeBlocks.average(icons[index]) >>> 24 != 255) {
                     // See-through, or a texture of its own: covers nothing.
                     continue;
                 }
@@ -1733,6 +1731,11 @@ final class BlockModels {
                 r += color >> 16 & 255;
                 g += color >> 8 & 255;
                 bl += color & 255;
+            }
+            if (data[q] >>> 24 == 1 && !(icons[index] != null ? FreeMesher.solid(data, q, icons[index])
+                : textureColor(names[index]) >>> 24 == 255)) {
+                // See-through (glass over a slope): from afar what is behind shows, as up close.
+                continue;
             }
             double[] sum = up > 0.5 ? (outer ? top : topIn)
                 : up < -0.5 ? null : outer && direction >= 0 ? sides[direction] : sideIn;

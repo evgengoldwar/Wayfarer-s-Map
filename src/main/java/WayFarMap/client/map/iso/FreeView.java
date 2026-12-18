@@ -2051,9 +2051,14 @@ public final class FreeView {
                         }
                         // As the chunk's drawing has it, whatever the block before left: a renderer that moved the
                         // translation shifted every block after it (buildings floating where nothing is).
-                        if (!TessGuard.drawing(tessellator)) {
-                            tessellator.startDrawingQuads();
+                        // What is drawn so far is drawn now, under the map's matrix: a renderer that scales or moves
+                        // the matrix and then draws the tessellator itself (a pushed scale, its own draw, popped) drew
+                        // the blocks before it too, moved and bigger (a copy of part of a building floating where
+                        // nothing is, gone at another zoom).
+                        if (TessGuard.drawing(tessellator)) {
+                            tessellator.draw();
                         }
+                        tessellator.startDrawingQuads();
                         tessellator.setTranslation(-ox, 0, -oz);
                         int start = TessGuard.start(tessellator);
                         // Whatever the renderer does to the matrix (a scale or a move it doesn't undo) is undone
@@ -2081,11 +2086,14 @@ public final class FreeView {
                             }
                             GL11.glPopMatrix();
                         }
-                        if (!TessGuard.drawing(tessellator)) {
-                            tessellator.startDrawingQuads();
-                        } else {
+                        // Its own vertices too, under the map's matrix again (as the game draws them, whatever the
+                        // renderer left), before the next renderer can draw them under its own.
+                        if (TessGuard.drawing(tessellator)) {
                             TessGuard.keepNear(tessellator, start, x - ox, y, z - oz);
+                            tessellator.draw();
                         }
+                        tessellator.startDrawingQuads();
+                        tessellator.setTranslation(-ox, 0, -oz);
                     }
                     drawing = false;
                     tessellator.draw();
@@ -3010,11 +3018,13 @@ public final class FreeView {
     /** Hides or shows a layer of the drawing (only while the 3D view log is on); returns whether it is shown now. */
     public static boolean toggleLayer(int layer) {
         hiddenLayers ^= layer;
-        ViewLog.log("LAYERS", "hidden now: " + (hiddenLayers == 0 ? "none"
-            : ((hiddenLayers & LAYER_BLOCKS) != 0 ? "1 blocks and models " : "")
-                + ((hiddenLayers & LAYER_SEE_THROUGH) != 0 ? "2 see-through " : "")
-                + ((hiddenLayers & LAYER_GAME) != 0 ? "3 the game's renderers " : "")
-                + ((hiddenLayers & LAYER_FAR) != 0 ? "4 from afar" : "")));
+        ViewLog.log(
+            "LAYERS",
+            "hidden now: " + (hiddenLayers == 0 ? "none"
+                : ((hiddenLayers & LAYER_BLOCKS) != 0 ? "1 blocks and models " : "")
+                    + ((hiddenLayers & LAYER_SEE_THROUGH) != 0 ? "2 see-through " : "")
+                    + ((hiddenLayers & LAYER_GAME) != 0 ? "3 the game's renderers " : "")
+                    + ((hiddenLayers & LAYER_FAR) != 0 ? "4 from afar" : "")));
         return shown(layer);
     }
 
@@ -3116,7 +3126,8 @@ public final class FreeView {
         Near near = nears.get(key(cx, cz));
         r.append(
             near == null ? "; not drawn block by block now"
-                : "; drawn block by block from the copy of " + (near.time == time ? "now" : "another time (" + near.time + ")")
+                : "; drawn block by block from the copy of "
+                    + (near.time == time ? "now" : "another time (" + near.time + ")")
                     + (near.pending != null ? ", a newer drawing being made" : ""));
         if (blocks == null) {
             r.append("; no recorded blocks");
@@ -3146,7 +3157,8 @@ public final class FreeView {
                         int id = ChunkBlocks.blockId(cell);
                         Block real = chunk.getBlock(lx, by, lz);
                         int realId = Block.getIdFromBlock(real);
-                        if (id == realId || (id == 0 && real.getMaterial() == net.minecraft.block.material.Material.air)) {
+                        if (id == realId
+                            || (id == 0 && real.getMaterial() == net.minecraft.block.material.Material.air)) {
                             continue;
                         }
                         differ++;
@@ -3165,9 +3177,8 @@ public final class FreeView {
                     }
                 }
             }
-            ViewLog.log(
-                "PICK",
-                "  the chunk: " + differ + " blocks recorded otherwise than the game has them now" + list);
+            ViewLog
+                .log("PICK", "  the chunk: " + differ + " blocks recorded otherwise than the game has them now" + list);
         }
         // The column as drawn from afar (and in the cut's lid): its runs of blocks, from the top down.
         FreeColumns columns = pipeline == null ? null : pipeline.columns.get(key(cx, cz));
@@ -3188,10 +3199,11 @@ public final class FreeView {
                     .append(' ')
                     .append(ViewLog.block(runKey))
                     .append(runKey >>> 20 != 0 ? " (model)" : "")
-                    .append(String.format(
-                        " #%06x/#%06x",
-                        FreeColumns.Palette.top(FreeColumns.index(run)) & 0xFFFFFF,
-                        FreeColumns.Palette.side(FreeColumns.index(run)) & 0xFFFFFF))
+                    .append(
+                        String.format(
+                            " #%06x/#%06x",
+                            FreeColumns.Palette.top(FreeColumns.index(run)) & 0xFFFFFF,
+                            FreeColumns.Palette.side(FreeColumns.index(run)) & 0xFFFFFF))
                     .append(';');
             }
             ViewLog.log("PICK", runs.toString());
@@ -3215,7 +3227,11 @@ public final class FreeView {
                         continue;
                     }
                     float[] box = modelBox(b, model);
-                    if (box[0] < -0.5f || box[1] < -0.5f || box[2] < -0.5f || box[3] > 1.5f || box[4] > 1.5f || box[5] > 1.5f) {
+                    if (box[0] < -0.5f || box[1] < -0.5f
+                        || box[2] < -0.5f
+                        || box[3] > 1.5f
+                        || box[4] > 1.5f
+                        || box[5] > 1.5f) {
                         reach.append("\n    ")
                             .append(x + dx)
                             .append(' ')
@@ -3225,7 +3241,15 @@ public final class FreeView {
                             .append(' ')
                             .append(ViewLog.block(FreeBlocks.key(b.cells[index])))
                             .append(" model from ")
-                            .append(String.format("%.2f %.2f %.2f to %.2f %.2f %.2f", box[0], box[1], box[2], box[3], box[4], box[5]));
+                            .append(
+                                String.format(
+                                    "%.2f %.2f %.2f to %.2f %.2f %.2f",
+                                    box[0],
+                                    box[1],
+                                    box[2],
+                                    box[3],
+                                    box[4],
+                                    box[5]));
                     }
                 }
             }
@@ -3237,7 +3261,9 @@ public final class FreeView {
 
     private void describe(ChunkBlocks blocks, net.minecraft.world.World world, boolean loaded, int x, int y, int z,
         String what) {
-        StringBuilder r = new StringBuilder(what).append(' ').append(y).append(": ");
+        StringBuilder r = new StringBuilder(what).append(' ')
+            .append(y)
+            .append(": ");
         if (y < blocks.yMin || y > blocks.yMax) {
             r.append(y < blocks.yMin ? "below the copy (drawn as its filler)" : "above the copy (air)");
         } else {
@@ -3281,7 +3307,8 @@ public final class FreeView {
                         int[] passes = new int[4];
                         IIcon[] icons = BlockModels.icons(blocks);
                         int[] data = blocks.modelData;
-                        for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
+                        for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD
+                            <= blocks.quadsTo(model); q += BlockModels.QUAD) {
                             int pass = data[q] >>> 24 == 1 ? 1 : 0;
                             int sprite = data[q] & 0xFFFFFF;
                             IIcon icon = icons == null || sprite >= icons.length ? null : icons[sprite];
@@ -3299,20 +3326,36 @@ public final class FreeView {
                             .append(" see-through")
                             .append(icons == null ? " (icons not ready)" : "")
                             .append(", from ")
-                            .append(String.format("%.2f %.2f %.2f to %.2f %.2f %.2f", box[0], box[1], box[2], box[3], box[4], box[5]));
+                            .append(
+                                String.format(
+                                    "%.2f %.2f %.2f to %.2f %.2f %.2f",
+                                    box[0],
+                                    box[1],
+                                    box[2],
+                                    box[3],
+                                    box[4],
+                                    box[5]));
                     } else {
                         r.append(blocks.modelsPending ? ", no model yet (a cube)" : ", no model (the game's renderer)");
                     }
                 }
             }
-            r.append(", light ").append(ChunkBlocks.blockLight(cell)).append('/').append(ChunkBlocks.skyLight(cell));
+            r.append(", light ")
+                .append(ChunkBlocks.blockLight(cell))
+                .append('/')
+                .append(ChunkBlocks.skyLight(cell));
         }
         if (loaded && y >= 0 && y <= 255) {
             Block real = world.getBlock(x, y, z);
-            r.append("; game ").append(ViewLog.block(real, world.getBlockMetadata(x, y, z)));
+            r.append("; game ")
+                .append(ViewLog.block(real, world.getBlockMetadata(x, y, z)));
             net.minecraft.tileentity.TileEntity te = world.getTileEntity(x, y, z);
             if (te != null) {
-                r.append(" (").append(te.getClass().getName()).append(')');
+                r.append(" (")
+                    .append(
+                        te.getClass()
+                            .getName())
+                    .append(')');
             }
         }
         ViewLog.log("PICK", r.toString());

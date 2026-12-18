@@ -90,7 +90,9 @@ final class FreeColumns {
                     int model = blocks.model(ChunkBlocks.index(x, y, z, blocks.yMin));
                     if (model >= 0) {
                         int lod = BlockModels.lodKey(blocks, model, key);
-                        if (lod >= 0) {
+                        if (lod > 0) {
+                            // Only a model with colors: one left out (thin, see-through) would leave out the cells of
+                            // the same block not drawn yet, as holes from afar (an ArchitectureCraft roof).
                             if (modelKeys == null) {
                                 modelKeys = new java.util.HashMap<>();
                             }
