@@ -137,8 +137,6 @@ public final class FreeView {
     private static final int SPECIAL_PART_INTS = 8192 * 4 * FreeMesher.INTS;
     /** Drawings being handed to the card, part by part, oldest first. */
     private final java.util.ArrayDeque<Object[]> compiling = new java.util.ArrayDeque<>();
-    /** Lists made of parts: the parts' own lists, deleted with them. */
-    private static final java.util.HashMap<Integer, int[]> PARTS = new java.util.HashMap<>();
 
     /** A tile drawn from afar. */
     private static final class Tile {
@@ -190,7 +188,6 @@ public final class FreeView {
     private final Set<Block> broken = new HashSet<>();
     private final DoubleBuffer plane = BufferUtils.createDoubleBuffer(4);
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
-    private ByteBuffer scratch = BufferUtils.createByteBuffer(1 << 20);
     /** The cut drawn last. */
     private int cut = NO_CUT;
     /** Whether something in sight isn't drawn as it should be yet. */
@@ -264,16 +261,8 @@ public final class FreeView {
         tile.opaque = tile.translucent = -1;
     }
 
-    private static void deleteList(int list) {
-        if (list >= 0) {
-            GL11.glDeleteLists(list, 1);
-            int[] parts = PARTS.remove(list);
-            if (parts != null) {
-                for (int part : parts) {
-                    GL11.glDeleteLists(part, 1);
-                }
-            }
-        }
+    private static void deleteList(int mesh) {
+        FreeMeshes.delete(mesh);
     }
 
     /** Deletes what a drawing not shown has on the card. */
@@ -518,7 +507,7 @@ public final class FreeView {
                         if (CULL_BACKS) {
                             GL11.glEnable(GL11.GL_CULL_FACE);
                         }
-                        GL11.glCallList(near.opaque);
+                        FreeMeshes.draw(near.opaque);
                         GL11.glDisable(GL11.GL_CULL_FACE);
                     }
                     if ((near.specialParts & 1) != 0 && shown(LAYER_MODELS)) {
@@ -535,7 +524,7 @@ public final class FreeView {
                 if (tile.opaque >= 0 && shown(LAYER_FAR)) {
                     int chunks = FreeLod.tileChunks(tile.level);
                     at(tile.tx * chunks << 4, tile.tz * chunks << 4, centerX, centerZ);
-                    GL11.glCallList(tile.opaque);
+                    FreeMeshes.draw(tile.opaque);
                     GL11.glPopMatrix();
                 }
             }
@@ -558,7 +547,7 @@ public final class FreeView {
                 if (near.translucent >= 0 || (near.specialParts & 10) != 0) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
                     if (near.translucent >= 0 && shown(LAYER_SEE_THROUGH)) {
-                        GL11.glCallList(near.translucent);
+                        FreeMeshes.draw(near.translucent);
                     }
                     if ((near.specialParts & 2) != 0 && shown(LAYER_MODELS)) {
                         callSpecial(near, 1, shaders);
@@ -574,7 +563,7 @@ public final class FreeView {
                 if (tile.translucent >= 0 && shown(LAYER_FAR)) {
                     int chunks = FreeLod.tileChunks(tile.level);
                     at(tile.tx * chunks << 4, tile.tz * chunks << 4, centerX, centerZ);
-                    GL11.glCallList(tile.translucent);
+                    FreeMeshes.draw(tile.translucent);
                     GL11.glPopMatrix();
                 }
             }
@@ -1297,7 +1286,7 @@ public final class FreeView {
                     GL11.glEnable(GL11.GL_CLIP_PLANE1 + i);
                 }
             }
-            GL11.glCallList(list);
+            FreeMeshes.draw(list);
             if (shaders) {
                 GL20.glUniform4f(FreeShaders.tBox, -1e9f, -1e9f, 1e9f, 1e9f);
             } else {
@@ -1311,14 +1300,7 @@ public final class FreeView {
 
     /** The map's view (before a chunk's place), to put back what a renderer took off the stack. */
     private final FloatBuffer viewMatrix = BufferUtils.createFloatBuffer(16);
-    private int gameLeftovers;
 
-    /**
-     * A chunk's blocks the game's renderers drew. What they did to the drawing is recorded with them: a renderer that
-     * failed half way left a matrix pushed (or popped one more), another matrix mode, its texture, its program. Undone
-     * after each chunk, or every chunk drawn after it was moved (blocks of other places shown where there are none,
-     * changing with the zoom and the angle as the chunks drawn and their order do).
-     */
     private void callSpecial(Near near, int part, boolean shaders) {
         int[] pieces = near.special == null ? null : near.special[part];
         if (pieces == null) {
@@ -1334,7 +1316,7 @@ public final class FreeView {
                 bindAtlas();
                 own = false;
             }
-            callGame(near, pieces[k + 1], shaders);
+            FreeMeshes.draw(pieces[k + 1]);
         }
         if (own) {
             bindAtlas();
@@ -1359,61 +1341,11 @@ public final class FreeView {
         }
     }
 
-    private void callGame(Near near, int list, boolean shaders) {
-        int matrices = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
-        int attribs = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
-        GL11.glPushAttrib(
-            GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT
-                | GL11.GL_CURRENT_BIT
-                | GL11.GL_COLOR_BUFFER_BIT
-                | GL11.GL_DEPTH_BUFFER_BIT
-                | GL11.GL_LIGHTING_BIT
-                | GL11.GL_POLYGON_BIT);
-        GL11.glCallList(list);
-        GL11.glMatrixMode(GL11.GL_MODELVIEW);
-        int nowAttribs = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
-        for (; nowAttribs > attribs + 1; nowAttribs--) {
-            GL11.glPopAttrib();
-        }
-        if (nowAttribs == attribs + 1) {
-            GL11.glPopAttrib();
-        }
-        int nowMatrices = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
-        if (nowMatrices != matrices || nowAttribs != attribs + 1) {
-            ViewLog.log(
-                "STACKS",
-                "the blocks of chunk " + near.cx
-                    + " "
-                    + near.cz
-                    + " left "
-                    + (nowMatrices - matrices)
-                    + " matrices and "
-                    + (nowAttribs - attribs - 1)
-                    + " attribute sets (undone)");
-            if (gameLeftovers++ < 8) {
-                WayFarMap.LOG.warn(
-                    "3D map: the blocks of chunk {} {} left {} matrices and {} attribute sets on the stacks, undone",
-                    near.cx,
-                    near.cz,
-                    nowMatrices - matrices,
-                    nowAttribs - attribs - 1);
-            }
-            for (; nowMatrices > matrices; nowMatrices--) {
-                GL11.glPopMatrix();
-            }
-            for (; nowMatrices < matrices; nowMatrices++) {
-                GL11.glPushMatrix();
-                GL11.glLoadMatrix(viewMatrix);
-            }
-            // The chunk's own place again (popped with the renderer's).
-            viewMatrix.rewind();
-            GL11.glLoadMatrix(viewMatrix);
-            GL11.glTranslated((near.cx << 4) - depthCenterX, -IsoProjection.REFERENCE_Y, (near.cz << 4) - depthCenterZ);
-        }
-        OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
-        if (shaders && GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM) != FreeShaders.terrain) {
-            GL20.glUseProgram(FreeShaders.terrain);
-        }
+    private static ByteBuffer from(ByteBuffer buffer, int offset) {
+        ByteBuffer view = buffer.duplicate();
+        view.order(ByteOrder.nativeOrder());
+        view.position(offset);
+        return view;
     }
 
     private void at(int x, int z, double centerX, double centerZ) {
@@ -2236,28 +2168,9 @@ public final class FreeView {
         return grown;
     }
 
-    /** One list drawing the parts' lists, -1 if none. */
+    /** One mesh drawing the parts, -1 if none. */
     private static int joined(int[] parts) {
-        if (parts.length == 0) {
-            return -1;
-        }
-        if (parts.length == 1) {
-            return parts[0];
-        }
-        int list = GL11.glGenLists(1);
-        if (list <= 0) {
-            for (int part : parts) {
-                GL11.glDeleteLists(part, 1);
-            }
-            return -1;
-        }
-        GL11.glNewList(list, GL11.GL_COMPILE);
-        for (int part : parts) {
-            GL11.glCallList(part);
-        }
-        GL11.glEndList();
-        PARTS.put(list, parts);
-        return list;
+        return FreeMeshes.join(parts);
     }
 
     /** All of a drawing is on the card: shown, or its blocks for the game's renderers made first. */
@@ -2314,66 +2227,13 @@ public final class FreeView {
         }
     }
 
-    /** A view of the buffer's data from {@code offset} to its limit, in the machine's byte order. */
-    private static ByteBuffer from(ByteBuffer buffer, int offset) {
-        ByteBuffer view = buffer.duplicate();
-        view.order(ByteOrder.nativeOrder());
-        view.position(offset);
-        return view;
-    }
-
-    /** A display list of quads from vertex arrays ({@link FreeMesher} or {@link FreeLod} vertices). */
+    /** Quads of vertex arrays ({@link FreeMesher} or {@link FreeLod} vertices) on the card. */
     private int compile(int[] data, int ints, boolean textured) {
         return compile(data, 0, data.length, ints, textured);
     }
 
     private int compile(int[] data, int from, int to, int ints, boolean textured) {
-        if (to <= from) {
-            return -1;
-        }
-        int list = GL11.glGenLists(1);
-        if (list <= 0) {
-            return -1;
-        }
-        int bytes = (to - from) * 4;
-        if (scratch.capacity() < bytes) {
-            scratch = BufferUtils.createByteBuffer(Integer.highestOneBit(bytes) * 2);
-        }
-        scratch.clear();
-        scratch.order(ByteOrder.nativeOrder());
-        scratch.asIntBuffer()
-            .put(data, from, to - from);
-        scratch.limit(bytes);
-        int stride = ints * 4;
-        if (GLContext.getCapabilities().OpenGL15) {
-            GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
-        }
-        // One view of the data per array, each starting at its own place: renderers that keep the buffer given
-        // (Angelica reads it when the list is recorded, from the buffer's position then) must not see one moved.
-        GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, from(scratch, 0));
-        GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
-        int colorAt = textured ? 20 : 12, lightAt = textured ? 24 : 16;
-        if (textured) {
-            GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, from(scratch, 12));
-            GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        }
-        GL11.glColorPointer(4, true, stride, from(scratch, colorAt));
-        GL11.glEnableClientState(GL11.GL_COLOR_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GL11.glTexCoordPointer(2, GL11.GL_SHORT, stride, from(scratch, lightAt));
-        GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GL11.glNewList(list, GL11.GL_COMPILE);
-        GL11.glDrawArrays(GL11.GL_QUADS, 0, (to - from) / ints);
-        GL11.glEndList();
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
-        GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
-        GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-        GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
-        GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
-        scratch.clear();
-        return list;
+        return FreeMeshes.upload(data, from, to, ints, textured);
     }
 
     /** What one part's blocks drew, taken from the tessellator by texture (0: the block atlas). */
