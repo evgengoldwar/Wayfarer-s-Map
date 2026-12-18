@@ -1538,7 +1538,7 @@ final class BlockModels {
             for (int q = blocks.modelOffsets[shape]; q + QUAD <= blocks.modelOffsets[shape + 1]; q += QUAD) {
                 int head = data[q];
                 int index = head & 0xFFFFFF;
-                if (head >>> 24 != 0 || index >= icons.length
+                if (index >= icons.length
                     || icons[index] == null
                     || FreeBlocks.average(icons[index]) >>> 24 != 255) {
                     // See-through, or a texture of its own: covers nothing.
@@ -1785,6 +1785,10 @@ final class BlockModels {
         return result == Integer.MIN_VALUE ? 0 : result;
     }
 
+    private static int to444(int argb) {
+        return (argb >> 20 & 15) << 8 | (argb >> 12 & 15) << 4 | (argb >> 4 & 15);
+    }
+
     private static int nearestLodId(int top, int side) {
         int[][] colors = lodColors;
         int best = 0;
@@ -1805,7 +1809,9 @@ final class BlockModels {
     }
 
     private static int lodId(int top, int side) {
-        long pair = (long) (FreeBlocks.to565(top) & 0xFFFF) << 16 | (FreeBlocks.to565(side) & 0xFFFF);
+        // 4 bits a channel: colors only the light or the shading at the corners sets apart are one from afar (else
+        // a big base fills the ids within seconds).
+        long pair = (long) to444(top) << 12 | to444(side);
         Integer known = LOD_IDS.get(pair);
         if (known != null) {
             return known;

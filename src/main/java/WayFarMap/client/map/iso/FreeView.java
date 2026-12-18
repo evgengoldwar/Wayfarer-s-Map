@@ -3044,9 +3044,10 @@ public final class FreeView {
         access.forget();
         ChunkBlocks blocks = access.chunk(cx, cz);
         net.minecraft.world.World world = Minecraft.getMinecraft().theWorld;
+        // The client's chunk provider says every chunk exists (an empty one where it has none).
         boolean loaded = world != null && world.provider.dimensionId == dimensionId
-            && world.getChunkProvider()
-                .chunkExists(cx, cz);
+            && !(world.getChunkFromChunkCoords(cx, cz) instanceof net.minecraft.world.chunk.EmptyChunk)
+            && world.getChunkFromChunkCoords(cx, cz).isChunkLoaded;
         r.append(loaded ? ", loaded in the game" : ", not loaded in the game");
         Near near = nears.get(key(cx, cz));
         r.append(
@@ -3103,6 +3104,29 @@ public final class FreeView {
             ViewLog.log(
                 "PICK",
                 "  the chunk: " + differ + " blocks recorded otherwise than the game has them now" + list);
+        }
+        // The column as drawn from afar (and in the cut's lid): its runs of blocks, from the top down.
+        FreeColumns columns = pipeline == null ? null : pipeline.columns.get(key(cx, cz));
+        if (columns == null) {
+            ViewLog.log("PICK", "  from afar: the chunk's columns not made");
+        } else {
+            int column = (z & 15) * 16 + (x & 15);
+            StringBuilder runs = new StringBuilder("  from afar (columns of the copy ")
+                .append(columns.time == time ? "now" : "of another time " + columns.time)
+                .append("):");
+            for (int at = columns.start[column]; at < columns.start[column + 1]; at++) {
+                int run = columns.runs[at];
+                int runKey = FreeColumns.Palette.key(FreeColumns.index(run));
+                runs.append(' ')
+                    .append(FreeColumns.top(run))
+                    .append("..")
+                    .append(FreeColumns.bottom(run))
+                    .append(' ')
+                    .append(ViewLog.block(runKey))
+                    .append(runKey >>> 20 != 0 ? " (model)" : "")
+                    .append(';');
+            }
+            ViewLog.log("PICK", runs.toString());
         }
         // Models around that reach out of their block: they draw into the blocks next to them.
         StringBuilder reach = new StringBuilder();
