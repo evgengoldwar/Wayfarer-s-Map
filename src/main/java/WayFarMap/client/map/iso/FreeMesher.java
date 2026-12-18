@@ -74,10 +74,13 @@ final class FreeMesher {
         /** The chunk and the ones around it as built from (x + 1 + (z + 1) * 3), for the game's renderers. */
         ChunkBlocks[] around3 = new ChunkBlocks[9];
         int generation;
+        /** Quads of recorded models drawn, and left out as covered (for the log). */
+        int modelQuads, hiddenQuads;
     }
 
     private final FreeAccess access;
     private final Ints opaque = new Ints(), translucent = new Ints(), specials = new Ints();
+    private int modelQuads, hiddenQuads;
     private int ox, oz;
     /** Whether {@link #build} makes the chunk's columns too (not if they are made already as they are). */
     boolean makeColumns = true;
@@ -130,6 +133,8 @@ final class FreeMesher {
             }
         }
         opaque.clear();
+        modelQuads = 0;
+        hiddenQuads = 0;
         translucent.clear();
         specials.clear();
         if (blocks != null) {
@@ -189,6 +194,8 @@ final class FreeMesher {
         result.opaque = opaque.copy();
         result.translucent = translucent.copy();
         result.specials = specials.copy();
+        result.modelQuads = modelQuads;
+        result.hiddenQuads = hiddenQuads;
         return result;
     }
 
@@ -208,13 +215,18 @@ final class FreeMesher {
         }
         int[] data = blocks.modelData;
         float[] p = new float[12];
-        for (int q = blocks.modelOffsets[model]; q + BlockModels.QUAD
-            <= blocks.modelOffsets[model + 1]; q += BlockModels.QUAD) {
+        long[] covers = BlockModels.covers(blocks, icons);
+        for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
             int head = data[q];
             int index = head & 0xFFFFFF;
             if (index >= icons.length || icons[index] == null) {
                 continue;
             }
+            if (covers != null && hidden(blocks, covers, data, q, x - ox, y, z - oz)) {
+                hiddenQuads++;
+                continue;
+            }
+            modelQuads++;
             IIcon icon = icons[index];
             Ints target = (head >>> 24) == 1 ? translucent : opaque;
             for (int c = 0; c < 4; c++) {
@@ -260,6 +272,47 @@ final class FreeMesher {
             }
         }
         return true;
+    }
+
+    /**
+     * Whether a quad of a model lies on a side of its block, against a block that covers it there: a whole cube, a
+     * block deep inside others, or a model whose quads on the side facing it take all the quad's place.
+     */
+    private boolean hidden(ChunkBlocks blocks, long[] covers, int[] data, int q, int lx, int y, int lz) {
+        int side = BlockModels.sideOf(data, q);
+        if (side < 0) {
+            return false;
+        }
+        int nx = lx + NEXT[side][0], ny = y + NEXT[side][1], nz = lz + NEXT[side][2];
+        int cell = access.cell(ox + nx, ny, oz + nz);
+        if (cell == FreeAccess.BELOW) {
+            return true;
+        }
+        int key = FreeBlocks.key(cell);
+        if ((key & 0xFFFF) == 0) {
+            return false;
+        }
+        if (FreeBlocks.opaque(key)) {
+            return true;
+        }
+        if (nx < 0 || nx > 15
+            || nz < 0
+            || nz > 15
+            || ny < blocks.yMin
+            || ny > blocks.yMax
+            || FreeBlocks.draw(key) != FreeBlocks.DRAW_SPECIAL) {
+            return false;
+        }
+        int index = ChunkBlocks.index(nx, ny, nz, blocks.yMin);
+        if (ChunkBlocks.deep(blocks.cells, index)) {
+            // Not drawn at all: what is behind it can't be seen either.
+            return true;
+        }
+        int other = blocks.model(index);
+        if (other < 0) {
+            return false;
+        }
+        return BlockModels.covered(covers, blocks.shape(other), side ^ 1, data, q);
     }
 
     // ---------------------------------------------------------------- cubes

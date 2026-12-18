@@ -43,7 +43,7 @@ final class BlockModels {
     /** Ints per quad: the sprite and pass, then 4 corners of 4 ints. */
     static final int QUAD = 17;
     /** At most this many ints of models per chunk (a huge LittleTiles build is kept in part rather than not at all). */
-    private static final int MAX_INTS = 4 << 20;
+    private static final int MAX_INTS = 16 << 20;
     /** Units of texture coordinates relative to the sprite: 1 is 16384, 0 is stored as 32768. */
     private static final float UV_SCALE = 16384, UV_BIAS = 32768;
 
@@ -92,6 +92,11 @@ final class BlockModels {
         final String[] sprites;
         /** What it was made in ({@link #context}), 0 if not known. */
         long context;
+        /**
+         * Its copies lit no brighter than a light (sky << 4 | block), made when first needed: the blocks alike that
+         * are as dark share one, not a copy each (a chunk of them took more than a gigabyte).
+         */
+        Model[] darker;
 
         Model(int lookKey, int[] quads, String[] sprites) {
             this.lookKey = lookKey;
@@ -274,8 +279,12 @@ final class BlockModels {
         List<String> names = new ArrayList<>();
         Map<String, Integer> nameIndex = new HashMap<>();
         int[] modelCells = new int[16];
+        int[] modelShapes = new int[16];
         int[] offsets = new int[17];
-        int count = 0;
+        int count = 0, shapeCount = 0;
+        // Blocks that look the same share one shape: by the model made, then by what its quads are.
+        java.util.IdentityHashMap<Model, Integer> shapeOf = new java.util.IdentityHashMap<>();
+        Map<Long, int[]> shapesByHash = new HashMap<>();
         int[] data = new int[1024];
         int size = 0;
         RenderBlocks renderBlocks = null;
@@ -307,6 +316,7 @@ final class BlockModels {
                 }
             }
             Model[] chosen = new Model[cells.length];
+            java.util.IdentityHashMap<Model, Boolean> counted = new java.util.IdentityHashMap<>();
             long ints = 0;
             for (int n = 0; n < total; n++) {
                 int i = order[n];
@@ -376,47 +386,90 @@ final class BlockModels {
                 if (model.quads.length == 0) {
                     continue;
                 }
-                if (ints + model.quads.length > MAX_INTS) {
-                    capped = true;
-                    continue;
+                if (!counted.containsKey(model)) {
+                    // Only the shapes take room: blocks that look the same share one.
+                    if (ints + model.quads.length > MAX_INTS) {
+                        capped = true;
+                        continue;
+                    }
+                    counted.put(model, Boolean.TRUE);
+                    ints += model.quads.length;
                 }
                 chosen[i] = model;
-                ints += model.quads.length;
             }
             // Kept in the order of their cells.
+            int[] remap = new int[16];
             for (int i = 0; build && i < cells.length; i++) {
                 Model model = chosen[i];
                 if (model == null) {
                     continue;
                 }
-                int[] remap = new int[model.sprites.length];
-                for (int n = 0; n < remap.length; n++) {
-                    Integer index = nameIndex.get(model.sprites[n]);
-                    if (index == null) {
-                        index = names.size();
-                        names.add(model.sprites[n]);
-                        nameIndex.put(model.sprites[n], index);
+                Integer known = shapeOf.get(model);
+                int shape;
+                if (known != null) {
+                    shape = known;
+                } else {
+                    if (remap.length < model.sprites.length) {
+                        remap = new int[model.sprites.length * 2];
                     }
-                    remap[n] = index;
-                }
-                if (size + model.quads.length > data.length) {
-                    data = Arrays.copyOf(data, Math.max(data.length * 2, size + model.quads.length));
-                }
-                int start = size;
-                for (int q = 0; q < model.quads.length; q += QUAD) {
-                    int head = model.quads[q];
-                    data[size] = (head & 0xFF000000) | remap[head & 0xFFFFFF];
-                    System.arraycopy(model.quads, q + 1, data, size + 1, QUAD - 1);
-                    size += QUAD;
+                    for (int n = 0; n < model.sprites.length; n++) {
+                        Integer index = nameIndex.get(model.sprites[n]);
+                        if (index == null) {
+                            index = names.size();
+                            names.add(model.sprites[n]);
+                            nameIndex.put(model.sprites[n], index);
+                        }
+                        remap[n] = index;
+                    }
+                    if (size + model.quads.length > data.length) {
+                        data = Arrays.copyOf(data, Math.max(data.length * 2, size + model.quads.length));
+                    }
+                    int start = size;
+                    long hash = 0xCBF29CE484222325L;
+                    for (int q = 0; q < model.quads.length; q += QUAD) {
+                        int head = model.quads[q];
+                        data[size] = (head & 0xFF000000) | remap[head & 0xFFFFFF];
+                        System.arraycopy(model.quads, q + 1, data, size + 1, QUAD - 1);
+                        for (int k = 0; k < QUAD; k++) {
+                            hash = (hash ^ data[size + k]) * 0x100000001B3L;
+                        }
+                        size += QUAD;
+                    }
+                    // The same quads as a shape kept before (made apart, or lit alike): that one.
+                    shape = -1;
+                    int[] candidates = shapesByHash.get(hash);
+                    if (candidates != null) {
+                        for (int candidate : candidates) {
+                            if (ChunkBlocks
+                                .sameRange(data, start, size, data, offsets[candidate], offsets[candidate + 1])) {
+                                shape = candidate;
+                                break;
+                            }
+                        }
+                    }
+                    if (shape >= 0) {
+                        size = start;
+                    } else {
+                        shape = shapeCount++;
+                        if (shapeCount + 1 > offsets.length) {
+                            offsets = Arrays.copyOf(offsets, offsets.length * 2);
+                        }
+                        offsets[shape] = start;
+                        offsets[shape + 1] = size;
+                        int[] grown = candidates == null ? new int[1]
+                            : Arrays.copyOf(candidates, candidates.length + 1);
+                        grown[grown.length - 1] = shape;
+                        shapesByHash.put(hash, grown);
+                    }
+                    shapeOf.put(model, shape);
                 }
                 if (count == modelCells.length) {
                     modelCells = Arrays.copyOf(modelCells, count * 2);
-                    offsets = Arrays.copyOf(offsets, count * 2 + 1);
+                    modelShapes = Arrays.copyOf(modelShapes, count * 2);
                 }
                 modelCells[count] = i;
-                offsets[count] = start;
+                modelShapes[count] = shape;
                 count++;
-                offsets[count] = size;
             }
         } finally {
             RenderPass.setWorld(worldPass);
@@ -460,7 +513,8 @@ final class BlockModels {
         }
         blocks.setModels(
             Arrays.copyOf(modelCells, count),
-            Arrays.copyOf(offsets, count + 1),
+            Arrays.copyOf(modelShapes, count),
+            Arrays.copyOf(offsets, shapeCount + 1),
             Arrays.copyOf(data, size),
             names.toArray(new String[0]));
     }
@@ -497,6 +551,7 @@ final class BlockModels {
             }
             java.util.BitSet dirty = DIRTY.get(key);
             int taken = 0;
+            Model[] byShape = new Model[stored.shapes()];
             for (int n = 0; n < stored.modelCells.length; n++) {
                 int i = stored.modelCells[n];
                 int place = (stored.yMin + (i >> 8)) << 8 | i & 255;
@@ -505,12 +560,15 @@ final class BlockModels {
                 if (have != null && have.lookKey == look && (dirty == null || !dirty.get(place))) {
                     continue;
                 }
-                made.put(
-                    place,
-                    new Model(
+                Model shaped = byShape[stored.shape(n)];
+                if (shaped == null || shaped.lookKey != look) {
+                    shaped = new Model(
                         look,
-                        Arrays.copyOfRange(stored.modelData, stored.modelOffsets[n], stored.modelOffsets[n + 1]),
-                        stored.modelSprites));
+                        Arrays.copyOfRange(stored.modelData, stored.quadsFrom(n), stored.quadsTo(n)),
+                        stored.modelSprites);
+                    byShape[stored.shape(n)] = shaped;
+                }
+                made.put(place, shaped);
                 if (dirty != null) {
                     dirty.clear(place);
                 }
@@ -652,6 +710,11 @@ final class BlockModels {
         if (sky == 15 && block == 15) {
             return model;
         }
+        int light = sky << 4 | block;
+        Model[] known = model.darker;
+        if (known != null && known[light] != null) {
+            return known[light];
+        }
         boolean darker = false;
         for (int q = 0; q + QUAD <= model.quads.length && !darker; q += QUAD) {
             for (int c = 0; c < 4; c++) {
@@ -663,6 +726,10 @@ final class BlockModels {
             }
         }
         if (!darker) {
+            if (known == null) {
+                model.darker = known = new Model[256];
+            }
+            known[light] = model;
             return model;
         }
         int[] quads = model.quads.clone();
@@ -676,6 +743,10 @@ final class BlockModels {
         }
         Model lit = new Model(model.lookKey, quads, model.sprites);
         lit.context = model.context;
+        if (known == null) {
+            model.darker = known = new Model[256];
+        }
+        known[light] = lit;
         return lit;
     }
 
@@ -1183,7 +1254,7 @@ final class BlockModels {
     static boolean draw(Tessellator tessellator, ChunkBlocks blocks, int model, int pass, int x, int y, int z,
         FreeAccess access, boolean texturesOnly) {
         int[] data = blocks.modelData;
-        int from = blocks.modelOffsets[model], to = blocks.modelOffsets[model + 1];
+        int from = blocks.quadsFrom(model), to = blocks.quadsTo(model);
         TextureMap atlas = atlas();
         if (atlas == null) {
             return false;
@@ -1356,13 +1427,148 @@ final class BlockModels {
     static boolean hasTextures(ChunkBlocks blocks, int model) {
         int[] data = blocks.modelData;
         String[] names = blocks.modelSprites;
-        for (int q = blocks.modelOffsets[model]; q + QUAD <= blocks.modelOffsets[model + 1]; q += QUAD) {
+        for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
             int index = data[q] & 0xFFFFFF;
             if (index < names.length && names[index].startsWith(TEXTURE)) {
                 return true;
             }
         }
         return false;
+    }
+
+    // ---------------------------------------------------------------- sides covered
+
+    /** Within this much (of a block) a corner is on a side of its block. */
+    private static final float ON_SIDE = 1f / 512;
+
+    /**
+     * The side of its block (0 below, 1 above, 2 north, 3 south, 4 west, 5 east) a quad lies flat on and faces out
+     * of, -1 if none.
+     */
+    static int sideOf(int[] data, int q) {
+        float x0 = unpos(data[q + 1] >> 16), y0 = unpos(data[q + 1]), z0 = unpos(data[q + 2] >> 16);
+        float x1 = unpos(data[q + 5] >> 16), y1 = unpos(data[q + 5]), z1 = unpos(data[q + 6] >> 16);
+        float x2 = unpos(data[q + 9] >> 16), y2 = unpos(data[q + 9]), z2 = unpos(data[q + 10] >> 16);
+        float ax = x1 - x0, ay = y1 - y0, az = z1 - z0, bx = x2 - x0, by = y2 - y0, bz = z2 - z0;
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        int axis, side;
+        if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+            axis = 0;
+            side = nx > 0 ? 5 : 4;
+        } else if (Math.abs(ny) >= Math.abs(nz)) {
+            axis = 1;
+            side = ny > 0 ? 1 : 0;
+        } else {
+            axis = 2;
+            side = nz > 0 ? 3 : 2;
+        }
+        float plane = (side & 1) == 1 ? 1 : 0;
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            float v = axis == 0 ? unpos(data[b] >> 16) : axis == 1 ? unpos(data[b]) : unpos(data[b + 1] >> 16);
+            if (Math.abs(v - plane) > ON_SIDE) {
+                return -1;
+            }
+        }
+        return side;
+    }
+
+    /** The quad's place on its side, in sixteenths: {u min, u max, v min, v max, area in sixteenths squared}. */
+    private static float[] spread(int[] data, int q, int side) {
+        float uMin = 2, uMax = -1, vMin = 2, vMax = -1;
+        float[] u = new float[4], v = new float[4];
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            float x = unpos(data[b] >> 16), y = unpos(data[b]), z = unpos(data[b + 1] >> 16);
+            u[c] = (side >> 1 == 2 ? z : x) * 16;
+            v[c] = (side >> 1 == 0 ? z : y) * 16;
+            uMin = Math.min(uMin, u[c]);
+            uMax = Math.max(uMax, u[c]);
+            vMin = Math.min(vMin, v[c]);
+            vMax = Math.max(vMax, v[c]);
+        }
+        // Shoelace: a quad that is its box (not a triangle or a slant) has the box's area.
+        float area = 0;
+        for (int c = 0; c < 4; c++) {
+            int d = (c + 1) & 3;
+            area += u[c] * v[d] - u[d] * v[c];
+        }
+        return new float[] { uMin, uMax, vMin, vMax, Math.abs(area) / 2 };
+    }
+
+    /**
+     * Per shape of the chunk's models, 6 sides of 256 bits (4 longs each, a sixteenth of a block per bit): where its
+     * opaque quads lie flat on that side, facing out. Null if the atlas isn't read yet (nothing is left out then).
+     * Any thread; worked out once per copy.
+     */
+    static long[] covers(ChunkBlocks blocks, IIcon[] icons) {
+        long[] covers = blocks.modelCovers;
+        int shapes = blocks.shapes();
+        if (covers != null && covers.length == shapes * 24) {
+            return covers;
+        }
+        if (icons == null || !FreeBlocks.colorsReady()) {
+            return null;
+        }
+        covers = new long[shapes * 24];
+        int[] data = blocks.modelData;
+        for (int shape = 0; shape < shapes; shape++) {
+            for (int q = blocks.modelOffsets[shape]; q + QUAD <= blocks.modelOffsets[shape + 1]; q += QUAD) {
+                int head = data[q];
+                int index = head & 0xFFFFFF;
+                if (head >>> 24 != 0 || index >= icons.length
+                    || icons[index] == null
+                    || FreeBlocks.average(icons[index]) >>> 24 != 255) {
+                    // See-through, or a texture of its own: covers nothing.
+                    continue;
+                }
+                boolean solid = true;
+                for (int c = 0; c < 4; c++) {
+                    solid &= data[q + 1 + c * 4 + 3] >>> 24 == 255;
+                }
+                int side = solid ? sideOf(data, q) : -1;
+                if (side < 0) {
+                    continue;
+                }
+                float[] at = spread(data, q, side);
+                if (Math.abs(at[4] - (at[1] - at[0]) * (at[3] - at[2])) > 0.05f) {
+                    continue;
+                }
+                int u0 = Math.max(0, (int) Math.ceil(at[0] - 0.01f)),
+                    u1 = Math.min(16, (int) Math.floor(at[1] + 0.01f));
+                int v0 = Math.max(0, (int) Math.ceil(at[2] - 0.01f)),
+                    v1 = Math.min(16, (int) Math.floor(at[3] + 0.01f));
+                int base = shape * 24 + side * 4;
+                for (int v = v0; v < v1; v++) {
+                    for (int u = u0; u < u1; u++) {
+                        int bit = v << 4 | u;
+                        covers[base + (bit >> 6)] |= 1L << (bit & 63);
+                    }
+                }
+            }
+        }
+        blocks.modelCovers = covers;
+        return covers;
+    }
+
+    /** Whether the quad (lying on a side) is all against what the shape covers on its side {@code side}. */
+    static boolean covered(long[] covers, int shape, int side, int[] data, int q) {
+        float[] at = spread(data, q, side);
+        int u0 = Math.max(0, (int) Math.floor(at[0] + 0.01f)), u1 = Math.min(16, (int) Math.ceil(at[1] - 0.01f));
+        int v0 = Math.max(0, (int) Math.floor(at[2] + 0.01f)), v1 = Math.min(16, (int) Math.ceil(at[3] - 0.01f));
+        if (u1 <= u0 || v1 <= v0) {
+            return false;
+        }
+        int base = shape * 24 + side * 4;
+        for (int v = v0; v < v1; v++) {
+            for (int u = u0; u < u1; u++) {
+                int bit = v << 4 | u;
+                if ((covers[base + (bit >> 6)] & 1L << (bit & 63)) == 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Average colors (ARGB) of textures of their own, by resource name; read once. */
@@ -1423,12 +1629,15 @@ final class BlockModels {
      */
     static int lodKey(ChunkBlocks blocks, int model, int key) {
         int[] cache = blocks.modelLod;
-        if (cache == null || cache.length != blocks.modelCells.length) {
-            cache = new int[blocks.modelCells.length];
+        if (cache == null || cache.length != blocks.shapes()) {
+            cache = new int[blocks.shapes()];
             blocks.modelLod = cache;
         }
-        if (cache[model] != 0) {
-            return cache[model] == Integer.MIN_VALUE ? 0 : cache[model];
+        int shape = blocks.shape(model);
+        int cached = cache[shape];
+        if (cached != 0) {
+            // Kept per shape: another block of the same shape has its own key, the same colors.
+            return cached == Integer.MIN_VALUE ? 0 : cached >>> 20 == 0 ? key : (key & 0xFFFFF) | cached & ~0xFFFFF;
         }
         IIcon[] icons = icons(blocks);
         if (icons == null || !FreeBlocks.colorsReady()) {
@@ -1439,7 +1648,7 @@ final class BlockModels {
         float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
         double[] top = new double[4], side = new double[4];
         float[] p = new float[12];
-        for (int q = blocks.modelOffsets[model]; q + QUAD <= blocks.modelOffsets[model + 1]; q += QUAD) {
+        for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
             int index = data[q] & 0xFFFFFF;
             if (index >= names.length) {
                 continue;
@@ -1499,7 +1708,7 @@ final class BlockModels {
             int id = lodId(topColor, sideColor);
             result = id == 0 ? key : (key & 0xFFFFF) | id << 20;
         }
-        cache[model] = result;
+        cache[shape] = result;
         return result == Integer.MIN_VALUE ? 0 : result;
     }
 

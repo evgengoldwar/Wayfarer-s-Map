@@ -81,6 +81,7 @@ public final class FreeView {
     /** A chunk drawn block by block. */
     private static final class Near {
 
+        long loggedAgain;
         final int cx, cz;
         long time, around;
         int opaque = -1, translucent = -1, special = -1;
@@ -105,7 +106,26 @@ public final class FreeView {
         /** The chunks the drawing was made from (3x3), for the game's renderers; dropped once they are done. */
         ChunkBlocks[] around3;
         long bytes;
+        /** The quads still to hand to the card (a few at a time: a huge chunk held a frame up for seconds). */
+        int[] opaqueData, translucentData;
+        int opaqueAt, translucentAt;
+        int[] opaqueParts = new int[0], translucentParts = new int[0];
+        long compileNanos;
+        String bigLog;
     }
+
+    /** Whether the backs of the blocks near are left out (off to compare: -Dwayfarmap.cullBacks=false). */
+    private static final boolean CULL_BACKS = !"false".equals(System.getProperty("wayfarmap.cullBacks"));
+
+    /** Chunks put off as the regions in memory are older than the store: since when. */
+    private final java.util.concurrent.ConcurrentHashMap<Long, Long> staleSince = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** At most this many ints of a chunk's drawing are handed to the card at once (32768 quads). */
+    private static final int PART_INTS = 32768 * 4 * FreeMesher.INTS;
+    /** Drawings being handed to the card, part by part, oldest first. */
+    private final java.util.ArrayDeque<Object[]> compiling = new java.util.ArrayDeque<>();
+    /** Lists made of parts: the parts' own lists, deleted with them. */
+    private static final java.util.HashMap<Integer, int[]> PARTS = new java.util.HashMap<>();
 
     /** A tile drawn from afar. */
     private static final class Tile {
@@ -195,6 +215,7 @@ public final class FreeView {
         }
         tileBytes = 0;
         specialsQueue.clear();
+        compiling.clear();
         results.clear();
         lid.clear();
         broken.clear();
@@ -213,8 +234,7 @@ public final class FreeView {
             GL11.glDeleteLists(near.special, 2);
         }
         if (near.pending != null) {
-            deleteList(near.pending.opaque);
-            deleteList(near.pending.translucent);
+            deleteBuild(near.pending);
             near.pending = null;
         }
         near.opaque = near.translucent = near.special = -1;
@@ -229,7 +249,28 @@ public final class FreeView {
     private static void deleteList(int list) {
         if (list >= 0) {
             GL11.glDeleteLists(list, 1);
+            int[] parts = PARTS.remove(list);
+            if (parts != null) {
+                for (int part : parts) {
+                    GL11.glDeleteLists(part, 1);
+                }
+            }
         }
+    }
+
+    /** Deletes what a drawing not shown has on the card. */
+    private static void deleteBuild(Build build) {
+        deleteList(build.opaque);
+        deleteList(build.translucent);
+        for (int part : build.opaqueParts) {
+            deleteList(part);
+        }
+        for (int part : build.translucentParts) {
+            deleteList(part);
+        }
+        build.opaque = build.translucent = -1;
+        build.opaqueParts = build.translucentParts = new int[0];
+        build.opaqueData = build.translucentData = null;
     }
 
     /** Whether something in sight is still being drawn. */
@@ -408,7 +449,13 @@ public final class FreeView {
                 if (near.opaque >= 0 || near.specialOpaque) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
                     if (near.opaque >= 0) {
+                        // Wound as the game draws them: the backs are left out, as the game does (half the work
+                        // for a chunk packed with models).
+                        if (CULL_BACKS) {
+                            GL11.glEnable(GL11.GL_CULL_FACE);
+                        }
                         GL11.glCallList(near.opaque);
+                        GL11.glDisable(GL11.GL_CULL_FACE);
                     }
                     if (near.specialOpaque) {
                         GL11.glCallList(near.special);
@@ -787,6 +834,14 @@ public final class FreeView {
                 tile.lastFrame = frame;
                 f.tiles.add(tile);
                 pending = true;
+                // The ones ready are in sight too, kept for when the rest are: freed for the budget meanwhile,
+                // a chunk of huge drawings was made again and again and never shown.
+                for (long[] c : group.getValue()) {
+                    Near near = nears.get(key((int) c[0], (int) c[1]));
+                    if (near != null && near.ready) {
+                        near.lastFrame = frame;
+                    }
+                }
             } else {
                 for (long[] c : group.getValue()) {
                     Near near = nears.get(key((int) c[0], (int) c[1]));
@@ -819,8 +874,24 @@ public final class FreeView {
             pending = true;
             return;
         }
-        if (near.time != time(cx, cz) || near.around != around(cx, cz)) {
-            // Recorded again: drawn again, the old drawing shown meanwhile.
+        if ((near.time != time(cx, cz) || near.around != around(cx, cz)) && known(cx, cz)) {
+            // Recorded again: drawn again, the old drawing shown meanwhile. Not while a chunk list around isn't
+            // known (it reads as nothing recorded then): a huge chunk was drawn again for nothing.
+            if (IsoLog.on() && near.loggedAgain != near.time) {
+                near.loggedAgain = near.time;
+                IsoLog.log(
+                    "NEAR_AGAIN " + cx
+                        + ","
+                        + cz
+                        + " time "
+                        + near.time
+                        + "->"
+                        + time(cx, cz)
+                        + " around "
+                        + near.around
+                        + "->"
+                        + around(cx, cz));
+            }
             f.plan.add(new long[] { JOB_NEAR, 0, cx, cz, priority + 4_000_000L });
         }
     }
@@ -1136,6 +1207,14 @@ public final class FreeView {
         return store.anyInRegion(rx, rz);
     }
 
+    /** Whether the store knows when the chunk and the four next to it were recorded. */
+    private boolean known(int cx, int cz) {
+        return store.timeIfKnown(cx, cz) >= 0 && store.timeIfKnown(cx - 1, cz) >= 0
+            && store.timeIfKnown(cx + 1, cz) >= 0
+            && store.timeIfKnown(cx, cz - 1) >= 0
+            && store.timeIfKnown(cx, cz + 1) >= 0;
+    }
+
     /** {@link FreeMesher#around} from what is known now. */
     private long around(int cx, int cz) {
         long h = 17;
@@ -1157,6 +1236,33 @@ public final class FreeView {
         }
         int x = job.x, z = job.z;
         if (job.kind == JOB_NEAR) {
+            // The regions in memory not yet as the store has them (it was recorded again): put off, not built from
+            // the old blocks (the plan would ask for it again and again, a huge chunk held up for a second each).
+            boolean stale = false;
+            for (int i = 0; i < 5 && !stale; i++) {
+                int nx = x + (i == 1 ? -1 : i == 2 ? 1 : 0), nz = z + (i == 3 ? -1 : i == 4 ? 1 : 0);
+                long known = p.store.timeIfKnown(nx, nz);
+                stale = known > 0 && worker.access.time(nx, nz) != known;
+            }
+            long k = key(x, z);
+            if (stale) {
+                long now = System.nanoTime();
+                Long first = staleSince.get(k);
+                if (first == null || now - first > 10_000_000_000L) {
+                    // A new time the memory is behind.
+                    staleSince.put(k, now);
+                    if (IsoLog.on()) {
+                        IsoLog.log(
+                            "NEAR_STALE " + x + "," + z + " put off: the regions in memory are older than the store");
+                    }
+                }
+                long since = staleSince.get(k);
+                // At most a few seconds: should the memory never catch up, built as it is.
+                if (System.nanoTime() - since < 3_000_000_000L) {
+                    throw new FreeAccess.NotReady(x, z);
+                }
+            }
+            staleSince.remove(k);
             FreeColumns had = p.columns.get(key(x, z));
             worker.mesher.makeColumns = had == null || had.time != worker.access.time(x, z);
             FreeMesher.Result result = worker.mesher.build(x, z);
@@ -1218,6 +1324,26 @@ public final class FreeView {
     private void upload(long budget) {
         long deadline = System.nanoTime() + budget;
         while (System.nanoTime() < deadline) {
+            Object[] part = compiling.peek();
+            if (part != null) {
+                Near near = (Near) part[0];
+                Build build = (Build) part[1];
+                if (near.pending != build || nears.get(key(near.cx, near.cz)) != near) {
+                    // Dropped, or drawn again meanwhile.
+                    compiling.poll();
+                    if (near.pending != build) {
+                        deleteBuild(build);
+                    }
+                    continue;
+                }
+                // Not freed for the budget while it is handed over.
+                near.lastFrame = Math.max(near.lastFrame, frame - 1);
+                if (compilePart(build)) {
+                    compiling.poll();
+                    compiled(near, build);
+                }
+                continue;
+            }
             Near waiting = specialsQueue.poll();
             if (waiting != null) {
                 if (waiting.pending != null && nears.get(key(waiting.cx, waiting.cz)) == waiting) {
@@ -1255,20 +1381,110 @@ public final class FreeView {
             nears.put(k, near);
         }
         if (near.pending != null) {
-            deleteList(near.pending.opaque);
-            deleteList(near.pending.translucent);
+            deleteBuild(near.pending);
         }
         Build build = new Build();
         build.time = r.time;
         build.around = r.around;
-        build.opaque = compile(r.opaque, FreeMesher.INTS, true);
-        build.translucent = compile(r.translucent, FreeMesher.INTS, true);
+        build.opaqueData = r.opaque;
+        build.translucentData = r.translucent;
         build.bytes = (r.opaque.length + r.translucent.length) * 4L + 256;
         build.specials = r.specials;
+        if (IsoLog.on() && r.opaque.length + r.translucent.length > 400_000) {
+            build.bigLog = "NEAR_BIG " + r.cx
+                + ","
+                + r.cz
+                + (near.ready
+                    ? " again (time " + (near.time == r.time ? "same" : near.time + "->" + r.time)
+                        + ", around "
+                        + (near.around == r.around ? "same" : "other")
+                        + ")"
+                    : " first")
+                + " quads opaque="
+                + r.opaque.length / FreeMesher.INTS / 4
+                + " translucent="
+                + r.translucent.length / FreeMesher.INTS / 4
+                + " specials="
+                + r.specials.length
+                + " modelQuads="
+                + r.modelQuads
+                + " hidden="
+                + r.hiddenQuads;
+        }
         build.around3 = r.specials.length == 0 ? null : r.around3;
         near.pending = build;
         near.lastFrame = Math.max(near.lastFrame, frame - 1);
-        if (r.specials.length == 0) {
+        compiling.add(new Object[] { near, build });
+    }
+
+    /** Hands the next part of a drawing to the card; true once all of it is. */
+    private boolean compilePart(Build build) {
+        long start = System.nanoTime();
+        if (build.opaqueData != null && build.opaqueAt < build.opaqueData.length) {
+            int to = Math.min(build.opaqueData.length, build.opaqueAt + PART_INTS);
+            build.opaqueParts = add(
+                build.opaqueParts,
+                compile(build.opaqueData, build.opaqueAt, to, FreeMesher.INTS, true));
+            build.opaqueAt = to;
+        } else if (build.translucentData != null && build.translucentAt < build.translucentData.length) {
+            int to = Math.min(build.translucentData.length, build.translucentAt + PART_INTS);
+            build.translucentParts = add(
+                build.translucentParts,
+                compile(build.translucentData, build.translucentAt, to, FreeMesher.INTS, true));
+            build.translucentAt = to;
+        }
+        build.compileNanos += System.nanoTime() - start;
+        boolean done = (build.opaqueData == null || build.opaqueAt >= build.opaqueData.length)
+            && (build.translucentData == null || build.translucentAt >= build.translucentData.length);
+        if (!done) {
+            return false;
+        }
+        build.opaque = joined(build.opaqueParts);
+        build.translucent = joined(build.translucentParts);
+        build.opaqueParts = build.translucentParts = new int[0];
+        build.opaqueData = build.translucentData = null;
+        return true;
+    }
+
+    private static int[] add(int[] lists, int list) {
+        if (list < 0) {
+            return lists;
+        }
+        int[] grown = java.util.Arrays.copyOf(lists, lists.length + 1);
+        grown[lists.length] = list;
+        return grown;
+    }
+
+    /** One list drawing the parts' lists, -1 if none. */
+    private static int joined(int[] parts) {
+        if (parts.length == 0) {
+            return -1;
+        }
+        if (parts.length == 1) {
+            return parts[0];
+        }
+        int list = GL11.glGenLists(1);
+        if (list <= 0) {
+            for (int part : parts) {
+                GL11.glDeleteLists(part, 1);
+            }
+            return -1;
+        }
+        GL11.glNewList(list, GL11.GL_COMPILE);
+        for (int part : parts) {
+            GL11.glCallList(part);
+        }
+        GL11.glEndList();
+        PARTS.put(list, parts);
+        return list;
+    }
+
+    /** All of a drawing is on the card: shown, or its blocks for the game's renderers made first. */
+    private void compiled(Near near, Build build) {
+        if (build.bigLog != null) {
+            IsoLog.log(build.bigLog + " compileMs=" + build.compileNanos / 1_000_000.0);
+        }
+        if (build.specials.length == 0) {
             finish(near, -1, false, false);
         } else {
             specialsQueue.add(near);
@@ -1330,21 +1546,25 @@ public final class FreeView {
 
     /** A display list of quads from vertex arrays ({@link FreeMesher} or {@link FreeLod} vertices). */
     private int compile(int[] data, int ints, boolean textured) {
-        if (data.length == 0) {
+        return compile(data, 0, data.length, ints, textured);
+    }
+
+    private int compile(int[] data, int from, int to, int ints, boolean textured) {
+        if (to <= from) {
             return -1;
         }
         int list = GL11.glGenLists(1);
         if (list <= 0) {
             return -1;
         }
-        int bytes = data.length * 4;
+        int bytes = (to - from) * 4;
         if (scratch.capacity() < bytes) {
             scratch = BufferUtils.createByteBuffer(Integer.highestOneBit(bytes) * 2);
         }
         scratch.clear();
         scratch.order(ByteOrder.nativeOrder());
         scratch.asIntBuffer()
-            .put(data);
+            .put(data, from, to - from);
         scratch.limit(bytes);
         int stride = ints * 4;
         if (GLContext.getCapabilities().OpenGL15) {
@@ -1366,7 +1586,7 @@ public final class FreeView {
         GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
         GL11.glNewList(list, GL11.GL_COMPILE);
-        GL11.glDrawArrays(GL11.GL_QUADS, 0, data.length / ints);
+        GL11.glDrawArrays(GL11.GL_QUADS, 0, (to - from) / ints);
         GL11.glEndList();
         OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
         GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);

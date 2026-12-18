@@ -1383,6 +1383,9 @@ public final class IsoMap implements BlockStore.Listener {
                     blocks.keepPicturesFrom(before, pictures.generation);
                     keepNanos = System.nanoTime() - start;
                 }
+                if (IsoLog.on() && before != null && !blocks.blocksDiffer(before) && !blocks.sameModels(before)) {
+                    IsoLog.log("MODELS_DIFFER " + cx + "," + cz + " " + blocks.modelDiff(before));
+                }
                 if (!force && blocks.onlyRetakenPictures(before)) {
                     // Only pictures of animated blocks differ: the stored copy stays, the tiles aren't redrawn.
                     IsoLog.log("STORE_SKIPPED " + cx + "," + cz + " same blocks, only pictures taken again");

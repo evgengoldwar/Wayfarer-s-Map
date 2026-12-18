@@ -331,6 +331,7 @@ final class FreePipeline {
 
     /** The jobs wanted now, most urgent first: {kind, level, x, z, priority[, hash]}. */
     void setPlan(List<long[]> wanted) {
+        doneSincePlan.clear();
         plan = wanted;
         planVersion.incrementAndGet();
         changed = true;
@@ -339,8 +340,14 @@ final class FreePipeline {
 
     /** The view is done with a job's result: it may be built again. */
     void done(long jobId) {
+        // Not built again for the plan made before its result was taken (a frame can take long): the next plan
+        // asks for it again if it is still wanted.
+        doneSincePlan.add(jobId);
         inFlight.remove(jobId);
     }
+
+    /** Jobs whose results the view took since the plan was made. */
+    private final Set<Long> doneSincePlan = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** Asks for the chunk list of a region the view wants to look at. */
     void wantHeader(int rx, int rz) {
@@ -714,7 +721,7 @@ final class FreePipeline {
         Set<Long> tilesNow = new java.util.HashSet<>();
         for (long[] w : wanted) {
             Job job = new Job((int) w[0], (int) w[1], (int) w[2], (int) w[3], w[4], w.length > 5 ? w[5] : 0);
-            if (!seen.add(job.id) || inFlight.contains(job.id)) {
+            if (!seen.add(job.id) || inFlight.contains(job.id) || doneSincePlan.contains(job.id)) {
                 continue;
             }
             if (job.kind == TILE) {

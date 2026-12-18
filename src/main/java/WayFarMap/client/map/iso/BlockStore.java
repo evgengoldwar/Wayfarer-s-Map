@@ -491,7 +491,7 @@ public final class BlockStore {
             "stored",
             chunkX,
             chunkZ,
-            "(" + (blocks.modelOffsets == null ? 0 : blocks.modelOffsets.length - 1) + " models)");
+            "(" + blocks.modelCells.length + " models, " + blocks.shapes() + " shapes)");
         long t0 = System.nanoTime();
         byte[] blob = blocks.encode();
         long t1 = System.nanoTime();
