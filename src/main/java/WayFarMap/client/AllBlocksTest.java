@@ -353,6 +353,13 @@ public final class AllBlocksTest {
 
     private int ingameNeed = 100;
 
+    /** Whether a picture was taken by an earlier run that stopped: the next run goes on from where it stopped. */
+    private boolean done(String kind, Shot s) {
+        File f = new File(new File(Minecraft.getMinecraft().mcDataDir, "screenshots"),
+            String.format("ab-%03d-%s-%s.png", shotIndex + 1, kind, s.name));
+        return f.isFile();
+    }
+
     /**
      * The in-game camera lined up with the map's: looking along the map's rays (heading {@code 180 - azimuth}, pitch
      * the map's tilt) at the point the map has in its middle, from as far as makes the screen's height hold as much
@@ -372,6 +379,10 @@ public final class AllBlocksTest {
             return;
         }
         Shot s = shots.get(shotIndex);
+        if (done("game", s)) {
+            nextIngame(mc);
+            return;
+        }
         if (s.scale < 4 || s.cut != FreeView.NO_CUT) { // far views and cuts: nothing in game to compare
             nextIngame(mc);
             return;
@@ -473,6 +484,10 @@ public final class AllBlocksTest {
                 return;
             }
             startBench(map);
+            return;
+        }
+        if (done("map", shots.get(shotIndex))) {
+            nextMapShot(map);
             return;
         }
         setNight(shots.get(shotIndex).night);
@@ -680,6 +695,7 @@ public final class AllBlocksTest {
             if (placed >= entries.size()) {
                 buildScene(w, fake);
                 removeMobs(w);
+                w.theChunkProviderServer.unloadAllChunks();
                 layout.close();
                 System.out.println("[wayfarmap allblocks] placed " + placed);
                 built = true;
@@ -712,6 +728,7 @@ public final class AllBlocksTest {
 
     private final java.util.Set<Long> cleared = new java.util.HashSet<>();
     private List<int[]> toClear, toLoad;
+    private boolean unloaded;
 
     /**
      * Clears the ground round the grid and the scenes far out (what the cameras see up to the fog), a share each tick.
@@ -762,6 +779,11 @@ public final class AllBlocksTest {
             int[] c = toClear.remove(toClear.size() - 1);
             w.theChunkProviderServer.loadChunk(c[0], c[1]);
             clearChunk(w, c[0], c[1]);
+        }
+        if (toClear.isEmpty() && !unloaded) {
+            // A thousand chunks held for nothing: the game ran out of memory with them.
+            unloaded = true;
+            w.theChunkProviderServer.unloadAllChunks();
         }
         return toClear.isEmpty();
     }
