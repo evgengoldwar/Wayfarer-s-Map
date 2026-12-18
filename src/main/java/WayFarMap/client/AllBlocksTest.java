@@ -971,7 +971,14 @@ public final class AllBlocksTest {
                 if (k > 0) {
                     fill(w, px, y0, pz, px, y0 + k - 1, pz, m, mm);
                 }
-                use(w, fake, shape("RoofTile", base, mm), px, y0 + k, pz, 180);
+                // ArchitectureCraft takes only some blocks as a shape's material: the nearest light one it takes.
+                for (String[] mat : new String[][] { { base, "0" }, { "minecraft:quartz_block", "0" },
+                    { "minecraft:wool", "0" }, { "minecraft:stone", "0" } }) {
+                    if (use(w, fake, shape("RoofTile", mat[0], Integer.parseInt(mat[1])), px, y0 + k, pz, 180)
+                        && !w.isAirBlock(px, y0 + k, pz)) {
+                        break;
+                    }
+                }
             }
         }
         // A screen of glass panes.
