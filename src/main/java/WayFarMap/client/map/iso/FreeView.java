@@ -2326,6 +2326,8 @@ public final class FreeView {
                 own.preset(near.cx + i % 3 - 1, near.cz + i / 3 - 1, build.around3[i]);
             }
         }
+        net.minecraft.world.World game = Minecraft.getMinecraft().theWorld;
+        own.live = game != null && game.provider.dimensionId == dimension ? game : null;
         access = own;
         try {
             buildSpecials(near, build);

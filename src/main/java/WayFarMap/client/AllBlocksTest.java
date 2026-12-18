@@ -45,7 +45,8 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
  * Dev-only test for a full modpack ({@code -Dwayfarmap.allBlocksTest=true}): makes a flat creative world, places every
- * block item of every mod (each sub-type as a pair, so connected textures, pipes and fences join), a pool of every fluid,
+ * block item of every mod (each sub-type as a pair, so connected textures, pipes and fences join), a pool of every fluid
+ * (under a barrier lid, so gases don't spread), the blocks whose tile entity draws far past them apart south of the grid,
  * then photographs the same regions in game and on the 3D map and quits. Everything it makes goes into one folder,
  * {@code wayfarmap-test} in the game directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what
  * stands where, its log, the camera bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip}. Far from the grid stands a lighting scene of large plain
@@ -218,6 +219,12 @@ public final class AllBlocksTest {
                 shots.add(new Shot("close-" + name + "-yaw45", p[0] + 14, p[1] + 2, 45, 24));
                 shots.add(new Shot("close-" + name + "-yaw225", p[0] + 14, p[1] + 2, 225, 24));
             }
+        }
+        if (!far.isEmpty()) {
+            // The blocks that draw far, apart south of the grid: their first ones close.
+            int z0 = OZ + (entries.size() / ROW + 1) * 2 + FAR_GAP;
+            shots.add(new Shot("close-drawsfar-yaw45", OX + 24, z0 + 2, 45, 12));
+            shots.add(new Shot("close-drawsfar-yaw225", OX + 24, z0 + 2, 225, 12));
         }
         double cx = (OX + maxX) / 2.0, cz = (OZ + maxZ) / 2.0;
         shots.add(new Shot("far-scale2", cx, cz, 45, 2));
@@ -741,9 +748,13 @@ public final class AllBlocksTest {
                 }
                 try {
                     if (e.fluid != null) {
+                        // Sunk in the ground, glass under, a barrier lid over: gases rise and spread (steam's cloud
+                        // covered the blocks round it), and nothing flows out.
+                        Block lid = block("etfuturum:barrier", Blocks.glass);
                         for (int dx = 0; dx < 2; dx++) {
                             w.setBlock(x + dx, G - 1, z, Blocks.glass, 0, 2);
                             w.setBlock(x + dx, G, z, e.fluid, 0, 2);
+                            w.setBlock(x + dx, G + 1, z, lid, 0, 2);
                         }
                     } else {
                         ItemBlock ib = (ItemBlock) e.stack.getItem();
@@ -752,6 +763,14 @@ public final class AllBlocksTest {
                             ItemStack copy = e.stack.copy();
                             fake.setCurrentItemOrArmor(0, copy);
                             ib.placeBlockAt(copy, fake, w, x + dx, G + 1, z, 1, 0.5F, 1F, 0.5F, meta);
+                        }
+                        if (drawsFar(w, x, z)) {
+                            // Its picture would cover its neighbours': taken away, placed apart after the grid.
+                            clearSpot(w, x, z);
+                            far.add(e);
+                            layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tMOVED (draws far)");
+                            placed++;
+                            continue;
                         }
                     }
                     layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label);
@@ -763,6 +782,9 @@ public final class AllBlocksTest {
                 placed++;
             }
             layout.flush();
+            if (placed >= entries.size() && !placeFar(w, fake)) {
+                return;
+            }
             if (placed >= entries.size()) {
                 buildScene(w, fake);
                 removeMobs(w);
@@ -777,6 +799,98 @@ public final class AllBlocksTest {
             built = true;
         }
     }
+
+    /** Blocks whose tile entity draws well past its own block, taken out of the grid. */
+    private final List<Entry> far = new ArrayList<>();
+    private int farPlaced;
+    /** Apart from each other and from the grid: room for what they draw round them. */
+    static final int FAR_STEP = 16, FAR_GAP = 24;
+
+    /**
+     * Whether a tile entity at the grid spot (the pair, and what they put above) draws more than two blocks past its
+     * own block, or everywhere: a sphere, a beam, a hologram that would cover the blocks round it.
+     */
+    private static boolean drawsFar(WorldServer w, int x, int z) {
+        for (int dx = 0; dx < 2; dx++) {
+            for (int y = G + 1; y <= G + 4; y++) {
+                net.minecraft.tileentity.TileEntity te = w.getTileEntity(x + dx, y, z);
+                if (te == null) {
+                    continue;
+                }
+                try {
+                    net.minecraft.util.AxisAlignedBB b = te.getRenderBoundingBox();
+                    if (b == null) {
+                        continue;
+                    }
+                    if (b == net.minecraft.tileentity.TileEntity.INFINITE_EXTENT_AABB) {
+                        return true;
+                    }
+                    double reach = Math.max(
+                        Math.max(te.xCoord - b.minX, b.maxX - te.xCoord - 1),
+                        Math.max(Math.max(te.zCoord - b.minZ, b.maxZ - te.zCoord - 1), b.maxY - te.yCoord - 1));
+                    if (reach > 2) {
+                        return true;
+                    }
+                } catch (Throwable ignored) {
+                    // A client-only lookup on the server's tile entity: left where it is.
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Empties a grid spot: the pair and what they stand up into. */
+    private static void clearSpot(WorldServer w, int x, int z) {
+        for (int dx = 0; dx < 2; dx++) {
+            for (int y = G + 4; y >= G + 1; y--) {
+                w.removeTileEntity(x + dx, y, z);
+                w.setBlock(x + dx, y, z, Blocks.air, 0, 2);
+            }
+        }
+    }
+
+    /**
+     * Places the blocks that draw far south of the grid, each pair {@link #FAR_STEP} from the next, a share each tick.
+     * True once done.
+     */
+    private boolean placeFar(WorldServer w, FakePlayer fake) {
+        int perRow = ROW * 3 / FAR_STEP, z0 = OZ + (entries.size() / ROW + 1) * 2 + FAR_GAP;
+        long end = System.nanoTime() + 40_000_000L;
+        while (farPlaced < far.size() && System.nanoTime() < end) {
+            Entry e = far.get(farPlaced);
+            int x = OX + (farPlaced % perRow) * FAR_STEP, z = z0 + (farPlaced / perRow) * FAR_STEP;
+            maxX = Math.max(maxX, x + 2);
+            maxZ = Math.max(maxZ, z + 1);
+            for (int cx = (x >> 4); cx <= ((x + 1) >> 4); cx++) {
+                w.theChunkProviderServer.loadChunk(cx, z >> 4);
+                clearChunk(w, cx, z >> 4);
+            }
+            try {
+                ItemBlock ib = (ItemBlock) e.stack.getItem();
+                int meta = ib.getMetadata(e.stack.getItemDamage());
+                for (int dx = 0; dx < 2; dx++) {
+                    ItemStack copy = e.stack.copy();
+                    fake.setCurrentItemOrArmor(0, copy);
+                    ib.placeBlockAt(copy, fake, w, x + dx, G + 1, z, 1, 0.5F, 1F, 0.5F, meta);
+                }
+                layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tdraws far");
+                modSpots.computeIfAbsent(e.mod, k -> new ArrayList<>())
+                    .add(new int[] { x, z });
+            } catch (Throwable t) {
+                layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tdraws far, FAILED " + t);
+            }
+            farPlaced++;
+        }
+        if (farPlaced < far.size()) {
+            return false;
+        }
+        if (!far.isEmpty() && farLogged++ == 0) {
+            System.out.println("[wayfarmap allblocks] " + far.size() + " blocks that draw far placed apart");
+        }
+        return true;
+    }
+
+    private int farLogged;
 
     /**
      * No block gets random ticks from here on: saplings don't grow, crops don't ripen, grass and leaves stay as they
