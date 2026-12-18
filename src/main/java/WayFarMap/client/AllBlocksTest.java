@@ -24,30 +24,44 @@ import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.event.terraingen.SaplingGrowTreeEvent;
 import net.minecraftforge.fluids.FluidRegistry;
 
 import WayFarMap.Config;
 import WayFarMap.client.gui.GuiWorldMap;
+import WayFarMap.client.gui.ui.ScaledScreen;
 import WayFarMap.client.map.iso.FreeView;
+import WayFarMap.client.map.iso.IsoProjection;
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
+import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
  * Dev-only test for a full modpack ({@code -Dwayfarmap.allBlocksTest=true}): makes a flat creative world, places every
  * block item of every mod (each sub-type as a pair, so connected textures, pipes and fences join), a pool of every fluid,
  * then photographs the same regions in game and on the 3D map ({@code screenshots/ab-*.png}), writes
- * {@code allblocks-layout.tsv} (what stands where) and quits.
+ * {@code allblocks-layout.tsv} (what stands where) and quits. Far from the grid stands a lighting scene (walls of many
+ * materials, diagonal walls, a roof, a closed room, a dark corridor), photographed on its own by day, by night and cut
+ * open; {@code -Dwayfarmap.allBlocksTest.lightOnly=true} builds and photographs only that. Nothing grows: random block
+ * ticks are off and trees may not grow, so saplings stay saplings. The in-game camera looks along the map's own view
+ * (heading, tilt, the same middle and about the same width of world), narrow, so both pictures line up.
  */
 public final class AllBlocksTest {
 
     public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.allBlocksTest");
 
+    public static final boolean LIGHT_ONLY = Boolean.getBoolean("wayfarmap.allBlocksTest.lightOnly");
+
     static final int OX = 2000, OZ = 2000, G = 63, ROW = 120, PER_ITEM = 400;
+    /** The lighting scene: far enough east that it is in no picture of the grid. */
+    static final int LX = 2900, LZ = 2130;
 
     private static final AllBlocksTest INSTANCE = new AllBlocksTest();
 
@@ -56,6 +70,7 @@ public final class AllBlocksTest {
             FMLCommonHandler.instance()
                 .bus()
                 .register(INSTANCE);
+            MinecraftForge.TERRAIN_GEN_BUS.register(INSTANCE);
         }
     }
 
@@ -70,11 +85,14 @@ public final class AllBlocksTest {
     private PrintWriter log;
     private final ConcurrentLinkedQueue<Runnable> serverTasks = new ConcurrentLinkedQueue<>();
 
-    /** A region photographed: its middle on the ground and the view's azimuth. */
+    /** A region photographed: its middle on the ground, the view's azimuth, tilt, zoom, cut and time of day. */
     private static final class Shot {
 
         final String name;
         final double x, z, yaw, scale;
+        double pitch = 30;
+        int cut = FreeView.NO_CUT;
+        boolean night;
 
         Shot(String name, double x, double z, double yaw, double scale) {
             this.name = name;
@@ -83,11 +101,32 @@ public final class AllBlocksTest {
             this.yaw = yaw;
             this.scale = scale;
         }
+
+        Shot pitch(double p) {
+            pitch = p;
+            return this;
+        }
+
+        Shot cut(int y) {
+            cut = y;
+            return this;
+        }
+
+        Shot night() {
+            night = true;
+            return this;
+        }
+
+        /** The lighting scene's shots are of another place: the client needs a while there to get its chunks. */
+        String area() {
+            return name.startsWith("light-") ? "light" : "grid";
+        }
     }
 
     private final List<Shot> shots = new ArrayList<>();
     private int shotIndex = -1, shotFrames, settledFrames, ingameWait;
-    private boolean snapPending;
+    private boolean snapPending, nightNow;
+    private String lastArea;
 
     private void log(String s) {
         System.out.println("[wayfarmap allblocks] " + s);
@@ -107,6 +146,45 @@ public final class AllBlocksTest {
         "tectech", "etfuturum", "~fluids" };
 
     private void plan() {
+        if (!LIGHT_ONLY) {
+            planGrid();
+        }
+        planLight();
+        log("planned " + shots.size() + " shots");
+    }
+
+    private void planLight() {
+        double ox = LX + 8, oz = LZ + 2;
+        for (int yaw : new int[] { 45, 135, 225, 315 }) {
+            shots.add(new Shot("light-overview-yaw" + yaw, ox, oz, yaw, 6));
+        }
+        shots.add(new Shot("light-overview-pitch60", ox, oz, 45, 6).pitch(60));
+        shots.add(new Shot("light-overview-night", ox, oz, 45, 6).night());
+        Object[][] spots = { { "walls", LX, LZ - 24 }, { "diagonals", LX - 22, LZ + 0 },
+            { "roof", LX + 8.5, LZ - 3.5 }, { "room", LX + 24, LZ - 4 }, { "corridor", LX + 46, LZ - 4.5 },
+            { "lava-ring", LX + 4, LZ + 15 }, { "stairs-slabs", LX - 8, LZ + 28 } };
+        for (Object[] sp : spots) {
+            String n = (String) sp[0];
+            double x = ((Number) sp[1]).doubleValue(), z = ((Number) sp[2]).doubleValue();
+            shots.add(new Shot("light-" + n + "-yaw45", x, z, 45, 16));
+            shots.add(new Shot("light-" + n + "-yaw225", x, z, 225, 16));
+        }
+        shots.add(new Shot("light-diagonals-yaw0", LX - 22, LZ, 0, 16));
+        shots.add(new Shot("light-diagonals-yaw90", LX - 22, LZ, 90, 16));
+        shots.add(new Shot("light-room-cut67-yaw45", LX + 24, LZ - 4, 45, 16).cut(67));
+        shots.add(new Shot("light-room-cut67-yaw225", LX + 24, LZ - 4, 225, 16).cut(67));
+        shots.add(new Shot("light-corridor-cut66-yaw45", LX + 46, LZ - 4.5, 45, 16).cut(66));
+        shots.add(new Shot("light-corridor-cut66-yaw225", LX + 46, LZ - 4.5, 225, 16).cut(66));
+        shots.add(new Shot("light-diagonals-night", LX - 22, LZ, 45, 16).night());
+        shots.add(new Shot("light-roof-night", LX + 8.5, LZ - 3.5, 45, 16).night());
+        shots.add(new Shot("light-walls-night", LX, LZ - 24, 45, 16).night());
+        shots.add(new Shot("light-room-cut67-night", LX + 24, LZ - 4, 45, 16).cut(67)
+            .night());
+        shots.add(new Shot("light-corridor-cut66-night", LX + 46, LZ - 4.5, 45, 16).cut(66)
+            .night());
+    }
+
+    private void planGrid() {
         double step = 120;
         for (double z = OZ + step / 2; z < maxZ + step / 2; z += step) {
             for (double x = OX + step / 2; x < maxX + step / 2; x += step) {
@@ -132,7 +210,24 @@ public final class AllBlocksTest {
         shots.add(new Shot("far-scale1", cx, cz, 45, 1));
         shots.add(new Shot("far-scale0.5", cx, cz, 45, 0.5));
         shots.add(new Shot("far-scale0.25", cx, cz, 45, 0.25));
-        log("planned " + shots.size() + " shots over " + OX + ".." + maxX + " x " + OZ + ".." + maxZ);
+        log("planned grid shots over " + OX + ".." + maxX + " x " + OZ + ".." + maxZ);
+    }
+
+    /** Day or night for a shot, set on the server; the client hears of it within a second. */
+    private void setNight(boolean night) {
+        if (night == nightNow) {
+            return;
+        }
+        nightNow = night;
+        serverTasks.add(() -> MinecraftServer.getServer()
+            .worldServerForDimension(0)
+            .setWorldTime(night ? 18000 : 6000));
+    }
+
+    /** Saplings stay saplings (those of mods that ask Forge first too). */
+    @SubscribeEvent
+    public void saplingGrow(SaplingGrowTreeEvent event) {
+        event.setResult(Event.Result.DENY);
     }
 
     @SubscribeEvent
@@ -182,7 +277,11 @@ public final class AllBlocksTest {
                 case WAIT_BUILT:
                     if (built) {
                         log("built; area " + OX + ".." + maxX + " x " + OZ + ".." + maxZ);
-                        teleport((OX + maxX) / 2.0, G + 40, (OZ + maxZ) / 2.0, 0, 90);
+                        if (LIGHT_ONLY) {
+                            teleport(LX, G + 40, LZ, 0, 90);
+                        } else {
+                            teleport((OX + maxX) / 2.0, G + 40, (OZ + maxZ) / 2.0, 0, 90);
+                        }
                         state = State.SETTLE;
                         ticks = 0;
                     }
@@ -192,7 +291,7 @@ public final class AllBlocksTest {
                         mc.displayGuiScreen(null);
                     }
                     // Long enough for the client to get and record every chunk around.
-                    if (ticks > 1200) {
+                    if (ticks > (LIGHT_ONLY ? 400 : 1200)) {
                         plan();
                         shotIndex = -1;
                         state = State.INGAME;
@@ -203,7 +302,7 @@ public final class AllBlocksTest {
                     if (mc.currentScreen != null) {
                         mc.displayGuiScreen(null);
                     }
-                    if (++ingameWait > 100) {
+                    if (++ingameWait > ingameNeed) {
                         mc.gameSettings.hideGUI = true;
                         snapPending = true; // taken at the end of the next frame
                     }
@@ -247,30 +346,47 @@ public final class AllBlocksTest {
         }
     }
 
-    /** The in-game camera that sees a shot's region about as the map does: same heading, 30 degrees down, narrow. */
+    private int ingameNeed = 100;
+
+    /**
+     * The in-game camera lined up with the map's: looking along the map's rays (heading {@code 180 - azimuth}, pitch
+     * the map's tilt) at the point the map has in its middle, from as far as makes the screen's height hold as much
+     * world as the map's does. The field of view is narrow, so it is nearly the map's flat projection; never farther
+     * than 110 blocks, inside the fog.
+     */
     private void nextIngame(Minecraft mc) {
         shotIndex++;
         ingameWait = 0;
         if (shotIndex >= shots.size()) {
             mc.gameSettings.hideGUI = false;
             mc.gameSettings.fovSetting = 70;
+            setNight(false);
             mc.displayGuiScreen(new GuiWorldMap());
             state = State.OPEN_MAP;
             ticks = 0;
             return;
         }
         Shot s = shots.get(shotIndex);
-        if (s.scale < 4) { // far views: no in-game picture
+        if (s.scale < 4 || s.cut != FreeView.NO_CUT) { // far views and cuts: nothing in game to compare
             nextIngame(mc);
             return;
         }
-        mc.gameSettings.fovSetting = 70;
-        double a = Math.toRadians(s.yaw), elev = Math.toRadians(30);
-        double width = 800 / s.scale; // blocks across the map's screen
-        double d = Math.max(6, width / 2.4);
-        double px = s.x + Math.sin(a) * Math.cos(elev) * d, pz = s.z + Math.cos(a) * Math.cos(elev) * d;
-        double py = G + 1 + Math.sin(elev) * d;
-        teleport(px, py, pz, (float) (180 - s.yaw), 30);
+        setNight(s.night);
+        ingameNeed = s.area()
+            .equals(lastArea) ? 100 : 500;
+        lastArea = s.area();
+        mc.gameSettings.viewBobbing = false;
+        // World blocks the map's screen holds from top to bottom, across the view (the map is a true orthographic view).
+        double high = mc.displayHeight / (double) ScaledScreen.factor(mc) / s.scale;
+        double fov = Math.max(12, Math.toDegrees(2 * Math.atan(high / 2 / 110)));
+        double d = high / 2 / Math.tan(Math.toRadians(fov / 2));
+        // Flying widens the view by a tenth.
+        mc.gameSettings.fovSetting = (float) (fov / 1.1);
+        double a = Math.toRadians(s.yaw), e = Math.toRadians(s.pitch);
+        double eyeX = s.x + Math.sin(a) * Math.cos(e) * d, eyeZ = s.z + Math.cos(a) * Math.cos(e) * d;
+        double eyeY = IsoProjection.REFERENCE_Y + Math.sin(e) * d;
+        log(String.format("ingame %s: fov %.1f, %.1f blocks away", s.name, fov, d));
+        teleport(eyeX, eyeY - 1.62, eyeZ, (float) (180 - s.yaw), (float) s.pitch);
     }
 
     private void teleport(double x, double y, double z, float yaw, float pitch) {
@@ -345,9 +461,16 @@ public final class AllBlocksTest {
         shotFrames = 0;
         settledFrames = 0;
         if (shotIndex >= shots.size()) {
+            setNight(false);
+            if (LIGHT_ONLY) {
+                state = State.DONE;
+                ticks = 0;
+                return;
+            }
             startBench(map);
             return;
         }
+        setNight(shots.get(shotIndex).night);
         try {
             apply(map, shots.get(shotIndex));
         } catch (Throwable t) {
@@ -444,8 +567,8 @@ public final class AllBlocksTest {
         field("welcome").setBoolean(map, false);
         field("welcomeWindowClosed").setBoolean(map, true);
         field("isoYaw").setDouble(null, s.yaw);
-        field("isoPitch").setDouble(null, 30);
-        field("isoCut").setInt(null, FreeView.NO_CUT);
+        field("isoPitch").setDouble(null, s.pitch);
+        field("isoCut").setInt(null, s.cut);
         field("scale").setDouble(map, s.scale);
         field("zooming").setBoolean(map, false);
         field("followPaused").setBoolean(map, true);
@@ -503,7 +626,8 @@ public final class AllBlocksTest {
                 w.getGameRules()
                     .setOrCreateGameRule("doFireTick", "false");
                 w.setWorldTime(6000);
-                entries = collect();
+                stopRandomTicks();
+                entries = LIGHT_ONLY ? new ArrayList<>() : collect();
                 layout = new PrintWriter(new FileWriter(new File(Minecraft.getMinecraft().mcDataDir,
                     "allblocks-layout.tsv")));
                 layout.println("x\tz\tmod\tname");
@@ -545,6 +669,7 @@ public final class AllBlocksTest {
             }
             layout.flush();
             if (placed >= entries.size()) {
+                buildLighting(w);
                 layout.close();
                 System.out.println("[wayfarmap allblocks] placed " + placed);
                 built = true;
@@ -554,6 +679,147 @@ public final class AllBlocksTest {
             System.out.println("[wayfarmap allblocks] build failed: " + t);
             built = true;
         }
+    }
+
+    /**
+     * No block gets random ticks from here on: saplings don't grow, crops don't ripen, grass and leaves stay as they
+     * are, ice doesn't melt. A chunk section counts its blocks that want them as they are placed, so this is done before
+     * anything is placed.
+     */
+    private static void stopRandomTicks() {
+        Field f = ReflectionHelper.findField(Block.class, "needsRandomTick", "field_149789_z");
+        int n = 0;
+        for (Object o : Block.blockRegistry) {
+            try {
+                if (f.getBoolean(o)) {
+                    f.setBoolean(o, false);
+                    n++;
+                }
+            } catch (Throwable ignored) {}
+        }
+        System.out.println("[wayfarmap allblocks] random ticks stopped for " + n + " blocks");
+    }
+
+    private static void set(WorldServer w, int x, int y, int z, Block b, int meta) {
+        w.setBlock(x, y, z, b, meta, 2);
+    }
+
+    private static void column(WorldServer w, int x, int z, int y0, int y1, Block b, int meta) {
+        for (int y = y0; y <= y1; y++) {
+            set(w, x, y, z, b, meta);
+        }
+    }
+
+    /**
+     * The lighting scene around {@link #LX}, {@link #LZ}: walls of many materials with a torch before each, diagonal
+     * walls (45 degrees and 2 to 1), a roof on pillars with lights under it, a closed room lit by one torch through a
+     * window, a long dark corridor lit at one end, lava by a wall, a round wall round a light, stairs, slabs, snow and
+     * carpets between torches.
+     */
+    private void buildLighting(WorldServer w) {
+        for (int cx = (LX - 60) >> 4; cx <= (LX + 70) >> 4; cx++) {
+            for (int cz = (LZ - 40) >> 4; cz <= (LZ + 40) >> 4; cz++) {
+                w.theChunkProviderServer.loadChunk(cx, cz);
+            }
+        }
+        int top = G + 1;
+        Block torch = Blocks.torch;
+        // Walls of materials, each 5 long and 4 high, a torch on the ground before it.
+        Object[][] mats = { { Blocks.stone, 0 }, { Blocks.cobblestone, 0 }, { Blocks.planks, 0 }, { Blocks.wool, 0 },
+            { Blocks.glass, 0 }, { Blocks.leaves, 4 }, { Blocks.ice, 0 }, { Blocks.glowstone, 0 },
+            { Blocks.brick_block, 0 }, { Blocks.sandstone, 0 }, { Blocks.quartz_block, 0 }, { Blocks.obsidian, 0 },
+            { Blocks.double_stone_slab, 0 }, { Blocks.stained_hardened_clay, 14 }, { Blocks.stained_glass, 11 } };
+        int wz = LZ - 24;
+        for (int i = 0; i < mats.length; i++) {
+            int x0 = LX - 44 + i * 6;
+            for (int dx = 0; dx < 5; dx++) {
+                column(w, x0 + dx, wz, top, top + 3, (Block) mats[i][0], (Integer) mats[i][1]);
+            }
+            set(w, x0 + 2, top, wz + 2, torch, 5);
+        }
+        // Diagonal walls: stone, glass and wool at 45 degrees, stone bricks at 2 to 1; torches along the stone one.
+        int bx = LX - 36, bz = LZ - 8;
+        for (int i = 0; i < 16; i++) {
+            column(w, bx + i, bz + i, top, top + 3, Blocks.stone, 0);
+            column(w, bx + 6 + i, bz + i, top, top + 3, Blocks.glass, 0);
+            column(w, bx + 12 + i, bz + i, top, top + 3, Blocks.wool, 0);
+            if (i % 4 == 1) {
+                set(w, bx + i - 1, top, bz + i + 1, torch, 5);
+            }
+        }
+        for (int i = 0; i < 10; i++) {
+            column(w, bx + 20 + 2 * i, bz + i, top, top + 3, Blocks.stonebrick, 0);
+            column(w, bx + 21 + 2 * i, bz + i, top, top + 3, Blocks.stonebrick, 0);
+        }
+        // A roof on four pillars, a torch and glowstone under it.
+        for (int x = LX + 4; x <= LX + 13; x++) {
+            for (int z = LZ - 8; z <= LZ + 1; z++) {
+                set(w, x, top + 4, z, Blocks.stone, 0);
+            }
+        }
+        for (int[] c : new int[][] { { LX + 4, LZ - 8 }, { LX + 13, LZ - 8 }, { LX + 4, LZ + 1 },
+            { LX + 13, LZ + 1 } }) {
+            column(w, c[0], c[1], top, top + 3, Blocks.planks, 0);
+        }
+        set(w, LX + 6, top, LZ - 6, torch, 5);
+        set(w, LX + 11, top, LZ - 1, Blocks.glowstone, 0);
+        // A closed room, one window to the south, one torch inside.
+        for (int x = LX + 20; x <= LX + 28; x++) {
+            for (int z = LZ - 8; z <= LZ; z++) {
+                boolean wall = x == LX + 20 || x == LX + 28 || z == LZ - 8 || z == LZ;
+                for (int y = top; y <= top + 4; y++) {
+                    set(w, x, y, z, wall ? Blocks.cobblestone : Blocks.air, 0);
+                }
+                set(w, x, top + 5, z, Blocks.cobblestone, 0);
+            }
+        }
+        set(w, LX + 24, top + 1, LZ, Blocks.glass, 0);
+        set(w, LX + 24, top + 2, LZ, Blocks.glass, 0);
+        set(w, LX + 21, top, LZ - 7, torch, 5);
+        // A long corridor, closed at the west end where its torch is, open at the east end.
+        for (int x = LX + 34; x <= LX + 57; x++) {
+            for (int z = LZ - 6; z <= LZ - 3; z++) {
+                boolean wall = z == LZ - 6 || z == LZ - 3 || x == LX + 34;
+                for (int y = top; y <= top + 2; y++) {
+                    set(w, x, y, z, wall ? Blocks.stone : Blocks.air, 0);
+                }
+                set(w, x, top + 3, z, Blocks.stone, 0);
+            }
+        }
+        set(w, LX + 35, top, LZ - 5, torch, 5);
+        // Lava before a quartz wall.
+        for (int x = LX - 8; x <= LX - 2; x++) {
+            column(w, x, LZ + 12, top, top + 3, Blocks.quartz_block, 0);
+        }
+        for (int x = LX - 6; x <= LX - 4; x++) {
+            for (int z = LZ + 14; z <= LZ + 16; z++) {
+                set(w, x, G, z, Blocks.lava, 0);
+            }
+        }
+        // A round wall of radius 6 round a glowstone.
+        int rx = LX + 12, rz = LZ + 16;
+        for (int dx = -7; dx <= 7; dx++) {
+            for (int dz = -7; dz <= 7; dz++) {
+                if (Math.abs(Math.sqrt(dx * dx + dz * dz) - 6) < 0.5) {
+                    column(w, rx + dx, rz + dz, top, top + 2, Blocks.stonebrick, 0);
+                }
+            }
+        }
+        set(w, rx, top, rz, Blocks.glowstone, 0);
+        // Stairs of every facing, bottom and top slabs, snow layers and carpets, torches between.
+        int sz = LZ + 28;
+        for (int i = 0; i < 8; i++) {
+            set(w, LX - 24 + i, top, sz, Blocks.stone_stairs, i);
+            set(w, LX - 24 + i, top, sz + 2, Blocks.oak_stairs, i);
+            set(w, LX - 14 + i, top, sz, Blocks.stone_slab, i % 2 == 0 ? 0 : 8);
+            set(w, LX - 14 + i, top, sz + 2, Blocks.wooden_slab, i % 2 == 0 ? 0 : 8);
+            set(w, LX - 4 + i, top, sz, Blocks.snow_layer, i);
+            set(w, LX - 4 + i, top, sz + 2, Blocks.carpet, i);
+        }
+        for (int x = LX - 24; x <= LX + 4; x += 5) {
+            set(w, x, top, sz + 1, torch, 5);
+        }
+        System.out.println("[wayfarmap allblocks] lighting scene built at " + LX + " " + LZ);
     }
 
     /** Blocks that act on the world by themselves: blow up, spread, eat blocks, open portals, spawn mobs. */
