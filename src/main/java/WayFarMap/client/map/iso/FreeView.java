@@ -494,7 +494,7 @@ public final class FreeView {
             for (Near near : f.near) {
                 if (near.opaque >= 0 || near.specialOpaque) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
-                    if (near.opaque >= 0) {
+                    if (near.opaque >= 0 && shown(LAYER_BLOCKS)) {
                         // Only if asked: the backs left out (half the work for a chunk packed with models).
                         if (CULL_BACKS) {
                             GL11.glEnable(GL11.GL_CULL_FACE);
@@ -502,7 +502,7 @@ public final class FreeView {
                         GL11.glCallList(near.opaque);
                         GL11.glDisable(GL11.GL_CULL_FACE);
                     }
-                    if (near.specialOpaque) {
+                    if (near.specialOpaque && shown(LAYER_GAME)) {
                         callGame(near, near.special, shaders);
                     }
                     GL11.glPopMatrix();
@@ -510,7 +510,7 @@ public final class FreeView {
             }
             textured(shaders, false);
             for (Tile tile : f.tiles) {
-                if (tile.opaque >= 0) {
+                if (tile.opaque >= 0 && shown(LAYER_FAR)) {
                     int chunks = FreeLod.tileChunks(tile.level);
                     at(tile.tx * chunks << 4, tile.tz * chunks << 4, centerX, centerZ);
                     GL11.glCallList(tile.opaque);
@@ -534,10 +534,10 @@ public final class FreeView {
             for (Near near : f.near) {
                 if (near.translucent >= 0 || near.specialTranslucent) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
-                    if (near.translucent >= 0) {
+                    if (near.translucent >= 0 && shown(LAYER_SEE_THROUGH)) {
                         GL11.glCallList(near.translucent);
                     }
-                    if (near.specialTranslucent) {
+                    if (near.specialTranslucent && shown(LAYER_GAME)) {
                         callGame(near, near.special + 1, shaders);
                     }
                     GL11.glPopMatrix();
@@ -545,7 +545,7 @@ public final class FreeView {
             }
             textured(shaders, false);
             for (Tile tile : f.tiles) {
-                if (tile.translucent >= 0) {
+                if (tile.translucent >= 0 && shown(LAYER_FAR)) {
                     int chunks = FreeLod.tileChunks(tile.level);
                     at(tile.tx * chunks << 4, tile.tz * chunks << 4, centerX, centerZ);
                     GL11.glCallList(tile.translucent);
@@ -934,6 +934,9 @@ public final class FreeView {
 
     /** The chunks not drawn block by block yet: each only its own part of the tile standing in for it. */
     private void drawClips(Frame f, boolean shaders, boolean translucent, double centerX, double centerZ) {
+        if (!shown(LAYER_FAR)) {
+            return;
+        }
         for (Clip clip : f.clips) {
             int list = translucent ? clip.tile.translucent : clip.tile.opaque;
             if (list < 0) {
@@ -2957,6 +2960,32 @@ public final class FreeView {
     /** The cut of the last frame: blocks from this height up are not drawn ({@link #NO_CUT}: none). */
     public int cut() {
         return cut;
+    }
+
+    // ---------------------------------------------------------------- layers (finding what draws a wrong thing)
+
+    /** Up close: blocks and their models; see-through blocks; what the game's renderers draw. From afar: tiles. */
+    public static final int LAYER_BLOCKS = 1, LAYER_SEE_THROUGH = 2, LAYER_GAME = 4, LAYER_FAR = 8;
+    private static int hiddenLayers;
+
+    private static boolean shown(int layer) {
+        return (hiddenLayers & layer) == 0;
+    }
+
+    /** Hides or shows a layer of the drawing (only while the 3D view log is on); returns whether it is shown now. */
+    public static boolean toggleLayer(int layer) {
+        hiddenLayers ^= layer;
+        ViewLog.log("LAYERS", "hidden now: " + (hiddenLayers == 0 ? "none"
+            : ((hiddenLayers & LAYER_BLOCKS) != 0 ? "1 blocks and models " : "")
+                + ((hiddenLayers & LAYER_SEE_THROUGH) != 0 ? "2 see-through " : "")
+                + ((hiddenLayers & LAYER_GAME) != 0 ? "3 the game's renderers " : "")
+                + ((hiddenLayers & LAYER_FAR) != 0 ? "4 from afar" : "")));
+        return shown(layer);
+    }
+
+    /** All layers shown again (the log turned off, the map closed). */
+    public static void showAllLayers() {
+        hiddenLayers = 0;
     }
 
     // ---------------------------------------------------------------- the mouse

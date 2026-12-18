@@ -558,7 +558,7 @@ wayfarmap.option.map.isoRegionMemoryMb.desc=解压区域所用内存；0 = 游�
 wayfarmap.option.logs.log3d=3D 地图日志
 wayfarmap.option.logs.log3d.desc=记录区块如何进入 3D 地图的详细日志（.minecraft/wayfarmap/logs/3d-*.log），用于查找某些区块加载缓慢的原因。进入世界后生效。
 wayfarmap.option.logs.logView3d=3D 地图查看日志
-wayfarmap.option.logs.logView3d.desc=记录打开的 3D 地图及其查看过程的日志（.minecraft/wayfarmap/logs/view3d-*.log）：每个视角（缩放、旋转、俯仰、剖切）、每秒绘制的内容、空洞、失败的方块渲染器、以方盒绘制的方块、远处猜测的颜色、OpenGL 错误。用于捕捉地图绘制错误。立即生效。 在 3D 地图上按 I 记录鼠标下方块的全部信息（地图中与游戏中的样子）。
+wayfarmap.option.logs.logView3d.desc=记录打开的 3D 地图及其查看过程的日志（.minecraft/wayfarmap/logs/view3d-*.log）：每个视角（缩放、旋转、俯仰、剖切）、每秒绘制的内容、空洞、失败的方块渲染器、以方盒绘制的方块、远处猜测的颜色、OpenGL 错误。用于捕捉地图绘制错误。立即生效。 在 3D 地图上按 I 记录鼠标下方块的全部信息（地图中与游戏中的样子）。 按 1-4 隐藏或显示绘制图层（1 方块与模型，2 半透明，3 游戏渲染器绘制的内容，4 远景），以找出哪一层绘制了错误内容。
 wayfarmap.option.logs.log2d=平面地图日志
 wayfarmap.option.logs.log2d.desc=记录平面地图的详细日志（.minecraft/wayfarmap/logs/2d-*.log）：扫描的区块、从磁盘读取和保存的区域、纹理及绘制情况。进入世界后生效。
 wayfarmap.option.commands.chunkloadServerMs=服务器每刻时间，毫秒

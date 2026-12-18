@@ -4633,6 +4633,21 @@ public class GuiWorldMap extends ScaledScreen {
             glideNorth();
             return;
         }
+        if (isoShown() && isoDrawnLive()
+            && Config.logView3d
+            && keyCode >= Keyboard.KEY_1
+            && keyCode <= Keyboard.KEY_4) {
+            // Layers of the drawing hidden and shown, to see which one draws something wrong.
+            int number = keyCode - Keyboard.KEY_1 + 1;
+            int layer = 1 << (number - 1);
+            boolean shown = FreeView.toggleLayer(layer);
+            String[] names = { "blocks and models", "see-through", "the game's renderers", "from afar" };
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(
+                    new net.minecraft.util.ChatComponentText(
+                        "WayFarMap 3D layer " + number + " (" + names[number - 1] + "): " + (shown ? "shown" : "hidden")));
+            return;
+        }
         if (isoShown() && isoDrawnLive() && keyCode == Keyboard.KEY_I && Config.logView3d) {
             // The block under the mouse, as the map has it and as the game does: written to the 3D view log.
             int mouseX = Mouse.getX() * width / mc.displayWidth;
@@ -4676,6 +4691,7 @@ public class GuiWorldMap extends ScaledScreen {
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
+        FreeView.showAllLayers();
         MapManager.INSTANCE.setSurfaceView(false);
         Keyboard.enableRepeatEvents(false);
         // The map's search stays on: the minimap highlights the same biomes, veins, fluids, power failures and nodes.
