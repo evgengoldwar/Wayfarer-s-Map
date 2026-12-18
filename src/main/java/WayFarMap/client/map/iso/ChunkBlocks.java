@@ -299,17 +299,24 @@ public final class ChunkBlocks {
         return cells[((y - yMin) << 8) | (z << 4) | x];
     }
 
-    /** Whether the cells on all six sides of a cell hold blocks (the edges of the copy count as open). */
+    /**
+     * Whether the cells on all six sides of a cell hold whole opaque blocks (the edges of the copy count as open):
+     * glass, microblocks, panes or plants around a block don't hide it.
+     */
     static boolean closedIn(int[] cells, int i) {
         int x = i & 15, z = i >> 4 & 15, layer = i >> 8, layers = cells.length >> 8;
         if (x == 0 || x == 15 || z == 0 || z == 15 || layer == 0 || layer == layers - 1) {
             return false;
         }
-        return blockId(cells[i - 1]) != 0 && blockId(cells[i + 1]) != 0
-            && blockId(cells[i - 16]) != 0
-            && blockId(cells[i + 16]) != 0
-            && blockId(cells[i - 256]) != 0
-            && blockId(cells[i + 256]) != 0;
+        return hides(cells[i - 1]) && hides(cells[i + 1])
+            && hides(cells[i - 16])
+            && hides(cells[i + 16])
+            && hides(cells[i - 256])
+            && hides(cells[i + 256]);
+    }
+
+    private static boolean hides(int cell) {
+        return blockId(cell) != 0 && FreeBlocks.opaque(FreeBlocks.key(cell));
     }
 
     /**

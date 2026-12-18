@@ -93,7 +93,7 @@ public final class DevStress {
         @Override
         public String getCommandUsage(ICommandSender sender) {
             return "/wfstress list x0 y0 z0 x1 y1 z1 | fill cx cz (sample x y z | littletiles | block name meta)"
-                + " | allblocks cx cz [height] [tileEntityHeight] [filter]";
+                + " | allblocks cx cz [height] [tileEntityHeight] [filter] | build cx cz [chunks]";
         }
 
         @Override
@@ -113,6 +113,8 @@ public final class DevStress {
                 fill(sender, world, args);
             } else if (args[0].equals("allblocks") && args.length >= 3) {
                 allBlocks(sender, world, args);
+            } else if (args[0].equals("build") && args.length >= 3) {
+                build(sender, world, args);
             } else if (args[0].equals("pick") && args.length == 4) {
                 // What the 3D map has at a block, written to its view log (as I over it does): on the client.
                 int dimension = world.provider.dimensionId;
@@ -162,6 +164,229 @@ public final class DevStress {
                 }
             }
             sender.addChatMessage(new ChatComponentText("listed in the log"));
+        }
+
+        /**
+         * Buildings as players make them, for the 3D map's drawing up close and from afar: in a square of emptied
+         * chunks from {@code cx cz}, a round tower in each chunk, its walls of microblocks (Forge Multipart: every
+         * material, every kind of part, one to three in a block), of the blocks the game's renderers draw (stairs,
+         * panes, fences, plants, connected textures...) and of whole blocks, mixed next to and over each other.
+         */
+        private static void build(ICommandSender sender, World world, String[] a) {
+            int cx0 = parseInt(sender, a[1]), cz0 = parseInt(sender, a[2]);
+            int size = a.length > 3 ? parseInt(sender, a[3]) : 4;
+            java.util.Random random = new java.util.Random(1);
+            List<Block> special = new ArrayList<>(), whole = new ArrayList<>();
+            for (Object o : Block.blockRegistry) {
+                Block block = (Block) o;
+                try {
+                    if (block == Blocks.air || block.getMaterial()
+                        .isLiquid()
+                        || block instanceof net.minecraftforge.fluids.IFluidBlock
+                        || block.hasTileEntity(0)) {
+                        continue;
+                    }
+                    int type = block.getRenderType();
+                    if (type == 0 && block.isOpaqueCube()) {
+                        whole.add(block);
+                    } else if (type > 0) {
+                        special.add(block);
+                    }
+                } catch (Throwable ignored) {}
+            }
+            Micro micro = new Micro();
+            for (int cz = cz0 - 1; cz <= cz0 + size; cz++) {
+                for (int cx = cx0 - 1; cx <= cx0 + size; cx++) {
+                    for (int y = 255; y >= 1; y--) {
+                        for (int z = 0; z < 16; z++) {
+                            for (int x = 0; x < 16; x++) {
+                                int wx = (cx << 4) + x, wz = (cz << 4) + z;
+                                if (world.getBlock(wx, y, wz) != Blocks.air) {
+                                    world.removeTileEntity(wx, y, wz);
+                                    world.setBlock(wx, y, wz, Blocks.air, 0, 2);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            int parts = 0, specials = 0, wholes = 0;
+            for (int cz = cz0; cz < cz0 + size; cz++) {
+                for (int cx = cx0; cx < cx0 + size; cx++) {
+                    int mx = (cx << 4) + 8, mz = (cz << 4) + 8;
+                    int radius = 4 + random.nextInt(3), top = 70 + random.nextInt(40);
+                    for (int y = 64; y < top; y++) {
+                        for (int x = -7; x <= 7; x++) {
+                            for (int z = -7; z <= 7; z++) {
+                                double d = Math.sqrt(x * x + z * z);
+                                boolean wall = Math.abs(d - radius) < 0.7;
+                                boolean floor = y % 8 == 0 && d < radius;
+                                boolean ring = y % 12 == 6 && Math.abs(d - radius - 1.5) < 0.7;
+                                if (!wall && !floor && !ring) {
+                                    continue;
+                                }
+                                int wx = mx + x, wz = mz + z;
+                                int pick = random.nextInt(10);
+                                try {
+                                    if ((pick < 4 || ring) && micro.ok) {
+                                        parts += micro.place(world, wx, y, wz, random);
+                                    } else if (pick < 7 && !special.isEmpty()) {
+                                        Block block = special.get(random.nextInt(special.size()));
+                                        if (world.setBlock(wx, y, wz, block, meta(block, random), 2)) {
+                                            specials++;
+                                        }
+                                    } else if (!whole.isEmpty()) {
+                                        Block block = whole.get(random.nextInt(whole.size()));
+                                        if (world.setBlock(wx, y, wz, block, meta(block, random), 2)) {
+                                            wholes++;
+                                        }
+                                    }
+                                } catch (Throwable t) {
+                                    WayFarMap.LOG.info("STRESS build failed at {} {} {}", wx, y, wz, t);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            String done = "built: " + parts
+                + " microblock parts ("
+                + micro.materials
+                + " materials), "
+                + specials
+                + " blocks drawn by the game's renderers ("
+                + special.size()
+                + " kinds), "
+                + wholes
+                + " whole blocks";
+            WayFarMap.LOG.info("STRESS build {}", done);
+            sender.addChatMessage(new ChatComponentText(done));
+        }
+
+        private static final Map<Block, int[]> METAS = new java.util.HashMap<>();
+
+        /**
+         * One of a block's kinds as its item lists them (a meta it has no icon for crashes the game's drawing), 0 if
+         * it lists none.
+         */
+        private static int meta(Block block, java.util.Random random) {
+            int[] metas = METAS.computeIfAbsent(block, b -> {
+                Set<Integer> found = new java.util.TreeSet<>();
+                Item item = Item.getItemFromBlock(b);
+                if (item != null) {
+                    try {
+                        List<ItemStack> sub = new ArrayList<>();
+                        item.getSubItems(item, null, sub);
+                        for (ItemStack stack : sub) {
+                            if (stack != null && stack.getItem() == item) {
+                                found.add(item.getMetadata(stack.getItemDamage()) & 15);
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                found.removeIf(m -> {
+                    try {
+                        for (int side = 0; side < 6; side++) {
+                            b.getIcon(side, m);
+                        }
+                        return false;
+                    } catch (Throwable t) {
+                        return true;
+                    }
+                });
+                if (found.isEmpty()) {
+                    found.add(0);
+                }
+                return found.stream()
+                    .mapToInt(Integer::intValue)
+                    .toArray();
+            });
+            return metas[random.nextInt(metas.length)];
+        }
+
+        /** Microblocks of Forge Multipart, by reflection (it is not needed to build the mod). */
+        private static final class Micro {
+
+            /** The kinds of part and the slots each takes. */
+            private static final String[] NAMES = { "FaceMicroClass", "HollowMicroClass", "CornerMicroClass",
+                "EdgeMicroClass", "PostMicroClass" };
+            private static final int[][] SLOTS = { { 0, 6 }, { 0, 6 }, { 7, 15 }, { 15, 27 }, { 0, 3 } };
+            boolean ok;
+            int materials;
+            private Object tiles, materialRegistry;
+            private final Object[] classes = new Object[NAMES.length];
+            private java.lang.reflect.Method create, setShape, canPlace, addPart;
+            private java.lang.reflect.Constructor<?> coord;
+
+            Micro() {
+                try {
+                    for (int i = 0; i < NAMES.length; i++) {
+                        classes[i] = Class.forName("codechicken.microblock." + NAMES[i] + "$")
+                            .getField("MODULE$")
+                            .get(null);
+                    }
+                    tiles = Class.forName("codechicken.multipart.TileMultipart$")
+                        .getField("MODULE$")
+                        .get(null);
+                    materialRegistry = Class.forName("codechicken.microblock.MicroMaterialRegistry$")
+                        .getField("MODULE$")
+                        .get(null);
+                    Class<?> part = Class.forName("codechicken.multipart.TMultiPart");
+                    Class<?> blockCoord = Class.forName("codechicken.lib.vec.BlockCoord");
+                    Class<?> microblock = Class.forName("codechicken.microblock.Microblock");
+                    create = Class.forName("codechicken.microblock.MicroblockClass")
+                        .getMethod("create", boolean.class, int.class);
+                    setShape = microblock.getMethod("setShape", int.class, int.class);
+                    canPlace = tiles.getClass()
+                        .getMethod("canPlacePart", World.class, blockCoord, part);
+                    addPart = tiles.getClass()
+                        .getMethod("addPart", World.class, blockCoord, part);
+                    coord = blockCoord.getConstructor(int.class, int.class, int.class);
+                    java.lang.reflect.Method name = materialRegistry.getClass()
+                        .getMethod("materialName", int.class);
+                    for (int id = 1; id < 100000; id++) {
+                        Object n;
+                        try {
+                            n = name.invoke(materialRegistry, id);
+                        } catch (ReflectiveOperationException e) {
+                            break;
+                        }
+                        if (n == null) {
+                            break;
+                        }
+                        materials = id;
+                    }
+                    ok = materials > 0;
+                } catch (Throwable t) {
+                    WayFarMap.LOG.info("STRESS build: no microblocks", t);
+                }
+            }
+
+            /** One to three parts of one material at a block; returns how many were placed. */
+            int place(World world, int x, int y, int z, java.util.Random random) throws ReflectiveOperationException {
+                int material = 1 + random.nextInt(materials), placed = 0;
+                Object at = coord.newInstance(x, y, z);
+                int count = 1 + random.nextInt(3);
+                for (int i = 0; i < count * 3 && placed < count; i++) {
+                    int kind = random.nextInt(NAMES.length);
+                    Object part = create.invoke(classes[kind], false, material);
+                    if (part == null) {
+                        continue;
+                    }
+                    int slot = SLOTS[kind][0] + random.nextInt(SLOTS[kind][1] - SLOTS[kind][0]);
+                    int size = new int[] { 1, 2, 4 }[random.nextInt(3)];
+                    try {
+                        setShape.invoke(part, size, slot);
+                    } catch (ReflectiveOperationException e) {
+                        continue;
+                    }
+                    if ((Boolean) canPlace.invoke(tiles, world, at, part)) {
+                        addPart.invoke(tiles, world, at, part);
+                        placed++;
+                    }
+                }
+                return placed;
+            }
         }
 
         /**

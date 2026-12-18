@@ -1206,6 +1206,56 @@ final class BlockModels {
         }
     }
 
+    /**
+     * Takes what the tessellator holds into {@code target} as {@link FreeMesher} vertices with textures (x, y, z, u, v,
+     * color, light), and starts it again empty: nothing drawn. False if it couldn't be read.
+     */
+    static boolean take(Tessellator tessellator, FreeMesher.Ints target) {
+        if (!reflect()) {
+            return false;
+        }
+        try {
+            if (!isDrawing.getBoolean(tessellator)) {
+                tessellator.startDrawingQuads();
+                return true;
+            }
+            int vertices = vertexCount(tessellator);
+            if (vertices >= 4) {
+                TesselatorVertexState state = tessellator.getVertexState(0, 0, 0);
+                if (state != null && state.getHasTexture()) {
+                    int[] raw = state.getRawBuffer();
+                    int count = Math.min(state.getVertexCount(), raw.length / 8) & ~3;
+                    boolean colored = state.getHasColor(), lit = state.getHasBrightness();
+                    for (int v = 0; v < count; v++) {
+                        int b = v * 8;
+                        target.add(raw[b]);
+                        target.add(raw[b + 1]);
+                        target.add(raw[b + 2]);
+                        target.add(raw[b + 3]);
+                        target.add(raw[b + 4]);
+                        target.add(colored ? raw[b + 5] : -1);
+                        target.add(lit ? raw[b + 7] : FreeMesher.light(15, 15));
+                    }
+                }
+            }
+            discard(tessellator);
+            tessellator.startDrawingQuads();
+            return true;
+        } catch (Throwable t) {
+            WayFarMap.LOG.debug("3D map: the tessellator's vertices could not be taken", t);
+            return false;
+        }
+    }
+
+    /** Ends the tessellator's drawing without drawing anything (render thread). */
+    static void end(Tessellator tessellator) {
+        if (reflect()) {
+            discard(tessellator);
+        } else {
+            tessellator.draw();
+        }
+    }
+
     /** Ends the tessellator's drawing without drawing anything. */
     private static void discard(Tessellator tessellator) {
         try {
@@ -1262,8 +1312,15 @@ final class BlockModels {
      * Draws a block's recorded model of one pass into the tessellator (drawing, translated to the chunk). Light is
      * the recorded one, but at least what the map has next to each face (light recorded while unlit is not kept).
      */
+    /** Where the drawing goes: the tessellator's vertices taken by texture, not drawn. */
+    interface Sink {
+
+        /** What the tessellator holds goes with the texture before; from now on with this one (0: the atlas). */
+        void texture(Tessellator tessellator, int glTexture);
+    }
+
     static boolean draw(Tessellator tessellator, ChunkBlocks blocks, int model, int pass, int x, int y, int z,
-        FreeAccess access, boolean texturesOnly) {
+        FreeAccess access, boolean texturesOnly, Sink sink) {
         int[] data = blocks.modelData;
         int from = blocks.quadsFrom(model), to = blocks.quadsTo(model);
         TextureMap atlas = atlas();
@@ -1329,9 +1386,7 @@ final class BlockModels {
                         == net.minecraft.client.renderer.texture.TextureUtil.missingTexture.getGlTextureId()) {
                     continue;
                 }
-                tessellator.draw();
-                org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, texture.getGlTextureId());
-                tessellator.startDrawingQuads();
+                sink.texture(tessellator, texture.getGlTextureId());
                 for (int q = from; q + QUAD <= to; q += QUAD) {
                     int head = data[q];
                     if ((head >>> 24) == pass && (head & 0xFFFFFF) == t && !TessGuard.wild(data, q)) {
@@ -1339,9 +1394,7 @@ final class BlockModels {
                         any = true;
                     }
                 }
-                tessellator.draw();
-                manager.bindTexture(TextureMap.locationBlocksTexture);
-                tessellator.startDrawingQuads();
+                sink.texture(tessellator, 0);
             }
         }
         return any;

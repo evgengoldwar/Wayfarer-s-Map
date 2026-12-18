@@ -4653,6 +4653,14 @@ public class GuiWorldMap extends ScaledScreen {
                             + (shown ? "shown" : "hidden")));
             return;
         }
+        if (isoShown() && isoDrawnLive() && Config.logView3d && keyCode == Keyboard.KEY_8) {
+            // The next frame checked against the recorded blocks: phantoms and holes, to the log.
+            FreeView.INSTANCE.askCheck();
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(
+                    new net.minecraft.util.ChatComponentText("WayFarMap 3D: the drawing checked, see the log"));
+            return;
+        }
         if (isoShown() && isoDrawnLive()
             && Config.logView3d
             && (keyCode == Keyboard.KEY_6 || keyCode == Keyboard.KEY_7)) {
