@@ -258,6 +258,14 @@ public final class AllBlocksTest {
                         mc.gameSettings.clouds = false;
                         mc.getSaveLoader()
                             .deleteWorldDirectory("wfall");
+                        // The map's pictures of an earlier run's world, else they show where this one has nothing.
+                        File[] saved = new File(mc.mcDataDir, "wayfarmap/singleplayer").listFiles();
+                        for (File f : saved == null ? new File[0] : saved) {
+                            if (f.getName()
+                                .startsWith("wfall")) {
+                                org.apache.commons.io.FileUtils.deleteQuietly(f);
+                            }
+                        }
                         WorldSettings ws = new WorldSettings(1234L, WorldSettings.GameType.CREATIVE, false, false,
                             WorldType.FLAT);
                         ws.enableCommands();
