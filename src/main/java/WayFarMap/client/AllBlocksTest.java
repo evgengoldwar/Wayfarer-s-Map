@@ -643,6 +643,7 @@ public final class AllBlocksTest {
                 maxZ = Math.max(maxZ, z + 1);
                 for (int cx = (x >> 4); cx <= ((x + 1) >> 4); cx++) {
                     w.theChunkProviderServer.loadChunk(cx, z >> 4);
+                    clearChunk(w, cx, z >> 4);
                 }
                 try {
                     if (e.fluid != null) {
@@ -700,6 +701,25 @@ public final class AllBlocksTest {
         System.out.println("[wayfarmap allblocks] random ticks stopped for " + n + " blocks");
     }
 
+    private final java.util.Set<Long> cleared = new java.util.HashSet<>();
+
+    /** Takes away what the world's generation put on the flat ground (mods' trees and buildings), once a chunk. */
+    private void clearChunk(WorldServer w, int cx, int cz) {
+        if (!cleared.add(((long) cx << 32) ^ (cz & 0xffffffffL))) {
+            return;
+        }
+        for (int x = cx << 4; x < (cx << 4) + 16; x++) {
+            for (int z = cz << 4; z < (cz << 4) + 16; z++) {
+                int h = w.getHeightValue(x, z);
+                for (int y = h; y > G; y--) {
+                    if (!w.isAirBlock(x, y, z)) {
+                        w.setBlock(x, y, z, Blocks.air, 0, 2);
+                    }
+                }
+            }
+        }
+    }
+
     private static void set(WorldServer w, int x, int y, int z, Block b, int meta) {
         w.setBlock(x, y, z, b, meta, 2);
     }
@@ -720,6 +740,7 @@ public final class AllBlocksTest {
         for (int cx = (LX - 60) >> 4; cx <= (LX + 70) >> 4; cx++) {
             for (int cz = (LZ - 40) >> 4; cz <= (LZ + 40) >> 4; cz++) {
                 w.theChunkProviderServer.loadChunk(cx, cz);
+                clearChunk(w, cx, cz);
             }
         }
         int top = G + 1;
