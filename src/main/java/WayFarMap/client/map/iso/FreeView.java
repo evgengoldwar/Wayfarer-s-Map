@@ -2199,7 +2199,7 @@ public final class FreeView {
         near.specialParts = specialParts;
         near.time = build.time;
         near.around = build.around;
-        near.bytes = build.bytes + specialBytes;
+        near.bytes = FreeMeshes.size(near.opaque) + FreeMeshes.size(near.translucent) + 256 + specialBytes;
         nearBytes += near.bytes;
         near.ready = true;
         DevStress.step("on the 3D map (near)", near.cx, near.cz);
@@ -2217,7 +2217,7 @@ public final class FreeView {
         tileBytes -= tile.bytes;
         tile.opaque = compile(r.opaque, FreeLod.INTS, false);
         tile.translucent = compile(r.translucent, FreeLod.INTS, false);
-        tile.bytes = (r.opaque.length + r.translucent.length) * 4L + 256;
+        tile.bytes = FreeMeshes.size(tile.opaque) + FreeMeshes.size(tile.translucent) + 256;
         tile.timeHash = r.timeHash;
         tile.yMax = r.yMax;
         tileBytes += tile.bytes;
@@ -2464,7 +2464,7 @@ public final class FreeView {
                         first = false;
                         int to = Math.min(count, listsFrom + SPECIAL_PART_INTS);
                         int list = compile(ints.data, listsFrom, to, FreeMesher.INTS, true);
-                        listsBytes += (to - listsFrom) * 4L;
+                        listsBytes += FreeMeshes.size(list);
                         listsFrom = to;
                         if (list < 0) {
                             continue;

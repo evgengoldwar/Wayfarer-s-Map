@@ -17,6 +17,9 @@ import org.lwjgl.opengl.GLContext;
  * in vertex buffers of their own, by handle (render thread). Not display lists: with Angelica those are emulated, each
  * copied again into a format of its own, and drawing one costs more than drawing a buffer. Where the card has no
  * vertex buffers (OpenGL before 1.5), display lists of the same vertices.
+ * <p>
+ * In a buffer a position is three shorts, in steps of a power of two of a block from the middle of the mesh (moved and
+ * scaled back when drawn), not three floats: 24 bytes a textured vertex instead of 28, 16 instead of 20 from afar.
  */
 final class FreeMeshes {
 
@@ -26,6 +29,8 @@ final class FreeMeshes {
         int name;
         int vertices, stride, colorAt, lightAt;
         boolean textured;
+        /** Positions as shorts: in 1/{@code scale} blocks from the origin; else floats ({@code scale} 0). */
+        float scale, originX, originY, originZ;
         /** Meshes drawn with it, one after the other (a drawing handed over in parts). */
         int[] parts;
     }
@@ -54,21 +59,44 @@ final class FreeMeshes {
         if (to <= from) {
             return -1;
         }
-        int size = (to - from) * 4;
-        if (scratch.capacity() < size) {
-            scratch = BufferUtils.createByteBuffer(Integer.highestOneBit(size) * 2);
-        }
-        scratch.clear();
-        scratch.order(ByteOrder.nativeOrder());
-        scratch.asIntBuffer()
-            .put(data, from, to - from);
-        scratch.limit(size);
         Mesh mesh = new Mesh();
         mesh.vertices = (to - from) / ints;
-        mesh.stride = ints * 4;
         mesh.textured = textured;
-        mesh.colorAt = textured ? 20 : 12;
-        mesh.lightAt = textured ? 24 : 16;
+        if (buffers()) {
+            shorts(mesh, data, from, to, ints);
+        }
+        int size;
+        if (mesh.scale > 0) {
+            // x, y, z as shorts and two bytes unused, [u, v as floats], color, light.
+            mesh.stride = textured ? 24 : 16;
+            mesh.colorAt = textured ? 16 : 8;
+            mesh.lightAt = mesh.colorAt + 4;
+            size = mesh.vertices * mesh.stride;
+            room(size);
+            float scale = mesh.scale;
+            for (int i = from; i + ints <= to; i += ints) {
+                scratch.putShort(fixed(data[i], mesh.originX, scale))
+                    .putShort(fixed(data[i + 1], mesh.originY, scale))
+                    .putShort(fixed(data[i + 2], mesh.originZ, scale))
+                    .putShort((short) 0);
+                if (textured) {
+                    scratch.putInt(data[i + 3])
+                        .putInt(data[i + 4]);
+                }
+                scratch.putInt(data[i + ints - 2])
+                    .putInt(data[i + ints - 1]);
+            }
+            scratch.flip();
+        } else {
+            mesh.stride = ints * 4;
+            mesh.colorAt = textured ? 20 : 12;
+            mesh.lightAt = textured ? 24 : 16;
+            size = (to - from) * 4;
+            room(size);
+            scratch.asIntBuffer()
+                .put(data, from, to - from);
+            scratch.limit(size);
+        }
         if (buffers()) {
             int buffer = GL15.glGenBuffers();
             if (buffer <= 0) {
@@ -95,6 +123,72 @@ final class FreeMeshes {
         int handle = nextHandle++;
         MESHES.put(handle, mesh);
         return handle;
+    }
+
+    /** Bytes the mesh (and its parts) takes on the card; 0 for none. */
+    static long size(int handle) {
+        Mesh mesh = MESHES.get(handle);
+        if (mesh == null) {
+            return 0;
+        }
+        if (mesh.parts != null) {
+            long size = 0;
+            for (int part : mesh.parts) {
+                size += size(part);
+            }
+            return size;
+        }
+        return (long) mesh.vertices * mesh.stride;
+    }
+
+    private static void room(int size) {
+        if (scratch.capacity() < size) {
+            scratch = BufferUtils.createByteBuffer(Integer.highestOneBit(size) * 2);
+        }
+        scratch.clear();
+        scratch.order(ByteOrder.nativeOrder());
+    }
+
+    /**
+     * Sets the mesh's positions to shorts if they fit with a step of 1/32 block or finer (1/256 at most): the finest
+     * power of two the farthest one from the middle of their box allows. A chunk's (256 high) gets 1/128, a step under
+     * a quarter of a pixel at the closest zoom; a tile from afar, drawn far smaller, 1/32 or 1/64; wider stay floats.
+     */
+    private static void shorts(Mesh mesh, int[] data, int from, int to, int ints) {
+        float minX = Float.POSITIVE_INFINITY, minY = minX, minZ = minX;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
+        for (int i = from; i + ints <= to; i += ints) {
+            float x = Float.intBitsToFloat(data[i]), y = Float.intBitsToFloat(data[i + 1]),
+                z = Float.intBitsToFloat(data[i + 2]);
+            if (!(x - x == 0 && y - y == 0 && z - z == 0)) {
+                return; // NaN or infinite
+            }
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+            maxZ = Math.max(maxZ, z);
+        }
+        // The middle of the box, whole, so the steps fall on the block grid.
+        float ox = (float) Math.floor((minX + maxX) / 2), oy = (float) Math.floor((minY + maxY) / 2),
+            oz = (float) Math.floor((minZ + maxZ) / 2);
+        float far = Math.max(
+            Math.max(Math.max(maxX - ox, ox - minX), Math.max(maxY - oy, oy - minY)),
+            Math.max(maxZ - oz, oz - minZ));
+        for (int scale = 256; scale >= 32; scale /= 2) {
+            if (far * scale <= 32767) {
+                mesh.scale = scale;
+                mesh.originX = ox;
+                mesh.originY = oy;
+                mesh.originZ = oz;
+                return;
+            }
+        }
+    }
+
+    private static short fixed(int bits, float origin, float scale) {
+        return (short) Math.round((Float.intBitsToFloat(bits) - origin) * scale);
     }
 
     /** One mesh drawing the parts one after the other; the parts belong to it from now on. -1 if none. */
@@ -127,17 +221,28 @@ final class FreeMeshes {
             GL11.glCallList(mesh.name);
             return;
         }
+        if (mesh.scale > 0) {
+            GL11.glPushMatrix();
+            GL11.glTranslatef(mesh.originX, mesh.originY, mesh.originZ);
+            float step = 1 / mesh.scale;
+            GL11.glScalef(step, step, step);
+        }
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, mesh.name);
         pointers(mesh, null);
         GL11.glDrawArrays(GL11.GL_QUADS, 0, mesh.vertices);
         disable(mesh);
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        if (mesh.scale > 0) {
+            GL11.glPopMatrix();
+        }
     }
 
     /** The vertex arrays of the mesh: from the bound buffer if {@code data} is null. */
     private static void pointers(Mesh mesh, ByteBuffer data) {
         int stride = mesh.stride;
-        if (data == null) {
+        if (mesh.scale > 0) {
+            GL11.glVertexPointer(3, GL11.GL_SHORT, stride, 0L);
+        } else if (data == null) {
             GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, 0L);
         } else {
             GL11.glVertexPointer(3, GL11.GL_FLOAT, stride, view(data, 0));
@@ -145,7 +250,7 @@ final class FreeMeshes {
         GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
         if (mesh.textured) {
             if (data == null) {
-                GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, 12L);
+                GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, mesh.scale > 0 ? 8L : 12L);
             } else {
                 GL11.glTexCoordPointer(2, GL11.GL_FLOAT, stride, view(data, 12));
             }
