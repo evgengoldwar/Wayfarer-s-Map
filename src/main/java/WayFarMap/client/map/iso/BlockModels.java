@@ -1824,7 +1824,9 @@ final class BlockModels {
         float ex = Math.max(0, Math.min(1, maxX) - Math.max(0, minX));
         float ey = Math.max(0, Math.min(1, maxY) - Math.max(0, minY));
         float ez = Math.max(0, Math.min(1, maxZ) - Math.max(0, minZ));
-        boolean thin = ex * ey * ez < 0.2f && Math.max(ex * ez, Math.max(ex * ey, ey * ez)) < 0.7f;
+        // Long ones (a microblock strip or post, a pipe) are kept: lines of them show from afar, as up close.
+        boolean thin = ex * ey * ez < 0.2f && Math.max(ex * ez, Math.max(ex * ey, ey * ez)) < 0.7f
+            && (Math.max(ex, Math.max(ey, ez)) < 0.9f || ex * ey * ez < 1 / 80f);
         if (top[3] + side[3] <= 0 || thin) {
             result = Integer.MIN_VALUE;
         } else {
