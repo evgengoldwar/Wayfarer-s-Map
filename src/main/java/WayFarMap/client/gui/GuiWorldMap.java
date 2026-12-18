@@ -4633,6 +4633,20 @@ public class GuiWorldMap extends ScaledScreen {
             glideNorth();
             return;
         }
+        if (isoShown() && isoDrawnLive() && keyCode == Keyboard.KEY_I && Config.logView3d) {
+            // The block under the mouse, as the map has it and as the game does: written to the 3D view log.
+            int mouseX = Mouse.getX() * width / mc.displayWidth;
+            int mouseY = height - Mouse.getY() * height / mc.displayHeight - 1;
+            int[] block = blockAt(mouseX, mouseY);
+            if (block != null && block[1] >= 0) {
+                FreeView.INSTANCE.inspect(viewDimension(), block[0], block[1], block[2]);
+                mc.ingameGUI.getChatGUI()
+                    .printChatMessage(
+                        new net.minecraft.util.ChatComponentText(
+                            "WayFarMap: " + block[0] + " " + block[1] + " " + block[2] + " -> view3d log (PICK)"));
+            }
+            return;
+        }
         if (isoShown() && keyCode == Keyboard.KEY_T) {
             glideTopDown();
             return;

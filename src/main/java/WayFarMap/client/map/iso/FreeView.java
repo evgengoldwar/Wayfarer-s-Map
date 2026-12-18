@@ -6,6 +6,7 @@ import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -3013,6 +3014,222 @@ public final class FreeView {
             }
         }
         return null;
+    }
+
+    /**
+     * Writes to the 3D view log all about the block at (x, y, z) as the map has it and as the world has it now: the
+     * recorded block, how it is drawn (cube, model, the game's renderer), when its chunk was recorded, the block in the
+     * world there, the chunk's recorded blocks that differ from the world's, and the models around it that reach past
+     * their block. For finding blocks on the map that aren't in the world, or that are see-through.
+     */
+    public void inspect(int dimensionId, int x, int y, int z) {
+        if (dimensionId != dimension || access == null || store == null) {
+            ViewLog.log("PICK", x + " " + y + " " + z + ": not the dimension shown");
+            return;
+        }
+        StringBuilder r = new StringBuilder();
+        int cx = x >> 4, cz = z >> 4;
+        long time = store.time(cx, cz);
+        r.append(x)
+            .append(' ')
+            .append(y)
+            .append(' ')
+            .append(z)
+            .append(" chunk ")
+            .append(cx)
+            .append(',')
+            .append(cz)
+            .append(": recorded ")
+            .append(time <= 0 ? "never (" + time + ")" : (System.currentTimeMillis() - time) / 1000 + " s ago");
+        access.forget();
+        ChunkBlocks blocks = access.chunk(cx, cz);
+        net.minecraft.world.World world = Minecraft.getMinecraft().theWorld;
+        boolean loaded = world != null && world.provider.dimensionId == dimensionId
+            && world.getChunkProvider()
+                .chunkExists(cx, cz);
+        r.append(loaded ? ", loaded in the game" : ", not loaded in the game");
+        Near near = nears.get(key(cx, cz));
+        r.append(
+            near == null ? "; not drawn block by block now"
+                : "; drawn block by block from the copy of " + (near.time == time ? "now" : "another time (" + near.time + ")")
+                    + (near.pending != null ? ", a newer drawing being made" : ""));
+        if (blocks == null) {
+            r.append("; no recorded blocks");
+            ViewLog.log("PICK", r.toString());
+            return;
+        }
+        r.append("; yMin ")
+            .append(blocks.yMin)
+            .append(" yMax ")
+            .append(blocks.yMax)
+            .append(", models ")
+            .append(blocks.modelCells.length)
+            .append(blocks.modelsPending ? " (more to make)" : "");
+        ViewLog.log("PICK", r.toString());
+        for (int dy = 1; dy >= -1; dy--) {
+            describe(blocks, world, loaded, x, y + dy, z, dy == 0 ? "  here" : dy > 0 ? "  above" : "  below");
+        }
+        if (loaded) {
+            // The recorded blocks of the chunk the world doesn't have there (or has others).
+            net.minecraft.world.chunk.Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
+            int differ = 0;
+            StringBuilder list = new StringBuilder();
+            for (int by = Math.max(0, blocks.yMin); by <= Math.min(255, blocks.yMax); by++) {
+                for (int lz = 0; lz < 16; lz++) {
+                    for (int lx = 0; lx < 16; lx++) {
+                        int cell = blocks.cell(lx, by, lz);
+                        int id = ChunkBlocks.blockId(cell);
+                        Block real = chunk.getBlock(lx, by, lz);
+                        int realId = Block.getIdFromBlock(real);
+                        if (id == realId || (id == 0 && real.getMaterial() == net.minecraft.block.material.Material.air)) {
+                            continue;
+                        }
+                        differ++;
+                        if (differ <= 40) {
+                            list.append("\n    ")
+                                .append((cx << 4) + lx)
+                                .append(' ')
+                                .append(by)
+                                .append(' ')
+                                .append((cz << 4) + lz)
+                                .append(" map ")
+                                .append(id == 0 ? "air" : ViewLog.block(id | ChunkBlocks.meta(cell) << 16))
+                                .append(", game ")
+                                .append(ViewLog.block(real, chunk.getBlockMetadata(lx, by, lz)));
+                        }
+                    }
+                }
+            }
+            ViewLog.log(
+                "PICK",
+                "  the chunk: " + differ + " blocks recorded otherwise than the game has them now" + list);
+        }
+        // Models around that reach out of their block: they draw into the blocks next to them.
+        StringBuilder reach = new StringBuilder();
+        for (int dz = -3; dz <= 3; dz++) {
+            for (int dx = -3; dx <= 3; dx++) {
+                ChunkBlocks b = access.chunk((x + dx) >> 4, (z + dz) >> 4);
+                if (b == null || b.modelCells.length == 0) {
+                    continue;
+                }
+                for (int dy = -3; dy <= 3; dy++) {
+                    int by = y + dy;
+                    if (by < b.yMin || by > b.yMax) {
+                        continue;
+                    }
+                    int index = ChunkBlocks.index((x + dx) & 15, by, (z + dz) & 15, b.yMin);
+                    int model = b.model(index);
+                    if (model < 0) {
+                        continue;
+                    }
+                    float[] box = modelBox(b, model);
+                    if (box[0] < -0.5f || box[1] < -0.5f || box[2] < -0.5f || box[3] > 1.5f || box[4] > 1.5f || box[5] > 1.5f) {
+                        reach.append("\n    ")
+                            .append(x + dx)
+                            .append(' ')
+                            .append(by)
+                            .append(' ')
+                            .append(z + dz)
+                            .append(' ')
+                            .append(ViewLog.block(FreeBlocks.key(b.cells[index])))
+                            .append(" model from ")
+                            .append(String.format("%.2f %.2f %.2f to %.2f %.2f %.2f", box[0], box[1], box[2], box[3], box[4], box[5]));
+                    }
+                }
+            }
+        }
+        if (reach.length() > 0) {
+            ViewLog.log("PICK", "  models around reaching out of their block:" + reach);
+        }
+    }
+
+    private void describe(ChunkBlocks blocks, net.minecraft.world.World world, boolean loaded, int x, int y, int z,
+        String what) {
+        StringBuilder r = new StringBuilder(what).append(' ').append(y).append(": ");
+        if (y < blocks.yMin || y > blocks.yMax) {
+            r.append(y < blocks.yMin ? "below the copy (drawn as its filler)" : "above the copy (air)");
+        } else {
+            int index = ChunkBlocks.index(x & 15, y, z & 15, blocks.yMin);
+            int cell = blocks.cells[index];
+            int id = ChunkBlocks.blockId(cell);
+            if (id == 0) {
+                r.append("map air");
+            } else {
+                int key = FreeBlocks.key(cell);
+                int draw = FreeBlocks.draw(key);
+                r.append("map ")
+                    .append(ViewLog.block(key))
+                    .append(" drawn ")
+                    .append(
+                        draw == FreeBlocks.DRAW_CUBE ? "as a cube"
+                            : draw == FreeBlocks.DRAW_SPECIAL ? "its own way"
+                                : draw == FreeBlocks.DRAW_LIQUID ? "as liquid"
+                                    : draw == FreeBlocks.DRAW_SNOW ? "as snow" : "not (" + draw + ")");
+                if (ChunkBlocks.deep(blocks.cells, index)) {
+                    r.append(", deep inside (left out)");
+                } else if (ChunkBlocks.closedIn(blocks.cells, index)) {
+                    r.append(", closed in");
+                }
+                Block block = Block.getBlockById(id);
+                if (block != null) {
+                    r.append(", opaque ")
+                        .append(block.isOpaqueCube())
+                        .append(", render type ")
+                        .append(block.getRenderType())
+                        .append(", pass ")
+                        .append(block.getRenderBlockPass());
+                    if (broken.contains(block)) {
+                        r.append(", its renderer failed: a box");
+                    }
+                }
+                if (draw == FreeBlocks.DRAW_SPECIAL) {
+                    int model = blocks.model(index);
+                    if (model >= 0) {
+                        float[] box = modelBox(blocks, model);
+                        r.append(", model of ")
+                            .append((blocks.quadsTo(model) - blocks.quadsFrom(model)) / BlockModels.QUAD)
+                            .append(" quads from ")
+                            .append(String.format("%.2f %.2f %.2f to %.2f %.2f %.2f", box[0], box[1], box[2], box[3], box[4], box[5]));
+                    } else {
+                        r.append(blocks.modelsPending ? ", no model yet (a cube)" : ", no model (the game's renderer)");
+                    }
+                }
+            }
+            r.append(", light ").append(ChunkBlocks.blockLight(cell)).append('/').append(ChunkBlocks.skyLight(cell));
+        }
+        if (loaded && y >= 0 && y <= 255) {
+            Block real = world.getBlock(x, y, z);
+            r.append("; game ").append(ViewLog.block(real, world.getBlockMetadata(x, y, z)));
+            net.minecraft.tileentity.TileEntity te = world.getTileEntity(x, y, z);
+            if (te != null) {
+                r.append(" (").append(te.getClass().getName()).append(')');
+            }
+        }
+        ViewLog.log("PICK", r.toString());
+    }
+
+    /** A model's box, relative to its block: {minX, minY, minZ, maxX, maxY, maxZ}. */
+    private static float[] modelBox(ChunkBlocks blocks, int model) {
+        float[] box = { Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE,
+            -Float.MAX_VALUE };
+        int[] data = blocks.modelData;
+        for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                float px = BlockModels.unpos(data[b] >> 16), py = BlockModels.unpos(data[b]),
+                    pz = BlockModels.unpos(data[b + 1] >> 16);
+                box[0] = Math.min(box[0], px);
+                box[1] = Math.min(box[1], py);
+                box[2] = Math.min(box[2], pz);
+                box[3] = Math.max(box[3], px);
+                box[4] = Math.max(box[4], py);
+                box[5] = Math.max(box[5], pz);
+            }
+        }
+        if (box[0] == Float.MAX_VALUE) {
+            Arrays.fill(box, 0);
+        }
+        return box;
     }
 
     // ---------------------------------------------------------------- how it goes (for tests)
