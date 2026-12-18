@@ -700,6 +700,9 @@ public final class AllBlocksTest {
                 t.printStackTrace();
             }
         }
+        if (built && ++sweepTicks % 20 == 0) {
+            sweepBlockEntities();
+        }
         if (!buildRequested || built) {
             return;
         }
@@ -854,6 +857,27 @@ public final class AllBlocksTest {
             w.theChunkProviderServer.unloadAllChunks();
         }
         return toClear.isEmpty();
+    }
+
+    private int sweepTicks;
+
+    /**
+     * Entities that carry a block and set it down again (OpenBlocks' lifted blocks, falling sand): a block placed
+     * by one, through a fake player, crashed the server in another mod's place handler. They go as soon as seen.
+     */
+    private static void sweepBlockEntities() {
+        WorldServer w = MinecraftServer.getServer()
+            .worldServerForDimension(0);
+        if (w == null) {
+            return;
+        }
+        for (Object o : new ArrayList<Object>(w.loadedEntityList)) {
+            if (o instanceof net.minecraft.entity.item.EntityFallingBlock || o.getClass()
+                .getSimpleName()
+                .endsWith("EntityBlock")) {
+                ((net.minecraft.entity.Entity) o).setDead();
+            }
+        }
     }
 
     /** Mobs and animals the world's generation put there: away, so none stands in a picture. */
@@ -1084,7 +1108,7 @@ public final class AllBlocksTest {
     /** Blocks that act on the world by themselves: blow up, spread, eat blocks, open portals, spawn mobs. */
     private static final java.util.regex.Pattern UNSAFE = java.util.regex.Pattern.compile(
         "(?i)hole|tnt|nuke|nuclear_bomb|explos|bomb|charge|fire|portal|taint|flux|spawner|rift|eldritch|void_?gate|"
-            + "teleport|anchor|meteor|blackhole|singularity_?bomb|mine$|landmine|hungry|creative_?dimension|vortex");
+            + "teleport|anchor|meteor|blackhole|singularity_?bomb|mine$|landmine|hungry|creative_?dimension|vortex|golden_?egg");
 
     /** Every block item sub-type and every fluid block, grouped by mod. */
     private static List<Entry> collect() {
