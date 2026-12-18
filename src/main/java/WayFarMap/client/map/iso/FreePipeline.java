@@ -88,15 +88,87 @@ final class FreePipeline {
 
     // ---------------------------------------------------------------- unpacked regions
 
-    /** One version of a region's chunks, never changed once made. */
-    static final class Snapshot {
+    /**
+     * One version of a region's chunks, never changed once made but for unpacking: each chunk is unpacked when first
+     * read, by whichever thread reads it (the builders, side by side), not the whole region by the loader alone.
+     */
+    final class Snapshot {
 
         final long[] times;
-        final ChunkBlocks[] blocks;
+        /** The chunks unpacked so far. */
+        private final ChunkBlocks[] blocks;
+        /** The packed chunks not unpacked yet (null once unpacked). */
+        private final byte[][] blobs;
+        /** Its owner's count of ints in memory; null until it has one. */
+        volatile Unpacked owner;
+        private final Object[] locks = new Object[16];
 
-        Snapshot(long[] times, ChunkBlocks[] blocks) {
+        Snapshot(long[] times, ChunkBlocks[] blocks, byte[][] blobs) {
             this.times = times;
             this.blocks = blocks;
+            this.blobs = blobs;
+            for (int i = 0; i < locks.length; i++) {
+                locks[i] = new Object();
+            }
+        }
+
+        /** The chunk at index {@code i}, unpacked now if it isn't yet; null if it has no blocks. */
+        ChunkBlocks get(int i) {
+            if (times[i] == 0) {
+                return null;
+            }
+            ChunkBlocks b = blocks[i];
+            if (b != null) {
+                return b;
+            }
+            synchronized (locks[i & 15]) {
+                b = blocks[i];
+                if (b != null || blobs[i] == null) {
+                    return b;
+                }
+                byte[] blob = blobs[i];
+                int cx = (owner == null ? 0 : owner.rx << 5) + (i & 31);
+                int cz = (owner == null ? 0 : owner.rz << 5) + (i >> 5);
+                b = decode(blob, cx, cz);
+                blocks[i] = b;
+                blobs[i] = null;
+                long change = (b == null ? 0 : b.weight()) - blob.length / 4;
+                Unpacked u = owner;
+                if (u != null && u.ints.get() >= 0) {
+                    u.ints.addAndGet(change);
+                    residentInts.addAndGet(change);
+                }
+                return b;
+            }
+        }
+
+        /** A copy to change (the same chunks, unpacked or not). */
+        Snapshot copy(long[] newTimes) {
+            synchronized (this) {
+                ChunkBlocks[] b = new ChunkBlocks[blocks.length];
+                byte[][] p = new byte[blobs.length][];
+                for (int i = 0; i < b.length; i++) {
+                    synchronized (locks[i & 15]) {
+                        b[i] = blocks[i];
+                        p[i] = blobs[i];
+                    }
+                }
+                return new Snapshot(newTimes, b, p);
+            }
+        }
+
+        /** Ints in memory of chunk {@code i}: unpacked, or a quarter of its packed bytes. */
+        long weight(int i) {
+            synchronized (locks[i & 15]) {
+                return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? blobs[i].length / 4 : 0;
+            }
+        }
+
+        void set(int i, byte[] blob) {
+            synchronized (locks[i & 15]) {
+                blocks[i] = null;
+                blobs[i] = blob;
+            }
         }
     }
 
@@ -106,16 +178,18 @@ final class FreePipeline {
         final int rx, rz;
         final boolean empty;
         volatile Snapshot data;
+        /** Ints in memory (unpacked chunks, a quarter of the packed ones' bytes); -1 once dropped. */
+        final AtomicLong ints = new AtomicLong();
         /** Builders using it now; -1 once dropped (it can't be used any more). */
         final AtomicInteger users = new AtomicInteger();
         volatile long lastUsed = System.nanoTime();
-        long ints;
 
         Unpacked(int rx, int rz, boolean empty, Snapshot data) {
             this.rx = rx;
             this.rz = rz;
             this.empty = empty;
             this.data = data;
+            data.owner = this;
         }
 
         boolean pin() {
@@ -393,7 +467,7 @@ final class FreePipeline {
             }
             Snapshot d = u.data;
             int i = (cz & 31) * CHUNKS + (cx & 31);
-            return d.times[i] == 0 ? null : d.blocks[i];
+            return d.get(i);
         }
 
         @Override
@@ -678,7 +752,7 @@ final class FreePipeline {
             }
             Snapshot d = u.data;
             long[] times = null;
-            ChunkBlocks[] blocks = null;
+            Snapshot fresh = null;
             long ints = 0;
             for (int i = 0; i < CHUNKS * CHUNKS; i++) {
                 int cx = (u.rx << 5) + (i & 31), cz = (u.rz << 5) + (i >> 5);
@@ -686,22 +760,23 @@ final class FreePipeline {
                 if (now < 0 || now == d.times[i]) {
                     continue;
                 }
-                if (times == null) {
+                if (fresh == null) {
                     times = d.times.clone();
-                    blocks = d.blocks.clone();
+                    fresh = d.copy(times);
                 }
                 Object[] got = store.chunkBlob(cx, cz);
                 long time = (Long) got[0];
-                ChunkBlocks old = blocks[i];
-                ChunkBlocks fresh = decode((byte[]) got[1], cx, cz);
-                times[i] = fresh == null ? 0 : time;
-                blocks[i] = fresh;
-                ints += (fresh == null ? 0 : fresh.weight()) - (old == null ? 0 : old.weight());
+                byte[] blob = (byte[]) got[1];
+                long old = fresh.weight(i);
+                times[i] = blob == null ? 0 : time;
+                fresh.set(i, blob);
+                ints += (blob == null ? 0 : blob.length / 4) - old;
                 chunksRefreshed.incrementAndGet();
             }
-            if (times != null) {
-                u.data = new Snapshot(times, blocks);
-                u.ints += ints;
+            if (fresh != null) {
+                fresh.owner = u;
+                u.data = fresh;
+                u.ints.addAndGet(ints);
                 residentInts.addAndGet(ints);
             }
         }
@@ -824,7 +899,14 @@ final class FreePipeline {
             }
             resident.put(
                 k,
-                new Unpacked(rx, rz, true, new Snapshot(new long[CHUNKS * CHUNKS], new ChunkBlocks[CHUNKS * CHUNKS])));
+                new Unpacked(
+                    rx,
+                    rz,
+                    true,
+                    new Snapshot(
+                        new long[CHUNKS * CHUNKS],
+                        new ChunkBlocks[CHUNKS * CHUNKS],
+                        new byte[CHUNKS * CHUNKS][])));
             return true;
         }
         Long had = regionPriority.get(k);
@@ -952,37 +1034,37 @@ final class FreePipeline {
         }
         resident.remove(key(u.rx, u.rz), u);
         if (!u.empty) {
-            residentInts.addAndGet(-u.ints);
+            residentInts.addAndGet(-u.ints.getAndSet(-1));
             residentCount.decrementAndGet();
             dropped.incrementAndGet();
         }
         return true;
     }
 
-    /** Reads a region whole and unpacks every chunk of it, then hands it to the builders. */
+    /**
+     * Reads a region whole and hands it to the builders; its chunks are unpacked as they are read, by the builders side
+     * by side (unpacking them all here, one after the other, kept the builders waiting most of the time).
+     */
     private void unpack(int rx, int rz) {
         BlockStore.RegionBlobs got = store.regionBlobs(rx, rz);
-        long start = System.nanoTime();
-        ChunkBlocks[] blocks = new ChunkBlocks[CHUNKS * CHUNKS];
         long[] times = got.times.clone();
+        byte[][] blobs = new byte[CHUNKS * CHUNKS][];
         long ints = 0;
         int count = 0;
-        for (int i = 0; i < blocks.length; i++) {
+        for (int i = 0; i < blobs.length; i++) {
             if (times[i] == 0) {
                 continue;
             }
-            int cx = (rx << 5) + (i & 31), cz = (rz << 5) + (i >> 5);
-            blocks[i] = decode(got.blobs[i], cx, cz);
-            if (blocks[i] == null) {
+            blobs[i] = got.blobs[i];
+            if (blobs[i] == null) {
                 times[i] = 0;
                 continue;
             }
-            ints += blocks[i].weight();
+            ints += blobs[i].length / 4;
             count++;
         }
-        long decode = System.nanoTime() - start;
-        Unpacked u = new Unpacked(rx, rz, false, new Snapshot(times, blocks));
-        u.ints = ints;
+        Unpacked u = new Unpacked(rx, rz, false, new Snapshot(times, new ChunkBlocks[CHUNKS * CHUNKS], blobs));
+        u.ints.set(ints);
         long k = key(rx, rz);
         resident.put(k, u);
         residentInts.addAndGet(ints);
@@ -990,7 +1072,6 @@ final class FreePipeline {
         regionsRead.incrementAndGet();
         readNanos.addAndGet(got.readNanos);
         bytesRead.addAndGet(got.bytes);
-        regionDecodeNanos.addAndGet(decode);
         long hash = Arrays.hashCode(times);
         Long before = readBefore.put(k, hash);
         if (before != null && before == hash) {
@@ -1001,12 +1082,11 @@ final class FreePipeline {
         }
         IsoLog.log(
             String.format(
-                "PIPELINE_UNPACK r.%d.%d chunks=%d read=%.1fms decode=%.1fms mb=%.1f resident=%d/%.0fMB",
+                "PIPELINE_UNPACK r.%d.%d chunks=%d read=%.1fms mb=%.1f (packed) resident=%d/%.0fMB",
                 rx,
                 rz,
                 count,
                 got.readNanos / 1e6,
-                decode / 1e6,
                 ints * 4 / 1048576.0,
                 residentCount.get(),
                 residentInts.get() * 4 / 1048576.0));
@@ -1092,7 +1172,7 @@ final class FreePipeline {
                 regionsRead.get(),
                 bytesRead.get() / 1048576.0,
                 readNanos.get() / 1e6,
-                regionDecodeNanos.get() / 1e6,
+                chunkDecodeNanos.get() / 1e6,
                 chunksDecoded.get() == 0 ? 0 : chunkDecodeNanos.get() / 1e6 / chunksDecoded.get(),
                 headersRead.get(),
                 headerNanos.get() / 1e6,

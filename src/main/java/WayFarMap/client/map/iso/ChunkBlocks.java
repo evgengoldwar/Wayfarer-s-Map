@@ -868,8 +868,12 @@ public final class ChunkBlocks {
 
     public static ChunkBlocks decode(byte[] data) throws IOException {
         Inflater inflater = new Inflater();
+        // Buffered: the faces and models are read an int at a time, each byte of which went through the inflater
+        // on its own (most of the time a chunk took to unpack).
         try (DataInputStream in = new DataInputStream(
-            new InflaterInputStream(new ByteArrayInputStream(data), inflater, 8192))) {
+            new java.io.BufferedInputStream(
+                new InflaterInputStream(new ByteArrayInputStream(data), inflater, 8192),
+                16384))) {
             int format = in.readUnsignedByte();
             if (format < FORMAT_PLAIN || format > FORMAT) {
                 throw new IOException("Unknown chunk format " + format);
