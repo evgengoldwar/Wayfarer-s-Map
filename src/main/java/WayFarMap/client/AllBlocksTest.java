@@ -1018,7 +1018,7 @@ public final class AllBlocksTest {
     /** Blocks that act on the world by themselves: blow up, spread, eat blocks, open portals, spawn mobs. */
     private static final java.util.regex.Pattern UNSAFE = java.util.regex.Pattern.compile(
         "(?i)hole|tnt|nuke|nuclear_bomb|explos|bomb|charge|fire|portal|taint|flux|spawner|rift|eldritch|void_?gate|"
-            + "teleport|anchor|meteor|blackhole|singularity_?bomb|mine$|landmine|hungry|creative_?dimension");
+            + "teleport|anchor|meteor|blackhole|singularity_?bomb|mine$|landmine|hungry|creative_?dimension|vortex");
 
     /** Every block item sub-type and every fluid block, grouped by mod. */
     private static List<Entry> collect() {
