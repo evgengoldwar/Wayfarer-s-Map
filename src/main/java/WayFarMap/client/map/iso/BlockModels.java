@@ -1206,6 +1206,56 @@ final class BlockModels {
         }
     }
 
+    /**
+     * Takes what the tessellator holds into {@code target} as {@link FreeMesher} vertices with textures (x, y, z, u, v,
+     * color, light), and starts it again empty: nothing drawn. False if it couldn't be read.
+     */
+    static boolean take(Tessellator tessellator, FreeMesher.Ints target) {
+        if (!reflect()) {
+            return false;
+        }
+        try {
+            if (!isDrawing.getBoolean(tessellator)) {
+                tessellator.startDrawingQuads();
+                return true;
+            }
+            int vertices = vertexCount(tessellator);
+            if (vertices >= 4) {
+                TesselatorVertexState state = tessellator.getVertexState(0, 0, 0);
+                if (state != null && state.getHasTexture()) {
+                    int[] raw = state.getRawBuffer();
+                    int count = Math.min(state.getVertexCount(), raw.length / 8) & ~3;
+                    boolean colored = state.getHasColor(), lit = state.getHasBrightness();
+                    for (int v = 0; v < count; v++) {
+                        int b = v * 8;
+                        target.add(raw[b]);
+                        target.add(raw[b + 1]);
+                        target.add(raw[b + 2]);
+                        target.add(raw[b + 3]);
+                        target.add(raw[b + 4]);
+                        target.add(colored ? raw[b + 5] : -1);
+                        target.add(lit ? raw[b + 7] : FreeMesher.light(15, 15));
+                    }
+                }
+            }
+            discard(tessellator);
+            tessellator.startDrawingQuads();
+            return true;
+        } catch (Throwable t) {
+            WayFarMap.LOG.debug("3D map: the tessellator's vertices could not be taken", t);
+            return false;
+        }
+    }
+
+    /** Ends the tessellator's drawing without drawing anything (render thread). */
+    static void end(Tessellator tessellator) {
+        if (reflect()) {
+            discard(tessellator);
+        } else {
+            tessellator.draw();
+        }
+    }
+
     /** Ends the tessellator's drawing without drawing anything. */
     private static void discard(Tessellator tessellator) {
         try {
@@ -1262,8 +1312,15 @@ final class BlockModels {
      * Draws a block's recorded model of one pass into the tessellator (drawing, translated to the chunk). Light is
      * the recorded one, but at least what the map has next to each face (light recorded while unlit is not kept).
      */
+    /** Where the drawing goes: the tessellator's vertices taken by texture, not drawn. */
+    interface Sink {
+
+        /** What the tessellator holds goes with the texture before; from now on with this one (0: the atlas). */
+        void texture(Tessellator tessellator, int glTexture);
+    }
+
     static boolean draw(Tessellator tessellator, ChunkBlocks blocks, int model, int pass, int x, int y, int z,
-        FreeAccess access, boolean texturesOnly) {
+        FreeAccess access, boolean texturesOnly, Sink sink) {
         int[] data = blocks.modelData;
         int from = blocks.quadsFrom(model), to = blocks.quadsTo(model);
         TextureMap atlas = atlas();
@@ -1329,9 +1386,7 @@ final class BlockModels {
                         == net.minecraft.client.renderer.texture.TextureUtil.missingTexture.getGlTextureId()) {
                     continue;
                 }
-                tessellator.draw();
-                org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, texture.getGlTextureId());
-                tessellator.startDrawingQuads();
+                sink.texture(tessellator, texture.getGlTextureId());
                 for (int q = from; q + QUAD <= to; q += QUAD) {
                     int head = data[q];
                     if ((head >>> 24) == pass && (head & 0xFFFFFF) == t && !TessGuard.wild(data, q)) {
@@ -1339,9 +1394,7 @@ final class BlockModels {
                         any = true;
                     }
                 }
-                tessellator.draw();
-                manager.bindTexture(TextureMap.locationBlocksTexture);
-                tessellator.startDrawingQuads();
+                sink.texture(tessellator, 0);
             }
         }
         return any;
@@ -1538,9 +1591,7 @@ final class BlockModels {
             for (int q = blocks.modelOffsets[shape]; q + QUAD <= blocks.modelOffsets[shape + 1]; q += QUAD) {
                 int head = data[q];
                 int index = head & 0xFFFFFF;
-                if (head >>> 24 != 0 || index >= icons.length
-                    || icons[index] == null
-                    || FreeBlocks.average(icons[index]) >>> 24 != 255) {
+                if (index >= icons.length || icons[index] == null || FreeBlocks.average(icons[index]) >>> 24 != 255) {
                     // See-through, or a texture of its own: covers nothing.
                     continue;
                 }
@@ -1636,8 +1687,6 @@ final class BlockModels {
     private static final ConcurrentHashMap<Long, Integer> LOD_IDS = new ConcurrentHashMap<>();
     private static volatile int[][] lodColors = new int[1][];
     private static final int MAX_LOD_IDS = 2047;
-    /** The shade the view from afar gives the sides, on average (0.8 and 0.6). */
-    private static final double SIDE_SHADE = 0.7;
 
     /** A key from afar's colors, if it is a model's ({@link #lodKey}): {top, side}, else null. */
     static int[] lodColors(int key) {
@@ -1736,12 +1785,20 @@ final class BlockModels {
                 g += color >> 8 & 255;
                 bl += color & 255;
             }
+            if (data[q] >>> 24 == 1 && !(icons[index] != null ? FreeMesher.solid(data, q, icons[index])
+                : textureColor(names[index]) >>> 24 == 255)) {
+                // See-through (glass over a slope): from afar what is behind shows, as up close.
+                continue;
+            }
             double[] sum = up > 0.5 ? (outer ? top : topIn)
                 : up < -0.5 ? null : outer && direction >= 0 ? sides[direction] : sideIn;
             if (sum == null) {
                 continue;
             }
-            double unshade = 1 / (1020.0 * (sum == top || sum == topIn ? 1 : SIDE_SHADE));
+            // The corners' color as a tint only, without its brightness (the light and the shading at the corners,
+            // which differ block by block): blocks of one look have one color from afar, which shades it itself.
+            int brightest = Math.max(r, Math.max(g, bl));
+            double unshade = brightest <= 0 ? 0 : 1.0 / brightest;
             sum[0] += (texture >> 16 & 255) * r * unshade * area;
             sum[1] += (texture >> 8 & 255) * g * unshade * area;
             sum[2] += (texture & 255) * bl * unshade * area;
@@ -1767,7 +1824,9 @@ final class BlockModels {
         float ex = Math.max(0, Math.min(1, maxX) - Math.max(0, minX));
         float ey = Math.max(0, Math.min(1, maxY) - Math.max(0, minY));
         float ez = Math.max(0, Math.min(1, maxZ) - Math.max(0, minZ));
-        boolean thin = ex * ey * ez < 0.2f && Math.max(ex * ez, Math.max(ex * ey, ey * ez)) < 0.7f;
+        // Long ones (a microblock strip or post, a pipe) are kept: lines of them show from afar, as up close.
+        boolean thin = ex * ey * ez < 0.2f && Math.max(ex * ez, Math.max(ex * ey, ey * ez)) < 0.7f
+            && (Math.max(ex, Math.max(ey, ez)) < 0.9f || ex * ey * ez < 1 / 80f);
         if (top[3] + side[3] <= 0 || thin) {
             result = Integer.MIN_VALUE;
         } else {
@@ -1783,6 +1842,10 @@ final class BlockModels {
         }
         cache[shape] = result;
         return result == Integer.MIN_VALUE ? 0 : result;
+    }
+
+    private static int to444(int argb) {
+        return (argb >> 20 & 15) << 8 | (argb >> 12 & 15) << 4 | (argb >> 4 & 15);
     }
 
     private static int nearestLodId(int top, int side) {
@@ -1805,7 +1868,9 @@ final class BlockModels {
     }
 
     private static int lodId(int top, int side) {
-        long pair = (long) (FreeBlocks.to565(top) & 0xFFFF) << 16 | (FreeBlocks.to565(side) & 0xFFFF);
+        // 4 bits a channel: colors only the light or the shading at the corners sets apart are one from afar (else
+        // a big base fills the ids within seconds).
+        long pair = (long) to444(top) << 12 | to444(side);
         Integer known = LOD_IDS.get(pair);
         if (known != null) {
             return known;

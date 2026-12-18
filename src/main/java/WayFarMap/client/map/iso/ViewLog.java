@@ -157,7 +157,12 @@ public final class ViewLog {
                     + "texture, guess = gray: a block that may look like stone from afar). GL_ERROR = an OpenGL "
                     + "error after drawing the map. MODELS = a chunk stored before all its models are made (the "
                     + "rest drawn as cubes meanwhile). LOD_FULL = no room for more model colors from afar: the "
-                    + "nearest ones are used.");
+                    + "nearest ones are used. PICK = the block under the mouse when I was pressed (as the map has it, as the game "
+                    + "has it, how it is drawn, the column from afar). LAYERS = layers hidden with 1-5, the kinds of block left "
+                    + "out with 6 and 7. MATRIX = a block whose renderer changed the matrix and left it so (undone). KIND = a "
+                    + "kind of block drawn its own way up close, numbered. CHECK = the drawing on the screen checked against the "
+                    + "blocks recorded (key 8): points drawn where no block is near (phantoms) and whole blocks seen through "
+                    + "(holes), with the blocks next to them.");
             return true;
         } catch (IOException | RuntimeException e) {
             WayFarMap.LOG.warn("3D view log could not be started", e);

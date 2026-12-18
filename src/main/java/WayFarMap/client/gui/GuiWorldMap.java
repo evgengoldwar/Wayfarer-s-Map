@@ -4633,6 +4633,44 @@ public class GuiWorldMap extends ScaledScreen {
             glideNorth();
             return;
         }
+        if (isoShown() && isoDrawnLive()
+            && Config.logView3d
+            && keyCode >= Keyboard.KEY_1
+            && keyCode <= Keyboard.KEY_5) {
+            // Layers of the drawing hidden and shown, to see which one draws something wrong.
+            int number = keyCode - Keyboard.KEY_1 + 1;
+            int layer = 1 << (number - 1);
+            boolean shown = FreeView.toggleLayer(layer);
+            String[] names = { "blocks and models", "see-through", "the game's renderers", "from afar",
+                "models with their own textures" };
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(
+                    new net.minecraft.util.ChatComponentText(
+                        "WayFarMap 3D layer " + number
+                            + " ("
+                            + names[number - 1]
+                            + "): "
+                            + (shown ? "shown" : "hidden")));
+            return;
+        }
+        if (isoShown() && isoDrawnLive() && Config.logView3d && keyCode == Keyboard.KEY_8) {
+            // The next frame checked against the recorded blocks: phantoms and holes, to the log.
+            FreeView.INSTANCE.askCheck();
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(
+                    new net.minecraft.util.ChatComponentText("WayFarMap 3D: the drawing checked, see the log"));
+            return;
+        }
+        if (isoShown() && isoDrawnLive()
+            && Config.logView3d
+            && (keyCode == Keyboard.KEY_6 || keyCode == Keyboard.KEY_7)) {
+            // The kind of block drawing a wrong thing up close, found by halves: half the suspected kinds left out,
+            // 6 if the wrong thing went away with them, 7 if not.
+            String say = FreeView.INSTANCE.searchKinds(keyCode == Keyboard.KEY_6);
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(new net.minecraft.util.ChatComponentText("WayFarMap 3D: " + say));
+            return;
+        }
         if (isoShown() && isoDrawnLive() && keyCode == Keyboard.KEY_I && Config.logView3d) {
             // The block under the mouse, as the map has it and as the game does: written to the 3D view log.
             int mouseX = Mouse.getX() * width / mc.displayWidth;
@@ -4676,6 +4714,7 @@ public class GuiWorldMap extends ScaledScreen {
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
+        FreeView.showAllLayers();
         MapManager.INSTANCE.setSurfaceView(false);
         Keyboard.enableRepeatEvents(false);
         // The map's search stays on: the minimap highlights the same biomes, veins, fluids, power failures and nodes.

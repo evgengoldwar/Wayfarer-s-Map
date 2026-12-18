@@ -232,7 +232,9 @@ final class FreeMesher {
             }
             modelQuads++;
             IIcon icon = icons[index];
-            Ints target = (head >>> 24) == 1 ? translucent : opaque;
+            // Recorded in the see-through pass but solid (a stone shape of a block that can also be of glass): with
+            // the solid blocks. See-through quads are drawn without depth, so its far sides showed through.
+            Ints target = (head >>> 24) == 1 && !solid(data, q, icon) ? translucent : opaque;
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
                 p[c * 3] = BlockModels.unpos(data[b] >> 16);
@@ -668,4 +670,18 @@ final class FreeMesher {
             }
         }
     }
+
+    /** Whether a model's quad is solid: its texture without see-through pixels, its corners not faded. */
+    static boolean solid(int[] data, int q, IIcon icon) {
+        if (FreeBlocks.average(icon) >>> 24 != 255) {
+            return false;
+        }
+        for (int c = 0; c < 4; c++) {
+            if (data[q + 1 + c * 4 + 3] >>> 24 != 255) {
+                return false;
+            }
+        }
+        return true;
+    }
+
 }

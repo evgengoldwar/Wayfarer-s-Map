@@ -134,7 +134,9 @@ final class FreeBlocks {
                 look = LOOK_OPAQUE;
             } else if ((type == 0 || type == 31 || type == 39) && (full || opaque)) {
                 draw = DRAW_CUBE;
-                look = opaque ? LOOK_OPAQUE : LOOK_CUTOUT;
+                // Drawn in the see-through pass (tinted glass): from afar what is behind shows, as up close, not a
+                // cube of its color (dark glass turned into stone).
+                look = opaque ? LOOK_OPAQUE : block.getRenderBlockPass() == 1 ? LOOK_NONE : LOOK_CUTOUT;
             } else if (type < 0 && !block.hasTileEntity(meta)) {
                 draw = DRAW_NONE;
                 look = LOOK_NONE;
