@@ -1782,11 +1782,24 @@ public final class FreeView {
                         int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
                             : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
                         if (model >= 0) {
+                            tessellator.setTranslation(-ox, 0, -oz);
                             any[pass] |= BlockModels
                                 .draw(tessellator, recorded, model, pass, x, y, z, access, texturesOnly);
                             continue;
                         }
+                        // As the chunk's drawing has it, whatever the block before left: a renderer that moved the
+                        // translation shifted every block after it (buildings floating where nothing is).
+                        if (!TessGuard.drawing(tessellator)) {
+                            tessellator.startDrawingQuads();
+                        }
+                        tessellator.setTranslation(-ox, 0, -oz);
+                        int start = TessGuard.start(tessellator);
                         any[pass] |= drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
+                        if (!TessGuard.drawing(tessellator)) {
+                            tessellator.startDrawingQuads();
+                        } else {
+                            TessGuard.keepNear(tessellator, start, x - ox, y, z - oz);
+                        }
                     }
                     drawing = false;
                     tessellator.draw();

@@ -1166,7 +1166,10 @@ final class BlockModels {
             tessellator.startDrawingQuads();
             started = true;
             tessellator.setTranslation(-x, -y, -z);
+            int start = TessGuard.start(tessellator);
             renderBlocks.renderBlockByRenderType(block, x, y, z);
+            // Not what a renderer drew far from the block (or after moving the translation): not part of it.
+            TessGuard.keepNear(tessellator, start, 0, 0, 0);
             if (DEBUG) {
                 WayFarMap.LOG.info(
                     "3D map models: {} at {} {} {} pass {}: {} vertices",
@@ -1267,7 +1270,7 @@ final class BlockModels {
         for (int q = from; q + QUAD <= to; q += QUAD) {
             int head = data[q];
             int index = head & 0xFFFFFF;
-            if ((head >>> 24) != pass || index >= names.length) {
+            if ((head >>> 24) != pass || index >= names.length || TessGuard.wild(data, q)) {
                 continue;
             }
             if (names[index].startsWith(TEXTURE)) {
@@ -1303,16 +1306,27 @@ final class BlockModels {
             net.minecraft.client.renderer.texture.TextureManager manager = Minecraft.getMinecraft()
                 .getTextureManager();
             for (int t = textures.nextSetBit(0); t >= 0; t = textures.nextSetBit(t + 1)) {
-                tessellator.draw();
+                // Only with its own texture: drawn with another one bound (the block atlas), a quad showed all of
+                // it, a square of many colors where nothing like it is.
+                net.minecraft.client.renderer.texture.ITextureObject texture;
                 try {
-                    manager.bindTexture(new net.minecraft.util.ResourceLocation(names[t].substring(TEXTURE.length())));
+                    net.minecraft.util.ResourceLocation location = new net.minecraft.util.ResourceLocation(
+                        names[t].substring(TEXTURE.length()));
+                    texture = manager.getTexture(location);
                 } catch (RuntimeException e) {
-                    // Drawn with whatever is bound: better than nothing.
+                    texture = null;
                 }
+                if (texture == null || texture == net.minecraft.client.renderer.texture.TextureUtil.missingTexture
+                    || texture.getGlTextureId()
+                        == net.minecraft.client.renderer.texture.TextureUtil.missingTexture.getGlTextureId()) {
+                    continue;
+                }
+                tessellator.draw();
+                org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, texture.getGlTextureId());
                 tessellator.startDrawingQuads();
                 for (int q = from; q + QUAD <= to; q += QUAD) {
                     int head = data[q];
-                    if ((head >>> 24) == pass && (head & 0xFFFFFF) == t) {
+                    if ((head >>> 24) == pass && (head & 0xFFFFFF) == t && !TessGuard.wild(data, q)) {
                         emit(tessellator, data, q, 0, 1, 0, 1, x, y, z, access);
                         any = true;
                     }
@@ -1651,7 +1665,7 @@ final class BlockModels {
         float[] p = new float[12];
         for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
             int index = data[q] & 0xFFFFFF;
-            if (index >= names.length) {
+            if (index >= names.length || TessGuard.wild(data, q)) {
                 continue;
             }
             for (int c = 0; c < 4; c++) {
@@ -1675,7 +1689,7 @@ final class BlockModels {
         double[][] sides = new double[4][4];
         for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
             int index = data[q] & 0xFFFFFF;
-            if (index >= names.length) {
+            if (index >= names.length || TessGuard.wild(data, q)) {
                 continue;
             }
             for (int c = 0; c < 4; c++) {

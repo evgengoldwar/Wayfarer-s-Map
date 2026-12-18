@@ -222,6 +222,10 @@ final class FreeMesher {
             if (index >= icons.length || icons[index] == null) {
                 continue;
             }
+            if (TessGuard.wild(data, q)) {
+                // Drawn far from its block when it was taken: not part of it.
+                continue;
+            }
             if (covers != null && hidden(blocks, covers, data, q, x - ox, y, z - oz)) {
                 hiddenQuads++;
                 continue;
