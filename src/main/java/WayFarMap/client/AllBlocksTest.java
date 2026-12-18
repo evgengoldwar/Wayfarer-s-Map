@@ -47,10 +47,9 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * Dev-only test for a full modpack ({@code -Dwayfarmap.allBlocksTest=true}): makes a flat creative world, places every
  * block item of every mod (each sub-type as a pair, so connected textures, pipes and fences join), a pool of every fluid,
  * then photographs the same regions in game and on the 3D map ({@code screenshots/ab-*.png}), writes
- * {@code allblocks-layout.tsv} (what stands where) and quits. Far from the grid stands a scene of mods' blocks (walls of
- * every kind of see-through block with mods' lights, diagonal walls, houses of ArchitectureCraft, Chisel, MalisisDoors
- * and Carpenter's Blocks, a corridor, every ArchitectureCraft shape and door), photographed on its own by day, by night
- * and cut open; {@code -Dwayfarmap.allBlocksTest.lightOnly=true} builds and photographs only that. The ground round both
+ * {@code allblocks-layout.tsv} (what stands where) and quits. Far from the grid stands a lighting scene of large plain
+ * forms of one light block (steps, overhangs, diagonal walls, a pyramid, an arch, a room, corners, a cylinder, a
+ * sphere, a ramp, glass), photographed on its own by day, by night and cut open; {@code -Dwayfarmap.allBlocksTest.lightOnly=true} builds and photographs only that. The ground round both
  * is cleared of what the world's generation put there. Nothing grows: random block
  * ticks are off and trees may not grow, so saplings stay saplings. The in-game camera looks along the map's own view
  * (heading, tilt, the same middle and about the same width of world), narrow, so both pictures line up.
@@ -157,36 +156,35 @@ public final class AllBlocksTest {
 
     /** The scene's shots: the whole of it from four sides, above and by night, then each part close. */
     private void planLight() {
-        double ox = LX, oz = LZ - 14;
+        double ox = LX + 15, oz = LZ - 12;
         for (int yaw : new int[] { 45, 135, 225, 315 }) {
-            shots.add(new Shot("light-overview-yaw" + yaw, ox, oz, yaw, 5));
+            shots.add(new Shot("light-overview-yaw" + yaw, ox, oz, yaw, 4));
         }
-        shots.add(new Shot("light-overview-pitch60", ox, oz, 45, 5).pitch(60));
-        shots.add(new Shot("light-overview-night", ox, oz, 45, 5).night());
-        Object[][] spots = { { "glass-rows12", LX, LZ - 45.5 }, { "glass-rows34", LX, LZ - 35.5 },
-            { "glass-rows56", LX, LZ - 25.5 }, { "diagonals", LX - 30, LZ - 6 }, { "house-ac", LX + 4, LZ - 5 },
-            { "house-carpenters", LX + 17, LZ - 5 }, { "corridor", LX + 40, LZ - 5.5 },
-            { "shapes-west", LX - 20, LZ + 10 }, { "shapes-east", LX + 20, LZ + 10 },
-            { "shapes-planks", LX - 20, LZ + 14 }, { "doors", LX - 18, LZ + 20 } };
+        shots.add(new Shot("light-overview-pitch60", ox, oz, 45, 4).pitch(60));
+        shots.add(new Shot("light-overview-night", ox, oz, 45, 4).night());
+        Object[][] spots = { { "cube-steps", LX - 30, LZ - 34 }, { "tower-overhang", LX - 12, LZ - 40 },
+            { "diagonal-45", LX - 32, LZ - 4 }, { "diagonal-2to1", LX, LZ - 9 }, { "diagonal-3to1", LX + 38, LZ - 8 },
+            { "pyramid", LX + 24, LZ - 34 }, { "arch", LX + 41, LZ - 35 }, { "room", LX + 53, LZ - 38 },
+            { "corner", LX + 72, LZ - 17 }, { "cylinder", LX - 30, LZ + 22 }, { "sphere", LX, LZ + 22 },
+            { "ramp", LX + 20, LZ + 19 }, { "corridor-glass", LX + 46, LZ + 16 } };
         for (Object[] sp : spots) {
             String n = (String) sp[0];
             double x = ((Number) sp[1]).doubleValue(), z = ((Number) sp[2]).doubleValue();
-            shots.add(new Shot("light-" + n + "-yaw45", x, z, 45, 16));
-            shots.add(new Shot("light-" + n + "-yaw225", x, z, 225, 16));
+            shots.add(new Shot("light-" + n + "-yaw45", x, z, 45, 12));
+            shots.add(new Shot("light-" + n + "-yaw225", x, z, 225, 12));
         }
-        shots.add(new Shot("light-diagonals-yaw0", LX - 30, LZ - 6, 0, 16));
-        shots.add(new Shot("light-diagonals-yaw90", LX - 30, LZ - 6, 90, 16));
-        shots.add(new Shot("light-houses-cut67-yaw45", LX + 10, LZ - 5, 45, 16).cut(67));
-        shots.add(new Shot("light-houses-cut67-yaw225", LX + 10, LZ - 5, 225, 16).cut(67));
-        shots.add(new Shot("light-corridor-cut66-yaw45", LX + 40, LZ - 5.5, 45, 16).cut(66));
-        shots.add(new Shot("light-corridor-cut66-yaw225", LX + 40, LZ - 5.5, 225, 16).cut(66));
-        shots.add(new Shot("light-glass-rows12-night", LX, LZ - 45.5, 45, 16).night());
-        shots.add(new Shot("light-glass-rows56-night", LX, LZ - 25.5, 45, 16).night());
-        shots.add(new Shot("light-diagonals-night", LX - 30, LZ - 6, 45, 16).night());
-        shots.add(new Shot("light-house-ac-night", LX + 4, LZ - 5, 45, 16).night());
-        shots.add(new Shot("light-houses-cut67-night", LX + 10, LZ - 5, 45, 16).cut(67)
+        shots.add(new Shot("light-diagonal-45-yaw0", LX - 32, LZ - 4, 0, 12));
+        shots.add(new Shot("light-diagonal-45-yaw90", LX - 32, LZ - 4, 90, 12));
+        shots.add(new Shot("light-cube-steps-yaw135", LX - 30, LZ - 34, 135, 12));
+        shots.add(new Shot("light-tower-overhang-pitch15", LX - 12, LZ - 40, 45, 12).pitch(15));
+        shots.add(new Shot("light-room-cut70-yaw45", LX + 53, LZ - 38, 45, 12).cut(70));
+        shots.add(new Shot("light-room-cut70-yaw225", LX + 53, LZ - 38, 225, 12).cut(70));
+        shots.add(new Shot("light-corridor-cut66-yaw45", LX + 46, LZ + 19, 45, 12).cut(66));
+        shots.add(new Shot("light-overview-cut68", ox, oz, 45, 4).cut(68));
+        shots.add(new Shot("light-tower-overhang-night", LX - 12, LZ - 40, 45, 12).night());
+        shots.add(new Shot("light-room-cut70-night", LX + 53, LZ - 38, 45, 12).cut(70)
             .night());
-        shots.add(new Shot("light-corridor-cut66-night", LX + 40, LZ - 5.5, 45, 16).cut(66)
+        shots.add(new Shot("light-corridor-cut66-night", LX + 46, LZ + 19, 45, 12).cut(66)
             .night());
     }
 
@@ -257,6 +255,7 @@ public final class AllBlocksTest {
                         Config.setMapMode(true, Config.DISPLAY_BLOCKS);
                         mc.gameSettings.pauseOnLostFocus = false;
                         mc.gameSettings.renderDistanceChunks = 16;
+                        mc.gameSettings.clouds = false;
                         mc.getSaveLoader()
                             .deleteWorldDirectory("wfall");
                         WorldSettings ws = new WorldSettings(1234L, WorldSettings.GameType.CREATIVE, false, false,
@@ -640,6 +639,10 @@ public final class AllBlocksTest {
                 System.out.println("[wayfarmap allblocks] entries: " + entries.size());
             }
             FakePlayer fake = FakePlayerFactory.getMinecraft(w);
+            // The ground is cleared first, far round, then the grid placed on it.
+            if (!clearClean(w, fake)) {
+                return;
+            }
             long end = System.nanoTime() + 40_000_000L;
             while (placed < entries.size() && System.nanoTime() < end) {
                 Entry e = entries.get(placed);
@@ -649,7 +652,6 @@ public final class AllBlocksTest {
                 maxZ = Math.max(maxZ, z + 1);
                 for (int cx = (x >> 4); cx <= ((x + 1) >> 4); cx++) {
                     w.theChunkProviderServer.loadChunk(cx, z >> 4);
-                    clearChunk(w, cx, z >> 4);
                 }
                 try {
                     if (e.fluid != null) {
@@ -675,7 +677,7 @@ public final class AllBlocksTest {
                 placed++;
             }
             layout.flush();
-            if (placed >= entries.size() && clearClean(w, fake)) {
+            if (placed >= entries.size()) {
                 buildScene(w, fake);
                 removeMobs(w);
                 layout.close();
@@ -709,7 +711,7 @@ public final class AllBlocksTest {
     }
 
     private final java.util.Set<Long> cleared = new java.util.HashSet<>();
-    private List<int[]> toClear;
+    private List<int[]> toClear, toLoad;
 
     /**
      * Clears the ground round the grid and the scenes far out (what the cameras see up to the fog), a share each tick.
@@ -718,23 +720,44 @@ public final class AllBlocksTest {
     private boolean clearClean(WorldServer w, FakePlayer fake) {
         if (toClear == null) {
             toClear = new ArrayList<>();
+            toLoad = new ArrayList<>();
             int pad = 8;
             if (!LIGHT_ONLY) {
-                for (int cx = (OX >> 4) - pad; cx <= (maxX >> 4) + pad; cx++) {
-                    for (int cz = (OZ >> 4) - pad; cz <= (maxZ >> 4) + pad; cz++) {
+                int gridX = OX + ROW * 3, gridZ = OZ + (entries.size() / ROW + 1) * 2;
+                for (int cx = (OX >> 4) - pad; cx <= (gridX >> 4) + pad; cx++) {
+                    for (int cz = (OZ >> 4) - pad; cz <= (gridZ >> 4) + pad; cz++) {
                         toClear.add(new int[] { cx, cz });
                     }
                 }
             }
             pad = 10;
-            for (int cx = ((LX - 60) >> 4) - pad; cx <= ((LX + 70) >> 4) + pad; cx++) {
+            for (int cx = ((LX - 60) >> 4) - pad; cx <= ((LX + 90) >> 4) + pad; cx++) {
                 for (int cz = ((LZ - 60) >> 4) - pad; cz <= ((LZ + 40) >> 4) + pad; cz++) {
                     toClear.add(new int[] { cx, cz });
                 }
             }
-            System.out.println("[wayfarmap allblocks] clearing " + toClear.size() + " chunks");
+            // First every chunk and those round it, so the world has decorated them (trees come then), then clear.
+            java.util.Set<Long> seen = new java.util.HashSet<>();
+            for (int[] c : toClear) {
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        if (seen.add(((long) (c[0] + dx) << 32) ^ ((c[1] + dz) & 0xffffffffL))) {
+                            toLoad.add(new int[] { c[0] + dx, c[1] + dz });
+                        }
+                    }
+                }
+            }
+            System.out.println("[wayfarmap allblocks] loading " + toLoad.size() + ", clearing " + toClear.size()
+                + " chunks");
         }
         long end = System.nanoTime() + 40_000_000L;
+        while (!toLoad.isEmpty() && System.nanoTime() < end) {
+            int[] c = toLoad.remove(toLoad.size() - 1);
+            w.theChunkProviderServer.loadChunk(c[0], c[1]);
+        }
+        if (!toLoad.isEmpty()) {
+            return false;
+        }
         while (!toClear.isEmpty() && System.nanoTime() < end) {
             int[] c = toClear.remove(toClear.size() - 1);
             w.theChunkProviderServer.loadChunk(c[0], c[1]);
@@ -862,276 +885,103 @@ public final class AllBlocksTest {
         }
     }
 
-    /** Up to {@code max} block item stacks of mods (not Minecraft's) that pass {@code test}, taken in turn from each mod. */
-    private static List<ItemStack> modStacks(java.util.function.Predicate<Block> test, int perItem, int perMod, int max) {
-        Map<String, List<ItemStack>> byMod = new TreeMap<>();
-        for (Object o : Item.itemRegistry) {
-            if (!(o instanceof ItemBlock)) {
-                continue;
-            }
-            Item item = (Item) o;
-            String id = Item.itemRegistry.getNameForObject(item);
-            Block b = Block.getBlockFromItem(item);
-            if (id == null || id.startsWith("minecraft:") || b == null || b == Blocks.air
-                || UNSAFE.matcher(id + " " + b.getUnlocalizedName())
-                    .find()) {
-                continue;
-            }
-            boolean ok;
-            try {
-                ok = test.test(b);
-            } catch (Throwable t) {
-                ok = false;
-            }
-            if (!ok) {
-                continue;
-            }
-            String mod = id.substring(0, id.indexOf(':'));
-            List<ItemStack> list = byMod.computeIfAbsent(mod, k -> new ArrayList<>());
-            if (list.size() >= perMod) {
-                continue;
-            }
-            List<ItemStack> subs = new ArrayList<>();
-            try {
-                item.getSubItems(item, item.getCreativeTab(), subs);
-            } catch (Throwable t) {
-                subs.clear();
-            }
-            if (subs.isEmpty()) {
-                subs.add(new ItemStack(item));
-            }
-            int step = Math.max(1, subs.size() / perItem);
-            for (int i = 0; i < subs.size() && list.size() < perMod; i += step) {
-                if (subs.get(i) != null && subs.get(i)
-                    .getItem() == item) {
-                    list.add(subs.get(i));
+    private static void fill(WorldServer w, int x0, int y0, int z0, int x1, int y1, int z1, Block b, int meta) {
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int y = y0; y <= y1; y++) {
+                    set(w, x, y, z, b, meta);
                 }
-                if (i / step + 1 >= perItem) {
-                    break;
-                }
-            }
-        }
-        List<ItemStack> out = new ArrayList<>();
-        for (int round = 0; out.size() < max; round++) {
-            boolean any = false;
-            for (List<ItemStack> l : byMod.values()) {
-                if (round < l.size() && out.size() < max) {
-                    out.add(l.get(round));
-                    any = true;
-                }
-            }
-            if (!any) {
-                break;
-            }
-        }
-        return out;
-    }
-
-    private static final java.util.regex.Pattern SEE_THROUGH = java.util.regex.Pattern
-        .compile("(?i)glass|ice|crystal|window|clear|pane|jelly|slime|lens");
-
-    /** See-through or half see-through blocks: drawn in the second pass, or glass-like and not opaque, no machines. */
-    private static boolean seeThrough(Block b) {
-        if (b.isOpaqueCube() || b.hasTileEntity(0)) {
-            return false;
-        }
-        int type = b.getRenderType();
-        return b.getRenderBlockPass() == 1 || (SEE_THROUGH.matcher(b.getUnlocalizedName())
-            .find() && (type == 0 || type > 41));
-    }
-
-    /** Lights that stand on their own: full blocks of mods giving light. */
-    private static boolean light(Block b) {
-        return b.getLightValue() >= 12 && b.isOpaqueCube() && !b.hasTileEntity(0);
-    }
-
-    private void wall(WorldServer w, FakePlayer fake, ItemStack st, int x0, int z0, int dx, int dz, int len, int high) {
-        for (int i = 0; i < len; i++) {
-            for (int y = G + 1; y <= G + high; y++) {
-                use(w, fake, st, x0 + dx * i, y, z0 + dz * i, 0);
             }
         }
     }
 
     /**
-     * The one test scene round {@link #LX}, {@link #LZ}, almost all of mods' blocks: walls of every kind of see-through
-     * block of every mod with a mod's light before each; diagonal walls of them (45 degrees, and 2 to 1 of Chisel
-     * marble); a house of ArchitectureCraft roofs, Chisel walls, a MalisisDoors door, curtains and BiblioCraft inside; a
-     * house of Carpenter's Blocks with a garage door; a corridor half roofed with glass, lit at its closed end; every
-     * ArchitectureCraft shape and every door of MalisisDoors and Carpenter's Blocks.
+     * The lighting scene round {@link #LX}, {@link #LZ}: large plain forms of one light block (white concrete), so that
+     * light and shade alone show: a cube with a wall stepping down its side, a tower under a wide overhang, walls
+     * running at 45 degrees, 2 to 1 and 3 to 1, a stepped pyramid, an arch, a closed room lit inside, an L of walls (an
+     * inner and an outer corner), a cylinder, a sphere, a ramp of ArchitectureCraft roof tiles, a corridor half roofed
+     * with glass, and walls of glass before and among them.
      */
     private void buildScene(WorldServer w, FakePlayer fake) {
-        for (int cx = (LX - 60) >> 4; cx <= (LX + 70) >> 4; cx++) {
+        for (int cx = (LX - 60) >> 4; cx <= (LX + 90) >> 4; cx++) {
             for (int cz = (LZ - 60) >> 4; cz <= (LZ + 40) >> 4; cz++) {
                 w.theChunkProviderServer.loadChunk(cx, cz);
             }
         }
-        int top = G + 1;
-        List<ItemStack> glass = modStacks(AllBlocksTest::seeThrough, 3, 8, 72);
-        List<ItemStack> lights = modStacks(AllBlocksTest::light, 1, 2, 24);
-        System.out.println("[wayfarmap allblocks] scene: " + glass.size() + " see-through blocks, " + lights.size()
-            + " lights");
-        ItemStack lamp = lights.isEmpty() ? new ItemStack(Blocks.glowstone) : null;
-        // See-through walls: six rows of twelve, each 3 wide and 3 high, a light two blocks before it.
-        for (int i = 0; i < glass.size(); i++) {
-            int x0 = LX - 24 + (i % 12) * 4, z0 = LZ - 48 + (i / 12) * 5;
-            wall(w, fake, glass.get(i), x0, z0, 1, 0, 3, 3);
-            use(w, fake, lamp != null ? lamp : lights.get(i % lights.size()), x0 + 1, top, z0 + 2, 0);
-            System.out.println("[wayfarmap allblocks] glass " + glass.get(i)
-                .getDisplayName() + " (" + Item.itemRegistry.getNameForObject(glass.get(i).getItem()) + "@"
-                + glass.get(i)
-                    .getItemDamage()
-                + ") at " + x0 + " " + z0);
+        Block m = block("etfuturum:concrete", Blocks.quartz_block);
+        int mm = 0;
+        Block glass = Blocks.stained_glass, light = Blocks.glowstone;
+        int y0 = G + 1, x = LX, z = LZ;
+        // Cube 20 x 20 x 16, a wall along its east side stepping down a block a block.
+        fill(w, x - 44, y0, z - 44, x - 25, y0 + 15, z - 25, m, mm);
+        for (int i = 0; i < 20; i++) {
+            fill(w, x - 24, y0, z - 44 + i, x - 24, y0 + 15 - i, z - 44 + i, m, mm);
         }
-        // Diagonal walls of three see-through blocks at 45 degrees, Chisel marble at 2 to 1, lights along the first.
-        Block marble = block("chisel:marble", Blocks.quartz_block);
-        int bx = LX - 44, bz = LZ - 12;
-        for (int k = 0; k < 3 && k * 7 < glass.size(); k++) {
-            for (int i = 0; i < 12; i++) {
-                for (int y = top; y <= top + 3; y++) {
-                    use(w, fake, glass.get(k * 7), bx + 5 * k + i, y, bz + i, 0);
+        // Glass wall before the cube.
+        fill(w, x - 44, y0, z - 21, x - 25, y0 + 7, z - 21, glass, 3);
+        // Tower 8 x 8 x 24 under an overhang 20 x 20, 4 thick, a light under it.
+        fill(w, x - 16, y0, z - 44, x - 9, y0 + 23, z - 37, m, mm);
+        fill(w, x - 22, y0 + 20, z - 50, x - 3, y0 + 23, z - 31, m, mm);
+        set(w, x - 5, y0, z - 33, light, 0);
+        // Walls 12 high, one block thick: 45 degrees, 2 to 1, 3 to 1.
+        for (int i = 0; i < 24; i++) {
+            fill(w, x - 44 + i, y0, z - 16 + i, x - 44 + i, y0 + 11, z - 16 + i, m, mm);
+        }
+        for (int i = 0; i < 15; i++) {
+            fill(w, x - 16 + 2 * i, y0, z - 16 + i, x - 15 + 2 * i, y0 + 11, z - 16 + i, m, mm);
+        }
+        for (int i = 0; i < 15; i++) {
+            fill(w, x + 16 + 3 * i, y0, z - 16 + i, x + 18 + 3 * i, y0 + 11, z - 16 + i, m, mm);
+        }
+        // Stepped pyramid 21 x 21, ten steps.
+        for (int k = 0; k < 10; k++) {
+            fill(w, x + 14 + k, y0 + k, z - 44 + k, x + 34 - k, y0 + k, z - 24 - k, m, mm);
+        }
+        // Arch: two pillars and a span 3 thick.
+        fill(w, x + 40, y0, z - 44, x + 42, y0 + 9, z - 42, m, mm);
+        fill(w, x + 40, y0, z - 28, x + 42, y0 + 9, z - 26, m, mm);
+        fill(w, x + 40, y0 + 10, z - 44, x + 42, y0 + 12, z - 26, m, mm);
+        // Closed room 12 x 12, a door to the south, a slit window to the east, a light inside.
+        fill(w, x + 48, y0, z - 44, x + 59, y0 + 8, z - 33, m, mm);
+        fill(w, x + 49, y0, z - 43, x + 58, y0 + 7, z - 34, Blocks.air, 0);
+        fill(w, x + 53, y0, z - 33, x + 54, y0 + 2, z - 33, Blocks.air, 0);
+        fill(w, x + 59, y0 + 2, z - 40, x + 59, y0 + 5, z - 40, Blocks.air, 0);
+        set(w, x + 50, y0, z - 42, light, 0);
+        // An L of walls 10 high, 2 thick: an inner and an outer corner.
+        fill(w, x + 66, y0, z - 24, x + 81, y0 + 9, z - 23, m, mm);
+        fill(w, x + 66, y0, z - 24, x + 67, y0 + 9, z - 9, m, mm);
+        // Cylinder of radius 8, 14 high; a sphere of radius 7 on the ground.
+        for (int dx = -8; dx <= 8; dx++) {
+            for (int dz = -8; dz <= 8; dz++) {
+                if (dx * dx + dz * dz <= 64 + 4) {
+                    fill(w, x - 30 + dx, y0, z + 22 + dz, x - 30 + dx, y0 + 13, z + 22 + dz, m, mm);
+                }
+                for (int dy = -7; dy <= 7; dy++) {
+                    if (dx * dx + dy * dy + dz * dz <= 49 + 3) {
+                        set(w, x + dx, y0 + 7 + dy, z + 22 + dz, m, mm);
+                    }
                 }
             }
         }
-        for (int i = 0; i < 12; i += 4) {
-            use(w, fake, lamp != null ? lamp : lights.get(i / 4 % lights.size()), bx + i - 1, top, bz + i + 1, 0);
-        }
-        for (int i = 0; i < 8; i++) {
-            column(w, bx + 18 + 2 * i, bz + i, top, top + 3, marble, 0);
-            column(w, bx + 19 + 2 * i, bz + i, top, top + 3, marble, 0);
-        }
-        // House A: Chisel marble walls, glass windows to the north, curtains to the south, a MalisisDoors door, an
-        // ArchitectureCraft gabled roof of spruce planks, BiblioCraft inside.
-        int ax = LX, az = LZ - 8;
-        for (int x = ax; x <= ax + 8; x++) {
-            for (int z = az; z <= az + 6; z++) {
-                boolean wall = x == ax || x == ax + 8 || z == az || z == az + 6;
-                for (int y = top; y <= top + 3; y++) {
-                    set(w, x, y, z, wall ? marble : Blocks.air, 0);
+        // A ramp: roof tiles of the same concrete rising toward the north, solid under.
+        String base = String.valueOf(Block.blockRegistry.getNameForObject(m));
+        for (int k = 0; k < 8; k++) {
+            for (int px = x + 15; px <= x + 26; px++) {
+                int pz = z + 22 - k;
+                if (k > 0) {
+                    fill(w, px, y0, pz, px, y0 + k - 1, pz, m, mm);
                 }
+                use(w, fake, shape("RoofTile", base, mm), px, y0 + k, pz, 180);
             }
         }
-        for (int k = 0; k < 3; k++) {
-            for (int z = az + k + 1; z <= az + 5 - k; z++) {
-                set(w, ax, top + 4 + k, z, Blocks.planks, 1);
-                set(w, ax + 8, top + 4 + k, z, Blocks.planks, 1);
-            }
-        }
-        Item curtain = item(null, "malisisdoors", "curtain_red");
-        for (int wx : new int[] { ax + 2, ax + 6 }) {
-            for (int y = top + 1; y <= top + 2; y++) {
-                set(w, wx, y, az, Blocks.air, 0);
-                if (!glass.isEmpty()) {
-                    use(w, fake, glass.get(1 % glass.size()), wx, y, az, 0);
-                }
-                set(w, wx, y, az + 6, Blocks.air, 0);
-            }
-            if (curtain != null) {
-                use(w, fake, new ItemStack(curtain), wx, top + 1, az + 6, 180);
-            }
-        }
-        set(w, ax + 4, top, az + 6, Blocks.air, 0);
-        set(w, ax + 4, top + 1, az + 6, Blocks.air, 0);
-        use(w, fake, new ItemStack(item(null, "malisisdoors", "door_acacia")), ax + 4, top, az + 6, 180);
-        for (int k = 0; k <= 3; k++) {
-            for (int x = ax - 1; x <= ax + 9; x++) {
-                if (k < 3) {
-                    use(w, fake, shape("RoofTile", "minecraft:planks", 1), x, top + 3 + k, az - 1 + k, 0);
-                    use(w, fake, shape("RoofTile", "minecraft:planks", 1), x, top + 3 + k, az + 7 - k, 180);
-                } else {
-                    use(w, fake, shape("RoofRidge", "minecraft:planks", 1), x, top + 3 + k, az + 3, 0);
-                }
-            }
-        }
-        use(w, fake, new ItemStack(item(null, "BiblioCraft", "BiblioLamp")), ax + 1, top, az + 1, 0);
-        use(w, fake, new ItemStack(item(null, "BiblioCraft", "BiblioDesk")), ax + 3, top, az + 1, 180);
-        use(w, fake, new ItemStack(item(null, "BiblioCraft", "Bibliotheca")), ax + 7, top, az + 1, 180);
-        use(w, fake, new ItemStack(item(null, "BiblioCraft", "BiblioTable")), ax + 6, top, az + 4, 0);
-        // House B: Carpenter's Blocks walls and sloped roof, a Carpenter's door, a MalisisDoors garage door.
-        Block carp = block("CarpentersBlocks:blockCarpentersBlock", Blocks.planks);
-        Item slope = item("CarpentersBlocks:blockCarpentersSlope", "CarpentersBlocks", "Slope");
-        int hx = LX + 14, hz = LZ - 8;
-        for (int x = hx; x <= hx + 6; x++) {
-            for (int z = hz; z <= hz + 6; z++) {
-                boolean wall = x == hx || x == hx + 6 || z == hz || z == hz + 6;
-                for (int y = top; y <= top + 3; y++) {
-                    set(w, x, y, z, wall ? carp : Blocks.air, 0);
-                }
-            }
-        }
-        for (int k = 0; k <= 3; k++) {
-            for (int x = hx - 1; x <= hx + 7; x++) {
-                if (k == 3) {
-                    set(w, x, top + 4 + k - 1, hz + 3, carp, 0);
-                } else if (slope != null) {
-                    use(w, fake, new ItemStack(slope, 1, 0), x, top + 3 + k, hz - 1 + k, 0);
-                    use(w, fake, new ItemStack(slope, 1, 0), x, top + 3 + k, hz + 7 - k, 180);
-                }
-            }
-            for (int z = hz + k + 1; z <= hz + 5 - k && k < 3; z++) {
-                set(w, hx, top + 4 + k, z, carp, 0);
-                set(w, hx + 6, top + 4 + k, z, carp, 0);
-            }
-        }
-        set(w, hx + 3, top, hz + 6, Blocks.air, 0);
-        set(w, hx + 3, top + 1, hz + 6, Blocks.air, 0);
-        use(w, fake, new ItemStack(item("CarpentersBlocks:itemCarpentersDoor", "CarpentersBlocks", "Door")), hx + 3,
-            top, hz + 6, 180);
-        for (int z = hz + 2; z <= hz + 4; z++) {
-            for (int y = top; y <= top + 2; y++) {
-                set(w, hx + 6, y, z, Blocks.air, 0);
-            }
-        }
-        use(w, fake, new ItemStack(item(null, "malisisdoors", "garage_door")), hx + 6, top, hz + 3, 270);
-        use(w, fake, new ItemStack(item("CarpentersBlocks:blockCarpentersTorch", "CarpentersBlocks", "Torch")),
-            hx + 1, top, hz + 1, 0);
-        // A corridor of Chisel marble, closed and lit at its west end, the east half roofed with glass.
-        int cx0 = LX + 28, cz0 = LZ - 7;
-        for (int x = cx0; x <= cx0 + 23; x++) {
-            for (int z = cz0; z <= cz0 + 3; z++) {
-                boolean wall = z == cz0 || z == cz0 + 3 || x == cx0;
-                for (int y = top; y <= top + 2; y++) {
-                    set(w, x, y, z, wall ? marble : Blocks.air, 0);
-                }
-                if (x < cx0 + 12 || glass.isEmpty()) {
-                    set(w, x, top + 3, z, marble, 0);
-                } else {
-                    use(w, fake, glass.get(2 % glass.size()), x, top + 3, z, 0);
-                }
-            }
-        }
-        use(w, fake, lamp != null ? lamp : lights.get(0), cx0 + 1, top, cz0 + 1, 0);
-        // Every ArchitectureCraft shape, of stone (three rows) and of oak planks (one row).
-        try {
-            Class<?> c = Class.forName("gcewing.architecture.common.shape.Shape");
-            Object[] all = c.getEnumConstants();
-            for (int i = 0; i < all.length; i++) {
-                String n = ((Enum<?>) all[i]).name();
-                int x = LX - 40 + (i % 40) * 2, z = LZ + 8 + (i / 40) * 2;
-                use(w, fake, shape(n, "minecraft:stone", 0), x, top, z, 0);
-                if (i < 40) {
-                    use(w, fake, shape(n, "minecraft:planks", 0), x, top, LZ + 14, 0);
-                }
-            }
-            System.out.println("[wayfarmap allblocks] " + all.length + " ArchitectureCraft shapes placed");
-        } catch (Throwable t) {
-            System.out.println("[wayfarmap allblocks] no ArchitectureCraft: " + t);
-        }
-        // Every door item (not the block items, which place half a door) of MalisisDoors and Carpenter's Blocks.
-        int i = 0;
-        for (Object k : Item.itemRegistry.getKeys()) {
-            String name = String.valueOf(k);
-            Item it = (Item) Item.itemRegistry.getObject(name);
-            boolean doorMod = name.startsWith("malisisdoors:") || name.startsWith("CarpentersBlocks:");
-            if (!doorMod || it instanceof ItemBlock || !name.toLowerCase()
-                .contains("door")) {
-                continue;
-            }
-            int x = LX - 40 + (i++) * 3, z = LZ + 20;
-            use(w, fake, new ItemStack(it), x, top, z, 180);
-            System.out.println("[wayfarmap allblocks] door " + name + " at " + x + " " + z);
-        }
-        System.out.println("[wayfarmap allblocks] scene built at " + LX + " " + LZ);
+        // A screen of glass panes.
+        fill(w, x + 30, y0, z + 10, x + 45, y0 + 5, z + 10, Blocks.glass_pane, 0);
+        // Corridor 24 long, closed and lit at its west end, roofed with concrete then glass.
+        fill(w, x + 35, y0, z + 18, x + 58, y0 + 3, z + 21, m, mm);
+        fill(w, x + 36, y0, z + 19, x + 58, y0 + 2, z + 20, Blocks.air, 0);
+        fill(w, x + 47, y0 + 3, z + 19, x + 58, y0 + 3, z + 20, glass, 0);
+        set(w, x + 36, y0, z + 19, light, 0);
+        System.out.println("[wayfarmap allblocks] scene built at " + LX + " " + LZ + " of " + base);
     }
 
     /** Blocks that act on the world by themselves: blow up, spread, eat blocks, open portals, spawn mobs. */
