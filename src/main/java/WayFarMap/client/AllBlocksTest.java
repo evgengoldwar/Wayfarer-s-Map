@@ -379,7 +379,9 @@ public final class AllBlocksTest {
             return;
         }
         Shot s = shots.get(shotIndex);
-        if (done("game", s)) {
+        // The scene's are taken again all the same: the client has to go there for the map to have it.
+        if (done("game", s) && s.area()
+            .equals("grid")) {
             nextIngame(mc);
             return;
         }
