@@ -21,12 +21,14 @@ final class FreeShaders {
         + "varying vec2 vUv;\n"
         + "varying vec2 vLight;\n"
         + "varying float vY;\n"
+        + "varying vec2 vXZ;\n"
         + "void main() {\n"
         + "  gl_Position = ftransform();\n"
         + "  vColor = gl_Color;\n"
         + "  vUv = gl_MultiTexCoord0.xy;\n"
         + "  vLight = (gl_MultiTexCoord1.xy + 8.0) / 256.0;\n"
         + "  vY = gl_Vertex.y;\n"
+        + "  vXZ = gl_Vertex.xz;\n"
         + "}\n";
 
     private static final String TERRAIN_FRAGMENT = "#version 120\n" //
@@ -35,12 +37,15 @@ final class FreeShaders {
         + "uniform float cut;\n"
         + "uniform float textured;\n"
         + "uniform float alphaRef;\n"
+        + "uniform vec4 box;\n"
         + "varying vec4 vColor;\n"
         + "varying vec2 vUv;\n"
         + "varying vec2 vLight;\n"
         + "varying float vY;\n"
+        + "varying vec2 vXZ;\n"
         + "void main() {\n"
         + "  if (vY > cut) discard;\n"
+        + "  if (vXZ.x < box.x || vXZ.y < box.y || vXZ.x > box.z || vXZ.y > box.w) discard;\n"
         + "  vec4 c = vColor;\n"
         + "  if (textured > 0.5) c *= texture2D(atlas, vUv);\n"
         + "  if (c.a < alphaRef) discard;\n"
@@ -127,7 +132,7 @@ final class FreeShaders {
     }
 
     static int terrain = -1, lid = -1;
-    static int tCut, tTextured, tAlphaRef, tAtlas, tLightmap;
+    static int tCut, tTextured, tAlphaRef, tAtlas, tLightmap, tBox;
     static int lAtlas, lHeads, lRuns, lMaterials, lHeadsSize, lRunsSize, lMaterialsSize, lLayer, lTextured, lPass,
         lLight;
     private static Boolean ready;
@@ -159,6 +164,7 @@ final class FreeShaders {
             tAlphaRef = GL20.glGetUniformLocation(terrain, "alphaRef");
             tAtlas = GL20.glGetUniformLocation(terrain, "atlas");
             tLightmap = GL20.glGetUniformLocation(terrain, "lightmap");
+            tBox = GL20.glGetUniformLocation(terrain, "box");
             lAtlas = GL20.glGetUniformLocation(lid, "atlas");
             lHeads = GL20.glGetUniformLocation(lid, "heads");
             lRuns = GL20.glGetUniformLocation(lid, "runs");

@@ -51,7 +51,7 @@ final class FreeLod {
     private byte[] kind = new byte[0];
     private short[] best = new short[0];
     private short[] topColor = new short[0], sideColor = new short[0];
-    private short[] skyTop = new short[0];
+    private short[] skyTop = new short[0], waterTop = new short[0];
     private int[] mask = new int[0];
 
     Result build(int level, int tx, int tz, Source source, long timeHash) {
@@ -103,6 +103,7 @@ final class FreeLod {
         }
         if (skyTop.length < side * side) {
             skyTop = new short[side * side];
+            waterTop = new short[side * side];
         }
         // The heights to look at: from under the lowest ground kept around (the bottom at the map's edge).
         int low = columns.yMin, high = columns.yMax;
@@ -143,17 +144,22 @@ final class FreeLod {
                 }
             }
         }
-        // The sky reaches down to the highest whole cube of each column.
+        // The sky reaches down to the highest whole cube of each column, dimmed by the water over it.
         for (int z = 0; z < side; z++) {
             for (int x = 0; x < side; x++) {
-                int top = -1;
+                int top = -1, water = -1;
                 for (int y = yHi; y >= yLo; y--) {
-                    if (kind[at(x, y, z)] == SOLID) {
+                    int k = kind[at(x, y, z)];
+                    if (k == SOLID) {
                         top = y;
                         break;
                     }
+                    if (k == WATER && water < 0) {
+                        water = y;
+                    }
                 }
                 skyTop[z * side + x] = (short) top;
+                waterTop[z * side + x] = (short) water;
             }
         }
         // Sides between cubes and what isn't solid, same colors as one quad: up, down, then the four sides.
@@ -170,6 +176,11 @@ final class FreeLod {
             int look = FreeBlocks.look(FreeColumns.Palette.key(index));
             int k = look == FreeBlocks.LOOK_OPAQUE ? SOLID
                 : look == FreeBlocks.LOOK_CUTOUT ? CUTOUT : look == FreeBlocks.LOOK_WATER ? WATER : EMPTY;
+            int alpha = FreeColumns.Palette.side(index) >>> 24;
+            if (k == CUTOUT && alpha > 1 && alpha < 128) {
+                // Mostly see-through (glass): as up close, what is behind shows, not a cube of its color.
+                k = EMPTY;
+            }
             if (k == EMPTY) {
                 continue;
             }
@@ -195,6 +206,22 @@ final class FreeLod {
                 }
             }
         }
+    }
+
+    /**
+     * The sky light of a cube: full over the highest whole cube of its column, less under water (as the game: 3 a
+     * block, so the sea floor is as dark as up close), in shadow under the highest cube.
+     */
+    private int sky(int x, int y, int z, int v) {
+        int column = z * side + x;
+        if (y <= skyTop[column]) {
+            return SHADOW;
+        }
+        int water = waterTop[column];
+        if (y <= water && kind[at(x, y, z)] == WATER) {
+            return Math.max(0, SKY - 3 * (water - y + 1) * v);
+        }
+        return SKY;
     }
 
     /** Whether a side of a cube of kind {@code a} shows against one of kind {@code b}. */
@@ -243,7 +270,7 @@ final class FreeLod {
                         int nx = x + n[0], ny = y + n[1], nz = z + n[2];
                         int b = ny < yLo ? SOLID : ny > yHi ? EMPTY : kind[at(nx + 1, ny, nz + 1)];
                         if (shows(a, b)) {
-                            int sky = ny > skyTop[(nz + 1) * side + nx + 1] ? SKY : SHADOW;
+                            int sky = sky(nx + 1, ny, nz + 1, v);
                             int rgb = face == 1 ? topColor[i] & 0xFFFF : sideColor[i] & 0xFFFF;
                             key = 1 << 22 | (a == WATER ? 1 << 21 : 0) | sky << 16 | rgb;
                             count++;

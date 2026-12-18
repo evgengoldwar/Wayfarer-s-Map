@@ -1614,6 +1614,8 @@ final class BlockModels {
     private static final ConcurrentHashMap<Long, Integer> LOD_IDS = new ConcurrentHashMap<>();
     private static volatile int[][] lodColors = new int[1][];
     private static final int MAX_LOD_IDS = 2047;
+    /** The shade the view from afar gives the sides, on average (0.8 and 0.6). */
+    private static final double SIDE_SHADE = 0.7;
 
     /** A key from afar's colors, if it is a model's ({@link #lodKey}): {top, side}, else null. */
     static int[] lodColors(int key) {
@@ -1646,7 +1648,6 @@ final class BlockModels {
         int[] data = blocks.modelData;
         String[] names = blocks.modelSprites;
         float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
-        double[] top = new double[4], side = new double[4];
         float[] p = new float[12];
         for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
             int index = data[q] & 0xFFFFFF;
@@ -1665,6 +1666,24 @@ final class BlockModels {
                 minZ = Math.min(minZ, p[c * 3 + 2]);
                 maxZ = Math.max(maxZ, p[c * 3 + 2]);
             }
+        }
+        // The colors as seen from outside, as up close: the quads on the outside of the model first (a tower of
+        // hoppers shows their outer walls, not the dark insides). From afar the sides are shaded 0.6 and 0.8: the
+        // sides' color is as bright as they are up close on average (as the game shades them, or as the model did).
+        double[] top = new double[4], topIn = new double[4], sideIn = new double[4];
+        // Per side (-x, +x, -z, +z): its outer quads.
+        double[][] sides = new double[4][4];
+        for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
+            int index = data[q] & 0xFFFFFF;
+            if (index >= names.length) {
+                continue;
+            }
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                p[c * 3] = unpos(data[b] >> 16);
+                p[c * 3 + 1] = unpos(data[b]);
+                p[c * 3 + 2] = unpos(data[b + 1] >> 16);
+            }
             float ax = p[6] - p[0], ay = p[7] - p[1], az = p[8] - p[2];
             float bx = p[9] - p[3], by = p[10] - p[4], bz = p[11] - p[5];
             float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
@@ -1673,6 +1692,20 @@ final class BlockModels {
                 continue;
             }
             double up = ny / (area * 2);
+            float mx = (p[0] + p[3] + p[6] + p[9]) / 4, my = (p[1] + p[4] + p[7] + p[10]) / 4,
+                mz = (p[2] + p[5] + p[8] + p[11]) / 4;
+            boolean outer;
+            int direction = -1;
+            final float edge = 1 / 16f;
+            if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+                outer = nx > 0 ? mx >= maxX - edge : mx <= minX + edge;
+                direction = nx > 0 ? 1 : 0;
+            } else if (Math.abs(ny) >= Math.abs(nz)) {
+                outer = ny > 0 ? my >= maxY - edge : my <= minY + edge;
+            } else {
+                outer = nz > 0 ? mz >= maxZ - edge : mz <= minZ + edge;
+                direction = nz > 0 ? 3 : 2;
+            }
             int texture = icons[index] != null ? FreeBlocks.average(icons[index]) : textureColor(names[index]);
             int r = 0, g = 0, bl = 0;
             for (int c = 0; c < 4; c++) {
@@ -1681,14 +1714,32 @@ final class BlockModels {
                 g += color >> 8 & 255;
                 bl += color & 255;
             }
-            double[] sum = up > 0.5 ? top : up < -0.5 ? null : side;
+            double[] sum = up > 0.5 ? (outer ? top : topIn)
+                : up < -0.5 ? null : outer && direction >= 0 ? sides[direction] : sideIn;
             if (sum == null) {
                 continue;
             }
-            sum[0] += (texture >> 16 & 255) * (r / 1020.0) * area;
-            sum[1] += (texture >> 8 & 255) * (g / 1020.0) * area;
-            sum[2] += (texture & 255) * (bl / 1020.0) * area;
+            double unshade = 1 / (1020.0 * (sum == top || sum == topIn ? 1 : SIDE_SHADE));
+            sum[0] += (texture >> 16 & 255) * r * unshade * area;
+            sum[1] += (texture >> 8 & 255) * g * unshade * area;
+            sum[2] += (texture & 255) * bl * unshade * area;
             sum[3] += area;
+        }
+        if (top[3] <= 0) {
+            top = topIn;
+        }
+        // The brightest side: the one seen from outside. The game darkens the sides against other blocks (a tower
+        // of hoppers has dark sides against each other, hidden), not the ones in the open.
+        double[] side = sideIn;
+        double brightest = -1;
+        for (double[] candidate : sides) {
+            if (candidate[3] > 0) {
+                double light = (candidate[0] + candidate[1] + candidate[2]) / candidate[3];
+                if (light > brightest) {
+                    brightest = light;
+                    side = candidate;
+                }
+            }
         }
         int result;
         float ex = Math.max(0, Math.min(1, maxX) - Math.max(0, minX));

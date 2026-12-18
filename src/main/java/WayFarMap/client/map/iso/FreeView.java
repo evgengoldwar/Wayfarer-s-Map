@@ -114,8 +114,11 @@ public final class FreeView {
         String bigLog;
     }
 
-    /** Whether the backs of the blocks near are left out (off to compare: -Dwayfarmap.cullBacks=false). */
-    private static final boolean CULL_BACKS = !"false".equals(System.getProperty("wayfarmap.cullBacks"));
+    /**
+     * Whether the backs of the blocks near are left out ({@code -Dwayfarmap.cullBacks=true}). Off: what tile entities
+     * draw is taken without culling, and parts mods draw one-sided were missing seen from behind (holes in models).
+     */
+    private static final boolean CULL_BACKS = Boolean.getBoolean("wayfarmap.cullBacks");
 
     /** Chunks put off as the regions in memory are older than the store: since when. */
     private final java.util.concurrent.ConcurrentHashMap<Long, Long> staleSince = new java.util.concurrent.ConcurrentHashMap<>();
@@ -371,11 +374,26 @@ public final class FreeView {
         return level;
     }
 
+    /** A chunk not drawn block by block yet, drawn meanwhile as its part of a tile from afar. */
+    private static final class Clip {
+
+        final Tile tile;
+        /** The chunk's corner in the tile, in blocks. */
+        final float x0, z0;
+
+        Clip(Tile tile, float x0, float z0) {
+            this.tile = tile;
+            this.x0 = x0;
+            this.z0 = z0;
+        }
+    }
+
     /** What a frame draws. */
     private static final class Frame {
 
         final List<Near> near = new ArrayList<>();
         final List<Tile> tiles = new ArrayList<>();
+        final List<Clip> clips = new ArrayList<>();
         final List<long[]> plan = new ArrayList<>();
     }
 
@@ -388,6 +406,21 @@ public final class FreeView {
      */
     public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
         int height, int cutY) {
+        draw(dimensionId, p, centerX, centerZ, scale, width, height, cutY, false);
+    }
+
+    /** The last frame's view, for drawing models into the map's depth ({@link #depthAt}). */
+    private IsoProjection depthView;
+    private double depthCenterX, depthCenterZ, depthPerBlock, depthScale;
+
+    /**
+     * As {@link #draw(int, IsoProjection, double, double, double, int, int, int)}; with {@code keepDepth} the map's
+     * depth is left in the depth buffer, so models drawn next (the mobs, the player) hide behind the map exactly as
+     * blocks do, at any angle, zoom and cut. Whoever keeps it clears it after.
+     */
+    public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
+        int height, int cutY, boolean keepDepth) {
+        depthView = null;
         if (!begin(dimensionId)) {
             return;
         }
@@ -426,13 +459,20 @@ public final class FreeView {
         try {
             setUp(mc);
             GL11.glTranslated(width / 2.0, height / 2.0, 0);
-            loadView(p, scale, (height / 2.0 / scale + 256) / Math.max(0.05, p.sinE) + width / 2.0 / scale);
+            double reach = (height / 2.0 / scale + 256) / Math.max(0.05, p.sinE) + width / 2.0 / scale;
+            loadView(p, scale, reach);
+            depthView = p;
+            depthCenterX = centerX;
+            depthCenterZ = centerZ;
+            depthPerBlock = depthPerBlock(reach);
+            depthScale = scale;
             if (shaders) {
                 GL20.glUseProgram(FreeShaders.terrain);
                 GL20.glUniform1i(FreeShaders.tAtlas, 0);
                 GL20.glUniform1i(FreeShaders.tLightmap, 1);
                 GL20.glUniform1f(FreeShaders.tCut, cut == NO_CUT ? 1e6f : cut - 0.002f);
                 GL20.glUniform1f(FreeShaders.tAlphaRef, 0.1f);
+                GL20.glUniform4f(FreeShaders.tBox, -1e9f, -1e9f, 1e9f, 1e9f);
             } else if (cut != NO_CUT) {
                 plane.clear();
                 plane.put(0)
@@ -449,8 +489,7 @@ public final class FreeView {
                 if (near.opaque >= 0 || near.specialOpaque) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
                     if (near.opaque >= 0) {
-                        // Wound as the game draws them: the backs are left out, as the game does (half the work
-                        // for a chunk packed with models).
+                        // Only if asked: the backs left out (half the work for a chunk packed with models).
                         if (CULL_BACKS) {
                             GL11.glEnable(GL11.GL_CULL_FACE);
                         }
@@ -472,6 +511,7 @@ public final class FreeView {
                     GL11.glPopMatrix();
                 }
             }
+            drawClips(f, shaders, false, centerX, centerZ);
             if (cut != NO_CUT && shaders) {
                 lid.draw(f, centerX, centerZ, 0);
                 GL20.glUseProgram(FreeShaders.terrain);
@@ -506,6 +546,7 @@ public final class FreeView {
                     GL11.glPopMatrix();
                 }
             }
+            drawClips(f, shaders, true, centerX, centerZ);
             if (cut != NO_CUT && shaders) {
                 lid.draw(f, centerX, centerZ, 1);
             }
@@ -515,7 +556,9 @@ public final class FreeView {
             }
             // The map is the background: what is drawn over it (the panels, the markers) mustn't hide behind it.
             GL11.glDepthMask(true);
-            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            if (!keepDepth) {
+                GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            }
             GL11.glDisable(GL11.GL_CLIP_PLANE0);
             OpenGlHelper.setActiveTexture(OpenGlHelper.lightmapTexUnit);
             GL11.glMatrixMode(GL11.GL_TEXTURE);
@@ -748,6 +791,40 @@ public final class FreeView {
         benchTotals = pipeline == null ? new long[5] : pipeline.totals();
     }
 
+    /** The chunks not drawn block by block yet: each only its own part of the tile standing in for it. */
+    private void drawClips(Frame f, boolean shaders, boolean translucent, double centerX, double centerZ) {
+        for (Clip clip : f.clips) {
+            int list = translucent ? clip.tile.translucent : clip.tile.opaque;
+            if (list < 0) {
+                continue;
+            }
+            int chunks = FreeLod.tileChunks(clip.tile.level);
+            at(clip.tile.tx * chunks << 4, clip.tile.tz * chunks << 4, centerX, centerZ);
+            if (shaders) {
+                GL20.glUniform4f(FreeShaders.tBox, clip.x0, clip.z0, clip.x0 + 16, clip.z0 + 16);
+            } else {
+                double[][] sides = { { 1, 0, 0, -clip.x0 }, { -1, 0, 0, clip.x0 + 16 }, { 0, 0, 1, -clip.z0 },
+                    { 0, 0, -1, clip.z0 + 16 } };
+                for (int i = 0; i < 4; i++) {
+                    plane.clear();
+                    plane.put(sides[i]);
+                    plane.flip();
+                    GL11.glClipPlane(GL11.GL_CLIP_PLANE1 + i, plane);
+                    GL11.glEnable(GL11.GL_CLIP_PLANE1 + i);
+                }
+            }
+            GL11.glCallList(list);
+            if (shaders) {
+                GL20.glUniform4f(FreeShaders.tBox, -1e9f, -1e9f, 1e9f, 1e9f);
+            } else {
+                for (int i = 0; i < 4; i++) {
+                    GL11.glDisable(GL11.GL_CLIP_PLANE1 + i);
+                }
+            }
+            GL11.glPopMatrix();
+        }
+    }
+
     private void at(int x, int z, double centerX, double centerZ) {
         GL11.glPushMatrix();
         GL11.glTranslated(x - centerX, -IsoProjection.REFERENCE_Y, z - centerZ);
@@ -805,6 +882,7 @@ public final class FreeView {
             }
         }
         chunks.sort((a, b) -> Long.compare(a[2], b[2]));
+        nearInSight2 = chunks.isEmpty() ? 0 : chunks.get(Math.min(chunks.size(), MAX_NEAR) - 1)[2];
         // By little tile (4x4 chunks): block by block if all its chunks in sight are, else from afar.
         Map<Long, List<long[]>> groups = new LinkedHashMap<>();
         for (int i = 0; i < chunks.size(); i++) {
@@ -830,16 +908,23 @@ public final class FreeView {
                     near.lastFrame = frame;
                     f.near.add(near);
                 }
-            } else if (tile != null) {
+            } else if (tile != null && !eligible) {
                 tile.lastFrame = frame;
                 f.tiles.add(tile);
                 pending = true;
-                // The ones ready are in sight too, kept for when the rest are: freed for the budget meanwhile,
-                // a chunk of huge drawings was made again and again and never shown.
+            } else if (tile != null) {
+                // The chunks ready block by block, the others as their own part of the tile meanwhile: never the
+                // whole tile over chunks already drawn (they would turn to cubes and lose their models).
+                tile.lastFrame = frame;
+                pending = true;
+                int span = FreeLod.tileChunks(1);
                 for (long[] c : group.getValue()) {
                     Near near = nears.get(key((int) c[0], (int) c[1]));
                     if (near != null && near.ready) {
                         near.lastFrame = frame;
+                        f.near.add(near);
+                    } else {
+                        f.clips.add(new Clip(tile, ((int) c[0] - tx * span) * 16, ((int) c[1] - tz * span) * 16));
                     }
                 }
             } else {
@@ -1041,6 +1126,9 @@ public final class FreeView {
     /** What may be wanted next: the finer level around the middle (zooming in), the coarser one (zooming out). */
     private void prefetch(View view, int level, Frame f) {
         metaChecks = 0;
+        if (level == 0) {
+            aroundNear(view, f);
+        }
         if (frame % 8 != 0) {
             return;
         }
@@ -1098,6 +1186,41 @@ public final class FreeView {
                                 + view.distance(tx * chunks + chunks / 2, tz * chunks + chunks / 2),
                             false);
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Up close: the chunks the view would show turned to any side, built too (after those in sight), so turning
+     * shows them at once, drawn as they are, not as cubes while they are built.
+     */
+    /** Squared distance in chunks of the farthest chunk in sight drawn block by block, the last frame. */
+    private long nearInSight2;
+
+    private void aroundNear(View view, Frame f) {
+        // Only with room left on the card: else they would be made, freed for the ones in sight, made again...
+        if (nearBytes > NEAR_BYTES * 8 / 10 || nearInSight2 <= 0) {
+            return;
+        }
+        // As far as the farthest chunk in sight: what turning can bring into sight.
+        long r2 = nearInSight2;
+        int r = (int) Math.ceil(Math.sqrt(r2));
+        int count = 0;
+        for (int dz = -r; dz <= r; dz++) {
+            for (int dx = -r; dx <= r; dx++) {
+                if ((long) dx * dx + (long) dz * dz > r2) {
+                    continue;
+                }
+                int x = view.middleX + dx, z = view.middleZ + dz;
+                if (nears.containsKey(key(x, z)) && nears.get(key(x, z)).lastFrame == frame) {
+                    continue;
+                }
+                if (time(x, z) > 0 && store.top(x, z) >= 0) {
+                    if (++count > MAX_NEAR / 2) {
+                        return;
+                    }
+                    wantNear(f, x, z, 6_000_000L + view.distance(x, z));
                 }
             }
         }
@@ -2499,7 +2622,7 @@ public final class FreeView {
      * depth nearer to the viewer the higher, scaled to fit the GUI's depth range (a thousand either way).
      */
     private void loadView(IsoProjection p, double scale, double reach) {
-        double depth = 900.0 / (reach + 256 + 160);
+        double depth = depthPerBlock(reach);
         float s = (float) scale;
         matrix.clear();
         matrix.put(
@@ -2510,6 +2633,32 @@ public final class FreeView {
                 0f, 0f, 0f, 1f });
         matrix.flip();
         GL11.glMultMatrix(matrix);
+    }
+
+    private static double depthPerBlock(double reach) {
+        return 900.0 / (reach + 256 + 160);
+    }
+
+    /** Whether the last frame drew the map, so {@link #depthAt} and {@link #depthPerPixel} hold. */
+    public boolean hasDepth() {
+        return depthView != null;
+    }
+
+    /** The GUI depth the last frame gave a world point (higher is nearer to the viewer). */
+    public double depthAt(double x, double y, double z) {
+        IsoProjection p = depthView;
+        return depthPerBlock * (p.towardX * p.cosE * (x - depthCenterX) + p.sinE * (y - IsoProjection.REFERENCE_Y)
+            + p.towardZ * p.cosE * (z - depthCenterZ));
+    }
+
+    /** GUI depth per GUI pixel of the last frame's scale: what a model drawn in pixels is squeezed by in depth. */
+    public double depthPerPixel() {
+        return depthPerBlock / depthScale;
+    }
+
+    /** The cut of the last frame: blocks from this height up are not drawn ({@link #NO_CUT}: none). */
+    public int cut() {
+        return cut;
     }
 
     // ---------------------------------------------------------------- the mouse

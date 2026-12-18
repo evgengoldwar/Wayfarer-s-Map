@@ -1898,11 +1898,41 @@ public class GuiWorldMap extends ScaledScreen {
         boolean otherDimension = MapManager.INSTANCE.isViewingOtherDimension();
         boolean iso = isoShown();
         boolean live = iso && isoDrawnLive();
-        // Turned off the four views or cut: the mobs' and teammates' models are drawn on the whole map only.
+        // Drawn from the tiles (not live), turned off the four views or cut: the mobs' and teammates' models can't
+        // be hidden behind the map there and are left out.
         boolean free = iso && (isoFree() || isoCut != FreeView.NO_CUT);
+        double px = mc.thePlayer.prevPosX + (mc.thePlayer.posX - mc.thePlayer.prevPosX) * partialTicks;
+        double py = mc.thePlayer.prevPosY + (mc.thePlayer.posY - mc.thePlayer.prevPosY) * partialTicks
+            - mc.thePlayer.yOffset;
+        double pz = mc.thePlayer.prevPosZ + (mc.thePlayer.posZ - mc.thePlayer.prevPosZ) * partialTicks;
+        double[] playerScreen = toScreen(px, py, pz);
+        double playerScreenX = playerScreen[0], playerScreenY = playerScreen[1];
+        boolean playerOnScreen = !otherDimension && playerScreenX >= 0
+            && playerScreenY >= 0
+            && playerScreenX <= width
+            && playerScreenY <= height;
+        // Whether the player was drawn as its 3D model (if not, as the arrow).
+        boolean model = false;
         if (live) {
             // The recorded blocks drawn live: at any angle, cut, and the same at the four views.
-            FreeView.INSTANCE.draw(dimensionId, isoProjection(), centerX, centerZ, scale, width, height, isoCut);
+            FreeView.INSTANCE.draw(dimensionId, isoProjection(), centerX, centerZ, scale, width, height, isoCut, true);
+            if (!otherDimension) {
+                // The mobs in sight and the player as their 3D models, in the map's depth: hidden by the blocks in
+                // front of them the same at any angle, zoom and cut.
+                model = IsoEntityDrawer.draw(
+                    mc,
+                    this::toScreen,
+                    scale,
+                    isoProjection(),
+                    width,
+                    height,
+                    partialTicks,
+                    true,
+                    playerOnScreen && Config.isoPlayerModel && Config.playerMarkerShown,
+                    FreeView.INSTANCE.hasDepth() ? FreeView.INSTANCE : null);
+            }
+            // What is drawn over the map (the panels, the markers) mustn't hide behind it.
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
             if (bench != null) {
                 bench.afterMap();
                 if (bench.done()) {
@@ -1940,24 +1970,16 @@ public class GuiWorldMap extends ScaledScreen {
                 partialTicks,
                 8f,
                 true,
-                iso && !free && !otherDimension && IsoEntityDrawer.drawsPlayers());
+                iso && (live || !free) && !otherDimension && IsoEntityDrawer.drawsPlayers());
             if (!waypointsHidden) {
                 drawWaypoints(mouseX, mouseY);
             }
         }
 
-        double px = mc.thePlayer.prevPosX + (mc.thePlayer.posX - mc.thePlayer.prevPosX) * partialTicks;
-        double py = mc.thePlayer.prevPosY + (mc.thePlayer.posY - mc.thePlayer.prevPosY) * partialTicks
-            - mc.thePlayer.yOffset;
-        double pz = mc.thePlayer.prevPosZ + (mc.thePlayer.posZ - mc.thePlayer.prevPosZ) * partialTicks;
-        double[] playerScreen = toScreen(px, py, pz);
-        double playerScreenX = playerScreen[0], playerScreenY = playerScreen[1];
-        boolean playerOnScreen = !otherDimension && playerScreenX >= 0
-            && playerScreenY >= 0
-            && playerScreenX <= width
-            && playerScreenY <= height;
-        // 3D: the mobs in sight and the player as their 3D models (mobs of the player's own dimension only).
-        boolean model = iso && !free
+        // 3D from the tiles: the mobs in sight and the player as their 3D models (mobs of the player's own dimension
+        // only).
+        model |= iso && !live
+            && !free
             && !otherDimension
             && IsoEntityDrawer.draw(
                 mc,

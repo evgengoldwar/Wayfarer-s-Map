@@ -24,6 +24,7 @@ import org.lwjgl.opengl.GL12;
 
 import WayFarMap.Config;
 import WayFarMap.client.gui.ui.ScaledScreen;
+import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoMap;
 import WayFarMap.client.map.iso.IsoProjection;
 
@@ -96,6 +97,17 @@ public final class IsoEntityDrawer {
      */
     public static boolean draw(Minecraft mc, MapDrawer.Projection screen, double pixelsPerBlock,
         IsoProjection projection, int width, int height, float partialTicks, boolean withMobs, boolean withPlayer) {
+        return draw(mc, screen, pixelsPerBlock, projection, width, height, partialTicks, withMobs, withPlayer, null);
+    }
+
+    /**
+     * As above; with {@code map} (the live 3D map, its depth still in the depth buffer) the models hide behind the
+     * map by that depth: the same at any angle, zoom and cut.
+     */
+    public static boolean draw(Minecraft mc, MapDrawer.Projection screen, double pixelsPerBlock,
+        IsoProjection projection, int width, int height, float partialTicks, boolean withMobs, boolean withPlayer,
+        FreeView map) {
+        int cut = map == null ? FreeView.NO_CUT : map.cut();
         List<Item> items = new ArrayList<>();
         boolean player = withPlayer && !playerFailed;
         if (player) {
@@ -103,7 +115,7 @@ public final class IsoEntityDrawer {
             items.add(item(mc.thePlayer, screen, projection, partialTicks, playerScale));
         }
         if (withMobs) {
-            addPlayers(mc, screen, projection, width, height, partialTicks, pixelsPerBlock, items);
+            addPlayers(mc, screen, projection, width, height, partialTicks, pixelsPerBlock, items, cut);
         }
         if (withMobs && pixelsPerBlock >= MOB_MIN_PIXELS_PER_BLOCK) {
             List<Item> mobs = new ArrayList<>();
@@ -123,7 +135,7 @@ public final class IsoEntityDrawer {
                 if (item.sx < -margin || item.sy < -margin || item.sx > width + margin || item.sy > height + margin) {
                     continue;
                 }
-                if (inSight(mc.theWorld, mob, projection, now)) {
+                if (inSight(mc.theWorld, mob, projection, now, cut)) {
                     mobs.add(item);
                 }
             }
@@ -149,12 +161,41 @@ public final class IsoEntityDrawer {
         float[] tint = MapDrawer.isoLightTint(mc, mc.theWorld.provider.dimensionId);
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         double azimuth = Math.toDegrees(Math.atan2(projection.towardX, projection.towardZ));
+        double elevation = Math.toDegrees(Math.atan2(projection.sinE, projection.cosE));
         GL11.glEnable(GL11.GL_COLOR_MATERIAL);
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         int dimension = mc.theWorld.provider.dimensionId;
         int factor = ScaledScreen.currentFactor();
         try {
             for (Item item : items) {
+                if (map != null) {
+                    // In the map's depth: hidden by the blocks in front of it, as the map hides its own blocks.
+                    boolean drawn = MapModelRenderer.draw(
+                        item.entity,
+                        item.sx,
+                        item.sy,
+                        map.depthAt(item.x, item.y, item.z),
+                        (float) map.depthPerPixel(),
+                        item.scale,
+                        (float) azimuth,
+                        (float) elevation,
+                        partialTicks,
+                        MapModelRenderer.light(mc.theWorld, item.entity, night, tint));
+                    if (item.entity == mc.thePlayer) {
+                        playerFailed |= !drawn;
+                        // Wholly behind the map (in a cave, under a roof): the arrow shows where.
+                        playerDrawn = drawn && (clearLine(
+                            mc.theWorld,
+                            item.x,
+                            item.y + item.entity.height - 0.1,
+                            item.z,
+                            projection,
+                            cut) || clearLine(mc.theWorld, item.x, item.y + 0.2, item.z, projection, cut));
+                    } else if (!drawn) {
+                        BROKEN.add(item.entity.getClass());
+                    }
+                    continue;
+                }
                 // Each model only hides itself (its own back parts): the order above does the rest.
                 GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
                 if (!hideBehindMap(item, projection, pixelsPerBlock, dimension, factor)) {
@@ -172,7 +213,7 @@ public final class IsoEntityDrawer {
                     DEPTH,
                     item.scale,
                     (float) azimuth,
-                    (float) Math.toDegrees(IsoProjection.ELEVATION),
+                    (float) elevation,
                     partialTicks,
                     MapModelRenderer.light(mc.theWorld, item.entity, night, tint));
                 if (item.entity == mc.thePlayer) {
@@ -199,7 +240,7 @@ public final class IsoEntityDrawer {
         // Names over the players, on top of all the models.
         for (Item item : items) {
             if (item.name != null && !BROKEN.contains(item.entity.getClass())) {
-                drawName(mc, item);
+                drawName(mc, item, projection);
             }
         }
         return playerDrawn;
@@ -213,7 +254,7 @@ public final class IsoEntityDrawer {
      * others like mobs, only in sight of the map's viewer and close enough, if players are shown. Both named.
      */
     private static void addPlayers(Minecraft mc, MapDrawer.Projection screen, IsoProjection projection, int width,
-        int height, float partialTicks, double pixelsPerBlock, List<Item> items) {
+        int height, float partialTicks, double pixelsPerBlock, List<Item> items, int cut) {
         long now = mc.theWorld.getTotalWorldTime();
         float margin = (float) (Math.max(pixelsPerBlock, PLAYER_MIN_PIXELS_PER_BLOCK) * 3);
         for (Object o : mc.theWorld.playerEntities) {
@@ -238,7 +279,7 @@ public final class IsoEntityDrawer {
             if (item.sx < -margin || item.sy < -margin || item.sx > width + margin || item.sy > height + margin) {
                 continue;
             }
-            if (!teammate && !inSight(mc.theWorld, other, projection, now)) {
+            if (!teammate && !inSight(mc.theWorld, other, projection, now, cut)) {
                 continue;
             }
             item.name = other.getCommandSenderName();
@@ -253,9 +294,9 @@ public final class IsoEntityDrawer {
     }
 
     /** A player's name over the model's head, small, with a shadow. */
-    private static void drawName(Minecraft mc, Item item) {
+    private static void drawName(Minecraft mc, Item item, IsoProjection projection) {
         // The top of the head on the screen: the model's height turned up by the map's view.
-        double top = item.sy - (item.entity.height + 0.25) * IsoProjection.COS * item.scale;
+        double top = item.sy - (item.entity.height + 0.25) * projection.cosE * item.scale;
         float textScale = 0.75f;
         int width = mc.fontRenderer.getStringWidth(item.name);
         GL11.glPushMatrix();
@@ -275,7 +316,7 @@ public final class IsoEntityDrawer {
         double z = entity.prevPosZ + (entity.posZ - entity.prevPosZ) * partialTicks;
         double[] at = screen.toScreen(x, y, z);
         // Nearer to the viewer: toward it on the ground, and higher.
-        double depth = projection.toward(x, z) * IsoProjection.COS + y * IsoProjection.SIN;
+        double depth = projection.toward(x, z) * projection.cosE + y * projection.sinE;
         Item item = new Item(entity, at[0], at[1], depth, scale);
         item.x = x;
         item.y = y;
@@ -389,13 +430,13 @@ public final class IsoEntityDrawer {
     }
 
     /** Whether the map's viewer sees the mob (checked again every few ticks). */
-    private static boolean inSight(World world, EntityLivingBase mob, IsoProjection projection, long now) {
+    private static boolean inSight(World world, EntityLivingBase mob, IsoProjection projection, long now, int cut) {
         long[] known = SIGHT.get(mob);
         if (known != null && now - known[0] < SIGHT_TICKS && now >= known[0]) {
             return known[1] != 0;
         }
-        boolean seen = clearLine(world, mob.posX, mob.boundingBox.maxY - 0.1, mob.posZ, projection)
-            || clearLine(world, mob.posX, mob.boundingBox.minY + 0.2, mob.posZ, projection);
+        boolean seen = clearLine(world, mob.posX, mob.boundingBox.maxY - 0.1, mob.posZ, projection, cut)
+            || clearLine(world, mob.posX, mob.boundingBox.minY + 0.2, mob.posZ, projection, cut);
         SIGHT.put(mob, new long[] { now, seen ? 1 : 0 });
         return seen;
     }
@@ -404,9 +445,9 @@ public final class IsoEntityDrawer {
      * Whether nothing the map draws as solid is between the point and the viewer: walks the blocks along the line
      * toward the viewer (up at 30 degrees), as a ray from the map's camera would come.
      */
-    private static boolean clearLine(World world, double x, double y, double z, IsoProjection projection) {
-        double dx = projection.towardX * IsoProjection.COS, dy = IsoProjection.SIN;
-        double dz = projection.towardZ * IsoProjection.COS;
+    private static boolean clearLine(World world, double x, double y, double z, IsoProjection projection, int cut) {
+        double dx = projection.towardX * projection.cosE, dy = projection.sinE;
+        double dz = projection.towardZ * projection.cosE;
         int bx = MathHelper.floor_double(x), by = MathHelper.floor_double(y), bz = MathHelper.floor_double(z);
         int stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
         // Distance along the line to the next block border on each axis, and between borders.
@@ -431,7 +472,8 @@ public final class IsoEntityDrawer {
                 bz += stepZ;
                 tz += sz;
             }
-            if (by > 255) {
+            if (by > 255 || by >= cut) {
+                // Above the cut nothing is drawn.
                 return true;
             }
             if (by >= 0 && blocksSight(world.getBlock(bx, by, bz))) {

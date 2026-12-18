@@ -26,6 +26,7 @@ public final class MapModelRenderer {
 
     /** While the map draws the models: the game's own name tags over players are left out (the map names them). */
     private static boolean drawingModels;
+    private static final FloatBuffer MODELVIEW = BufferUtils.createFloatBuffer(16);
 
     /**
      * Leaves out the game's name tag over the players the map draws: the map writes their name itself (a teammate's
@@ -44,14 +45,38 @@ public final class MapModelRenderer {
     /** Draws one model standing with its feet on its screen point; false if its renderer failed. */
     static boolean draw(EntityLivingBase entity, double x, double y, double depth, float scale, float azimuth,
         float elevation, float partialTicks, float[] light) {
+        return draw(entity, x, y, depth, 1f, scale, azimuth, elevation, partialTicks, light);
+    }
+
+    /**
+     * As above, the model's depth squeezed by {@code depthScale}: in the map's own depth units, so the map hides it
+     * where blocks are in front of it.
+     */
+    static boolean draw(EntityLivingBase entity, double x, double y, double depth, float depthScale, float scale,
+        float azimuth, float elevation, float partialTicks, float[] light) {
         RenderManager manager = RenderManager.instance;
         float viewY = manager.playerViewY, viewX = manager.playerViewX;
+        boolean squeezed = false;
         GL11.glPushMatrix();
         try {
             drawingModels = true;
             manager.playerViewY = 180 - azimuth;
             manager.playerViewX = elevation;
             GL11.glTranslated(x, y, depth);
+            if (depthScale != 1f) {
+                // Squeezed in the projection, around the model's feet: the light (worked out before projecting)
+                // stays as it is.
+                MODELVIEW.clear();
+                GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MODELVIEW);
+                float feet = MODELVIEW.get(14);
+                GL11.glMatrixMode(GL11.GL_PROJECTION);
+                GL11.glPushMatrix();
+                GL11.glTranslatef(0f, 0f, feet);
+                GL11.glScalef(1f, 1f, depthScale);
+                GL11.glTranslatef(0f, 0f, -feet);
+                GL11.glMatrixMode(GL11.GL_MODELVIEW);
+                squeezed = true;
+            }
             GL11.glScalef(scale, -scale, scale);
             GL11.glRotatef(elevation, 1f, 0f, 0f);
             GL11.glRotatef(-azimuth, 0f, 1f, 0f);
@@ -75,6 +100,11 @@ public final class MapModelRenderer {
             drawingModels = false;
             manager.playerViewY = viewY;
             manager.playerViewX = viewX;
+            if (squeezed) {
+                GL11.glMatrixMode(GL11.GL_PROJECTION);
+                GL11.glPopMatrix();
+                GL11.glMatrixMode(GL11.GL_MODELVIEW);
+            }
             GL11.glPopMatrix();
         }
     }
