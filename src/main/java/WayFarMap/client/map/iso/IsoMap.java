@@ -1229,6 +1229,21 @@ public final class IsoMap implements BlockStore.Listener {
             Long last = earlyStored.get(key);
             if (last == null || now - last >= EARLY_STORE_MS) {
                 earlyStored.put(key, now);
+                if (ViewLog.on()) {
+                    ViewLog.log(
+                        "MODELS",
+                        cx + " "
+                            + cz
+                            + " pending: made "
+                            + BlockModels.lastMade
+                            + ", shared "
+                            + BlockModels.lastShared
+                            + ", left "
+                            + BlockModels.lastLeft
+                            + " ("
+                            + BlockModels.lastTimes
+                            + ")");
+                }
                 IsoLog.log(
                     "MODELS_PENDING " + cx
                         + ","

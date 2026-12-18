@@ -1,5 +1,7 @@
 package WayFarMap.share;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -8,7 +10,11 @@ import net.minecraft.block.Block;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
@@ -86,7 +92,8 @@ public final class DevStress {
 
         @Override
         public String getCommandUsage(ICommandSender sender) {
-            return "/wfstress list x0 y0 z0 x1 y1 z1 | fill cx cz (sample x y z | littletiles | block name meta)";
+            return "/wfstress list x0 y0 z0 x1 y1 z1 | fill cx cz (sample x y z | littletiles | block name meta)"
+                + " | allblocks cx cz [height] [tileEntityHeight] [filter]";
         }
 
         @Override
@@ -104,6 +111,8 @@ public final class DevStress {
                 list(sender, world, args);
             } else if (args[0].equals("fill") && args.length >= 4) {
                 fill(sender, world, args);
+            } else if (args[0].equals("allblocks") && args.length >= 3) {
+                allBlocks(sender, world, args);
             } else {
                 throw new WrongUsageException(getCommandUsage(sender));
             }
@@ -136,6 +145,222 @@ public final class DevStress {
                 }
             }
             sender.addChatMessage(new ChatComponentText("listed in the log"));
+        }
+
+        /**
+         * Every block of the game (each kind its item lists) as a column of one block from the bottom up, 256 to a
+         * chunk, chunk after chunk eastward from {@code cx cz}, in emptied chunks with an empty ring around. Tile
+         * entities' columns are lower (thousands of machines would be millions of tile entities). The columns are
+         * listed in the log ({@code STRESS allblocks}).
+         */
+        private static void allBlocks(ICommandSender sender, World world, String[] a) {
+            int cx0 = parseInt(sender, a[1]), cz0 = parseInt(sender, a[2]);
+            int height = a.length > 3 ? parseInt(sender, a[3]) : 128;
+            int teHeight = a.length > 4 ? parseInt(sender, a[4]) : 32;
+            String filter = a.length > 5 ? a[5] : null;
+            EntityPlayer player = sender instanceof EntityPlayer ? (EntityPlayer) sender : null;
+            List<Object[]> columns = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            for (Object o : Block.blockRegistry.getKeys()) {
+                names.add((String) o);
+            }
+            java.util.Collections.sort(names);
+            for (String name : names) {
+                if (filter != null && !name.contains(filter)) {
+                    continue;
+                }
+                Block block = (Block) Block.blockRegistry.getObject(name);
+                if (block == null || block == Blocks.air
+                    || block.getMaterial()
+                        .isLiquid()
+                    || block instanceof net.minecraftforge.fluids.IFluidBlock) {
+                    continue;
+                }
+                Item item = Item.getItemFromBlock(block);
+                List<ItemStack> stacks = new ArrayList<>();
+                if (item != null) {
+                    try {
+                        List<ItemStack> sub = new ArrayList<>();
+                        item.getSubItems(item, null, sub);
+                        stacks.addAll(sub);
+                    } catch (Throwable t) {
+                        stacks.clear();
+                    }
+                }
+                if (stacks.isEmpty()) {
+                    columns.add(new Object[] { name, block, null, 0 });
+                    continue;
+                }
+                Set<Integer> metas = new java.util.HashSet<>();
+                for (ItemStack stack : stacks) {
+                    if (stack == null || stack.getItem() != item) {
+                        continue;
+                    }
+                    int meta = item.getMetadata(stack.getItemDamage()) & 15;
+                    boolean te;
+                    try {
+                        te = block.hasTileEntity(meta);
+                    } catch (Throwable t) {
+                        te = false;
+                    }
+                    // A kind per meta, except tile entities (machines differ by what their item keeps).
+                    if (!te && !metas.add(meta)) {
+                        continue;
+                    }
+                    columns.add(new Object[] { name, block, stack, meta });
+                }
+            }
+            long t0 = System.nanoTime();
+            int chunks = (columns.size() + 255) / 256;
+            // A square of chunks (all in sight of a player in the middle), emptied with a ring around.
+            int wide = (int) Math.ceil(Math.sqrt(chunks)), deep = (chunks + wide - 1) / wide;
+            for (int cz = cz0 - 1; cz <= cz0 + deep; cz++) {
+                for (int cx = cx0 - 1; cx <= cx0 + wide; cx++) {
+                    for (int y = 255; y >= 0; y--) {
+                        for (int z = 0; z < 16; z++) {
+                            for (int x = 0; x < 16; x++) {
+                                int wx = (cx << 4) + x, wz = (cz << 4) + z;
+                                if (world.getBlock(wx, y, wz) != Blocks.air) {
+                                    world.removeTileEntity(wx, y, wz);
+                                    world.setBlock(wx, y, wz, Blocks.air, 0, 2);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            int placed = 0, failed = 0, tiles = 0;
+            Set<String> failedNames = new java.util.HashSet<>();
+            for (int i = 0; i < columns.size(); i++) {
+                Object[] c = columns.get(i);
+                int chunk = i / 256, cx = cx0 + chunk % wide, cz = cz0 + chunk / wide;
+                int wx = (cx << 4) + (i & 15), wz = (cz << 4) + (i >> 4 & 15);
+                Block block = (Block) c[1];
+                ItemStack stack = (ItemStack) c[2];
+                int meta = (Integer) c[3];
+                boolean te;
+                try {
+                    te = block.hasTileEntity(meta);
+                } catch (Throwable t) {
+                    te = false;
+                }
+                int top = te ? teHeight : height;
+                boolean ok = true;
+                if (te) {
+                    // A tile entity that fails to be made crashes the server once the world asks for it: left out.
+                    try {
+                        TileEntity made = block.createTileEntity(world, meta);
+                        if (made == null) {
+                            te = false;
+                        }
+                    } catch (Throwable t) {
+                        ok = false;
+                        top = 0;
+                        if (failedNames.add(String.valueOf(c[0]))) {
+                            WayFarMap.LOG.info("STRESS allblocks {} left out: its tile entity fails", c[0], t);
+                        }
+                    }
+                }
+                for (int y = 0; y < top && ok; y++) {
+                    try {
+                        if (stack != null && stack.getItem()
+                            .getClass()
+                            .getName()
+                            .equals("gregtech.common.blocks.ItemMachines")) {
+                            ok = gregTechMachine(world, wx, y, wz, block, stack, player);
+                        } else if (stack != null && player != null && stack.getItem() instanceof ItemBlock) {
+                            ok = ((ItemBlock) stack.getItem())
+                                .placeBlockAt(stack.copy(), player, world, wx, y, wz, 1, 0.5f, 1f, 0.5f, meta);
+                        } else {
+                            ok = world.setBlock(wx, y, wz, block, meta, 2);
+                        }
+                    } catch (Throwable t) {
+                        ok = false;
+                        if (failedNames.add(String.valueOf(c[0]))) {
+                            WayFarMap.LOG.info("STRESS allblocks {} failed at y {}", c[0], y, t);
+                        }
+                    }
+                    if (!ok && failedNames.add(String.valueOf(c[0]))) {
+                        WayFarMap.LOG.info("STRESS allblocks {} not placed at y {}", c[0], y);
+                    }
+                }
+                if (ok) {
+                    placed++;
+                    tiles += te ? 1 : 0;
+                } else {
+                    failed++;
+                }
+                WayFarMap.LOG.info(
+                    "STRESS allblocks {} {} {} {}:{}{} {}",
+                    wx,
+                    wz,
+                    ok ? top : 0,
+                    c[0],
+                    meta,
+                    stack == null ? "" : " (" + stack.getDisplayName() + ")",
+                    te ? "tile entity" : "");
+            }
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            WayFarMap.LOG.info(
+                "STRESS allblocks done: {} columns ({} with tile entities, {} failed) in chunks {}..{} {}..{} in {} ms",
+                placed,
+                tiles,
+                failed,
+                cx0,
+                cx0 + wide - 1,
+                cz0,
+                cz0 + deep - 1,
+                ms);
+            sender.addChatMessage(
+                new ChatComponentText(
+                    placed + " columns ("
+                        + failed
+                        + " failed) in chunks "
+                        + cx0
+                        + ".."
+                        + (cx0 + wide - 1)
+                        + " "
+                        + cz0
+                        + ".."
+                        + (cz0 + deep - 1)));
+        }
+
+        /** A GregTech machine as its item places it (its kind kept in the tile entity), without the item's checks. */
+        private static boolean gregTechMachine(World world, int x, int y, int z, Block block, ItemStack stack,
+            EntityPlayer player) throws ReflectiveOperationException {
+            int damage = stack.getItemDamage();
+            Object[] all = (Object[]) Class.forName("gregtech.api.GregTechAPI")
+                .getField("METATILEENTITIES")
+                .get(null);
+            if (damage <= 0 || damage >= all.length
+                || all[damage] == null
+                || all[damage].getClass()
+                    .getName()
+                    .contains(".debug.")) {
+                // Debug machines: one breaks the game's drawing of the world.
+                return false;
+            }
+            byte meta = (Byte) all[damage].getClass()
+                .getMethod("getTileEntityBaseType")
+                .invoke(all[damage]);
+            world.setBlock(x, y, z, block, meta, 2);
+            TileEntity tile = world.getTileEntity(x, y, z);
+            if (tile == null) {
+                return false;
+            }
+            tile.getClass()
+                .getMethod("setInitialValuesAsNBT", NBTTagCompound.class, short.class)
+                .invoke(tile, stack.getTagCompound(), (short) damage);
+            if (player != null) {
+                // A machine with no owner fails every tick (its team is looked up by the owner's name).
+                tile.getClass()
+                    .getMethod("setOwnerName", String.class)
+                    .invoke(tile, player.getCommandSenderName());
+                tile.getClass()
+                    .getMethod("setOwnerUuid", java.util.UUID.class)
+                    .invoke(tile, player.getUniqueID());
+            }
+            return true;
         }
 
         private static void fill(ICommandSender sender, World world, String[] a) {

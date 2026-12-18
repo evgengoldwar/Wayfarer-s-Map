@@ -2513,7 +2513,9 @@ public final class FreeView {
                         continue;
                     }
                     FreeColumns c = pipeline.columns.get(key(cx, cz));
-                    if (c == null) {
+                    if (c == null || c.time != time) {
+                        // Not made yet, or made from an older copy of the chunk: a tile of it would show blocks that
+                        // are no longer there (and be kept as if up to date).
                         askColumns(cx, cz);
                         complete = false;
                     }

@@ -155,7 +155,9 @@ public final class ViewLog {
                     + "or attributes on the stacks (undone; else other chunks are moved). LOD_COLOR = the color a "
                     + "block has from afar and where it came from (model = from its recorded model, icon = its "
                     + "texture, guess = gray: a block that may look like stone from afar). GL_ERROR = an OpenGL "
-                    + "error after drawing the map.");
+                    + "error after drawing the map. MODELS = a chunk stored before all its models are made (the "
+                    + "rest drawn as cubes meanwhile). LOD_FULL = no room for more model colors from afar: the "
+                    + "nearest ones are used.");
             return true;
         } catch (IOException | RuntimeException e) {
             WayFarMap.LOG.warn("3D view log could not be started", e);

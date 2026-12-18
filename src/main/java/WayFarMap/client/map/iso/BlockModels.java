@@ -1785,6 +1785,25 @@ final class BlockModels {
         return result == Integer.MIN_VALUE ? 0 : result;
     }
 
+    private static int nearestLodId(int top, int side) {
+        int[][] colors = lodColors;
+        int best = 0;
+        long bestDistance = Long.MAX_VALUE;
+        for (int id = 1; id < colors.length; id++) {
+            long distance = distance(colors[id][0], top) + distance(colors[id][1], side);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = id;
+            }
+        }
+        return best;
+    }
+
+    private static long distance(int a, int b) {
+        long r = (a >> 16 & 255) - (b >> 16 & 255), g = (a >> 8 & 255) - (b >> 8 & 255), bl = (a & 255) - (b & 255);
+        return r * r + g * g + bl * bl;
+    }
+
     private static int lodId(int top, int side) {
         long pair = (long) (FreeBlocks.to565(top) & 0xFFFF) << 16 | (FreeBlocks.to565(side) & 0xFFFF);
         Integer known = LOD_IDS.get(pair);
@@ -1798,7 +1817,12 @@ final class BlockModels {
             }
             int id = lodColors.length;
             if (id > MAX_LOD_IDS) {
-                return 0;
+                // No room for more (lit models give many colors): the nearest kept, not the block's icon (a
+                // machine's model then turned into its gray hull from afar, like stone).
+                id = nearestLodId(top, side);
+                LOD_IDS.put(pair, id);
+                ViewLog.once("lodFull", "LOD_FULL", "colors from afar full (" + MAX_LOD_IDS + "): nearest ones used");
+                return id;
             }
             int[][] grown = Arrays.copyOf(lodColors, id + 1);
             grown[id] = new int[] { top, side };
