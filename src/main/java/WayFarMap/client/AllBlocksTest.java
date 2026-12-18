@@ -46,8 +46,9 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
 /**
  * Dev-only test for a full modpack ({@code -Dwayfarmap.allBlocksTest=true}): makes a flat creative world, places every
  * block item of every mod (each sub-type as a pair, so connected textures, pipes and fences join), a pool of every fluid,
- * then photographs the same regions in game and on the 3D map ({@code screenshots/ab-*.png}), writes
- * {@code allblocks-layout.tsv} (what stands where) and quits. Far from the grid stands a lighting scene of large plain
+ * then photographs the same regions in game and on the 3D map and quits. Everything it makes goes into one folder,
+ * {@code wayfarmap-test} in the game directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what
+ * stands where, its log, the camera bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip}. Far from the grid stands a lighting scene of large plain
  * forms of one light block (steps, overhangs, diagonal walls, a pyramid, an arch, a room, corners, a cylinder, a
  * sphere, a ramp, glass), photographed on its own by day, by night and cut open; {@code -Dwayfarmap.allBlocksTest.lightOnly=true} builds and photographs only that. The ground round both
  * is cleared of what the world's generation put there. Nothing grows: random block
@@ -57,6 +58,15 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
 public final class AllBlocksTest {
 
     public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.allBlocksTest");
+
+    /** The one folder that holds every result of a run. */
+    static File out() {
+        File dir = new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap-test");
+        dir.mkdirs();
+        return dir;
+    }
+
+    private long startedAt;
 
     public static final boolean LIGHT_ONLY = Boolean.getBoolean("wayfarmap.allBlocksTest.lightOnly");
 
@@ -248,7 +258,15 @@ public final class AllBlocksTest {
                         menuTicks++;
                     }
                     if (menuTicks > 100) {
-                        log = new PrintWriter(new FileWriter(new File(mc.mcDataDir, "allblocks.log")));
+                        // A finished run's results make way for a new run; a stopped one's stay, to go on from.
+                        File outDir = new File(mc.mcDataDir, "wayfarmap-test");
+                        if (new File(outDir, "DONE").isFile()) {
+                            org.apache.commons.io.FileUtils.deleteQuietly(outDir);
+                            org.apache.commons.io.FileUtils
+                                .deleteQuietly(new File(mc.mcDataDir, "wayfarmap-test.zip"));
+                        }
+                        startedAt = System.currentTimeMillis();
+                        log = new PrintWriter(new FileWriter(new File(out(), "allblocks.log"), true));
                         Config.record3d = true;
                         Config.isoWholeChunks = true;
                         Config.logView3d = true;
@@ -347,6 +365,7 @@ public final class AllBlocksTest {
                     if (ticks > 20) {
                         log("DONE");
                         log.close();
+                        collect(mc);
                         mc.shutdown();
                     }
                     break;
@@ -363,7 +382,7 @@ public final class AllBlocksTest {
 
     /** Whether a picture was taken by an earlier run that stopped: the next run goes on from where it stopped. */
     private boolean done(String kind, Shot s) {
-        File f = new File(new File(Minecraft.getMinecraft().mcDataDir, "screenshots"),
+        File f = new File(new File(out(), "screenshots"),
             String.format("ab-%03d-%s-%s.png", shotIndex + 1, kind, s.name));
         return f.isFile();
     }
@@ -438,7 +457,7 @@ public final class AllBlocksTest {
             if (state == State.INGAME && snapPending && mc.currentScreen == null) {
                 Shot s = shots.get(shotIndex);
                 ScreenShotHelper.saveScreenshot(
-                    mc.mcDataDir,
+                    out(),
                     String.format("ab-%03d-game-%s.png", shotIndex + 1, s.name),
                     mc.displayWidth,
                     mc.displayHeight,
@@ -458,7 +477,7 @@ public final class AllBlocksTest {
             if (snapPending) {
                 Shot s = shots.get(shotIndex);
                 ScreenShotHelper.saveScreenshot(
-                    mc.mcDataDir,
+                    out(),
                     String.format("ab-%03d-map-%s.png", shotIndex + 1, s.name),
                     mc.displayWidth,
                     mc.displayHeight,
@@ -521,7 +540,7 @@ public final class AllBlocksTest {
             Class<?> camClass = Class.forName("WayFarMap.client.gui.IsoBench$Camera");
             java.lang.reflect.Constructor<?> c = benchClass.getDeclaredConstructor(camClass, File.class);
             c.setAccessible(true);
-            field("bench").set(map, c.newInstance(camera, Minecraft.getMinecraft().mcDataDir));
+            field("bench").set(map, c.newInstance(camera, out()));
             log("bench started");
             state = State.BENCH;
         } catch (Throwable t) {
@@ -579,11 +598,50 @@ public final class AllBlocksTest {
         }
         if (name != null) {
             ScreenShotHelper.saveScreenshot(
-                mc.mcDataDir,
+                out(),
                 "ab-motion-" + name + ".png",
                 mc.displayWidth,
                 mc.displayHeight,
                 mc.getFramebuffer());
+        }
+    }
+
+    /** Copies the logs written elsewhere during the run into the results folder, marks it done and zips it. */
+    private void collect(Minecraft mc) {
+        File dir = out();
+        File logs = new File(dir, "logs");
+        try {
+            File[] view = new File(mc.mcDataDir, "wayfarmap/logs").listFiles();
+            for (File f : view == null ? new File[0] : view) {
+                if (f.isFile() && f.lastModified() >= startedAt) {
+                    org.apache.commons.io.FileUtils.copyFileToDirectory(f, logs);
+                }
+            }
+            for (String name : new String[] { "logs/fml-client-latest.log", "logs/latest.log",
+                "ForgeModLoader-client-0.log" }) {
+                File f = new File(mc.mcDataDir, name);
+                if (f.isFile()) {
+                    org.apache.commons.io.FileUtils.copyFileToDirectory(f, logs);
+                }
+            }
+            org.apache.commons.io.FileUtils.write(new File(dir, "DONE"), "finished " + new java.util.Date() + "\n");
+            zip(dir, new File(mc.mcDataDir, "wayfarmap-test.zip"));
+            System.out.println("[wayfarmap allblocks] results in " + dir + " and wayfarmap-test.zip");
+        } catch (Throwable t) {
+            System.out.println("[wayfarmap allblocks] collecting results failed: " + t);
+        }
+    }
+
+    private static void zip(File dir, File to) throws java.io.IOException {
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(to))) {
+            for (File f : org.apache.commons.io.FileUtils.listFiles(dir, null, true)) {
+                String name = dir.getName() + "/" + dir.toURI()
+                    .relativize(f.toURI())
+                    .getPath();
+                z.putNextEntry(new java.util.zip.ZipEntry(name));
+                org.apache.commons.io.FileUtils.copyFile(f, z);
+                z.closeEntry();
+            }
         }
     }
 
@@ -658,7 +716,7 @@ public final class AllBlocksTest {
                 w.setWorldTime(6000);
                 stopRandomTicks();
                 entries = LIGHT_ONLY ? new ArrayList<>() : collect();
-                layout = new PrintWriter(new FileWriter(new File(Minecraft.getMinecraft().mcDataDir,
+                layout = new PrintWriter(new FileWriter(new File(out(),
                     "allblocks-layout.tsv")));
                 layout.println("x\tz\tmod\tname");
                 System.out.println("[wayfarmap allblocks] entries: " + entries.size());
