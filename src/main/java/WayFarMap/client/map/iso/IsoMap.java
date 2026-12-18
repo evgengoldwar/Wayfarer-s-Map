@@ -1165,7 +1165,7 @@ public final class IsoMap implements BlockStore.Listener {
             if (modelsToMake) {
                 // Its models are made a few at a time: pictures once they are all there (the copy changes until).
                 blocks.picturesMissing = true;
-            } else if (blocks != null && palette != null) {
+            } else if (blocks != null && palette != null && Config.isoPictures) {
                 // Read back later but for a chunk let go now (one of /wf chunkload is kept until stored).
                 // Only the chunks the map has hide blocks: one loaded but never put on it is empty for the tiles.
                 BlockStore store = dimension.store;
