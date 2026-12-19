@@ -27,8 +27,8 @@ import net.minecraft.world.WorldType;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.event.terraingen.SaplingGrowTreeEvent;
+import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 
 import WayFarMap.Config;
@@ -56,7 +56,8 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip}. Far from the grid stands a lighting
  * scene of one light material: a few plain forms and buildings of ArchitectureCraft's shapes ({@link #buildScene}),
  * photographed on its own by day, by night and cut open; {@code lightOnly=true} in the custom run ({@link #CUSTOM})
- * builds and photographs only that and the natural patch, no grid. What mods' generation put there is cleared. Nothing grows: random block
+ * builds and photographs only that and the natural patch, no grid. What mods' generation put there is cleared. Nothing
+ * grows: random block
  * ticks are off and trees may not grow, so saplings stay saplings. The in-game camera looks along the map's own view
  * (heading, tilt, the same middle and about the same width of world), narrow, so both pictures line up.
  */
@@ -96,7 +97,8 @@ public final class AllBlocksTest {
                 CUSTOM.getProperty("only")
                     .trim(),
                 java.util.regex.Pattern.CASE_INSENSITIVE);
-    static final boolean SCENE = LIGHT_ONLY || Boolean.parseBoolean(CUSTOM.getProperty("scene", String.valueOf(ONLY == null)));
+    static final boolean SCENE = LIGHT_ONLY
+        || Boolean.parseBoolean(CUSTOM.getProperty("scene", String.valueOf(ONLY == null)));
     static final boolean NATURE_ON = LIGHT_ONLY
         || Boolean.parseBoolean(CUSTOM.getProperty("nature", String.valueOf(ONLY == null)));
 
@@ -134,7 +136,16 @@ public final class AllBlocksTest {
     }
 
     private enum State {
-        MENU, WAIT_WORLD, WAIT_BUILT, SETTLE, INGAME, OPEN_MAP, SHOTS, BENCH, MOTION, DONE
+        MENU,
+        WAIT_WORLD,
+        WAIT_BUILT,
+        SETTLE,
+        INGAME,
+        OPEN_MAP,
+        SHOTS,
+        BENCH,
+        MOTION,
+        DONE
     }
 
     private State state = State.MENU;
@@ -220,7 +231,9 @@ public final class AllBlocksTest {
         log("planned " + shots.size() + " shots" + (ONLY != null ? " (only " + ONLY.pattern() + ")" : ""));
     }
 
-    /** The natural patch's shots: the whole island, then the cave, the ledge, the waterfall, the lake, the snowy top. */
+    /**
+     * The natural patch's shots: the whole island, then the cave, the ledge, the waterfall, the lake, the snowy top.
+     */
     private void planNature() {
         double cx = NX + NATURE / 2.0, cz = NZ + NATURE / 2.0;
         shots.add(new Shot("nature-overview-yaw45", cx, cz, 45, 5));
@@ -235,8 +248,9 @@ public final class AllBlocksTest {
         shots.add(new Shot("nature-hill-yaw225", NX + 30, NZ + 30, 225, 10));
         shots.add(new Shot("nature-cave-cut69-yaw45", NX + 38, NZ + 38, 45, 12).cut(G + 6));
         shots.add(new Shot("nature-overview-night", cx, cz, 45, 5).night());
-        shots.add(new Shot("nature-cave-cut69-night", NX + 38, NZ + 38, 45, 12).cut(G + 6)
-            .night());
+        shots.add(
+            new Shot("nature-cave-cut69-night", NX + 38, NZ + 38, 45, 12).cut(G + 6)
+                .night());
     }
 
     /**
@@ -253,8 +267,9 @@ public final class AllBlocksTest {
         shots.add(new Shot("light-room-cut70-yaw45", LX + 53, LZ - 38, 45, 12).cut(70));
         // By night, together, so the time of day changes once.
         shots.add(new Shot("light-overview-night", ox, oz, 45, 4).night());
-        shots.add(new Shot("light-room-cut70-night", LX + 53, LZ - 38, 45, 12).cut(70)
-            .night());
+        shots.add(
+            new Shot("light-room-cut70-night", LX + 53, LZ - 38, 45, 12).cut(70)
+                .night());
     }
 
     private void planGrid() {
@@ -307,9 +322,10 @@ public final class AllBlocksTest {
             return;
         }
         nightNow = night;
-        serverTasks.add(() -> MinecraftServer.getServer()
-            .worldServerForDimension(0)
-            .setWorldTime(night ? 18000 : 6000));
+        serverTasks.add(
+            () -> MinecraftServer.getServer()
+                .worldServerForDimension(0)
+                .setWorldTime(night ? 18000 : 6000));
     }
 
     /** Whether the client's world has heard it is night (the time {@link #setNight} sets: 18000, or 6000 by day). */
@@ -325,7 +341,8 @@ public final class AllBlocksTest {
      */
     @SubscribeEvent
     public void entityJoin(net.minecraftforge.event.entity.EntityJoinWorldEvent event) {
-        if (buildRequested && !event.world.isRemote && event.world.provider.dimensionId == 0
+        if (buildRequested && !event.world.isRemote
+            && event.world.provider.dimensionId == 0
             && !(event.entity instanceof net.minecraft.entity.player.EntityPlayer)
             && event.entity.posX < FROZEN_X) {
             event.setCanceled(true);
@@ -356,8 +373,7 @@ public final class AllBlocksTest {
                         File outDir = new File(mc.mcDataDir, "wayfarmap-test");
                         if (new File(outDir, "DONE").isFile()) {
                             org.apache.commons.io.FileUtils.deleteQuietly(outDir);
-                            org.apache.commons.io.FileUtils
-                                .deleteQuietly(new File(mc.mcDataDir, "wayfarmap-test.zip"));
+                            org.apache.commons.io.FileUtils.deleteQuietly(new File(mc.mcDataDir, "wayfarmap-test.zip"));
                         }
                         startedAt = System.currentTimeMillis();
                         log = new PrintWriter(new FileWriter(new File(out(), "allblocks.log"), true));
@@ -382,14 +398,19 @@ public final class AllBlocksTest {
                         // and the notice of it over every picture of the map).
                         org.apache.commons.io.FileUtils
                             .deleteQuietly(new File(mc.mcDataDir, "journeymap/data/sp/wfall"));
-                        WorldSettings ws = new WorldSettings(1234L, WorldSettings.GameType.CREATIVE, false, false,
+                        WorldSettings ws = new WorldSettings(
+                            1234L,
+                            WorldSettings.GameType.CREATIVE,
+                            false,
+                            false,
                             WorldType.FLAT);
                         ws.enableCommands();
                         // A void world: no terrain, trees, ores or mobs to make or clear; the server lays a floor of
                         // grass only under what it builds (clearChunk).
                         ws.func_82750_a("2;0;1;");
-                        log("launching world from " + mc.currentScreen.getClass()
-                            .getName());
+                        log(
+                            "launching world from " + mc.currentScreen.getClass()
+                                .getName());
                         mc.launchIntegratedServer("wfall", "wfall", ws);
                         state = State.WAIT_WORLD;
                         ticks = 0;
@@ -494,7 +515,8 @@ public final class AllBlocksTest {
 
     /** Whether a picture was taken by an earlier run that stopped: the next run goes on from where it stopped. */
     private boolean done(String kind, Shot s) {
-        File f = new File(new File(out(), "screenshots"),
+        File f = new File(
+            new File(out(), "screenshots"),
             String.format("ab-%03d-%s-%s.png", shotIndex + 1, kind, s.name));
         return f.isFile();
     }
@@ -531,7 +553,8 @@ public final class AllBlocksTest {
         boolean timeChanges = s.night != nightNow;
         setNight(s.night);
         // Three waits: going to another place (the grid, the scene, the natural patch), the client has to get and draw
-        // all its chunks, 15 s; in the same place but farther than FAR_MOVE (along the grid, say), some chunks come into
+        // all its chunks, 15 s; in the same place but farther than FAR_MOVE (along the grid, say), some chunks come
+        // into
         // view to be drawn, 8 s; close by every chunk is drawn already, 2 s for the move and the new view. A new time
         // of day reaches the client within a second: 2 s more.
         boolean newArea = !s.area()
@@ -543,7 +566,8 @@ public final class AllBlocksTest {
         lastShotX = s.x;
         lastShotZ = s.z;
         mc.gameSettings.viewBobbing = false;
-        // World blocks the map's screen holds from top to bottom, across the view (the map is a true orthographic view).
+        // World blocks the map's screen holds from top to bottom, across the view (the map is a true orthographic
+        // view).
         double high = mc.displayHeight / (double) ScaledScreen.factor(mc) / s.scale;
         double fov = Math.max(12, Math.toDegrees(2 * Math.atan(high / 2 / 110)));
         double d = high / 2 / Math.tan(Math.toRadians(fov / 2));
@@ -686,9 +710,10 @@ public final class AllBlocksTest {
 
     /** The shots the check liked least, worst first, to the log. */
     private void logWorstChecks() {
-        checks.sort((a, b) -> Long.compare(
-            badPerMille((Integer) b[1], (Integer) b[2], (Integer) b[3]),
-            badPerMille((Integer) a[1], (Integer) a[2], (Integer) a[3])));
+        checks.sort(
+            (a, b) -> Long.compare(
+                badPerMille((Integer) b[1], (Integer) b[2], (Integer) b[3]),
+                badPerMille((Integer) a[1], (Integer) a[2], (Integer) a[3])));
         int phantoms = 0, holes = 0;
         for (Object[] c : checks) {
             phantoms += (Integer) c[2];
@@ -697,8 +722,14 @@ public final class AllBlocksTest {
         log("CHECK " + checks.size() + " shots: " + phantoms + " phantoms, " + holes + " holes in all; worst:");
         for (int i = 0; i < Math.min(10, checks.size()); i++) {
             Object[] c = checks.get(i);
-            log(String.format("  %s: %d phantoms, %d holes of %d points (%d per 1000)", c[0], c[2], c[3], c[1],
-                badPerMille((Integer) c[1], (Integer) c[2], (Integer) c[3])));
+            log(
+                String.format(
+                    "  %s: %d phantoms, %d holes of %d points (%d per 1000)",
+                    c[0],
+                    c[2],
+                    c[3],
+                    c[1],
+                    badPerMille((Integer) c[1], (Integer) c[2], (Integer) c[3])));
         }
     }
 
@@ -846,9 +877,10 @@ public final class AllBlocksTest {
     private static void zip(File dir, File to) throws java.io.IOException {
         try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(to))) {
             for (File f : org.apache.commons.io.FileUtils.listFiles(dir, null, true)) {
-                String name = dir.getName() + "/" + dir.toURI()
-                    .relativize(f.toURI())
-                    .getPath();
+                String name = dir.getName() + "/"
+                    + dir.toURI()
+                        .relativize(f.toURI())
+                        .getPath();
                 z.putNextEntry(new java.util.zip.ZipEntry(name));
                 org.apache.commons.io.FileUtils.copyFile(f, z);
                 z.closeEntry();
@@ -900,7 +932,8 @@ public final class AllBlocksTest {
         }
 
         String kindName() {
-            return kind == FLUID ? "fluid" : kind == PATCH ? "patch" : kind == TURNS ? "turns " + variants.length : "pair";
+            return kind == FLUID ? "fluid"
+                : kind == PATCH ? "patch" : kind == TURNS ? "turns " + variants.length : "pair";
         }
     }
 
@@ -963,8 +996,7 @@ public final class AllBlocksTest {
                 stopRandomTicks();
                 w.loadedTileEntityList = new TickedTiles(w.loadedTileEntityList);
                 entries = LIGHT_ONLY ? new ArrayList<>() : collect();
-                layout = new PrintWriter(new FileWriter(new File(out(),
-                    "allblocks-layout.tsv")));
+                layout = new PrintWriter(new FileWriter(new File(out(), "allblocks-layout.tsv")));
                 layout.println("x\tz\tmod\tname\tnote");
                 System.out.println("[wayfarmap allblocks] entries: " + entries.size());
             }
@@ -1146,12 +1178,24 @@ public final class AllBlocksTest {
 
                 /** The list changed since the last one ticked: that one changed it. */
                 private void check() {
-                    if (size != size() && last != null && told.add(last.getClass().getName())) {
-                        System.out.println("[wayfarmap allblocks] " + last.getClass().getName() + " at "
-                            + ((net.minecraft.tileentity.TileEntity) last).xCoord + " "
-                            + ((net.minecraft.tileentity.TileEntity) last).yCoord + " "
-                            + ((net.minecraft.tileentity.TileEntity) last).zCoord
-                            + " changed the ticking tile entities while ticking (" + size + " -> " + size() + ")");
+                    if (size != size() && last != null
+                        && told.add(
+                            last.getClass()
+                                .getName())) {
+                        System.out.println(
+                            "[wayfarmap allblocks] " + last.getClass()
+                                .getName()
+                                + " at "
+                                + ((net.minecraft.tileentity.TileEntity) last).xCoord
+                                + " "
+                                + ((net.minecraft.tileentity.TileEntity) last).yCoord
+                                + " "
+                                + ((net.minecraft.tileentity.TileEntity) last).zCoord
+                                + " changed the ticking tile entities while ticking ("
+                                + size
+                                + " -> "
+                                + size()
+                                + ")");
                     }
                     size = size();
                 }
@@ -1235,7 +1279,9 @@ public final class AllBlocksTest {
         fill(w, px - 2, G - 1, pz - 2, px + 2, G + 4, pz + 2, Blocks.air, 0);
         for (Object o : new ArrayList<Object>(w.loadedEntityList)) {
             net.minecraft.entity.Entity en = (net.minecraft.entity.Entity) o;
-            if (!(en instanceof EntityPlayerMP) && en.posX > PX - 16 && en.posX < px + 16 && Math.abs(en.posZ - pz) < 16) {
+            if (!(en instanceof EntityPlayerMP) && en.posX > PX - 16
+                && en.posX < px + 16
+                && Math.abs(en.posZ - pz) < 16) {
                 en.setDead();
             }
         }
@@ -1243,8 +1289,17 @@ public final class AllBlocksTest {
         for (Entry e : entries) {
             kinds[e.kind]++;
         }
-        System.out.println("[wayfarmap allblocks] tried " + entries.size() + ": " + kinds[PAIR] + " pairs, "
-            + kinds[PATCH] + " patches, " + kinds[TURNS] + " turned rows, " + kinds[FLUID] + " fluids");
+        System.out.println(
+            "[wayfarmap allblocks] tried " + entries.size()
+                + ": "
+                + kinds[PAIR]
+                + " pairs, "
+                + kinds[PATCH]
+                + " patches, "
+                + kinds[TURNS]
+                + " turned rows, "
+                + kinds[FLUID]
+                + " fluids");
         return true;
     }
 
@@ -1344,8 +1399,8 @@ public final class AllBlocksTest {
             gridMaxX = Math.max(gridMaxX, e.x + e.w - 1);
             gridMaxZ = Math.max(gridMaxZ, e.z + e.d - 1);
         }
-        System.out.println("[wayfarmap allblocks] grid laid out over " + OX + ".." + gridMaxX + " x " + OZ + ".."
-            + gridMaxZ);
+        System.out
+            .println("[wayfarmap allblocks] grid laid out over " + OX + ".." + gridMaxX + " x " + OZ + ".." + gridMaxZ);
     }
 
     /** Where the blocks that draw far start, south of the grid. */
@@ -1414,15 +1469,16 @@ public final class AllBlocksTest {
                 if (prefix.length() < 40) {
                     facingTags((net.minecraft.nbt.NBTTagCompound) v, prefix + key + ".", s);
                 }
-            } else if ((v instanceof net.minecraft.nbt.NBTBase.NBTPrimitive
-                || v instanceof net.minecraft.nbt.NBTTagString) && FACING_TAG.matcher(key)
-                    .find()) {
-                s.append('|')
-                    .append(prefix)
-                    .append(key)
-                    .append('=')
-                    .append(v);
-            }
+            } else
+                if ((v instanceof net.minecraft.nbt.NBTBase.NBTPrimitive || v instanceof net.minecraft.nbt.NBTTagString)
+                    && FACING_TAG.matcher(key)
+                        .find()) {
+                            s.append('|')
+                                .append(prefix)
+                                .append(key)
+                                .append('=')
+                                .append(v);
+                        }
         }
     }
 
@@ -1433,7 +1489,8 @@ public final class AllBlocksTest {
     static final int FAR_STEP = 16, FAR_GAP = 24;
 
     /**
-     * Whether a tile entity at the grid spot (w x d blocks, and what they put above) draws more than two blocks past its
+     * Whether a tile entity at the grid spot (w x d blocks, and what they put above) draws more than two blocks past
+     * its
      * own block, or everywhere: a sphere, a beam, a hologram that would cover the blocks round it.
      */
     private static boolean drawsFar(WorldServer w, int x, int z, int wide, int deep) {
@@ -1516,7 +1573,8 @@ public final class AllBlocksTest {
 
     /**
      * No block gets random ticks from here on: saplings don't grow, crops don't ripen, grass and leaves stay as they
-     * are, ice doesn't melt. A chunk section counts its blocks that want them as they are placed, so this is done before
+     * are, ice doesn't melt. A chunk section counts its blocks that want them as they are placed, so this is done
+     * before
      * anything is placed.
      */
     private static void stopRandomTicks() {
@@ -1578,8 +1636,8 @@ public final class AllBlocksTest {
                     }
                 }
             }
-            System.out.println("[wayfarmap allblocks] loading " + toLoad.size() + ", clearing " + toClear.size()
-                + " chunks");
+            System.out
+                .println("[wayfarmap allblocks] loading " + toLoad.size() + ", clearing " + toClear.size() + " chunks");
         }
         long end = System.nanoTime() + 40_000_000L;
         while (!toLoad.isEmpty() && System.nanoTime() < end) {
@@ -1678,7 +1736,8 @@ public final class AllBlocksTest {
             }
             return copy.tryPlaceItemIntoWorld(fake, w, x, y - 1, z, 1, 0.5F, 1F, 0.5F);
         } catch (Throwable t) {
-            System.out.println("[wayfarmap allblocks] using " + stack + " at " + x + " " + y + " " + z + " failed: " + t);
+            System.out
+                .println("[wayfarmap allblocks] using " + stack + " at " + x + " " + y + " " + z + " failed: " + t);
             return false;
         }
     }
@@ -1696,8 +1755,10 @@ public final class AllBlocksTest {
                     .equals(shapeName)) {
                     ItemStack st = new ItemStack(it);
                     net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
-                    tag.setInteger("Shape", c.getField("id")
-                        .getInt(v));
+                    tag.setInteger(
+                        "Shape",
+                        c.getField("id")
+                            .getInt(v));
                     tag.setString("BaseName", base);
                     tag.setInteger("BaseData", baseMeta);
                     st.setTagCompound(tag);
@@ -1768,7 +1829,8 @@ public final class AllBlocksTest {
      * The lighting scene round {@link #LX}, {@link #LZ}, all of one light material (white concrete, and
      * ArchitectureCraft shapes of it), so that light and shade alone show. Three plain forms stay: a tower under a wide
      * overhang, a closed room lit inside, a corridor half roofed with glass. The rest is built of ArchitectureCraft's
-     * shapes: a Doric temple (stepped base, columns, architrave, a frieze of triglyphs, a tiled gable roof), a keep with
+     * shapes: a Doric temple (stepped base, columns, architrave, a frieze of triglyphs, a tiled gable roof), a keep
+     * with
      * domed round towers, an arched gate and arched windows, a two-tiered arcaded aqueduct with a balustrade, a hall
      * with rounded corners, window frames and a hipped roof, a spiral stair round a column, a domed pavilion on
      * columns, and every shape the mod has, in rows.
@@ -1815,8 +1877,17 @@ public final class AllBlocksTest {
         spiral(w, fake, x - 30, y0, z + 20);
         pavilion(w, fake, x - 8, y0, z + 20);
         catalogue(w, fake, x + 6, y0, z + 10);
-        System.out.println("[wayfarmap allblocks] scene built at " + LX + " " + LZ + ": " + acPlaced
-            + " shapes of " + (acMaterial == null ? "nothing" : acMaterial[0]) + ", " + acFailed + " not placed");
+        System.out.println(
+            "[wayfarmap allblocks] scene built at " + LX
+                + " "
+                + LZ
+                + ": "
+                + acPlaced
+                + " shapes of "
+                + (acMaterial == null ? "nothing" : acMaterial[0])
+                + ", "
+                + acFailed
+                + " not placed");
     }
 
     private Block sceneBlock;
@@ -1887,7 +1958,8 @@ public final class AllBlocksTest {
     }
 
     /**
-     * The turn of a shape whose front faces (dx, dz): at turn 0 the mod's facing shapes (roof tiles, stairs, architrave)
+     * The turn of a shape whose front faces (dx, dz): at turn 0 the mod's facing shapes (roof tiles, stairs,
+     * architrave)
      * face north, and each turn brings them round clockwise seen from above: east, south, west. Seen in the test:
      * guessing south turned every roof tile outward (the temple's roof came out as a row of ridges), guessing west
      * after north turned the hall's east and west slopes inward.
@@ -2092,7 +2164,9 @@ public final class AllBlocksTest {
         }
     }
 
-    /** A spiral stair of 16 steps round a column 16 high with a ball on top: stairs along the sides, slabs at corners. */
+    /**
+     * A spiral stair of 16 steps round a column 16 high with a ball on top: stairs along the sides, slabs at corners.
+     */
     private void spiral(WorldServer w, FakePlayer fake, int cx, int y0, int cz) {
         int h = 16;
         for (int y = y0; y < y0 + h; y++) {
@@ -2126,7 +2200,13 @@ public final class AllBlocksTest {
                     continue;
                 }
                 boolean corner = sx != 0 && sz != 0;
-                column(w, fake, cx + 3 * sx, y0 + 1, cz + 3 * sz, corner ? "CorinthianCapital" : "IonicCapital",
+                column(
+                    w,
+                    fake,
+                    cx + 3 * sx,
+                    y0 + 1,
+                    cz + 3 * sz,
+                    corner ? "CorinthianCapital" : "IonicCapital",
                     corner ? cornerTurn(sx, sz) : face(sx, sz));
             }
         }
@@ -2183,7 +2263,9 @@ public final class AllBlocksTest {
         return (h & 0xffffff) / (double) 0x1000000;
     }
 
-    /** Ground height of the patch at u, v (0 to {@link #NATURE} - 1): gentle waves, a hill to the north-west, a lake. */
+    /**
+     * Ground height of the patch at u, v (0 to {@link #NATURE} - 1): gentle waves, a hill to the north-west, a lake.
+     */
     private static int natureHeight(int u, int v) {
         double h = G + 2 + 2.5 * Math.sin(u * 0.13) * Math.cos(v * 0.11) + 1.5 * Math.sin((u + 2 * v) * 0.07);
         h += 24 * Math.exp(-((u - 30) * (u - 30) + (v - 30) * (v - 30)) / (2.0 * 11 * 11));
@@ -2211,7 +2293,8 @@ public final class AllBlocksTest {
                 boolean shore = h >= WATER - 1 && h <= WATER + 1, under = h < WATER - 1;
                 Block top = h > G + 21 ? Blocks.stone
                     : shore ? Blocks.sand
-                        : under ? (hash(x, z, 1) < 0.5 ? Blocks.gravel : hash(x, z, 2) < 0.4 ? Blocks.clay : Blocks.sand)
+                        : under
+                            ? (hash(x, z, 1) < 0.5 ? Blocks.gravel : hash(x, z, 2) < 0.4 ? Blocks.clay : Blocks.sand)
                             : Blocks.grass;
                 Block soil = shore || under ? Blocks.sand : h > G + 21 ? Blocks.stone : Blocks.dirt;
                 for (int y = G - 16; y <= G + 40; y++) {
@@ -2250,12 +2333,20 @@ public final class AllBlocksTest {
         }
         carve(w, bx, cy + 1, bz, 5, carved);
         for (int[] c : carved) {
-            for (int[] n : new int[][] { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) {
+            for (int[] n : new int[][] { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 },
+                { 0, 0, -1 } }) {
                 int x = c[0] + n[0], y = c[1] + n[1], z = c[2] + n[2];
                 if (w.getBlock(x, y, z) == Blocks.stone) {
                     double r = hash(x * 31 + y, z, 3);
-                    set(w, x, y, z, r < 0.06 ? Blocks.coal_ore : r < 0.09 ? Blocks.iron_ore
-                        : r < 0.1 ? Blocks.gold_ore : r < 0.105 ? Blocks.diamond_ore : Blocks.stone, 0);
+                    set(
+                        w,
+                        x,
+                        y,
+                        z,
+                        r < 0.06 ? Blocks.coal_ore
+                            : r < 0.09 ? Blocks.iron_ore
+                                : r < 0.1 ? Blocks.gold_ore : r < 0.105 ? Blocks.diamond_ore : Blocks.stone,
+                        0);
                 }
             }
         }
@@ -2358,7 +2449,8 @@ public final class AllBlocksTest {
                 continue;
             }
             String id = Item.itemRegistry.getNameForObject(item);
-            if (id != null && UNSAFE.matcher(id + " " + block.getUnlocalizedName()).find()) {
+            if (id != null && UNSAFE.matcher(id + " " + block.getUnlocalizedName())
+                .find()) {
                 System.out.println("[wayfarmap allblocks] skipped (acts by itself): " + id);
                 continue;
             }
@@ -2383,8 +2475,8 @@ public final class AllBlocksTest {
                     continue;
                 }
                 if (++n > PER_ITEM) {
-                    System.out.println("[wayfarmap allblocks] " + id + ": only the first " + PER_ITEM + " of "
-                        + subs.size());
+                    System.out
+                        .println("[wayfarmap allblocks] " + id + ": only the first " + PER_ITEM + " of " + subs.size());
                     break;
                 }
                 list.add(new Entry(mod, id + "@" + s.getItemDamage(), s, null));
@@ -2405,7 +2497,8 @@ public final class AllBlocksTest {
         for (List<Entry> l : byMod.values()) {
             for (Entry e : l) {
                 if (ONLY == null || ONLY.matcher(e.label)
-                    .find() || ONLY.matcher(shownName(e))
+                    .find()
+                    || ONLY.matcher(shownName(e))
                         .find()) {
                     all.add(e);
                 }

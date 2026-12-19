@@ -579,7 +579,15 @@ final class FreeMesher {
     private void quad(Ints target, IIcon icon, int side, int x, int y, int z) {
         if (tiles == null) {
             for (int c = 0; c < 4; c++) {
-                emit(target, icon, qPos[c * 3], qPos[c * 3 + 1], qPos[c * 3 + 2], qUv[c * 2], qUv[c * 2 + 1], qColor[c],
+                emit(
+                    target,
+                    icon,
+                    qPos[c * 3],
+                    qPos[c * 3 + 1],
+                    qPos[c * 3 + 2],
+                    qUv[c * 2],
+                    qUv[c * 2 + 1],
+                    qColor[c],
                     qLight[c]);
             }
             return;
@@ -614,8 +622,7 @@ final class FreeMesher {
                 boolean v = joins(self, x + dUp[0], y + dUp[1], z + dUp[2], n);
                 int tile;
                 if (h && v) {
-                    tile = joins(self, x + dAcross[0] + dUp[0], y + dAcross[1] + dUp[1], z + dAcross[2] + dUp[2], n)
-                        ? 1
+                    tile = joins(self, x + dAcross[0] + dUp[0], y + dAcross[1] + dUp[1], z + dAcross[2] + dUp[2], n) ? 1
                         : 4;
                 } else {
                     tile = h ? 3 : v ? 2 : 0;

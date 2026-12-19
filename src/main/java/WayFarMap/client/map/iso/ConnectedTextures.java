@@ -81,7 +81,9 @@ final class ConnectedTextures {
         return GET_ICON != null && !failed;
     }
 
-    /** Whether an atlas icon is one of the connected-texture tiles (MCPatcher loads them from {@code mcpatcher/ctm}). */
+    /**
+     * Whether an atlas icon is one of the connected-texture tiles (MCPatcher loads them from {@code mcpatcher/ctm}).
+     */
     static boolean isTile(IIcon icon) {
         String name = icon.getIconName();
         return name != null && name.contains("/ctm/");
