@@ -6,9 +6,9 @@ import net.minecraft.client.resources.IResourceManager;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
 
+import WayFarMap.client.AllBlocksTest;
 import WayFarMap.client.InspectCommand;
 import WayFarMap.client.KeyHandler;
-import WayFarMap.client.AllBlocksTest;
 import WayFarMap.client.Lang;
 import WayFarMap.client.MapModelRenderer;
 import WayFarMap.client.MinimapRenderer;

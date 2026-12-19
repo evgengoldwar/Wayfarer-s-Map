@@ -44,15 +44,19 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
- * Dev-only test for a full modpack ({@code -Dwayfarmap.allBlocksTest=true}): makes a flat creative world, places every
- * block item of every mod (each sub-type as a pair, so connected textures, pipes and fences join), a pool of every fluid
- * (under a barrier lid, so gases don't spread), the blocks whose tile entity draws far past them apart south of the grid,
- * then photographs the same regions in game and on the 3D map and quits. Everything it makes goes into one folder,
- * {@code wayfarmap-test} in the game directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what
- * stands where, its log, the camera bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip}. Far from the grid stands a lighting scene of large plain
- * forms of one light block (steps, overhangs, diagonal walls, a pyramid, an arch, a room, corners, a cylinder, a
- * sphere, a ramp, glass), photographed on its own by day, by night and cut open; {@code -Dwayfarmap.allBlocksTest.lightOnly=true} builds and photographs only that. The ground round both
- * is cleared of what the world's generation put there. Nothing grows: random block
+ * Dev-only test for a full modpack ({@code -Dwayfarmap.allBlocksTest=true}): makes a void creative world with a floor of
+ * grass only under what it builds, places every block item of every mod, each tried first every way a player could
+ * place it: a row of each way that gives a different block if it turns, a 3 x 3 patch if its look depends on its
+ * neighbours (pipes, fences, panes, connected textures: corners, T joins, a crossing), else a pair; a block of every
+ * fluid (shut in by barriers, so gases don't spread nor liquids flow), the blocks whose tile entity draws far past them
+ * apart south of the grid; a natural patch of terrain ({@link #buildNature}). It photographs the same regions in game
+ * and on the 3D map, checks each map picture against the blocks recorded (phantoms and holes, in {@code checks.tsv},
+ * the worst in its log), and quits. Everything it makes goes into one folder, {@code wayfarmap-test} in the game
+ * directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what stands where, its log, the camera
+ * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip}. Far from the grid stands a lighting
+ * scene of one light material: a few plain forms and buildings of ArchitectureCraft's shapes ({@link #buildScene}),
+ * photographed on its own by day, by night and cut open; {@code -Dwayfarmap.allBlocksTest.lightOnly=true} builds and
+ * photographs only that. What mods' generation put there is cleared. Nothing grows: random block
  * ticks are off and trees may not grow, so saplings stay saplings. The in-game camera looks along the map's own view
  * (heading, tilt, the same middle and about the same width of world), narrow, so both pictures line up.
  */
@@ -71,6 +75,46 @@ public final class AllBlocksTest {
 
     public static final boolean LIGHT_ONLY = Boolean.getBoolean("wayfarmap.allBlocksTest.lightOnly");
 
+    /**
+     * A custom run, set in {@code wayfarmap-test.properties} in the game directory, read as the game starts (so no
+     * launcher setting changes; the launcher keeps those while it is open):
+     * <ul>
+     * <li>{@code only}: a regular expression; only the blocks whose name ({@code mod:name@meta}, {@code fluid:name}) or
+     * shown name it finds go in the grid, and the grid is photographed close all over (case is ignored);</li>
+     * <li>{@code scene}, {@code nature}: true or false, whether the lighting scene and the natural patch are built and
+     * photographed (on in a full run, off with {@code only}).</li>
+     * </ul>
+     * Example: {@code only=minecraft:stained_glass|chisel:.*glass} and {@code scene=true}.
+     */
+    static final java.util.Properties CUSTOM = loadCustom();
+    static final java.util.regex.Pattern ONLY = CUSTOM.getProperty("only", "")
+        .trim()
+        .isEmpty() ? null
+            : java.util.regex.Pattern.compile(
+                CUSTOM.getProperty("only")
+                    .trim(),
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+    static final boolean SCENE = LIGHT_ONLY || Boolean.parseBoolean(CUSTOM.getProperty("scene", String.valueOf(ONLY == null)));
+    static final boolean NATURE_ON = LIGHT_ONLY
+        || Boolean.parseBoolean(CUSTOM.getProperty("nature", String.valueOf(ONLY == null)));
+
+    private static java.util.Properties loadCustom() {
+        java.util.Properties p = new java.util.Properties();
+        if (!ENABLED) {
+            return p;
+        }
+        File f = new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap-test.properties");
+        if (f.isFile()) {
+            try (java.io.Reader r = new java.io.FileReader(f)) {
+                p.load(r);
+                System.out.println("[wayfarmap allblocks] custom run from " + f + ": " + p);
+            } catch (java.io.IOException e) {
+                System.out.println("[wayfarmap allblocks] could not read " + f + ": " + e);
+            }
+        }
+        return p;
+    }
+
     static final int OX = 2000, OZ = 2000, G = 63, ROW = 120, PER_ITEM = 400;
     /** The lighting scene: far enough east that it is in no picture of the grid. */
     static final int LX = 2900, LZ = 2130;
@@ -83,6 +127,7 @@ public final class AllBlocksTest {
                 .bus()
                 .register(INSTANCE);
             MinecraftForge.TERRAIN_GEN_BUS.register(INSTANCE);
+            MinecraftForge.EVENT_BUS.register(INSTANCE);
         }
     }
 
@@ -129,9 +174,12 @@ public final class AllBlocksTest {
             return this;
         }
 
-        /** The lighting scene's shots are of another place: the client needs a while there to get its chunks. */
+        /**
+         * The lighting scene's and the natural patch's shots are of other places: the client needs a while there to
+         * get its chunks.
+         */
         String area() {
-            return name.startsWith("light-") ? "light" : "grid";
+            return name.startsWith("light-") ? "light" : name.startsWith("nature-") ? "nature" : "grid";
         }
     }
 
@@ -161,41 +209,49 @@ public final class AllBlocksTest {
         if (!LIGHT_ONLY) {
             planGrid();
         }
-        planLight();
-        log("planned " + shots.size() + " shots");
+        if (SCENE) {
+            planLight();
+        }
+        if (NATURE_ON) {
+            planNature();
+        }
+        log("planned " + shots.size() + " shots" + (ONLY != null ? " (only " + ONLY.pattern() + ")" : ""));
     }
 
-    /** The scene's shots: the whole of it from four sides, above and by night, then each part close. */
-    private void planLight() {
-        double ox = LX + 15, oz = LZ - 12;
-        for (int yaw : new int[] { 45, 135, 225, 315 }) {
-            shots.add(new Shot("light-overview-yaw" + yaw, ox, oz, yaw, 4));
-        }
-        shots.add(new Shot("light-overview-pitch60", ox, oz, 45, 4).pitch(60));
-        shots.add(new Shot("light-overview-night", ox, oz, 45, 4).night());
-        Object[][] spots = { { "cube-steps", LX - 30, LZ - 34 }, { "tower-overhang", LX - 12, LZ - 40 },
-            { "diagonal-45", LX - 32, LZ - 4 }, { "diagonal-2to1", LX, LZ - 9 }, { "diagonal-3to1", LX + 38, LZ - 8 },
-            { "pyramid", LX + 24, LZ - 34 }, { "arch", LX + 41, LZ - 35 }, { "room", LX + 53, LZ - 38 },
-            { "corner", LX + 72, LZ - 17 }, { "cylinder", LX - 30, LZ + 22 }, { "sphere", LX, LZ + 22 },
-            { "ramp", LX + 20, LZ + 19 }, { "corridor-glass", LX + 46, LZ + 16 } };
-        for (Object[] sp : spots) {
-            String n = (String) sp[0];
-            double x = ((Number) sp[1]).doubleValue(), z = ((Number) sp[2]).doubleValue();
-            shots.add(new Shot("light-" + n + "-yaw45", x, z, 45, 12));
-            shots.add(new Shot("light-" + n + "-yaw225", x, z, 225, 12));
-        }
-        shots.add(new Shot("light-diagonal-45-yaw0", LX - 32, LZ - 4, 0, 12));
-        shots.add(new Shot("light-diagonal-45-yaw90", LX - 32, LZ - 4, 90, 12));
-        shots.add(new Shot("light-cube-steps-yaw135", LX - 30, LZ - 34, 135, 12));
-        shots.add(new Shot("light-tower-overhang-pitch15", LX - 12, LZ - 40, 45, 12).pitch(15));
-        shots.add(new Shot("light-room-cut70-yaw45", LX + 53, LZ - 38, 45, 12).cut(70));
-        shots.add(new Shot("light-room-cut70-yaw225", LX + 53, LZ - 38, 225, 12).cut(70));
-        shots.add(new Shot("light-corridor-cut66-yaw45", LX + 46, LZ + 19, 45, 12).cut(66));
-        shots.add(new Shot("light-overview-cut68", ox, oz, 45, 4).cut(68));
-        shots.add(new Shot("light-tower-overhang-night", LX - 12, LZ - 40, 45, 12).night());
-        shots.add(new Shot("light-room-cut70-night", LX + 53, LZ - 38, 45, 12).cut(70)
+    /** The natural patch's shots: the whole island, then the cave, the ledge, the waterfall, the lake, the snowy top. */
+    private void planNature() {
+        double cx = NX + NATURE / 2.0, cz = NZ + NATURE / 2.0;
+        shots.add(new Shot("nature-overview-yaw45", cx, cz, 45, 5));
+        shots.add(new Shot("nature-overview-yaw225", cx, cz, 225, 5));
+        shots.add(new Shot("nature-overview-pitch60", cx, cz, 45, 5).pitch(60));
+        shots.add(new Shot("nature-cave-mouth-yaw45", NX + 46, NZ + 46, 45, 14));
+        shots.add(new Shot("nature-ledge-yaw270", NX + 14, NZ + 30, 270, 14));
+        shots.add(new Shot("nature-ledge-pitch15", NX + 14, NZ + 30, 270, 14).pitch(15));
+        shots.add(new Shot("nature-waterfall-yaw45", NX + 61, NZ + 52, 45, 14));
+        shots.add(new Shot("nature-waterfall-yaw0", NX + 61, NZ + 52, 0, 14));
+        shots.add(new Shot("nature-lake-yaw135", NX + 68, NZ + 64, 135, 10));
+        shots.add(new Shot("nature-hill-yaw225", NX + 30, NZ + 30, 225, 10));
+        shots.add(new Shot("nature-cave-cut69-yaw45", NX + 38, NZ + 38, 45, 12).cut(G + 6));
+        shots.add(new Shot("nature-overview-night", cx, cz, 45, 5).night());
+        shots.add(new Shot("nature-cave-cut69-night", NX + 38, NZ + 38, 45, 12).cut(G + 6)
             .night());
-        shots.add(new Shot("light-corridor-cut66-night", LX + 46, LZ + 19, 45, 12).cut(66)
+    }
+
+    /**
+     * The scene's shots, a few: the whole of it, two buildings close, the shade under the overhang from low down, the
+     * glass roof, the lit room cut open, and by night the whole and the room.
+     */
+    private void planLight() {
+        double ox = LX + 16, oz = LZ - 10;
+        shots.add(new Shot("light-overview-yaw45", ox, oz, 45, 4));
+        shots.add(new Shot("light-temple-yaw45", LX - 35, LZ - 40, 45, 12));
+        shots.add(new Shot("light-hall-yaw45", LX + 70, LZ - 23, 45, 12));
+        shots.add(new Shot("light-tower-overhang-pitch15", LX - 12, LZ - 40, 45, 12).pitch(15));
+        shots.add(new Shot("light-corridor-glass-yaw45", LX + 46, LZ + 16, 45, 12));
+        shots.add(new Shot("light-room-cut70-yaw45", LX + 53, LZ - 38, 45, 12).cut(70));
+        // By night, together, so the time of day changes once.
+        shots.add(new Shot("light-overview-night", ox, oz, 45, 4).night());
+        shots.add(new Shot("light-room-cut70-night", LX + 53, LZ - 38, 45, 12).cut(70)
             .night());
     }
 
@@ -206,7 +262,16 @@ public final class AllBlocksTest {
                 shots.add(new Shot(String.format("overview-x%d-z%d", (int) x, (int) z), x, z, 45, 8));
             }
         }
-        for (String mod : CLOSE_MODS) {
+        if (ONLY != null) {
+            // A custom run's few blocks: the whole grid close, from two sides.
+            for (int z = OZ + 8; z < maxZ + 8; z += 18) {
+                for (int x = OX + 15; x < maxX + 15; x += 30) {
+                    shots.add(new Shot("close-x" + x + "-z" + z + "-yaw45", x, z, 45, 24));
+                    shots.add(new Shot("close-x" + x + "-z" + z + "-yaw225", x, z, 225, 24));
+                }
+            }
+        }
+        for (String mod : ONLY != null ? new String[0] : CLOSE_MODS) {
             List<int[]> spots = modSpots.get(mod);
             if (spots == null || spots.isEmpty()) {
                 log("no blocks of " + mod);
@@ -222,7 +287,7 @@ public final class AllBlocksTest {
         }
         if (!far.isEmpty()) {
             // The blocks that draw far, apart south of the grid: their first ones close.
-            int z0 = OZ + (entries.size() / ROW + 1) * 2 + FAR_GAP;
+            int z0 = farZ0();
             shots.add(new Shot("close-drawsfar-yaw45", OX + 24, z0 + 2, 45, 12));
             shots.add(new Shot("close-drawsfar-yaw225", OX + 24, z0 + 2, 225, 12));
         }
@@ -243,6 +308,26 @@ public final class AllBlocksTest {
         serverTasks.add(() -> MinecraftServer.getServer()
             .worldServerForDimension(0)
             .setWorldTime(night ? 18000 : 6000));
+    }
+
+    /** Whether the client's world has heard it is night (the time {@link #setNight} sets: 18000, or 6000 by day). */
+    private static boolean clientIsNight(Minecraft mc) {
+        long time = mc.theWorld == null ? 6000 : mc.theWorld.getWorldTime() % 24000;
+        return time >= 13000 && time < 23000;
+    }
+
+    /**
+     * No entity but players in the grid's part of the server world, spawned or loaded with a chunk: placed blocks made
+     * some (seats, holograms, items), and one, added while the server was telling the player of a chunk's entities,
+     * crashed it (a ConcurrentModificationException in EntityTracker). Nor are they wanted in the pictures.
+     */
+    @SubscribeEvent
+    public void entityJoin(net.minecraftforge.event.entity.EntityJoinWorldEvent event) {
+        if (buildRequested && !event.world.isRemote && event.world.provider.dimensionId == 0
+            && !(event.entity instanceof net.minecraft.entity.player.EntityPlayer)
+            && event.entity.posX < FROZEN_X) {
+            event.setCanceled(true);
+        }
     }
 
     /** Saplings stay saplings (those of mods that ask Forge first too). */
@@ -291,10 +376,16 @@ public final class AllBlocksTest {
                                 org.apache.commons.io.FileUtils.deleteQuietly(f);
                             }
                         }
+                        // JourneyMap's map of an earlier run's world: else it is copied into this one (its pictures,
+                        // and the notice of it over every picture of the map).
+                        org.apache.commons.io.FileUtils
+                            .deleteQuietly(new File(mc.mcDataDir, "journeymap/data/sp/wfall"));
                         WorldSettings ws = new WorldSettings(1234L, WorldSettings.GameType.CREATIVE, false, false,
                             WorldType.FLAT);
                         ws.enableCommands();
-                        ws.func_82750_a("2;7,59x1,3x3,2;1;");
+                        // A void world: no terrain, trees, ores or mobs to make or clear; the server lays a floor of
+                        // grass only under what it builds (clearChunk).
+                        ws.func_82750_a("2;0;1;");
                         log("launching world from " + mc.currentScreen.getClass()
                             .getName());
                         mc.launchIntegratedServer("wfall", "wfall", ws);
@@ -329,7 +420,7 @@ public final class AllBlocksTest {
                         mc.displayGuiScreen(null);
                     }
                     // Long enough for the client to get and record every chunk around.
-                    if (ticks > (LIGHT_ONLY ? 400 : 1200)) {
+                    if (ticks > (LIGHT_ONLY ? 300 : 600)) {
                         plan();
                         shotIndex = -1;
                         state = State.INGAME;
@@ -340,7 +431,17 @@ public final class AllBlocksTest {
                     if (mc.currentScreen != null) {
                         mc.displayGuiScreen(null);
                     }
-                    if (++ingameWait > ingameNeed) {
+                    // Counted from when the client is where the shot is taken from (the server moves it a tick or
+                    // more later); never more than 45 s all told.
+                    if (mc.thePlayer == null) {
+                        break;
+                    }
+                    if (mc.thePlayer.getDistanceSq(eye[0], eye[1], eye[2]) < 4) {
+                        ingameWait++;
+                    } else {
+                        ingameStuck++;
+                    }
+                    if (ingameWait > ingameNeed || ingameStuck > 900) {
                         mc.gameSettings.hideGUI = true;
                         snapPending = true; // taken at the end of the next frame
                     }
@@ -385,7 +486,9 @@ public final class AllBlocksTest {
         }
     }
 
-    private int ingameNeed = 100;
+    private int ingameNeed = 20, ingameStuck;
+    /** Where the in-game camera of the shot stands (the player's feet). */
+    private final double[] eye = new double[3];
 
     /** Whether a picture was taken by an earlier run that stopped: the next run goes on from where it stopped. */
     private boolean done(String kind, Shot s) {
@@ -423,10 +526,20 @@ public final class AllBlocksTest {
             nextIngame(mc);
             return;
         }
+        boolean timeChanges = s.night != nightNow;
         setNight(s.night);
-        ingameNeed = s.area()
-            .equals(lastArea) ? 100 : 500;
+        // Three waits: going to another place (the grid, the scene, the natural patch), the client has to get and draw
+        // all its chunks, 15 s; in the same place but farther than FAR_MOVE (along the grid, say), some chunks come into
+        // view to be drawn, 8 s; close by every chunk is drawn already, 2 s for the move and the new view. A new time
+        // of day reaches the client within a second: 2 s more.
+        boolean newArea = !s.area()
+            .equals(lastArea);
+        boolean farMove = !newArea && Math.hypot(s.x - lastShotX, s.z - lastShotZ) > FAR_MOVE;
+        ingameNeed = (newArea ? 300 : farMove ? 160 : 40) + (timeChanges && !newArea ? 40 : 0);
+        ingameStuck = 0;
         lastArea = s.area();
+        lastShotX = s.x;
+        lastShotZ = s.z;
         mc.gameSettings.viewBobbing = false;
         // World blocks the map's screen holds from top to bottom, across the view (the map is a true orthographic view).
         double high = mc.displayHeight / (double) ScaledScreen.factor(mc) / s.scale;
@@ -438,6 +551,9 @@ public final class AllBlocksTest {
         double eyeX = s.x + Math.sin(a) * Math.cos(e) * d, eyeZ = s.z + Math.cos(a) * Math.cos(e) * d;
         double eyeY = IsoProjection.REFERENCE_Y + Math.sin(e) * d;
         log(String.format("ingame %s: fov %.1f, %.1f blocks away", s.name, fov, d));
+        eye[0] = eyeX;
+        eye[1] = eyeY - 1.62;
+        eye[2] = eyeZ;
         teleport(eyeX, eyeY - 1.62, eyeZ, (float) (180 - s.yaw), (float) s.pitch);
     }
 
@@ -496,9 +612,29 @@ public final class AllBlocksTest {
             }
             apply(map, shots.get(shotIndex));
             shotFrames++;
-            boolean idle = FreeView.INSTANCE.backlog() == 0 && !FreeView.INSTANCE.stats.pending;
+            // The server's new time of day reaches the client up to a second later: until then the map is lit wrong.
+            boolean timeRight = clientIsNight(mc) == shots.get(shotIndex).night;
+            boolean idle = FreeView.INSTANCE.backlog() == 0 && !FreeView.INSTANCE.stats.pending && timeRight;
             settledFrames = idle ? settledFrames + 1 : 0;
-            if ((shotFrames > 40 && settledFrames >= 10) || shotFrames > 120) {
+            if (checkStage == 0) {
+                if ((shotFrames > (mapNewArea ? 180 : mapFarMove ? 120 : 60)
+                    && settledFrames >= (mapNewArea ? 60 : mapFarMove ? 40 : 20))
+                    || shotFrames > (timeRight ? 600 : 1200)) {
+                    // Settled: the drawing checked against the blocks recorded first (phantoms and holes).
+                    FreeView.INSTANCE.lastCheck = null;
+                    FreeView.INSTANCE.askCheck();
+                    checkStage = 1;
+                    checkWait = 0;
+                }
+            } else if (checkStage == 1) {
+                int[] c = FreeView.INSTANCE.lastCheck;
+                if (c != null || ++checkWait > 30) {
+                    recordCheck(shots.get(shotIndex), c);
+                    checkStage = 2;
+                    checkWait = 0;
+                }
+            } else if (++checkWait >= 2) {
+                // The checked frame wrote see-through things to the depth: the picture is of a later one.
                 snapPending = true;
             }
         } catch (Throwable t) {
@@ -508,11 +644,69 @@ public final class AllBlocksTest {
         }
     }
 
+    /** Whether the map shot is the first of its place (the lighting scene, the natural patch, the grid). */
+    private boolean mapNewArea = true;
+    private String mapLastArea;
+    /** Whether the map shot is in the same place as the one before but farther than {@link #FAR_MOVE}. */
+    private boolean mapFarMove;
+    private double mapLastX, mapLastZ, lastShotX, lastShotZ;
+    /** A move between two shots of a place farther than this (blocks) brings chunks into view to be drawn. */
+    static final double FAR_MOVE = 40;
+
+    /** 0 settling, 1 the check asked, 2 checked: the picture next. */
+    private int checkStage, checkWait;
+    /** Each map shot's check: name, points, phantoms, holes. */
+    private final List<Object[]> checks = new ArrayList<>();
+
+    /** Writes a shot's check to {@code checks.tsv} and the log. */
+    private void recordCheck(Shot s, int[] c) {
+        if (c == null) {
+            log("check " + s.name + ": none (the 3D view did not draw it)");
+            return;
+        }
+        checks.add(new Object[] { s.name, c[0], c[1], c[2] });
+        log(String.format("check %s: %d points, %d phantoms, %d holes", s.name, c[0], c[1], c[2]));
+        File f = new File(out(), "checks.tsv");
+        boolean fresh = !f.isFile();
+        try (PrintWriter p = new PrintWriter(new FileWriter(f, true))) {
+            if (fresh) {
+                p.println("shot\tpoints\tphantoms\tholes\tbad per 1000");
+            }
+            p.println(s.name + "\t" + c[0] + "\t" + c[1] + "\t" + c[2] + "\t" + badPerMille(c[0], c[1], c[2]));
+        } catch (java.io.IOException e) {
+            log("could not write " + f + ": " + e);
+        }
+    }
+
+    private static long badPerMille(int points, int phantoms, int holes) {
+        return points == 0 ? 0 : Math.round(1000.0 * (phantoms + holes) / points);
+    }
+
+    /** The shots the check liked least, worst first, to the log. */
+    private void logWorstChecks() {
+        checks.sort((a, b) -> Long.compare(
+            badPerMille((Integer) b[1], (Integer) b[2], (Integer) b[3]),
+            badPerMille((Integer) a[1], (Integer) a[2], (Integer) a[3])));
+        int phantoms = 0, holes = 0;
+        for (Object[] c : checks) {
+            phantoms += (Integer) c[2];
+            holes += (Integer) c[3];
+        }
+        log("CHECK " + checks.size() + " shots: " + phantoms + " phantoms, " + holes + " holes in all; worst:");
+        for (int i = 0; i < Math.min(10, checks.size()); i++) {
+            Object[] c = checks.get(i);
+            log(String.format("  %s: %d phantoms, %d holes of %d points (%d per 1000)", c[0], c[2], c[3], c[1],
+                badPerMille((Integer) c[1], (Integer) c[2], (Integer) c[3])));
+        }
+    }
+
     private void nextMapShot(GuiWorldMap map) {
         shotIndex++;
         shotFrames = 0;
         settledFrames = 0;
+        checkStage = 0;
         if (shotIndex >= shots.size()) {
+            logWorstChecks();
             setNight(false);
             if (LIGHT_ONLY) {
                 state = State.DONE;
@@ -526,6 +720,14 @@ public final class AllBlocksTest {
             nextMapShot(map);
             return;
         }
+        // The first shot of a place waits for its chunks to be built; the next ones there only for the move.
+        Shot next = shots.get(shotIndex);
+        mapNewArea = !next.area()
+            .equals(mapLastArea);
+        mapFarMove = !mapNewArea && Math.hypot(next.x - mapLastX, next.z - mapLastZ) > FAR_MOVE;
+        mapLastArea = next.area();
+        mapLastX = next.x;
+        mapLastZ = next.z;
         setNight(shots.get(shotIndex).night);
         try {
             apply(map, shots.get(shotIndex));
@@ -681,6 +883,12 @@ public final class AllBlocksTest {
         final String mod, label;
         final ItemStack stack;
         final Block fluid;
+        /** How it stands in the grid ({@link #PAIR} ...), found by trying it ({@link #probe}). */
+        int kind = PAIR;
+        /** For {@link #TURNS}: the ways of placing it ({@link #VARIANTS}) that each give a different block. */
+        int[] variants = { 0 };
+        /** Its place in the grid: north-west corner, width along x, depth along z. */
+        int x, z, w = 2, d = 1;
 
         Entry(String mod, String label, ItemStack stack, Block fluid) {
             this.mod = mod;
@@ -688,7 +896,27 @@ public final class AllBlocksTest {
             this.stack = stack;
             this.fluid = fluid;
         }
+
+        String kindName() {
+            return kind == FLUID ? "fluid" : kind == PATCH ? "patch" : kind == TURNS ? "turns " + variants.length : "pair";
+        }
     }
+
+    /**
+     * Kinds of grid spot: a pair of a plain cube; a 3 x 3 patch of a block whose look depends on its neighbours (pipes,
+     * fences, panes, connected textures, tile entities: corners, T joins and a crossing); a row of a block that can be
+     * turned, once each way it can be placed that gives a different block; a fluid shut in by barriers.
+     */
+    static final int PAIR = 0, PATCH = 1, TURNS = 2, FLUID = 3;
+
+    /**
+     * The ways of placing a block, as a player would: {yaw, pitch, face clicked, where the player stands (0 two blocks
+     * back along the look, 1 above, 2 below)}. Looking south, west, north and east onto the top; from above; from
+     * below onto the bottom of the block over it; onto the south face of a block to the north; onto the east face of
+     * a block to the west. The first is how every other block of the grid is placed.
+     */
+    static final int[][] VARIANTS = { { 0, 0, 1, 0 }, { 90, 0, 1, 0 }, { 180, 0, 1, 0 }, { 270, 0, 1, 0 },
+        { 0, 90, 1, 1 }, { 0, -90, 0, 2 }, { 0, 0, 3, 0 }, { 270, 0, 5, 0 } };
 
     private List<Entry> entries;
     private int placed;
@@ -696,7 +924,10 @@ public final class AllBlocksTest {
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
+        if (event.phase == TickEvent.Phase.START) {
+            if (buildRequested) {
+                freezeGrid();
+            }
             return;
         }
         Runnable r;
@@ -709,6 +940,9 @@ public final class AllBlocksTest {
         }
         if (built && ++sweepTicks % 20 == 0) {
             sweepBlockEntities();
+        }
+        if (!built) {
+            keepPlayersUp();
         }
         if (!buildRequested || built) {
             return;
@@ -725,55 +959,77 @@ public final class AllBlocksTest {
                     .setOrCreateGameRule("doFireTick", "false");
                 w.setWorldTime(6000);
                 stopRandomTicks();
+                w.loadedTileEntityList = new TickedTiles(w.loadedTileEntityList);
                 entries = LIGHT_ONLY ? new ArrayList<>() : collect();
                 layout = new PrintWriter(new FileWriter(new File(out(),
                     "allblocks-layout.tsv")));
-                layout.println("x\tz\tmod\tname");
+                layout.println("x\tz\tmod\tname\tnote");
                 System.out.println("[wayfarmap allblocks] entries: " + entries.size());
             }
             FakePlayer fake = FakePlayerFactory.getMinecraft(w);
-            // The ground is cleared first, far round, then the grid placed on it.
+            // Each block tried first, apart, to know how it stands in the grid; then the grid laid out, the ground
+            // cleared and floored round it, the grid placed.
+            if (!probeAll(w, fake)) {
+                return;
+            }
+            if (!laidOut) {
+                layOut();
+                laidOut = true;
+            }
             if (!clearClean(w, fake)) {
                 return;
             }
             long end = System.nanoTime() + 40_000_000L;
             while (placed < entries.size() && System.nanoTime() < end) {
                 Entry e = entries.get(placed);
-                int col = placed % ROW, row = placed / ROW;
-                int x = OX + col * 3, z = OZ + row * 2;
-                maxX = Math.max(maxX, x + 2);
-                maxZ = Math.max(maxZ, z + 1);
-                for (int cx = (x >> 4); cx <= ((x + 1) >> 4); cx++) {
-                    w.theChunkProviderServer.loadChunk(cx, z >> 4);
+                int x = e.x, z = e.z;
+                maxX = Math.max(maxX, x + e.w);
+                maxZ = Math.max(maxZ, z + e.d);
+                for (int cx = (x - 1) >> 4; cx <= (x + e.w) >> 4; cx++) {
+                    for (int cz = (z - 1) >> 4; cz <= (z + e.d) >> 4; cz++) {
+                        w.theChunkProviderServer.loadChunk(cx, cz);
+                    }
                 }
                 try {
                     if (e.fluid != null) {
-                        // Sunk in the ground, glass under, a barrier lid over: gases rise and spread (steam's cloud
-                        // covered the blocks round it), and nothing flows out.
-                        Block lid = block("etfuturum:barrier", Blocks.glass);
+                        // A block of it standing in the grid as the blocks round it do, on glass, shut in by barriers
+                        // on every side and over it: gases rise and spread (steam's cloud covered the blocks round
+                        // it), liquids flow. Barriers are drawn neither in game nor on the map, so its sides show.
+                        Block wall = block("etfuturum:barrier", Blocks.glass);
+                        for (int dx = -1; dx <= 2; dx++) {
+                            for (int dz = -1; dz <= 1; dz++) {
+                                if (dz != 0 || dx < 0 || dx > 1) {
+                                    w.setBlock(x + dx, G + 1, z + dz, wall, 0, 2);
+                                }
+                            }
+                        }
                         for (int dx = 0; dx < 2; dx++) {
-                            w.setBlock(x + dx, G - 1, z, Blocks.glass, 0, 2);
-                            w.setBlock(x + dx, G, z, e.fluid, 0, 2);
-                            w.setBlock(x + dx, G + 1, z, lid, 0, 2);
+                            w.setBlock(x + dx, G, z, Blocks.glass, 0, 2);
+                            w.setBlock(x + dx, G + 2, z, wall, 0, 2);
+                            w.setBlock(x + dx, G + 1, z, e.fluid, 0, 2);
                         }
                     } else {
-                        ItemBlock ib = (ItemBlock) e.stack.getItem();
-                        int meta = ib.getMetadata(e.stack.getItemDamage());
-                        for (int dx = 0; dx < 2; dx++) {
-                            ItemStack copy = e.stack.copy();
-                            fake.setCurrentItemOrArmor(0, copy);
-                            ib.placeBlockAt(copy, fake, w, x + dx, G + 1, z, 1, 0.5F, 1F, 0.5F, meta);
+                        if (e.kind == TURNS) {
+                            for (int i = 0; i < e.variants.length; i++) {
+                                place(w, fake, e.stack, x + 2 * i, G + 1, z, e.variants[i]);
+                            }
+                        } else {
+                            for (int dz = 0; dz < e.d; dz++) {
+                                for (int dx = 0; dx < e.w; dx++) {
+                                    place(w, fake, e.stack, x + dx, G + 1, z + dz, 0);
+                                }
+                            }
                         }
-                        if (drawsFar(w, x, z)) {
+                        if (drawsFar(w, x, z, e.w, e.d)) {
                             // Its picture would cover its neighbours': taken away, placed apart after the grid.
-                            clearSpot(w, x, z);
+                            clearSpot(w, x, z, e.w, e.d);
                             far.add(e);
                             layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tMOVED (draws far)");
                             placed++;
                             continue;
                         }
                     }
-                    layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label);
+                    layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\t" + e.kindName());
                     modSpots.computeIfAbsent(e.stack == null ? "~fluids" : e.mod, k -> new ArrayList<>())
                         .add(new int[] { x, z });
                 } catch (Throwable t) {
@@ -786,7 +1042,12 @@ public final class AllBlocksTest {
                 return;
             }
             if (placed >= entries.size()) {
-                buildScene(w, fake);
+                if (SCENE) {
+                    buildScene(w, fake);
+                }
+                if (NATURE_ON) {
+                    buildNature(w, fake);
+                }
                 removeMobs(w);
                 w.theChunkProviderServer.unloadAllChunks();
                 layout.close();
@@ -800,6 +1061,369 @@ public final class AllBlocksTest {
         }
     }
 
+    /** Everything west of this x (the grid, the blocks that draw far, the trying pad) gets no scheduled ticks. */
+    static final int FROZEN_X = LX - 300;
+    private Field pendingSet, pendingTree;
+
+    /**
+     * Drops the scheduled block ticks of the grid before the world runs them: what is photographed stays as placed
+     * (no fluid flows, nothing falls, no redstone changes), and no block's tick crashes the server. A fluid shut in on
+     * every side did (Hard Ender Expansion's ender goo picks a random side to flow to, and had none). The scene and the
+     * natural patch keep theirs: the waterfall flows.
+     */
+    @SuppressWarnings("rawtypes")
+    private void freezeGrid() {
+        try {
+            WorldServer w = MinecraftServer.getServer()
+                .worldServerForDimension(0);
+            if (pendingSet == null) {
+                pendingSet = ReflectionHelper
+                    .findField(WorldServer.class, "pendingTickListEntriesHashSet", "field_73064_N");
+                pendingTree = ReflectionHelper
+                    .findField(WorldServer.class, "pendingTickListEntriesTreeSet", "field_73065_O");
+            }
+            java.util.Set set = (java.util.Set) pendingSet.get(w);
+            java.util.Set tree = (java.util.Set) pendingTree.get(w);
+            for (java.util.Iterator it = tree.iterator(); it.hasNext();) {
+                net.minecraft.world.NextTickListEntry e = (net.minecraft.world.NextTickListEntry) it.next();
+                if (e.xCoord < FROZEN_X) {
+                    it.remove();
+                    set.remove(e);
+                }
+            }
+        } catch (Throwable t) {
+            if (!freezeFailed) {
+                freezeFailed = true;
+                System.out.println("[wayfarmap allblocks] could not drop the grid's scheduled ticks: " + t);
+            }
+        }
+    }
+
+    private boolean freezeFailed;
+
+    /**
+     * The server's list of ticking tile entities, safe against a tile entity that adds to it or takes from it while
+     * ticking (not through the world's queue for that): with every block of a modpack placed, one did, and the server
+     * crashed (a ConcurrentModificationException in World.updateEntities). The world goes through it with an iterator
+     * over a copy, its removals made on the list; the first tile entity of each class seen changing it is logged.
+     */
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    static final class TickedTiles extends ArrayList {
+
+        private final java.util.Set<String> told = new java.util.HashSet<>();
+
+        TickedTiles(java.util.Collection from) {
+            super(from);
+        }
+
+        @Override
+        public java.util.Iterator iterator() {
+            final Object[] copy = toArray();
+            return new java.util.Iterator() {
+
+                int i, size = size();
+                Object last;
+
+                @Override
+                public boolean hasNext() {
+                    check();
+                    return i < copy.length;
+                }
+
+                @Override
+                public Object next() {
+                    check();
+                    return last = copy[i++];
+                }
+
+                @Override
+                public void remove() {
+                    TickedTiles.this.remove(last);
+                    size = size();
+                }
+
+                /** The list changed since the last one ticked: that one changed it. */
+                private void check() {
+                    if (size != size() && last != null && told.add(last.getClass().getName())) {
+                        System.out.println("[wayfarmap allblocks] " + last.getClass().getName() + " at "
+                            + ((net.minecraft.tileentity.TileEntity) last).xCoord + " "
+                            + ((net.minecraft.tileentity.TileEntity) last).yCoord + " "
+                            + ((net.minecraft.tileentity.TileEntity) last).zCoord
+                            + " changed the ticking tile entities while ticking (" + size + " -> " + size() + ")");
+                    }
+                    size = size();
+                }
+            };
+        }
+    }
+
+    /**
+     * The void world has no ground at its spawn: until the floor is built the player flies, and is lifted back if it
+     * fell (the void kills even in creative).
+     */
+    private static void keepPlayersUp() {
+        for (Object o : MinecraftServer.getServer()
+            .getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            if (!p.capabilities.isFlying) {
+                p.capabilities.allowFlying = true;
+                p.capabilities.isFlying = true;
+                p.capabilities.disableDamage = true;
+                p.sendPlayerAbilities();
+            }
+            if (p.posY < G) {
+                p.playerNetServerHandler.setPlayerLocation(p.posX, G + 40, p.posZ, p.rotationYaw, p.rotationPitch);
+            }
+        }
+    }
+
+    private int probed;
+    private boolean laidOut, probeReady;
+    /** The grid's far corner once laid out ({@link #layOut}). */
+    private int gridMaxX = OX, gridMaxZ = OZ;
+    /**
+     * Where each block is tried before the grid is laid out: on a pad of its own, beyond what the game draws from the
+     * grid (16 chunks), never in a picture.
+     */
+    static final int PX = OX - 320, PZ = OZ - 320;
+    /** The spot blocks are tried on now: moves on along x when one could not be taken away. */
+    private int px = PX, pz = PZ;
+
+    /**
+     * Tries each block at {@link #PX}, {@link #PZ}, every way of placing it, a share each tick, and sets how it stands
+     * in the grid ({@link Entry#kind}). True once done.
+     */
+    private boolean probeAll(WorldServer w, FakePlayer fake) {
+        if (probed >= entries.size()) {
+            return true;
+        }
+        if (!probeReady) {
+            probePad(w);
+            probeReady = true;
+        }
+        long end = System.nanoTime() + 40_000_000L;
+        while (probed < entries.size() && System.nanoTime() < end) {
+            Entry e = entries.get(probed++);
+            if (!probeSpotClear(w)) {
+                // The last block would not go: tried on from a new pad, beside the old.
+                System.out.println("[wayfarmap allblocks] the trying spot is taken, moved on from " + px);
+                px += 6;
+                probePad(w);
+            }
+            try {
+                probe(w, fake, e);
+            } catch (Throwable t) {
+                // A block that throws when placed or taken away again: a pair, its failure logged in the grid.
+                System.out.println("[wayfarmap allblocks] trying " + e.label + " failed: " + t);
+                e.kind = PAIR;
+                e.variants = new int[] { 0 };
+                e.w = 2;
+                e.d = 1;
+                try {
+                    clearSpot(w, px - 1, pz - 1, 3, 3);
+                } catch (Throwable ignored) {
+                    // Left there: far from every picture.
+                }
+            }
+        }
+        if (probed < entries.size()) {
+            return false;
+        }
+        // The pad and whatever placing dropped or let loose there go.
+        fill(w, px - 2, G - 1, pz - 2, px + 2, G + 4, pz + 2, Blocks.air, 0);
+        for (Object o : new ArrayList<Object>(w.loadedEntityList)) {
+            net.minecraft.entity.Entity en = (net.minecraft.entity.Entity) o;
+            if (!(en instanceof EntityPlayerMP) && en.posX > PX - 16 && en.posX < px + 16 && Math.abs(en.posZ - pz) < 16) {
+                en.setDead();
+            }
+        }
+        int[] kinds = new int[4];
+        for (Entry e : entries) {
+            kinds[e.kind]++;
+        }
+        System.out.println("[wayfarmap allblocks] tried " + entries.size() + ": " + kinds[PAIR] + " pairs, "
+            + kinds[PATCH] + " patches, " + kinds[TURNS] + " turned rows, " + kinds[FLUID] + " fluids");
+        return true;
+    }
+
+    /** A pad of grass on dirt round the trying spot. */
+    private void probePad(WorldServer w) {
+        w.theChunkProviderServer.loadChunk(px >> 4, pz >> 4);
+        fill(w, px - 2, G - 1, pz - 2, px + 2, G - 1, pz + 2, Blocks.dirt, 0);
+        fill(w, px - 2, G, pz - 2, px + 2, G, pz + 2, Blocks.grass, 0);
+    }
+
+    /** Whether nothing stands on the trying spot and round it. */
+    private boolean probeSpotClear(WorldServer w) {
+        for (int i = 0; i < 9; i++) {
+            for (int y = G + 1; y <= G + 4; y++) {
+                if (!w.isAirBlock(px - 1 + i % 3, y, pz - 1 + i / 3)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * How a block stands in the grid: placed every way ({@link #VARIANTS}), a row of the ways that give different
+     * blocks (block, metadata, and its tile entity's facing); else a patch if its look may depend on its neighbours
+     * (not a plain opaque cube, or a tile entity); else a pair.
+     */
+    private void probe(WorldServer w, FakePlayer fake, Entry e) {
+        if (e.fluid != null) {
+            e.kind = FLUID;
+            e.w = 2;
+            e.d = 1;
+            return;
+        }
+        List<String> seen = new ArrayList<>();
+        List<Integer> ways = new ArrayList<>();
+        for (int v = 0; v < VARIANTS.length; v++) {
+            String sig = null;
+            try {
+                place(w, fake, e.stack, px, G + 1, pz, v);
+                sig = signature(w, px, G + 1, pz);
+            } catch (Throwable ignored) {
+                // Fails in the grid too, where it is logged.
+            }
+            try {
+                clearSpot(w, px - 1, pz - 1, 3, 3);
+            } catch (Throwable t) {
+                // Its taking away threw (a tile entity with no state yet): what is left is set to air without it.
+                for (int i = 0; i < 9; i++) {
+                    for (int y = G + 1; y <= G + 4; y++) {
+                        w.removeTileEntity(px - 1 + i % 3, y, pz - 1 + i / 3);
+                        w.setBlockToAir(px - 1 + i % 3, y, pz - 1 + i / 3);
+                    }
+                }
+            }
+            if (sig != null && !seen.contains(sig)) {
+                seen.add(sig);
+                ways.add(v);
+            }
+        }
+        if (ways.size() > 1) {
+            e.kind = TURNS;
+            e.variants = new int[ways.size()];
+            for (int i = 0; i < ways.size(); i++) {
+                e.variants[i] = ways.get(i);
+            }
+            e.w = 2 * ways.size() - 1;
+            e.d = 1;
+            return;
+        }
+        Block b = Block.getBlockFromItem(e.stack.getItem());
+        int meta = ((ItemBlock) e.stack.getItem()).getMetadata(e.stack.getItemDamage());
+        boolean plain;
+        try {
+            plain = b.getRenderType() == 0 && b.isOpaqueCube() && !b.hasTileEntity(meta);
+        } catch (Throwable t) {
+            plain = false;
+        }
+        e.kind = plain ? PAIR : PATCH;
+        e.w = plain ? 2 : 3;
+        e.d = plain ? 1 : 3;
+    }
+
+    /** Lays the grid out in rows {@link #ROW} * 3 wide, each spot a block from the next, each row from the next. */
+    private void layOut() {
+        int x = OX, z = OZ, depth = 1, right = OX + ROW * 3;
+        for (Entry e : entries) {
+            if (x + e.w > right && x > OX) {
+                z += depth + 1;
+                x = OX;
+                depth = 1;
+            }
+            e.x = x;
+            e.z = z;
+            x += e.w + 1;
+            depth = Math.max(depth, e.d);
+            gridMaxX = Math.max(gridMaxX, e.x + e.w - 1);
+            gridMaxZ = Math.max(gridMaxZ, e.z + e.d - 1);
+        }
+        System.out.println("[wayfarmap allblocks] grid laid out over " + OX + ".." + gridMaxX + " x " + OZ + ".."
+            + gridMaxZ);
+    }
+
+    /** Where the blocks that draw far start, south of the grid. */
+    private int farZ0() {
+        return gridMaxZ + 1 + FAR_GAP;
+    }
+
+    /**
+     * Places a block as a player would, one of the ways of {@link #VARIANTS}: the fake player stands and looks so,
+     * the block chooses its metadata from the face clicked and where on it ({@code onBlockPlaced}), then from the
+     * player ({@code placeBlockAt}). True if placed.
+     */
+    private static boolean place(WorldServer w, FakePlayer fake, ItemStack stack, int x, int y, int z, int variant) {
+        int[] p = VARIANTS[variant];
+        double r = Math.toRadians(p[0]);
+        if (p[3] == 1) {
+            fake.setLocationAndAngles(x + 0.5, y + 3, z + 0.5, p[0], p[1]);
+        } else if (p[3] == 2) {
+            fake.setLocationAndAngles(x + 0.5, y - 3, z + 0.5, p[0], p[1]);
+        } else {
+            fake.setLocationAndAngles(x + 0.5 + Math.sin(r) * 2, y, z + 0.5 - Math.cos(r) * 2, p[0], p[1]);
+        }
+        fake.rotationYawHead = p[0];
+        int side = p[2];
+        float hx = side == 5 ? 1F : side == 4 ? 0F : 0.5F, hy = side == 1 ? 1F : side == 0 ? 0F : 0.5F,
+            hz = side == 3 ? 1F : side == 2 ? 0F : 0.5F;
+        ItemStack copy = stack.copy();
+        fake.setCurrentItemOrArmor(0, copy);
+        ItemBlock ib = (ItemBlock) copy.getItem();
+        Block b = Block.getBlockFromItem(ib);
+        int meta = b.onBlockPlaced(w, x, y, z, side, hx, hy, hz, ib.getMetadata(copy.getItemDamage()));
+        return ib.placeBlockAt(copy, fake, w, x, y, z, side, hx, hy, hz, meta);
+    }
+
+    /** Tile entity tags that say which way a block faces, in any mod's naming. */
+    private static final java.util.regex.Pattern FACING_TAG = java.util.regex.Pattern
+        .compile("(?i)fac|orient|rot|dir|side|front|forward|heading|^up$");
+
+    /** What tells one way of a placed block from another: block, metadata, its tile entity's facing tags. */
+    private static String signature(WorldServer w, int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        if (b == Blocks.air) {
+            return null;
+        }
+        StringBuilder s = new StringBuilder(String.valueOf(Block.blockRegistry.getNameForObject(b))).append(':')
+            .append(w.getBlockMetadata(x, y, z));
+        net.minecraft.tileentity.TileEntity te = w.getTileEntity(x, y, z);
+        if (te != null) {
+            net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
+            try {
+                te.writeToNBT(tag);
+            } catch (Throwable ignored) {
+                // Its facing unknown: told apart by metadata alone.
+            }
+            facingTags(tag, "", s);
+        }
+        return s.toString();
+    }
+
+    private static void facingTags(net.minecraft.nbt.NBTTagCompound tag, String prefix, StringBuilder s) {
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> keys = new java.util.TreeSet<>(tag.func_150296_c());
+        for (String key : keys) {
+            net.minecraft.nbt.NBTBase v = tag.getTag(key);
+            if (v instanceof net.minecraft.nbt.NBTTagCompound) {
+                if (prefix.length() < 40) {
+                    facingTags((net.minecraft.nbt.NBTTagCompound) v, prefix + key + ".", s);
+                }
+            } else if ((v instanceof net.minecraft.nbt.NBTBase.NBTPrimitive
+                || v instanceof net.minecraft.nbt.NBTTagString) && FACING_TAG.matcher(key)
+                    .find()) {
+                s.append('|')
+                    .append(prefix)
+                    .append(key)
+                    .append('=')
+                    .append(v);
+            }
+        }
+    }
+
     /** Blocks whose tile entity draws well past its own block, taken out of the grid. */
     private final List<Entry> far = new ArrayList<>();
     private int farPlaced;
@@ -807,13 +1431,13 @@ public final class AllBlocksTest {
     static final int FAR_STEP = 16, FAR_GAP = 24;
 
     /**
-     * Whether a tile entity at the grid spot (the pair, and what they put above) draws more than two blocks past its
+     * Whether a tile entity at the grid spot (w x d blocks, and what they put above) draws more than two blocks past its
      * own block, or everywhere: a sphere, a beam, a hologram that would cover the blocks round it.
      */
-    private static boolean drawsFar(WorldServer w, int x, int z) {
-        for (int dx = 0; dx < 2; dx++) {
+    private static boolean drawsFar(WorldServer w, int x, int z, int wide, int deep) {
+        for (int i = 0; i < wide * deep; i++) {
             for (int y = G + 1; y <= G + 4; y++) {
-                net.minecraft.tileentity.TileEntity te = w.getTileEntity(x + dx, y, z);
+                net.minecraft.tileentity.TileEntity te = w.getTileEntity(x + i % wide, y, z + i / wide);
                 if (te == null) {
                     continue;
                 }
@@ -839,12 +1463,12 @@ public final class AllBlocksTest {
         return false;
     }
 
-    /** Empties a grid spot: the pair and what they stand up into. */
-    private static void clearSpot(WorldServer w, int x, int z) {
-        for (int dx = 0; dx < 2; dx++) {
+    /** Empties a grid spot of w x d blocks and what they stand up into. */
+    private static void clearSpot(WorldServer w, int x, int z, int wide, int deep) {
+        for (int i = 0; i < wide * deep; i++) {
             for (int y = G + 4; y >= G + 1; y--) {
-                w.removeTileEntity(x + dx, y, z);
-                w.setBlock(x + dx, y, z, Blocks.air, 0, 2);
+                w.removeTileEntity(x + i % wide, y, z + i / wide);
+                w.setBlock(x + i % wide, y, z + i / wide, Blocks.air, 0, 2);
             }
         }
     }
@@ -854,7 +1478,7 @@ public final class AllBlocksTest {
      * True once done.
      */
     private boolean placeFar(WorldServer w, FakePlayer fake) {
-        int perRow = ROW * 3 / FAR_STEP, z0 = OZ + (entries.size() / ROW + 1) * 2 + FAR_GAP;
+        int perRow = ROW * 3 / FAR_STEP, z0 = farZ0();
         long end = System.nanoTime() + 40_000_000L;
         while (farPlaced < far.size() && System.nanoTime() < end) {
             Entry e = far.get(farPlaced);
@@ -866,12 +1490,8 @@ public final class AllBlocksTest {
                 clearChunk(w, cx, z >> 4);
             }
             try {
-                ItemBlock ib = (ItemBlock) e.stack.getItem();
-                int meta = ib.getMetadata(e.stack.getItemDamage());
                 for (int dx = 0; dx < 2; dx++) {
-                    ItemStack copy = e.stack.copy();
-                    fake.setCurrentItemOrArmor(0, copy);
-                    ib.placeBlockAt(copy, fake, w, x + dx, G + 1, z, 1, 0.5F, 1F, 0.5F, meta);
+                    place(w, fake, e.stack, x + dx, G + 1, z, 0);
                 }
                 layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tdraws far");
                 modSpots.computeIfAbsent(e.mod, k -> new ArrayList<>())
@@ -916,25 +1536,32 @@ public final class AllBlocksTest {
     private boolean unloaded;
 
     /**
-     * Clears the ground round the grid and the scenes far out (what the cameras see up to the fog), a share each tick.
+     * Clears the ground round the grid and the scene and lays the floor there (three chunks past them: void beyond), a
+     * share each tick.
      * True once done.
      */
     private boolean clearClean(WorldServer w, FakePlayer fake) {
         if (toClear == null) {
             toClear = new ArrayList<>();
             toLoad = new ArrayList<>();
-            int pad = 8;
+            int pad = 3;
             if (!LIGHT_ONLY) {
-                int gridX = OX + ROW * 3, gridZ = OZ + (entries.size() / ROW + 1) * 2;
+                int gridX = gridMaxX, gridZ = gridMaxZ;
                 for (int cx = (OX >> 4) - pad; cx <= (gridX >> 4) + pad; cx++) {
                     for (int cz = (OZ >> 4) - pad; cz <= (gridZ >> 4) + pad; cz++) {
                         toClear.add(new int[] { cx, cz });
                     }
                 }
             }
-            pad = 10;
-            for (int cx = ((LX - 60) >> 4) - pad; cx <= ((LX + 90) >> 4) + pad; cx++) {
+            pad = 3;
+            for (int cx = ((LX - 60) >> 4) - pad; SCENE && cx <= ((LX + 90) >> 4) + pad; cx++) {
                 for (int cz = ((LZ - 60) >> 4) - pad; cz <= ((LZ + 40) >> 4) + pad; cz++) {
+                    toClear.add(new int[] { cx, cz });
+                }
+            }
+            // The natural patch: its chunks only (it is an island; its floor is built over by buildNature).
+            for (int cx = NX >> 4; NATURE_ON && cx < (NX + NATURE) >> 4; cx++) {
+                for (int cz = NZ >> 4; cz < (NZ + NATURE) >> 4; cz++) {
                     toClear.add(new int[] { cx, cz });
                 }
             }
@@ -1086,7 +1713,10 @@ public final class AllBlocksTest {
         return b instanceof Block && b != Blocks.air ? (Block) b : fallback;
     }
 
-    /** Takes away what the world's generation put on the flat ground (mods' trees and buildings), once a chunk. */
+    /**
+     * Takes away what mods' generation put there (even a void world gets some), then lays the floor: grass at
+     * {@link #G} over dirt, written straight into the chunk (no one sees it yet), once a chunk.
+     */
     private void clearChunk(WorldServer w, int cx, int cz) {
         if (!cleared.add(((long) cx << 32) ^ (cz & 0xffffffffL))) {
             return;
@@ -1101,6 +1731,15 @@ public final class AllBlocksTest {
                 }
             }
         }
+        net.minecraft.world.chunk.Chunk chunk = w.getChunkFromChunkCoords(cx, cz);
+        for (int lx = 0; lx < 16; lx++) {
+            for (int lz = 0; lz < 16; lz++) {
+                chunk.func_150807_a(lx, G, lz, Blocks.grass, 0);
+                chunk.func_150807_a(lx, G - 1, lz, Blocks.dirt, 0);
+            }
+        }
+        chunk.generateSkylightMap();
+        chunk.isModified = true;
     }
 
     private static void set(WorldServer w, int x, int y, int z, Block b, int meta) {
@@ -1124,11 +1763,13 @@ public final class AllBlocksTest {
     }
 
     /**
-     * The lighting scene round {@link #LX}, {@link #LZ}: large plain forms of one light block (white concrete), so that
-     * light and shade alone show: a cube with a wall stepping down its side, a tower under a wide overhang, walls
-     * running at 45 degrees, 2 to 1 and 3 to 1, a stepped pyramid, an arch, a closed room lit inside, an L of walls (an
-     * inner and an outer corner), a cylinder, a sphere, a ramp of ArchitectureCraft roof tiles, a corridor half roofed
-     * with glass, and walls of glass before and among them.
+     * The lighting scene round {@link #LX}, {@link #LZ}, all of one light material (white concrete, and
+     * ArchitectureCraft shapes of it), so that light and shade alone show. Three plain forms stay: a tower under a wide
+     * overhang, a closed room lit inside, a corridor half roofed with glass. The rest is built of ArchitectureCraft's
+     * shapes: a Doric temple (stepped base, columns, architrave, a frieze of triglyphs, a tiled gable roof), a keep with
+     * domed round towers, an arched gate and arched windows, a two-tiered arcaded aqueduct with a balustrade, a hall
+     * with rounded corners, window frames and a hipped roof, a spiral stair round a column, a domed pavilion on
+     * columns, and every shape the mod has, in rows.
      */
     private void buildScene(WorldServer w, FakePlayer fake) {
         for (int cx = (LX - 60) >> 4; cx <= (LX + 90) >> 4; cx++) {
@@ -1138,91 +1779,569 @@ public final class AllBlocksTest {
         }
         Block m = block("etfuturum:concrete", Blocks.quartz_block);
         int mm = 0;
+        sceneBlock = m;
         Block glass = Blocks.stained_glass, light = Blocks.glowstone;
         int y0 = G + 1, x = LX, z = LZ;
-        // Cube 20 x 20 x 16, a wall along its east side stepping down a block a block.
-        fill(w, x - 44, y0, z - 44, x - 25, y0 + 15, z - 25, m, mm);
-        for (int i = 0; i < 20; i++) {
-            fill(w, x - 24, y0, z - 44 + i, x - 24, y0 + 15 - i, z - 44 + i, m, mm);
-        }
-        // Glass wall before the cube.
-        fill(w, x - 44, y0, z - 21, x - 25, y0 + 7, z - 21, glass, 3);
         // Tower 8 x 8 x 24 under an overhang 20 x 20, 4 thick, a light under it.
         fill(w, x - 16, y0, z - 44, x - 9, y0 + 23, z - 37, m, mm);
         fill(w, x - 22, y0 + 20, z - 50, x - 3, y0 + 23, z - 31, m, mm);
         set(w, x - 5, y0, z - 33, light, 0);
-        // Walls 12 high, one block thick: 45 degrees, 2 to 1, 3 to 1.
-        for (int i = 0; i < 24; i++) {
-            fill(w, x - 44 + i, y0, z - 16 + i, x - 44 + i, y0 + 11, z - 16 + i, m, mm);
-        }
-        for (int i = 0; i < 15; i++) {
-            fill(w, x - 16 + 2 * i, y0, z - 16 + i, x - 15 + 2 * i, y0 + 11, z - 16 + i, m, mm);
-        }
-        for (int i = 0; i < 15; i++) {
-            fill(w, x + 16 + 3 * i, y0, z - 16 + i, x + 18 + 3 * i, y0 + 11, z - 16 + i, m, mm);
-        }
-        // Stepped pyramid 21 x 21, ten steps.
-        for (int k = 0; k < 10; k++) {
-            fill(w, x + 14 + k, y0 + k, z - 44 + k, x + 34 - k, y0 + k, z - 24 - k, m, mm);
-        }
-        // Arch: two pillars and a span 3 thick.
-        fill(w, x + 40, y0, z - 44, x + 42, y0 + 9, z - 42, m, mm);
-        fill(w, x + 40, y0, z - 28, x + 42, y0 + 9, z - 26, m, mm);
-        fill(w, x + 40, y0 + 10, z - 44, x + 42, y0 + 12, z - 26, m, mm);
         // Closed room 12 x 12, a door to the south, a slit window to the east, a light inside.
         fill(w, x + 48, y0, z - 44, x + 59, y0 + 8, z - 33, m, mm);
         fill(w, x + 49, y0, z - 43, x + 58, y0 + 7, z - 34, Blocks.air, 0);
         fill(w, x + 53, y0, z - 33, x + 54, y0 + 2, z - 33, Blocks.air, 0);
         fill(w, x + 59, y0 + 2, z - 40, x + 59, y0 + 5, z - 40, Blocks.air, 0);
         set(w, x + 50, y0, z - 42, light, 0);
-        // An L of walls 10 high, 2 thick: an inner and an outer corner.
-        fill(w, x + 66, y0, z - 24, x + 81, y0 + 9, z - 23, m, mm);
-        fill(w, x + 66, y0, z - 24, x + 67, y0 + 9, z - 9, m, mm);
-        // Cylinder of radius 8, 14 high; a sphere of radius 7 on the ground.
-        for (int dx = -8; dx <= 8; dx++) {
-            for (int dz = -8; dz <= 8; dz++) {
-                if (dx * dx + dz * dz <= 64 + 4) {
-                    fill(w, x - 30 + dx, y0, z + 22 + dz, x - 30 + dx, y0 + 13, z + 22 + dz, m, mm);
-                }
-                for (int dy = -7; dy <= 7; dy++) {
-                    if (dx * dx + dy * dy + dz * dz <= 49 + 3) {
-                        set(w, x + dx, y0 + 7 + dy, z + 22 + dz, m, mm);
-                    }
-                }
-            }
-        }
-        // A ramp: roof tiles of the same concrete rising toward the north, solid under.
-        String base = String.valueOf(Block.blockRegistry.getNameForObject(m));
-        for (int k = 0; k < 8; k++) {
-            for (int px = x + 15; px <= x + 26; px++) {
-                int pz = z + 22 - k;
-                if (k > 0) {
-                    fill(w, px, y0, pz, px, y0 + k - 1, pz, m, mm);
-                }
-                // ArchitectureCraft takes only some blocks as a shape's material: the nearest light one it takes.
-                for (String[] mat : new String[][] { { base, "0" }, { "minecraft:quartz_block", "0" },
-                    { "minecraft:wool", "0" }, { "minecraft:stone", "0" } }) {
-                    if (use(w, fake, shape("RoofTile", mat[0], Integer.parseInt(mat[1])), px, y0 + k, pz, 180)
-                        && !w.isAirBlock(px, y0 + k, pz)) {
-                        break;
-                    }
-                }
-            }
-        }
-        // A screen of glass panes.
-        fill(w, x + 30, y0, z + 10, x + 45, y0 + 5, z + 10, Blocks.glass_pane, 0);
         // Corridor 24 long, closed and lit at its west end, roofed with concrete then glass.
         fill(w, x + 35, y0, z + 18, x + 58, y0 + 3, z + 21, m, mm);
         fill(w, x + 36, y0, z + 19, x + 58, y0 + 2, z + 20, Blocks.air, 0);
         fill(w, x + 47, y0 + 3, z + 19, x + 58, y0 + 3, z + 20, glass, 0);
         set(w, x + 36, y0, z + 19, light, 0);
-        System.out.println("[wayfarmap allblocks] scene built at " + LX + " " + LZ + " of " + base);
+        String base = String.valueOf(Block.blockRegistry.getNameForObject(m));
+        // ArchitectureCraft takes only some blocks as a shape's material: the first of these it takes.
+        acMaterials = new String[][] { { base, "0" }, { "minecraft:quartz_block", "0" }, { "minecraft:wool", "0" },
+            { "minecraft:stone", "0" } };
+        acMaterial = null;
+        if (shape("Pillar", base, 0) == null) {
+            System.out.println("[wayfarmap allblocks] no ArchitectureCraft: the scene has only its plain forms");
+            return;
+        }
+        temple(w, fake, x - 44, y0, z - 46);
+        keep(w, fake, x + 14, y0, z - 44);
+        aqueduct(w, fake, x - 40, y0, z - 14);
+        hall(w, fake, x + 64, y0, z - 28);
+        spiral(w, fake, x - 30, y0, z + 20);
+        pavilion(w, fake, x - 8, y0, z + 20);
+        catalogue(w, fake, x + 6, y0, z + 10);
+        System.out.println("[wayfarmap allblocks] scene built at " + LX + " " + LZ + ": " + acPlaced
+            + " shapes of " + (acMaterial == null ? "nothing" : acMaterial[0]) + ", " + acFailed + " not placed");
+    }
+
+    private Block sceneBlock;
+    private String[][] acMaterials;
+    private String[] acMaterial;
+    private int acPlaced, acFailed;
+
+    /**
+     * Corners of shapes at turn 0, {x, z} (-1 west or north, 1 east or south), read from the mod's models: the axis of
+     * the large quarter cylinder (round_inner_corner's hollow is round the opposite one), the middle of the large
+     * eighth sphere (at its bottom).
+     */
+    private static final int[] CYLINDER_AXIS = { -1, 1 }, SPHERE_MIDDLE = { -1, 1 }, HOLLOW_MIDDLE = { 1, -1 };
+
+    /**
+     * An ArchitectureCraft shape at x y z (what was there goes), lying on {@code side} (0 the ground, 2 against the
+     * north: its own z then points down) and turned {@code turn} quarter turns. True if placed.
+     */
+    private boolean ac(WorldServer w, FakePlayer fake, String shape, int x, int y, int z, int side, int turn) {
+        w.setBlock(x, y, z, Blocks.air, 0, 2);
+        String[][] mats = acMaterial != null ? new String[][] { acMaterial } : acMaterials;
+        for (String[] mat : mats) {
+            if (use(w, fake, shape(shape, mat[0], Integer.parseInt(mat[1])), x, y, z, 180) && !w.isAirBlock(x, y, z)) {
+                acMaterial = mat;
+                orient(w, x, y, z, side, turn);
+                acPlaced++;
+                return true;
+            }
+        }
+        acFailed++;
+        return false;
+    }
+
+    /** Sets the side and turn of the shape at x y z, whichever way placing it chose. */
+    private static void orient(WorldServer w, int x, int y, int z, int side, int turn) {
+        net.minecraft.tileentity.TileEntity te = w.getTileEntity(x, y, z);
+        if (te == null) {
+            return;
+        }
+        try {
+            te.getClass()
+                .getMethod("setSide", int.class)
+                .invoke(te, side);
+            te.getClass()
+                .getMethod("setTurn", int.class)
+                .invoke(te, turn);
+            te.markDirty();
+        } catch (Throwable t) {
+            System.out.println("[wayfarmap allblocks] could not turn the shape at " + x + " " + y + " " + z + ": " + t);
+        }
+    }
+
+    /**
+     * The turn that brings a shape's corner from where it is at turn 0 ({@code base}) to (cx, cz). A turn is 90
+     * degrees about y the mod's way: x goes to -z, east to north.
+     */
+    private static int turnFor(int[] base, int cx, int cz) {
+        int bx = base[0], bz = base[1];
+        for (int t = 0; t < 4; t++) {
+            if (bx == cx && bz == cz) {
+                return t;
+            }
+            int nx = bz;
+            bz = -bx;
+            bx = nx;
+        }
+        return 0;
+    }
+
+    /**
+     * The turn of a shape whose front faces (dx, dz): at turn 0 the mod's facing shapes (roof tiles, stairs, architrave)
+     * face north, and each turn brings them round clockwise seen from above: east, south, west. Seen in the test:
+     * guessing south turned every roof tile outward (the temple's roof came out as a row of ridges), guessing west
+     * after north turned the hall's east and west slopes inward.
+     */
+    private static int face(int dx, int dz) {
+        return dz < 0 ? 0 : dx > 0 ? 1 : dz > 0 ? 2 : 3;
+    }
+
+    /** The turn of a corner shape on the corner (cx, cz) of what it goes round: north-west first, then clockwise. */
+    private static int cornerTurn(int cx, int cz) {
+        return cz < 0 ? (cx < 0 ? 0 : 1) : (cx > 0 ? 2 : 3);
+    }
+
+    /** A round arch over a 2 wide opening, x and x + 1 at y in a wall along x: hollow corners stood up, side 2. */
+    private void arch(WorldServer w, FakePlayer fake, int x, int y, int z) {
+        // Standing on side 2 a shape's z is the world's -y: the hollow's middle is between the two, at their bottom.
+        ac(w, fake, "AnticylinderLargeQuarter", x, y, z, 2, turnFor(HOLLOW_MIDDLE, 1, 1));
+        ac(w, fake, "AnticylinderLargeQuarter", x + 1, y, z, 2, turnFor(HOLLOW_MIDDLE, -1, 1));
+    }
+
+    /** A round tower of radius one on the 2 x 2 blocks from ax, az, h high, domed. */
+    private void roundTower(WorldServer w, FakePlayer fake, int ax, int az, int y0, int h) {
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 2; j++) {
+                int cx = i == 0 ? 1 : -1, cz = j == 0 ? 1 : -1;
+                for (int y = y0; y < y0 + h; y++) {
+                    ac(w, fake, "CylinderLargeQuarter", ax + i, y, az + j, 0, turnFor(CYLINDER_AXIS, cx, cz));
+                }
+                ac(w, fake, "SphereEighthLarge", ax + i, y0 + h, az + j, 0, turnFor(SPHERE_MIDDLE, cx, cz));
+            }
+        }
+    }
+
+    /**
+     * A ring of shapes round x0..x1, z0..z1 at y, facing out, {@code a} and {@code b} by turns along the sides,
+     * {@code corner} on the corners; filled inside.
+     */
+    private void ring(WorldServer w, FakePlayer fake, int x0, int z0, int x1, int z1, int y, String a, String b,
+        String corner) {
+        fill(w, x0 + 1, y, z0 + 1, x1 - 1, y, z1 - 1, sceneBlock, 0);
+        for (int px = x0 + 1; px < x1; px++) {
+            String s = (px - x0) % 2 == 0 ? a : b;
+            ac(w, fake, s, px, y, z0, 0, face(0, -1));
+            ac(w, fake, s, px, y, z1, 0, face(0, 1));
+        }
+        for (int pz = z0 + 1; pz < z1; pz++) {
+            String s = (pz - z0) % 2 == 0 ? a : b;
+            ac(w, fake, s, x0, y, pz, 0, face(-1, 0));
+            ac(w, fake, s, x1, y, pz, 0, face(1, 0));
+        }
+        ac(w, fake, corner, x0, y, z0, 0, cornerTurn(-1, -1));
+        ac(w, fake, corner, x1, y, z0, 0, cornerTurn(1, -1));
+        ac(w, fake, corner, x0, y, z1, 0, cornerTurn(-1, 1));
+        ac(w, fake, corner, x1, y, z1, 0, cornerTurn(1, 1));
+    }
+
+    /** A column: base, shaft of five, capital. */
+    private void column(WorldServer w, FakePlayer fake, int x, int y, int z, String capital, int turn) {
+        ac(w, fake, "PillarBase", x, y, z, 0, 0);
+        for (int k = 1; k <= 5; k++) {
+            ac(w, fake, "Pillar", x, y + k, z, 0, 0);
+        }
+        ac(w, fake, capital, x, y + 6, z, 0, turn);
+    }
+
+    /**
+     * A Doric temple 19 x 13: three steps, a lit cella with a door to the south, columns all round, architrave and
+     * frieze, a tiled gable roof along x (pediments at its ends), 17 high.
+     */
+    private void temple(WorldServer w, FakePlayer fake, int bx, int y0, int bz) {
+        Block m = sceneBlock;
+        int wide = 19, deep = 13;
+        for (int k = 0; k < 3; k++) {
+            fill(w, bx + k, y0 + k, bz + k, bx + wide - 1 - k, y0 + k, bz + deep - 1 - k, m, 0);
+        }
+        int x0 = bx + 2, z0 = bz + 2, x1 = bx + wide - 3, z1 = bz + deep - 3, y = y0 + 3;
+        fill(w, x0 + 2, y, z0 + 2, x1 - 2, y + 6, z1 - 2, m, 0);
+        fill(w, x0 + 3, y, z0 + 3, x1 - 3, y + 5, z1 - 3, Blocks.air, 0);
+        int mid = (x0 + x1) / 2;
+        fill(w, mid, y, z1 - 2, mid, y + 2, z1 - 2, Blocks.air, 0);
+        set(w, x0 + 3, y, z0 + 3, Blocks.glowstone, 0);
+        for (int px = x0; px <= x1; px += 2) {
+            column(w, fake, px, y, z0, "DoricCapital", 0);
+            column(w, fake, px, y, z1, "DoricCapital", 0);
+        }
+        for (int pz = z0 + 2; pz < z1; pz += 2) {
+            column(w, fake, x0, y, pz, "DoricCapital", 0);
+            column(w, fake, x1, y, pz, "DoricCapital", 0);
+        }
+        ring(w, fake, x0, z0, x1, z1, y + 7, "Architrave", "Architrave", "ArchitraveCorner");
+        ring(w, fake, x0, z0, x1, z1, y + 8, "DoricTriglyph", "DoricMetope", "DoricTriglyphCorner");
+        int ry = y + 9, half = (z1 - z0) / 2;
+        for (int k = 0; k < half; k++) {
+            for (int px = x0; px <= x1; px++) {
+                if (k > 0) {
+                    fill(w, px, ry, z0 + k, px, ry + k - 1, z0 + k, m, 0);
+                    fill(w, px, ry, z1 - k, px, ry + k - 1, z1 - k, m, 0);
+                }
+                ac(w, fake, "RoofTile", px, ry + k, z0 + k, 0, face(0, -1));
+                ac(w, fake, "RoofTile", px, ry + k, z1 - k, 0, face(0, 1));
+            }
+        }
+        for (int px = x0; px <= x1; px++) {
+            fill(w, px, ry, z0 + half, px, ry + half - 1, z0 + half, m, 0);
+            ac(w, fake, "RoofRidge", px, ry + half, z0 + half, 0, face(0, 1));
+        }
+    }
+
+    /**
+     * A keep 12 x 12, 10 high, hollow and lit, battlements, an arched gate to the south, arched windows to the north
+     * and south, round domed towers 14 high on its corners.
+     */
+    private void keep(WorldServer w, FakePlayer fake, int x0, int y0, int z0) {
+        Block m = sceneBlock;
+        int x1 = x0 + 11, z1 = z0 + 11, h = 10;
+        fill(w, x0, y0, z0, x1, y0 + h - 1, z1, m, 0);
+        fill(w, x0 + 1, y0, z0 + 1, x1 - 1, y0 + h - 2, z1 - 1, Blocks.air, 0);
+        set(w, x0 + 3, y0, z0 + 3, Blocks.glowstone, 0);
+        for (int i = 0; i <= 11; i += 2) {
+            set(w, x0 + i, y0 + h, z0, m, 0);
+            set(w, x0 + i, y0 + h, z1, m, 0);
+            set(w, x0, y0 + h, z0 + i, m, 0);
+            set(w, x1, y0 + h, z0 + i, m, 0);
+        }
+        fill(w, x0 + 5, y0, z1, x0 + 6, y0 + 2, z1, Blocks.air, 0);
+        arch(w, fake, x0 + 5, y0 + 3, z1);
+        for (int wx : new int[] { x0 + 2, x0 + 8 }) {
+            for (int wz : new int[] { z0, z1 }) {
+                fill(w, wx, y0 + 4, wz, wx + 1, y0 + 5, wz, Blocks.air, 0);
+                arch(w, fake, wx, y0 + 6, wz);
+            }
+        }
+        for (int[] c : new int[][] { { x0 - 1, z0 - 1 }, { x1, z0 - 1 }, { x0 - 1, z1 }, { x1, z1 } }) {
+            roundTower(w, fake, c[0], c[1], y0, h + 4);
+        }
+    }
+
+    /**
+     * An aqueduct along x, 82 long, 2 deep, 10 high: 27 arches 4 high under 27 more 2 high, a balustrade along both
+     * edges of its top.
+     */
+    private void aqueduct(WorldServer w, FakePlayer fake, int x0, int y0, int z) {
+        int n = 27, x1 = x0 + 3 * n;
+        for (int zz = z; zz <= z + 1; zz++) {
+            fill(w, x0, y0, zz, x1, y0 + 9, zz, sceneBlock, 0);
+            for (int i = 0; i < n; i++) {
+                int ox = x0 + 3 * i + 1;
+                fill(w, ox, y0, zz, ox + 1, y0 + 3, zz, Blocks.air, 0);
+                arch(w, fake, ox, y0 + 4, zz);
+                fill(w, ox, y0 + 6, zz, ox + 1, y0 + 7, zz, Blocks.air, 0);
+                arch(w, fake, ox, y0 + 8, zz);
+            }
+        }
+        for (int px = x0; px <= x1; px++) {
+            ac(w, fake, "BalustradePlain", px, y0 + 10, z, 0, face(0, -1));
+            ac(w, fake, "BalustradePlain", px, y0 + 10, z + 1, 0, face(0, 1));
+        }
+    }
+
+    /**
+     * A hall 14 x 10, 8 high, hollow and lit: its upright edges rounded, window frames along its long walls, an arched
+     * door to the south, a hipped roof of rings of tiles a block in and up each.
+     */
+    private void hall(WorldServer w, FakePlayer fake, int x0, int y0, int z0) {
+        Block m = sceneBlock;
+        int x1 = x0 + 13, z1 = z0 + 9, h = 8;
+        fill(w, x0, y0, z0, x1, y0 + h - 1, z1, m, 0);
+        fill(w, x0 + 1, y0, z0 + 1, x1 - 1, y0 + h - 2, z1 - 1, Blocks.air, 0);
+        set(w, x0 + 2, y0, z0 + 2, Blocks.glowstone, 0);
+        for (int y = y0; y < y0 + h; y++) {
+            ac(w, fake, "CylinderLargeQuarter", x0, y, z0, 0, turnFor(CYLINDER_AXIS, 1, 1));
+            ac(w, fake, "CylinderLargeQuarter", x1, y, z0, 0, turnFor(CYLINDER_AXIS, -1, 1));
+            ac(w, fake, "CylinderLargeQuarter", x0, y, z1, 0, turnFor(CYLINDER_AXIS, 1, -1));
+            ac(w, fake, "CylinderLargeQuarter", x1, y, z1, 0, turnFor(CYLINDER_AXIS, -1, -1));
+        }
+        for (int px = x0 + 2; px < x1 - 1; px += 3) {
+            for (int y = y0 + 3; y <= y0 + 4; y++) {
+                ac(w, fake, "WindowFrame", px, y, z0, 0, face(0, -1));
+                ac(w, fake, "WindowFrame", px, y, z1, 0, face(0, 1));
+            }
+        }
+        fill(w, x0 + 6, y0, z1, x0 + 7, y0 + 1, z1, Blocks.air, 0);
+        arch(w, fake, x0 + 6, y0 + 2, z1);
+        for (int k = 0;; k++) {
+            int ax = x0 + k, bx = x1 - k, az = z0 + k, bz = z1 - k, y = y0 + h + k;
+            if (ax >= bx || az >= bz) {
+                break;
+            }
+            for (int px = ax + 1; px < bx; px++) {
+                ac(w, fake, "RoofTile", px, y, az, 0, face(0, -1));
+                ac(w, fake, "RoofTile", px, y, bz, 0, face(0, 1));
+            }
+            for (int pz = az + 1; pz < bz; pz++) {
+                ac(w, fake, "RoofTile", ax, y, pz, 0, face(-1, 0));
+                ac(w, fake, "RoofTile", bx, y, pz, 0, face(1, 0));
+            }
+            ac(w, fake, "RoofOuterCorner", ax, y, az, 0, cornerTurn(-1, -1));
+            ac(w, fake, "RoofOuterCorner", bx, y, az, 0, cornerTurn(1, -1));
+            ac(w, fake, "RoofOuterCorner", ax, y, bz, 0, cornerTurn(-1, 1));
+            ac(w, fake, "RoofOuterCorner", bx, y, bz, 0, cornerTurn(1, 1));
+            fill(w, ax + 1, y, az + 1, bx - 1, y, bz - 1, m, 0);
+        }
+    }
+
+    /** A spiral stair of 16 steps round a column 16 high with a ball on top: stairs along the sides, slabs at corners. */
+    private void spiral(WorldServer w, FakePlayer fake, int cx, int y0, int cz) {
+        int h = 16;
+        for (int y = y0; y < y0 + h; y++) {
+            ac(w, fake, "Pillar", cx, y, cz, 0, 0);
+        }
+        ac(w, fake, "SphereFull", cx, y0 + h, cz, 0, 0);
+        int[][] around = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } };
+        for (int i = 0; i < h; i++) {
+            int[] c = around[i % 8], next = around[(i + 1) % 8];
+            if (c[0] != 0 && c[1] != 0) {
+                ac(w, fake, "Slab", cx + c[0], y0 + i, cz + c[1], 0, 0);
+            } else {
+                // Rising toward the next step: its low side faces back.
+                int dx = Integer.signum(next[0] - c[0]), dz = Integer.signum(next[1] - c[1]);
+                ac(w, fake, "Stairs", cx + c[0], y0 + i, cz + c[1], 0, face(-dx, -dz));
+            }
+        }
+    }
+
+    /**
+     * A pavilion: a platform 9 x 9 lit in the middle, eight columns (Corinthian on the corners, Ionic between), an
+     * entablature with rounded corners, a stepped roof of tiles with round caps on its corners, a ball on a pole.
+     */
+    private void pavilion(WorldServer w, FakePlayer fake, int cx, int y0, int cz) {
+        Block m = sceneBlock;
+        fill(w, cx - 4, y0, cz - 4, cx + 4, y0, cz + 4, m, 0);
+        set(w, cx, y0 + 1, cz, Blocks.glowstone, 0);
+        for (int sx = -1; sx <= 1; sx++) {
+            for (int sz = -1; sz <= 1; sz++) {
+                if (sx == 0 && sz == 0) {
+                    continue;
+                }
+                boolean corner = sx != 0 && sz != 0;
+                column(w, fake, cx + 3 * sx, y0 + 1, cz + 3 * sz, corner ? "CorinthianCapital" : "IonicCapital",
+                    corner ? cornerTurn(sx, sz) : face(sx, sz));
+            }
+        }
+        int ey = y0 + 8;
+        fill(w, cx - 3, ey, cz - 3, cx + 3, ey, cz + 3, m, 0);
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sz = -1; sz <= 1; sz += 2) {
+                ac(w, fake, "CylinderLargeQuarter", cx + 3 * sx, ey, cz + 3 * sz, 0, turnFor(CYLINDER_AXIS, -sx, -sz));
+            }
+        }
+        int y = ey + 1;
+        for (int s = 3; s >= 1; s--, y++) {
+            for (int i = -s + 1; i < s; i++) {
+                ac(w, fake, "RoofTile", cx + i, y, cz - s, 0, face(0, -1));
+                ac(w, fake, "RoofTile", cx + i, y, cz + s, 0, face(0, 1));
+                ac(w, fake, "RoofTile", cx - s, y, cz + i, 0, face(-1, 0));
+                ac(w, fake, "RoofTile", cx + s, y, cz + i, 0, face(1, 0));
+            }
+            for (int sx = -1; sx <= 1; sx += 2) {
+                for (int sz = -1; sz <= 1; sz += 2) {
+                    ac(w, fake, "SphereEighthLarge", cx + s * sx, y, cz + s * sz, 0, turnFor(SPHERE_MIDDLE, -sx, -sz));
+                }
+            }
+            fill(w, cx - s + 1, y, cz - s + 1, cx + s - 1, y, cz + s - 1, m, 0);
+        }
+        ac(w, fake, "Pole", cx, y, cz, 0, 0);
+        ac(w, fake, "SphereFull", cx, y + 1, cz, 0, 0);
+    }
+
+    /** Every shape ArchitectureCraft has, in rows of 11, 2 apart, as placed (turn 0). */
+    private void catalogue(WorldServer w, FakePlayer fake, int x0, int y0, int z0) {
+        try {
+            Object[] shapes = Class.forName("gcewing.architecture.common.shape.Shape")
+                .getEnumConstants();
+            for (int i = 0; i < shapes.length; i++) {
+                ac(w, fake, ((Enum<?>) shapes[i]).name(), x0 + (i % 11) * 2, y0, z0 + (i / 11) * 2, 0, 0);
+            }
+        } catch (Throwable t) {
+            System.out.println("[wayfarmap allblocks] no shape catalogue: " + t);
+        }
+    }
+
+    /** The natural patch: an island {@link #NATURE} blocks square south of the scene, on chunk lines. */
+    static final int NATURE = 96, NX = (LX - 32) & ~15, NZ = (LZ + 128) & ~15;
+    /** The patch's lake level. */
+    static final int WATER = G - 1;
+
+    /** A number in [0, 1) fixed for x, z and salt. */
+    private static double hash(int x, int z, int salt) {
+        long h = x * 73856093L ^ z * 19349663L ^ salt * 83492791L;
+        h ^= h >>> 13;
+        h *= 0x5bd1e995L;
+        h ^= h >>> 15;
+        return (h & 0xffffff) / (double) 0x1000000;
+    }
+
+    /** Ground height of the patch at u, v (0 to {@link #NATURE} - 1): gentle waves, a hill to the north-west, a lake. */
+    private static int natureHeight(int u, int v) {
+        double h = G + 2 + 2.5 * Math.sin(u * 0.13) * Math.cos(v * 0.11) + 1.5 * Math.sin((u + 2 * v) * 0.07);
+        h += 24 * Math.exp(-((u - 30) * (u - 30) + (v - 30) * (v - 30)) / (2.0 * 11 * 11));
+        h -= 9 * Math.exp(-((u - 68) * (u - 68) + (v - 64) * (v - 64)) / (2.0 * 9 * 9));
+        return (int) Math.round(h);
+    }
+
+    /**
+     * Terrain as the map mostly meets it, which the void world otherwise lacks: an island of stone under dirt and
+     * grass, a hill with a snowy top, a ledge overhanging its west side and a cave into its south-east side (a mouth
+     * under an overhang, ore in its walls, a lit chamber with lava), a lake with a sandy shore and a gravel and clay
+     * bed, a waterfall off a cliff into it, trees, grass and flowers.
+     */
+    private void buildNature(WorldServer w, FakePlayer fake) {
+        for (int cx = NX >> 4; cx < (NX + NATURE) >> 4; cx++) {
+            for (int cz = NZ >> 4; cz < (NZ + NATURE) >> 4; cz++) {
+                w.theChunkProviderServer.loadChunk(cx, cz);
+            }
+        }
+        // The ground, column by column, straight into the chunks (no one sees them yet).
+        for (int u = 0; u < NATURE; u++) {
+            for (int v = 0; v < NATURE; v++) {
+                int x = NX + u, z = NZ + v, h = natureHeight(u, v);
+                net.minecraft.world.chunk.Chunk chunk = w.getChunkFromBlockCoords(x, z);
+                boolean shore = h >= WATER - 1 && h <= WATER + 1, under = h < WATER - 1;
+                Block top = h > G + 21 ? Blocks.stone
+                    : shore ? Blocks.sand
+                        : under ? (hash(x, z, 1) < 0.5 ? Blocks.gravel : hash(x, z, 2) < 0.4 ? Blocks.clay : Blocks.sand)
+                            : Blocks.grass;
+                Block soil = shore || under ? Blocks.sand : h > G + 21 ? Blocks.stone : Blocks.dirt;
+                for (int y = G - 16; y <= G + 40; y++) {
+                    Block b = y > h ? (y <= WATER ? Blocks.water : Blocks.air)
+                        : y == h ? top : y >= h - 3 ? soil : Blocks.stone;
+                    chunk.func_150807_a(x & 15, y, z & 15, b, 0);
+                }
+                if (h > G + 17 && h + 1 > WATER) {
+                    chunk.func_150807_a(x & 15, h + 1, z & 15, Blocks.snow_layer, h > G + 21 ? 2 : 0);
+                }
+            }
+        }
+        for (int cx = NX >> 4; cx < (NX + NATURE) >> 4; cx++) {
+            for (int cz = NZ >> 4; cz < (NZ + NATURE) >> 4; cz++) {
+                net.minecraft.world.chunk.Chunk chunk = w.getChunkFromChunkCoords(cx, cz);
+                chunk.generateSkylightMap();
+                chunk.isModified = true;
+            }
+        }
+        // A ledge overhanging the hill's west side.
+        for (int u = 8; u <= 20; u++) {
+            for (int v = 26; v <= 34; v++) {
+                for (int y = G + 13; y <= G + 15; y++) {
+                    if (w.isAirBlock(NX + u, y, NZ + v)) {
+                        set(w, NX + u, y, NZ + v, y == G + 15 ? Blocks.grass : Blocks.stone, 0);
+                    }
+                }
+            }
+        }
+        // The cave: a tunnel from the hill's south-east foot to a chamber under the hill, ore in its walls.
+        int ax = NX + 52, az = NZ + 52, bx = NX + 30, bz = NZ + 30, cy = G + 4;
+        java.util.List<int[]> carved = new ArrayList<>();
+        for (int i = 0; i <= 44; i++) {
+            double t = i / 44.0, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+            carve(w, px, cy, pz, 3, carved);
+        }
+        carve(w, bx, cy + 1, bz, 5, carved);
+        for (int[] c : carved) {
+            for (int[] n : new int[][] { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } }) {
+                int x = c[0] + n[0], y = c[1] + n[1], z = c[2] + n[2];
+                if (w.getBlock(x, y, z) == Blocks.stone) {
+                    double r = hash(x * 31 + y, z, 3);
+                    set(w, x, y, z, r < 0.06 ? Blocks.coal_ore : r < 0.09 ? Blocks.iron_ore
+                        : r < 0.1 ? Blocks.gold_ore : r < 0.105 ? Blocks.diamond_ore : Blocks.stone, 0);
+                }
+            }
+        }
+        fill(w, bx - 1, G + 1, bz - 1, bx, G + 1, bz, Blocks.lava, 0);
+        set(w, bx + 4, cy + 3, bz, Blocks.glowstone, 0);
+        set(w, (ax + bx) / 2 + 2, cy + 2, (az + bz) / 2, Blocks.glowstone, 0);
+        // A cliff on the lake's north shore, a pool on it pouring off its south side through a gap in its rim.
+        int fx0 = NX + 58, fz0 = NZ + 44, fx1 = NX + 64, fz1 = NZ + 50, top = G + 14;
+        fill(w, fx0, G - 6, fz0, fx1, top, fz1, Blocks.stone, 0);
+        for (int x = fx0; x <= fx1; x++) {
+            for (int z = fz0; z <= fz1; z++) {
+                boolean rim = x == fx0 || x == fx1 || z == fz0 || z == fz1;
+                if (rim && !(z == fz1 && x == (fx0 + fx1) / 2)) {
+                    set(w, x, top + 1, z, Blocks.stone, 0);
+                }
+            }
+        }
+        // Flowing: set as a player would, so it spreads and falls (fluids flow on scheduled ticks, not random ones).
+        w.setBlock((fx0 + fx1) / 2, top + 1, (fz0 + fz1) / 2, Blocks.flowing_water, 0, 3);
+        // Trees, grass and flowers on the grass above the shore.
+        java.util.Random rand = new java.util.Random(1234);
+        int[][] trees = { { 12, 60 }, { 20, 72 }, { 26, 84 }, { 80, 18 }, { 86, 30 }, { 50, 84 }, { 40, 66 },
+            { 14, 12 }, { 84, 86 } };
+        for (int i = 0; i < trees.length; i++) {
+            int x = NX + trees[i][0], z = NZ + trees[i][1], y = natureHeight(trees[i][0], trees[i][1]) + 1;
+            if (w.getBlock(x, y - 1, z) != Blocks.grass) {
+                continue;
+            }
+            net.minecraft.world.gen.feature.WorldGenAbstractTree tree = i % 3 == 0
+                ? new net.minecraft.world.gen.feature.WorldGenBigTree(false)
+                : i % 3 == 1 ? new net.minecraft.world.gen.feature.WorldGenForest(false, false)
+                    : new net.minecraft.world.gen.feature.WorldGenTrees(false);
+            tree.generate(w, rand, x, y, z);
+        }
+        for (int u = 0; u < NATURE; u++) {
+            for (int v = 0; v < NATURE; v++) {
+                int x = NX + u, z = NZ + v, h = natureHeight(u, v);
+                if (w.getBlock(x, h, z) != Blocks.grass || !w.isAirBlock(x, h + 1, z)) {
+                    continue;
+                }
+                double r = hash(x, z, 4);
+                if (r < 0.12) {
+                    set(w, x, h + 1, z, Blocks.tallgrass, 1);
+                } else if (r < 0.14) {
+                    set(w, x, h + 1, z, Blocks.yellow_flower, 0);
+                } else if (r < 0.16) {
+                    set(w, x, h + 1, z, Blocks.red_flower, (int) (hash(x, z, 5) * 9));
+                }
+            }
+        }
+        System.out.println("[wayfarmap allblocks] natural patch built at " + NX + " " + NZ);
+    }
+
+    /** Air in a ball of radius r round x y z, down to a block over the floor of the patch; the blocks taken noted. */
+    private static void carve(WorldServer w, double x, double y, double z, double r, java.util.List<int[]> carved) {
+        int R = (int) Math.ceil(r);
+        for (int dx = -R; dx <= R; dx++) {
+            for (int dy = -R; dy <= R; dy++) {
+                for (int dz = -R; dz <= R; dz++) {
+                    int bx = (int) Math.floor(x) + dx, by = (int) Math.floor(y) + dy, bz = (int) Math.floor(z) + dz;
+                    if (by < G + 2 || dx * dx + dy * dy + dz * dz > r * r || w.isAirBlock(bx, by, bz)) {
+                        continue;
+                    }
+                    set(w, bx, by, bz, Blocks.air, 0);
+                    carved.add(new int[] { bx, by, bz });
+                }
+            }
+        }
     }
 
     /** Blocks that act on the world by themselves: blow up, spread, eat blocks, open portals, spawn mobs. */
     private static final java.util.regex.Pattern UNSAFE = java.util.regex.Pattern.compile(
         "(?i)hole|tnt|nuke|nuclear_bomb|explos|bomb|charge|fire|portal|taint|flux|spawner|rift|eldritch|void_?gate|"
             + "teleport|anchor|meteor|blackhole|singularity_?bomb|mine$|landmine|hungry|creative_?dimension|vortex|golden_?egg");
+
+    /**
+     * Debug tools, by their own name (one block item holds many machines): GregTech's structure writer draws over
+     * the world from a map its tile entities change while it reads it, and crashed the game.
+     */
+    private static boolean isDebug(ItemStack s) {
+        try {
+            return s.getUnlocalizedName()
+                .toLowerCase()
+                .contains("debug");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
     /** Every block item sub-type and every fluid block, grouped by mod. */
     private static List<Entry> collect() {
@@ -1257,6 +2376,10 @@ public final class AllBlocksTest {
                 if (s == null || s.getItem() != item) {
                     continue;
                 }
+                if (isDebug(s)) {
+                    System.out.println("[wayfarmap allblocks] skipped (a debug tool): " + id + "@" + s.getItemDamage());
+                    continue;
+                }
                 if (++n > PER_ITEM) {
                     System.out.println("[wayfarmap allblocks] " + id + ": only the first " + PER_ITEM + " of "
                         + subs.size());
@@ -1278,8 +2401,26 @@ public final class AllBlocksTest {
         }
         List<Entry> all = new ArrayList<>();
         for (List<Entry> l : byMod.values()) {
-            all.addAll(l);
+            for (Entry e : l) {
+                if (ONLY == null || ONLY.matcher(e.label)
+                    .find() || ONLY.matcher(shownName(e))
+                        .find()) {
+                    all.add(e);
+                }
+            }
+        }
+        if (ONLY != null) {
+            System.out.println("[wayfarmap allblocks] custom run: " + all.size() + " blocks match " + ONLY.pattern());
         }
         return all;
+    }
+
+    /** What the game shows as a block's name, for {@code only} in {@code wayfarmap-test.properties}. */
+    private static String shownName(Entry e) {
+        try {
+            return e.stack == null ? e.label : e.stack.getDisplayName();
+        } catch (Throwable t) {
+            return "";
+        }
     }
 }

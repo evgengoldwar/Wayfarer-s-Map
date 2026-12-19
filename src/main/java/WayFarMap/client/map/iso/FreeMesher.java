@@ -226,12 +226,12 @@ final class FreeMesher {
                 // Drawn far from its block when it was taken: not part of it.
                 continue;
             }
-            if (covers != null && hidden(blocks, covers, data, q, x - ox, y, z - oz)) {
+            if (covers != null && hidden(blocks, covers, data, q, x - ox, y, z - oz) || seam(data, q, x, y, z)) {
                 hiddenQuads++;
                 continue;
             }
             modelQuads++;
-            IIcon icon = icons[index];
+            IIcon icon = connected(icons[index], data, q, x, y, z);
             // Recorded in the see-through pass but solid (a stone shape of a block that can also be of glass): with
             // the solid blocks. See-through quads are drawn without depth, so its far sides showed through.
             Ints target = (head >>> 24) == 1 && !solid(data, q, icon) ? translucent : opaque;
@@ -260,24 +260,104 @@ final class FreeMesher {
                 z + (int) Math.floor(cz + fz * 0.51f));
             int skyAround = around == FreeAccess.BELOW ? 0 : ChunkBlocks.skyLight(around);
             int blockAround = around == FreeAccess.BELOW ? 0 : ChunkBlocks.blockLight(around);
-            float u0 = icon.getMinU(), du = icon.getMaxU() - u0, v0 = icon.getMinV(), dv = icon.getMaxV() - v0;
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
                 int recorded = data[b + 2];
                 int sky = Math.max(recorded >> 4 & 15, skyAround), blockLight = Math.max(recorded & 15, blockAround);
                 int color = data[b + 3];
-                vertex(
-                    target,
+                corner(
+                    c,
                     x - ox + p[c * 3],
                     y + p[c * 3 + 1],
                     z - oz + p[c * 3 + 2],
-                    u0 + BlockModels.unuv(data[b + 1]) * du,
-                    v0 + BlockModels.unuv(data[b + 2] >>> 16) * dv,
+                    BlockModels.unuv(data[b + 1]),
+                    BlockModels.unuv(data[b + 2] >>> 16),
                     rgba(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24),
                     light(blockLight, sky));
             }
+            quad(target, icon, BlockModels.sideOf(data, q), x, y, z);
+            tiles = null;
         }
         return true;
+    }
+
+    /**
+     * A model quad's icon as the game draws it at x y z: joined to the glass beside it. The model was recorded for the
+     * block alone, so a side of connected glass (bartworks', for one) carried its frame all round and a patch of it
+     * showed a grid where the game shows one pane. Only a quad flat on a side of its block, with the block's own icon
+     * or a connected-texture tile of it, is swapped.
+     */
+    private IIcon connected(IIcon icon, int[] data, int q, int x, int y, int z) {
+        if (icon == null || !ConnectedTextures.available()) {
+            return icon;
+        }
+        int side = BlockModels.sideOf(data, q);
+        if (side < 0) {
+            return icon;
+        }
+        Block block = access.getBlock(x, y, z);
+        if (block == null) {
+            return icon;
+        }
+        IIcon own;
+        try {
+            own = block.getIcon(access, x, y, z, side);
+        } catch (Throwable t) {
+            return icon;
+        }
+        if (own == null || own != icon && !ConnectedTextures.isTile(icon)) {
+            return icon;
+        }
+        IIcon joined = ConnectedTextures.icon(own, block, access, x, y, z, side, compactOut);
+        tiles = compactOut[0];
+        return joined;
+    }
+
+    /**
+     * Whether a quad of a model lies on a side of its block against the same block, and the block says that side is not
+     * drawn there (the game asks it the same): two panes of the same glass show no face between them. The models of
+     * mods' glass are recorded for a block alone, with all six sides; drawn as they were, a patch of glass showed every
+     * inner face through its top (a grid, and glass far hazier than in the game).
+     */
+    private boolean seam(int[] data, int q, int x, int y, int z) {
+        int side = BlockModels.sideOf(data, q);
+        if (side < 0) {
+            return false;
+        }
+        int nx = x + NEXT[side][0], ny = y + NEXT[side][1], nz = z + NEXT[side][2];
+        int self = access.cell(x, y, z), next = access.cell(nx, ny, nz);
+        if (self == FreeAccess.BELOW || next == FreeAccess.BELOW
+            || ChunkBlocks.blockId(self) != ChunkBlocks.blockId(next)) {
+            return false;
+        }
+        Block block = Block.getBlockById(ChunkBlocks.blockId(self));
+        if (block == null) {
+            return false;
+        }
+        if (FreeBlocks.key(self) == FreeBlocks.key(next) && !FreeBlocks.opaque(FreeBlocks.key(self))
+            && seeThroughJoins(block)) {
+            return true;
+        }
+        try {
+            return !block.shouldSideBeRendered(access, nx, ny, nz, side);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether two of this see-through block side by side (same block, same metadata) show no face between them, as
+     * the game draws glass: its own answer ({@code shouldSideBeRendered}) is not to be trusted with Angelica, which
+     * culls such faces in its own renderer (stained glass asked so still drew every face between panes). Not leaves:
+     * fancy leaves show the leaves behind them.
+     */
+    private static boolean seeThroughJoins(Block block) {
+        try {
+            return !(block instanceof net.minecraft.block.BlockLeavesBase)
+                && block.getMaterial() != net.minecraft.block.material.Material.leaves;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /**
@@ -355,6 +435,9 @@ final class FreeMesher {
                 continue;
             }
             if (!selfOpaque) {
+                if (FreeBlocks.key(next) == key && seeThroughJoins(block)) {
+                    continue;
+                }
                 try {
                     if (!block.shouldSideBeRendered(access, nx, ny, nz, side)) {
                         continue;
@@ -370,7 +453,13 @@ final class FreeMesher {
             if (icon == null) {
                 continue;
             }
-            if (grass && side >= 2) {
+            // As the game draws it: glass joined to its neighbours, not framed block by block.
+            icon = ConnectedTextures.icon(icon, block, access, x, y, z, side, compactOut);
+            if (compactOut[0] != null) {
+                tiles = compactOut[0];
+                face(target, x, y, z, side, icon, color, 0, 1);
+                tiles = null;
+            } else if (grass && side >= 2) {
                 face(target, x, y, z, side, icon, 0xFFFFFF, 0, 1);
                 if (RenderBlocks.fancyGrass && "grass_side".equals(icon.getIconName())) {
                     face(target, x, y, z, side, BlockGrass.getIconSideOverlay(), color, 0, 1);
@@ -394,9 +483,9 @@ final class FreeMesher {
         float shade = SHADE[side];
         float r = (color >> 16 & 255) / 255f * shade, g = (color >> 8 & 255) / 255f * shade,
             b = (color & 255) / 255f * shade;
-        float u0 = icon.getMinU(), u1 = icon.getMaxU(), v0 = icon.getMinV(), v1 = icon.getMaxV();
         boolean partial = y0 != 0 || y1 != 1;
         int axis = n[0] != 0 ? 0 : n[1] != 0 ? 1 : 2;
+        int c = 0;
         for (int[] corner : CORNERS[side]) {
             // The places around the corner in front of the side: two beside it and the one diagonal.
             int ax = corner[0] == 0 ? -1 : 1, ay = corner[1] == 0 ? -1 : 1, az = corner[2] == 0 ? -1 : 1;
@@ -442,14 +531,14 @@ final class FreeMesher {
             }
             float ao = OCCLUSION[(o1 ? 1 : 0) + (o2 ? 1 : 0) + (o3 && !(o1 && o2) ? 1 : 0) + (o1 && o2 ? 1 : 0)];
             float cy = corner[1] == 0 ? y0 : y1;
-            float u = corner[3] == 0 ? u0 : u1;
-            float v = corner[4] == 0 ? v0 : v1;
+            float u = corner[3];
+            float v = corner[4];
             if (partial && side >= 2) {
                 // A side lower than a block: the lower part of the texture, as the game draws it.
-                v = v0 + (v1 - v0) * (1 - cy);
+                v = 1 - cy;
             }
-            vertex(
-                target,
+            corner(
+                c++,
                 x - ox + corner[0],
                 y + cy,
                 z - oz + corner[2],
@@ -458,6 +547,133 @@ final class FreeMesher {
                 rgba(clamp(r * ao), clamp(g * ao), clamp(b * ao), 255),
                 light(blockLight / lit, sky / lit));
         }
+        quad(target, icon, side, x, y, z);
+    }
+
+    // ---------------------------------------------------------------- quads, whole or in compact quarters
+
+    /** The quad being made: corners' x y z (chunk-local), u v across the icon (0..1), color and light as packed. */
+    private final float[] qPos = new float[12], qUv = new float[8];
+    private final int[] qColor = new int[4], qLight = new int[4];
+    /** The compact connected-texture tiles of the side being drawn (see {@link ConnectedTextures}); null if none. */
+    private IIcon[] tiles;
+    private final IIcon[][] compactOut = new IIcon[1][];
+
+    private void corner(int c, float x, float y, float z, float u, float v, int color, int light) {
+        qPos[c * 3] = x;
+        qPos[c * 3 + 1] = y;
+        qPos[c * 3 + 2] = z;
+        qUv[c * 2] = u;
+        qUv[c * 2 + 1] = v;
+        qColor[c] = color;
+        qLight[c] = light;
+    }
+
+    /**
+     * The quad made by {@link #corner} on {@code side} of the block at x y z: whole on {@code icon}, or with compact
+     * tiles in four quarters as the game draws it (Angelica's {@code CompactCtmQuadProcessor}). Each quarter is a
+     * quarter of one tile, chosen by the same glass beside that corner of the side: none, the one across (u), the one
+     * up or down (v), both and the one diagonal, or both without it. The quarters are of the quad as it lies in the
+     * world, so their tiles follow the texture whatever way the side turns it.
+     */
+    private void quad(Ints target, IIcon icon, int side, int x, int y, int z) {
+        if (tiles == null) {
+            for (int c = 0; c < 4; c++) {
+                emit(target, icon, qPos[c * 3], qPos[c * 3 + 1], qPos[c * 3 + 2], qUv[c * 2], qUv[c * 2 + 1], qColor[c],
+                    qLight[c]);
+            }
+            return;
+        }
+        int[] n = NEXT[side];
+        int normal = n[0] != 0 ? 0 : n[1] != 0 ? 1 : 2;
+        int a = normal == 0 ? 1 : 0, b = normal == 2 ? 1 : 2;
+        // Which of the side's two axes the texture runs across (u).
+        float meanU = (qUv[0] + qUv[2] + qUv[4] + qUv[6]) / 4;
+        float meanA = (qPos[a] + qPos[3 + a] + qPos[6 + a] + qPos[9 + a]) / 4;
+        float meanB = (qPos[b] + qPos[3 + b] + qPos[6 + b] + qPos[9 + b]) / 4;
+        float ca = 0, cb = 0;
+        for (int c = 0; c < 4; c++) {
+            ca += (qUv[c * 2] - meanU) * (qPos[c * 3 + a] - meanA);
+            cb += (qUv[c * 2] - meanU) * (qPos[c * 3 + b] - meanB);
+        }
+        int across = Math.abs(ca) >= Math.abs(cb) ? a : b, upDown = across == a ? b : a;
+        int self = access.cell(x, y, z);
+        float[] local = { x - ox, y, z - oz };
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 2; j++) {
+                float s0 = i * 0.5f, s1 = s0 + 0.5f, t0 = j * 0.5f, t1 = t0 + 0.5f;
+                // The quarter's middle, in the block, gives the corner of the side it is at.
+                float mid0 = lerp(qPos, 3, 0, (s0 + s1) / 2, (t0 + t1) / 2) - local[0];
+                float mid1 = lerp(qPos, 3, 1, (s0 + s1) / 2, (t0 + t1) / 2) - local[1];
+                float mid2 = lerp(qPos, 3, 2, (s0 + s1) / 2, (t0 + t1) / 2) - local[2];
+                float[] mid = { mid0, mid1, mid2 };
+                int[] dAcross = new int[3], dUp = new int[3];
+                dAcross[across] = mid[across] < 0.5f ? -1 : 1;
+                dUp[upDown] = mid[upDown] < 0.5f ? -1 : 1;
+                boolean h = joins(self, x + dAcross[0], y + dAcross[1], z + dAcross[2], n);
+                boolean v = joins(self, x + dUp[0], y + dUp[1], z + dUp[2], n);
+                int tile;
+                if (h && v) {
+                    tile = joins(self, x + dAcross[0] + dUp[0], y + dAcross[1] + dUp[1], z + dAcross[2] + dUp[2], n)
+                        ? 1
+                        : 4;
+                } else {
+                    tile = h ? 3 : v ? 2 : 0;
+                }
+                IIcon quarter = tiles[tile] != null ? tiles[tile] : icon;
+                float[][] st = { { s0, t0 }, { s1, t0 }, { s1, t1 }, { s0, t1 } };
+                for (float[] p : st) {
+                    emit(
+                        target,
+                        quarter,
+                        lerp(qPos, 3, 0, p[0], p[1]),
+                        lerp(qPos, 3, 1, p[0], p[1]),
+                        lerp(qPos, 3, 2, p[0], p[1]),
+                        lerp(qUv, 2, 0, p[0], p[1]),
+                        lerp(qUv, 2, 1, p[0], p[1]),
+                        lerpPacked(qColor, p[0], p[1], 8),
+                        lerpPacked(qLight, p[0], p[1], 16));
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether the block beside (at nx ny nz) joins the side's texture: the same block of the same metadata, its own
+     * side this way not covered by more of it (MCPatcher's default, no inner seams).
+     */
+    private boolean joins(int self, int nx, int ny, int nz, int[] n) {
+        int next = access.cell(nx, ny, nz);
+        if (next == FreeAccess.BELOW || FreeBlocks.key(next) != FreeBlocks.key(self)) {
+            return false;
+        }
+        int front = access.cell(nx + n[0], ny + n[1], nz + n[2]);
+        return front == FreeAccess.BELOW || FreeBlocks.key(front) != FreeBlocks.key(self);
+    }
+
+    /** Component {@code k} of corners {@code stride} apart, at s (corner 0 to 1) and t (corner 0 to 3). */
+    private static float lerp(float[] v, int stride, int k, float s, float t) {
+        return (1 - s) * (1 - t) * v[k] + s * (1 - t) * v[stride + k]
+            + s * t * v[2 * stride + k]
+            + (1 - s) * t * v[3 * stride + k];
+    }
+
+    /** Packed values (fields {@code bits} wide) at s and t, each field on its own. */
+    private static int lerpPacked(int[] v, float s, float t, int bits) {
+        int mask = (1 << bits) - 1, out = 0;
+        for (int shift = 0; shift < 32; shift += bits) {
+            float f = (1 - s) * (1 - t) * (v[0] >>> shift & mask) + s * (1 - t) * (v[1] >>> shift & mask)
+                + s * t * (v[2] >>> shift & mask)
+                + (1 - s) * t * (v[3] >>> shift & mask);
+            out |= (Math.round(f) & mask) << shift;
+        }
+        return out;
+    }
+
+    private static void emit(Ints target, IIcon icon, float x, float y, float z, float u, float v, int color,
+        int light) {
+        float u0 = icon.getMinU(), v0 = icon.getMinV();
+        vertex(target, x, y, z, u0 + (icon.getMaxU() - u0) * u, v0 + (icon.getMaxV() - v0) * v, color, light);
     }
 
     private static int clamp(float f) {
