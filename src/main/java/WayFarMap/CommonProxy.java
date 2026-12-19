@@ -1,5 +1,6 @@
 package WayFarMap;
 
+import WayFarMap.share.AllBlocksWorld;
 import WayFarMap.share.ChunkLoadServer;
 import WayFarMap.share.DevStress;
 import WayFarMap.share.MachineServer;
@@ -23,6 +24,7 @@ public class CommonProxy {
         Config.synchronizeConfiguration(event.getSuggestedConfigurationFile());
         WayFarMap.LOG.info("WayFarMap version " + Tags.VERSION);
         ShareNetwork.register();
+        AllBlocksWorld.register();
     }
 
     public void init(FMLInitializationEvent event) {

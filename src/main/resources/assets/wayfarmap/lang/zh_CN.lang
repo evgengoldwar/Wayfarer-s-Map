@@ -1216,3 +1216,5 @@ wayfarmap.update.dev=测试版本
 wayfarmap.update.version=版本
 wayfarmap.update.full=完整版本：%s
 wayfarmap.update.release=最新发布：%s
+
+generator.wfm_allblocks=WayFarMap：所有方块

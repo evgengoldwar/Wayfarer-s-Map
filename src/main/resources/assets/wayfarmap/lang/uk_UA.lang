@@ -1216,3 +1216,5 @@ wayfarmap.update.dev=Тестова збірка
 wayfarmap.update.version=Версія
 wayfarmap.update.full=Повна версія: %s
 wayfarmap.update.release=Останній реліз: %s
+
+generator.wfm_allblocks=WayFarMap: усі блоки

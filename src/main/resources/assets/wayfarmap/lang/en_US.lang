@@ -1216,3 +1216,5 @@ wayfarmap.update.dev=Test build
 wayfarmap.update.version=Version
 wayfarmap.update.full=Full version: %s
 wayfarmap.update.release=Latest release: %s
+
+generator.wfm_allblocks=WayFarMap: All blocks
