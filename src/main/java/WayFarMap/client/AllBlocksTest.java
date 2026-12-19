@@ -713,6 +713,7 @@ public final class AllBlocksTest {
         Config.record3d = wasRecord3d;
         Config.isoWholeChunks = wasWholeChunks;
         Config.isoPlayerModel = wasPlayerModel;
+        TilesEverywhere.off();
         Config.logView3d = wasLogView3d;
         Config.setMapMode(wasIsometric, wasDisplayMode);
         mc.gameSettings.pauseOnLostFocus = wasPause;
@@ -788,14 +789,11 @@ public final class AllBlocksTest {
                 shots.add(new Shot(String.format("overview-x%d-z%d", (int) x, (int) z), x, z, 45, 8));
             }
         }
+        double close = groupScale();
         if (TestSettings.partial()) {
-            // A custom run's few blocks: the whole grid close, from two sides.
-            for (double zd : spread(OZ, ez, 18)) {
-                for (double xd : spread(OX, ex, 30)) {
-                    int x = (int) Math.round(xd), z = (int) Math.round(zd);
-                    shots.add(new Shot("close-x" + x + "-z" + z + "-yaw45", x, z, 45, 24));
-                    shots.add(new Shot("close-x" + x + "-z" + z + "-yaw225", x, z, 225, 24));
-                }
+            // A custom run's few blocks: the whole grid close, 3 x 3 platforms a shot, from two sides.
+            for (int g = 0; g * ROWS * ROWS < slot; g++) {
+                groupShots("close-g" + (g + 1), g, close);
             }
         }
         for (String mod : TestSettings.partial() ? new String[0] : CLOSE_MODS) {
@@ -808,8 +806,7 @@ public final class AllBlocksTest {
             for (int i = 0; i < n; i++) {
                 int[] p = spots.get(Math.min(spots.size() - 1, i * 300 + 5));
                 String name = mod.replaceAll("[^A-Za-z0-9~]", "_") + "-" + (i + 1);
-                shots.add(new Shot("close-" + name + "-yaw45", p[0] + 14, p[1] + 1, 45, 24));
-                shots.add(new Shot("close-" + name + "-yaw225", p[0] + 14, p[1] + 1, 225, 24));
+                groupShots("close-" + name, (p[0] - OX) / (PITCH * ROWS), close);
             }
         }
         if (!far.isEmpty()) {
@@ -824,6 +821,32 @@ public final class AllBlocksTest {
         shots.add(new Shot("far-scale0.5", cx, cz, 45, 0.5));
         shots.add(new Shot("far-scale0.25", cx, cz, 45, 0.25));
         log("planned grid shots over " + OX + ".." + gridMaxX + " x " + OZ + ".." + gridMaxZ);
+    }
+
+    /**
+     * Shots of 3 x 3 platforms (three columns of the grid from the g-th on), from two sides, centred on those of
+     * them that were placed.
+     */
+    private void groupShots(String name, int g, double scale) {
+        int first = g * ROWS * ROWS, count = Math.min(ROWS * ROWS, slot - first);
+        if (count <= 0) {
+            return;
+        }
+        int columns = (count + ROWS - 1) / ROWS, rows = Math.min(ROWS, count);
+        double x = slotX(first) + (PITCH * columns - 1) / 2.0, z = OZ + (PITCH * rows - 1) / 2.0;
+        shots.add(new Shot(name + "-yaw45", x, z, 45, scale));
+        shots.add(new Shot(name + "-yaw225", x, z, 225, scale));
+    }
+
+    /**
+     * The scale at which 3 x 3 platforms (11 x 11 blocks, blocks up to two high on bedrock) fill the screen, a little
+     * room round them: looking down at 30 degrees from a corner, 15.6 blocks across and 10.5 from top to bottom.
+     */
+    private static double groupScale() {
+        Minecraft mc = Minecraft.getMinecraft();
+        int factor = ScaledScreen.factor(mc);
+        double w = mc.displayWidth / (double) factor, h = mc.displayHeight / (double) factor;
+        return Math.min(w / 18.5, h / 12.5);
     }
 
     /** The middles of the fewest equal parts of a to b, none longer than step. */
@@ -1163,6 +1186,7 @@ public final class AllBlocksTest {
                         // The player stands where the last shot in game was taken from: in the map's shots, over
                         // the blocks.
                         Config.isoPlayerModel = false;
+                        TilesEverywhere.on();
                         Config.logView3d = true;
                         Config.setMapMode(true, Config.DISPLAY_BLOCKS);
                         mc.gameSettings.pauseOnLostFocus = false;
@@ -1795,8 +1819,8 @@ public final class AllBlocksTest {
         int kind = PAIR;
         /** For {@link #TURNS}: the ways of placing it ({@link #VARIANTS}) that each give a different block. */
         int[] variants = { 0 };
-        /** Its place in the grid: north-west corner, width along x, depth along z. */
-        int x, z, w = 2, d = 1;
+        /** Its place in the grid: the north-west corner of its first platform. */
+        int x, z;
 
         Entry(String mod, String label, ItemStack stack, Block fluid) {
             this.mod = mod;
@@ -1898,49 +1922,46 @@ public final class AllBlocksTest {
             long end = System.nanoTime() + 40_000_000L;
             while (placed < entries.size() && System.nanoTime() < end) {
                 Entry e = entries.get(placed);
-                int x = e.x, z = e.z;
-                maxX = Math.max(maxX, x + e.w);
-                maxZ = Math.max(maxZ, z + e.d);
-                for (int cx = (x - 1) >> 4; cx <= (x + e.w) >> 4; cx++) {
-                    for (int cz = (z - 1) >> 4; cz <= (z + e.d) >> 4; cz++) {
-                        w.theChunkProviderServer.loadChunk(cx, cz);
+                // Its platforms (one, or one each way of placing it) in the next free places of the grid.
+                int n = platforms(e);
+                for (int i = 0; i < n; i++) {
+                    int px = slotX(slot + i), pz = slotZ(slot + i);
+                    for (int cx = (px - 1) >> 4; cx <= (px + 3) >> 4; cx++) {
+                        for (int cz = (pz - 1) >> 4; cz <= (pz + 3) >> 4; cz++) {
+                            w.theChunkProviderServer.loadChunk(cx, cz);
+                        }
                     }
                 }
+                int x = slotX(slot), z = slotZ(slot);
+                e.x = x;
+                e.z = z;
                 try {
-                    if (e.fluid != null) {
-                        // A block of it standing in the grid as the blocks round it do, on bedrock, shut in by barriers
-                        // on every side and over it: gases rise and spread (steam's cloud covered the blocks round
-                        // it), liquids flow. Barriers are drawn neither in game nor on the map, so its sides show.
-                        Block wall = block("etfuturum:barrier", Blocks.glass);
-                        for (int dx = -1; dx <= 3; dx++) {
-                            for (int dz = -1; dz <= 3; dz++) {
-                                if (dx < 0 || dx > 2 || dz < 0 || dz > 2) {
-                                    w.setBlock(x + dx, G + 1, z + dz, wall, 0, 2);
-                                }
-                            }
+                    boolean drawsFar = false;
+                    for (int i = 0; i < n; i++) {
+                        int px = slotX(slot + i), pz = slotZ(slot + i);
+                        if (e.fluid != null) {
+                            fluidPlatform(w, e.fluid, px, pz);
+                        } else {
+                            patch(w, fake, e.stack, px, pz, e.kind == TURNS ? e.variants[i] : 0);
+                            drawsFar |= drawsFar(w, px, pz, 3, 3);
                         }
-                        for (int dz = 0; dz < 3; dz++) {
-                            for (int dx = 0; dx < 3; dx++) {
-                                w.setBlock(x + dx, G, z + dz, Blocks.bedrock, 0, 2);
-                                w.setBlock(x + dx, G + 2, z + dz, wall, 0, 2);
-                                w.setBlock(x + dx, G + 1, z + dz, e.fluid, 0, 2);
-                            }
+                    }
+                    if (drawsFar) {
+                        // Its picture would cover its neighbours': taken away, placed apart after the grid; its
+                        // places go to the next block.
+                        for (int i = 0; i < n; i++) {
+                            int px = slotX(slot + i), pz = slotZ(slot + i);
+                            clearSpot(w, px, pz, 3, 3);
+                            fill(w, px, G, pz, px + 2, G, pz + 2, Blocks.air, 0);
                         }
-                    } else {
-                        // Each way of placing it a 3 x 3 patch (connected textures, joins), standing in the air on
-                        // bedrock, a block of air from the next.
-                        for (int i = 0; i < (e.kind == TURNS ? e.variants.length : 1); i++) {
-                            patch(w, fake, e.stack, x + 4 * i, z, e.kind == TURNS ? e.variants[i] : 0);
-                        }
-                        if (drawsFar(w, x, z, e.w, e.d)) {
-                            // Its picture would cover its neighbours': taken away, placed apart after the grid.
-                            clearSpot(w, x, z, e.w, e.d);
-                            fill(w, x, G, z, x + e.w - 1, G, z + e.d - 1, Blocks.air, 0);
-                            far.add(e);
-                            layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tMOVED (draws far)");
-                            placed++;
-                            continue;
-                        }
+                        far.add(e);
+                        layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tMOVED (draws far)");
+                        placed++;
+                        continue;
+                    }
+                    for (int i = 0; i < n; i++) {
+                        maxX = Math.max(maxX, slotX(slot + i) + 3);
+                        maxZ = Math.max(maxZ, slotZ(slot + i) + 3);
                     }
                     layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\t" + e.kindName());
                     modSpots.computeIfAbsent(e.stack == null ? "~fluids" : e.mod, k -> new ArrayList<>())
@@ -1948,6 +1969,7 @@ public final class AllBlocksTest {
                 } catch (Throwable t) {
                     layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tFAILED " + t);
                 }
+                slot += n;
                 placed++;
             }
             layout.flush();
@@ -2140,8 +2162,6 @@ public final class AllBlocksTest {
                 System.out.println("[wayfarmap allblocks] trying " + e.label + " failed: " + t);
                 e.kind = PAIR;
                 e.variants = new int[] { 0 };
-                e.w = 3;
-                e.d = 3;
                 try {
                     clearSpot(w, px - 1, pz - 1, 3, 3);
                 } catch (Throwable ignored) {
@@ -2207,8 +2227,6 @@ public final class AllBlocksTest {
     private void probe(WorldServer w, FakePlayer fake, Entry e) {
         if (e.fluid != null) {
             e.kind = FLUID;
-            e.w = 3;
-            e.d = 3;
             return;
         }
         List<String> seen = new ArrayList<>();
@@ -2243,8 +2261,6 @@ public final class AllBlocksTest {
             for (int i = 0; i < ways.size(); i++) {
                 e.variants[i] = ways.get(i);
             }
-            e.w = 4 * ways.size() - 1;
-            e.d = 3;
             return;
         }
         Block b = Block.getBlockFromItem(e.stack.getItem());
@@ -2256,28 +2272,72 @@ public final class AllBlocksTest {
             plain = false;
         }
         e.kind = plain ? PAIR : PATCH;
-        e.w = 3;
-        e.d = 3;
     }
 
     /** Lays the grid out in rows {@link #ROW} * 3 wide, each spot a block from the next, each row from the next. */
     private void layOut() {
-        int x = OX, z = OZ, depth = 1, right = OX + ROW * 3;
+        int total = 0;
         for (Entry e : entries) {
-            if (x + e.w > right && x > OX) {
-                z += depth + 1;
-                x = OX;
-                depth = 1;
-            }
-            e.x = x;
-            e.z = z;
-            x += e.w + 1;
-            depth = Math.max(depth, e.d);
-            gridMaxX = Math.max(gridMaxX, e.x + e.w - 1);
-            gridMaxZ = Math.max(gridMaxZ, e.z + e.d - 1);
+            total += platforms(e);
         }
-        System.out
-            .println("[wayfarmap allblocks] grid laid out over " + OX + ".." + gridMaxX + " x " + OZ + ".." + gridMaxZ);
+        // As far as it could reach: blocks that draw far leave it shorter.
+        int last = Math.max(0, total - 1);
+        gridMaxX = slotX(last) + 2;
+        gridMaxZ = slotZ(Math.min(last, ROWS - 1)) + 2;
+        System.out.println(
+            "[wayfarmap allblocks] grid of " + total
+                + " platforms laid out over "
+                + OX
+                + ".."
+                + gridMaxX
+                + " x "
+                + OZ
+                + ".."
+                + gridMaxZ);
+    }
+
+    /**
+     * The grid: 3 x 3 platforms ({@link #patch}) a block of air apart, {@link #ROWS} of them from north to south, then
+     * the next {@link #ROWS} east of them, on and on.
+     */
+    static final int ROWS = 3, PITCH = 4;
+    /** The next free place of the grid. */
+    private int slot;
+
+    static int slotX(int slot) {
+        return OX + slot / ROWS * PITCH;
+    }
+
+    static int slotZ(int slot) {
+        return OZ + slot % ROWS * PITCH;
+    }
+
+    /** How many platforms a block takes: one each way of placing it that gives a different block. */
+    static int platforms(Entry e) {
+        return e.fluid == null && e.kind == TURNS ? e.variants.length : 1;
+    }
+
+    /**
+     * A fluid on a platform as the blocks round it stand, on bedrock, shut in by barriers on every side and over it:
+     * gases rise and spread (steam's cloud covered the blocks round it), liquids flow. Barriers are drawn neither in
+     * game nor on the map, so its sides show; those round it stand in the air between the platforms.
+     */
+    private static void fluidPlatform(WorldServer w, Block fluid, int x, int z) {
+        Block wall = block("etfuturum:barrier", Blocks.glass);
+        for (int dx = -1; dx <= 3; dx++) {
+            for (int dz = -1; dz <= 3; dz++) {
+                if (dx < 0 || dx > 2 || dz < 0 || dz > 2) {
+                    w.setBlock(x + dx, G + 1, z + dz, wall, 0, 2);
+                }
+            }
+        }
+        for (int dz = 0; dz < 3; dz++) {
+            for (int dx = 0; dx < 3; dx++) {
+                w.setBlock(x + dx, G, z + dz, Blocks.bedrock, 0, 2);
+                w.setBlock(x + dx, G + 2, z + dz, wall, 0, 2);
+                w.setBlock(x + dx, G + 1, z + dz, fluid, 0, 2);
+            }
+        }
     }
 
     /** Where the blocks that draw far start, south of the grid. */
