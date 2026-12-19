@@ -148,6 +148,11 @@ final class OwnFramebuffer {
         GL11.glViewport(0, 0, width, height);
     }
 
+    /** Frees it (render thread). */
+    void release() {
+        delete();
+    }
+
     private void delete() {
         if (framebuffer != -1) {
             if (core) {

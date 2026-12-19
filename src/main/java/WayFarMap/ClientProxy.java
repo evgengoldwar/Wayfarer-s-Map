@@ -34,6 +34,7 @@ import WayFarMap.client.integration.WirelessLayer;
 import WayFarMap.client.map.ChunkLoadClient;
 import WayFarMap.client.map.MapManager;
 import WayFarMap.client.map.TeamMapClient;
+import WayFarMap.client.map.iso.FreeShots;
 import WayFarMap.client.waypoint.DeathMarker;
 import WayFarMap.client.waypoint.WaypointRenderer;
 import WayFarMap.client.waypoint.WaypointShare;
@@ -52,6 +53,7 @@ public class ClientProxy extends CommonProxy {
         KeyHandler keyHandler = new KeyHandler();
         keyHandler.register();
         AllBlocksTest.register();
+        FreeShots.register();
         FMLCommonHandler.instance()
             .bus()
             .register(keyHandler);

@@ -9,8 +9,9 @@ import java.util.regex.Pattern;
 import WayFarMap.client.map.export.TilePyramid;
 
 /**
- * The whole 3D map of a dimension as tiles for {@link TilePyramid}: everything the block files know,
- * seen from one side, drawn at one level of detail (up to 64 pixels per block, like the closest zoom in game).
+ * The whole 3D map of a dimension as tiles for {@link TilePyramid}: everything the block files know, seen from one
+ * side, drawn at one level of detail (up to 64 pixels per block, like the closest zoom in game). Drawn by the 3D map
+ * itself ({@link FreeShots}), so a picture looks as the map does on the screen.
  */
 public final class IsoExport implements TilePyramid.Source {
 
@@ -22,21 +23,17 @@ public final class IsoExport implements TilePyramid.Source {
 
     private final IsoMap.Dimension dimension;
     private final IsoProjection projection;
-    private final int level;
-    private final boolean night;
     private final double pixelsPerBlock;
     /** Blocks of the projection plane per tile side. */
     private final double tileBlocks;
-    private final ThreadLocal<IsoTracer> tracers;
+    private final FreeShots.Look look;
 
-    private IsoExport(IsoMap.Dimension dimension, FacePalette palette, int rotation, int level, boolean night) {
+    private IsoExport(IsoMap.Dimension dimension, int rotation, int level, boolean night) {
         this.dimension = dimension;
         this.projection = IsoProjection.of(rotation);
-        this.level = level;
-        this.night = night;
         this.pixelsPerBlock = IsoProjection.pixelsPerBlock(level);
         this.tileBlocks = SIZE / pixelsPerBlock;
-        this.tracers = ThreadLocal.withInitial(() -> new IsoTracer(dimension.store, palette, dimension.noSky));
+        this.look = new FreeShots.Look(dimension.id, projection, pixelsPerBlock, SIZE, night);
     }
 
     /**
@@ -51,7 +48,7 @@ public final class IsoExport implements TilePyramid.Source {
             return null;
         }
         int clamped = Math.max(0, Math.min(MAX_LEVEL, level));
-        return new IsoExport(dimension, IsoMap.INSTANCE.palette(), rotation, clamped, night);
+        return new IsoExport(dimension, rotation, clamped, night);
     }
 
     /** Pixels per block of the finest tiles. */
@@ -66,12 +63,9 @@ public final class IsoExport implements TilePyramid.Source {
 
     @Override
     public int threads() {
-        return Math.max(
-            1,
-            Math.min(
-                6,
-                Runtime.getRuntime()
-                    .availableProcessors() - 2));
+        // They only ask: the tiles are drawn a block at a time on the render thread. Two keep the next block asked
+        // for while one is drawn.
+        return 2;
     }
 
     /**
@@ -127,21 +121,7 @@ public final class IsoExport implements TilePyramid.Source {
     }
 
     @Override
-    public int[] render(int tu, int tv) {
-        IsoTracer tracer = tracers.get();
-        tracer.reset(projection, level);
-        double u0 = tu * tileBlocks, v0 = tv * tileBlocks;
-        int[] pixels = new int[SIZE * SIZE];
-        boolean any = false;
-        // Column by column: the rays of one column pass through nearly the same chunks.
-        for (int px = 0; px < SIZE; px++) {
-            for (int py = 0; py < SIZE; py++) {
-                int day = tracer.trace(u0 + (px + 0.5) / pixelsPerBlock, v0 + (py + 0.5) / pixelsPerBlock);
-                int color = night ? tracer.nightColor : day;
-                pixels[py * SIZE + px] = color;
-                any |= color != 0;
-            }
-        }
-        return any ? pixels : null;
+    public int[] render(int tu, int tv) throws java.io.IOException {
+        return FreeShots.tile(look, tu, tv);
     }
 }

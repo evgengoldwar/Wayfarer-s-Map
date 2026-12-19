@@ -198,6 +198,9 @@ public final class FreeView {
     private int cut = NO_CUT;
     /** Whether something in sight isn't drawn as it should be yet. */
     private boolean pending;
+    /** Drawing off the screen ({@link #drawOffscreen}): window pixels a GUI pixel then, and the light at night. */
+    private boolean offscreen, night;
+    private double offscreenFactor;
 
     private FreeView() {
         for (int level = 1; level <= FreeLod.LEVELS; level++) {
@@ -285,6 +288,29 @@ public final class FreeView {
         build.opaque = build.translucent = -1;
         build.opaqueParts = build.translucentParts = new int[0];
         build.opaqueData = build.translucentData = null;
+    }
+
+    /** Window pixels per GUI pixel of what is drawn now. */
+    private double factor() {
+        return offscreen ? offscreenFactor : ScaledScreen.currentFactor();
+    }
+
+    /**
+     * Draws the view into the bound framebuffer, {@code width} by {@code height} of its pixels with the projection set
+     * to them (GUI-like: top left at 0, 0), at {@code pixelsPerBlock}, by day or at night: a picture of the map
+     * ({@link FreeShots}). Render thread.
+     */
+    void drawOffscreen(int dimensionId, IsoProjection p, double centerX, double centerZ, double pixelsPerBlock,
+        int width, int height, boolean atNight) {
+        offscreen = true;
+        offscreenFactor = 1;
+        night = atNight;
+        try {
+            draw(dimensionId, p, centerX, centerZ, pixelsPerBlock, width, height, NO_CUT, false);
+        } finally {
+            offscreen = false;
+            night = false;
+        }
     }
 
     /** Whether something in sight is still being drawn. */
@@ -444,7 +470,7 @@ public final class FreeView {
         access.forget();
         upload(UPLOAD_NANOS);
         long uploaded = System.nanoTime();
-        double pixelsPerBlock = scale * ScaledScreen.currentFactor();
+        double pixelsPerBlock = scale * factor();
         int level = levelFor(pixelsPerBlock);
         View view = new View(p, centerX, centerZ, scale, width, height);
         Frame f = new Frame();
@@ -463,7 +489,10 @@ public final class FreeView {
                 pending = true;
             }
         }
-        setPlan(f.plan);
+        if (offscreen || !FreeShots.busy()) {
+            // While pictures are made the screen shows what is built and asks for nothing: their plan stands.
+            setPlan(f.plan);
+        }
         long planned = System.nanoTime();
 
         Minecraft mc = Minecraft.getMinecraft();
@@ -625,17 +654,7 @@ public final class FreeView {
         long drawn = System.nanoTime();
         if (ViewLog.on()) {
             ViewLog.glErrors("drawing the 3D map");
-            viewLog(
-                dimensionId,
-                p,
-                centerX,
-                centerZ,
-                scale * ScaledScreen.currentFactor(),
-                level,
-                width,
-                height,
-                f,
-                drawn - started);
+            viewLog(dimensionId, p, centerX, centerZ, scale * factor(), level, width, height, f, drawn - started);
         }
         if (frame % 30 == 0) {
             evict();
@@ -1844,6 +1863,10 @@ public final class FreeView {
      * chunks around block by block and the levels from afar over a wider area. Render thread.
      */
     public void background(int dimensionId, double x, double z) {
+        if (FreeShots.busy()) {
+            // Pictures being made: the view works for them meanwhile.
+            return;
+        }
         if (!begin(dimensionId)) {
             return;
         }
@@ -3431,20 +3454,39 @@ public final class FreeView {
 
     /** The brightness setting the lightmap was made for: made again when the player changes it. */
     private float lightmapGamma = Float.NaN;
+    /** Whether the lightmap is the one at night. */
+    private boolean lightmapNight;
+    /** At night the sky gives this much less light, as in the game; moonlight and torch light are tinted. */
+    private static final int NIGHT_SKY_DROP = 11;
+    private static final float[] MOON = { 0.82f, 0.94f, 1.47f }, WARM = { 1.05f, 0.88f, 0.62f };
 
-    /** The game's lightmap by day ({@link IsoTracer#gameLight}), grey: sky light down, block light across. */
+    /**
+     * The game's lightmap ({@link IsoTracer#gameLight}): by day grey, sky light down, block light across; at night
+     * (pictures of the map at night) the sky's light lower and bluish, torches' warm.
+     */
     private int lightmap() {
         float gamma = IsoTracer.gamma();
-        if (lightmap >= 0 && gamma == lightmapGamma) {
+        if (lightmap >= 0 && gamma == lightmapGamma && night == lightmapNight) {
             return lightmap;
         }
         if (lightmap < 0) {
             lightmap = GL11.glGenTextures();
         }
         lightmapGamma = gamma;
+        lightmapNight = night;
         ByteBuffer pixels = BufferUtils.createByteBuffer(16 * 16 * 4);
         for (int sky = 0; sky < 16; sky++) {
             for (int block = 0; block < 16; block++) {
+                if (night) {
+                    int dim = Math.max(0, sky - NIGHT_SKY_DROP);
+                    float base = IsoTracer.gameLight(dim, 0, gamma), lit = IsoTracer.gameLight(dim, block, gamma);
+                    for (int c = 0; c < 3; c++) {
+                        float v = base * MOON[c] + (lit - base) * WARM[c];
+                        pixels.put((byte) Math.max(0, Math.min(255, Math.round(v * 255))));
+                    }
+                    pixels.put((byte) 255);
+                    continue;
+                }
                 float b = IsoTracer.gameLight(sky, block, gamma);
                 int v = Math.min(255, Math.round(b * 255));
                 pixels.put((byte) v)
