@@ -456,6 +456,47 @@ public final class AllBlocksTest {
         if (mc.thePlayer != null && mc.thePlayer.movementInput.getClass() != net.minecraft.util.MovementInput.class) {
             mc.thePlayer.movementInput = new net.minecraft.util.MovementInput();
         }
+        keepAlive(mc);
+    }
+
+    /** Where the player was last sent (feet), to be sent back there after a fall or a death. */
+    private double toX = OX, toY = G + 40, toZ = OZ;
+    private float toYaw, toPitch = 90;
+    private int lastRescue = -100;
+    private boolean sentUp;
+
+    /**
+     * The player kept in the air over the test: the world's spawn may be in the void (y -1 in some packs), and the
+     * player fell while the world was made and built, died in the void (it kills in creative too), and the server sent
+     * no chunks to the dead player: every picture was empty. Sent back up when below the floor; brought back to life
+     * if dead.
+     */
+    private void keepAlive(Minecraft mc) {
+        if (mc.thePlayer == null || ticks - lastRescue < 20) {
+            return;
+        }
+        if (mc.thePlayer.isDead || mc.thePlayer.getHealth() <= 0) {
+            lastRescue = ticks;
+            log(
+                String.format(
+                    "player died at %.1f %.1f %.1f: brought back",
+                    mc.thePlayer.posX,
+                    mc.thePlayer.posY,
+                    mc.thePlayer.posZ));
+            mc.thePlayer.respawnPlayer();
+            mc.displayGuiScreen(null);
+            return;
+        }
+        if (mc.thePlayer.posY < G - 4) {
+            lastRescue = ticks;
+            log(
+                String.format(
+                    "player at %.1f %.1f %.1f, below the floor: sent back up",
+                    mc.thePlayer.posX,
+                    mc.thePlayer.posY,
+                    mc.thePlayer.posZ));
+            teleport(toX, toY, toZ, toYaw, toPitch);
+        }
     }
 
     private void unlockPlayer(Minecraft mc) {
@@ -1220,12 +1261,24 @@ public final class AllBlocksTest {
                             "launching world from " + mc.currentScreen.getClass()
                                 .getName());
                         quietGenerators();
+                        sentUp = false;
                         mc.launchIntegratedServer("wfall", "wfall", ws);
                         state = State.WAIT_WORLD;
                         ticks = 0;
                     }
                     break;
                 case WAIT_WORLD:
+                    if (mc.thePlayer != null && !sentUp) {
+                        // At once, flying: the spawn may be over the void, and the world takes seconds to build.
+                        sentUp = true;
+                        log(
+                            String.format(
+                                "joined at %.1f %.1f %.1f",
+                                mc.thePlayer.posX,
+                                mc.thePlayer.posY,
+                                mc.thePlayer.posZ));
+                        teleport(NO_GRID ? NX + NATURE / 2.0 : OX, G + 40, NO_GRID ? NZ + NATURE / 2.0 : OZ, 0, 90);
+                    }
                     if (mc.theWorld != null && mc.thePlayer != null && ticks > 100) {
                         if (mc.currentScreen != null) {
                             mc.displayGuiScreen(null);
@@ -1433,6 +1486,11 @@ public final class AllBlocksTest {
     }
 
     private void teleport(double x, double y, double z, float yaw, float pitch) {
+        toX = x;
+        toY = y;
+        toZ = z;
+        toYaw = yaw;
+        toPitch = pitch;
         serverTasks.add(() -> {
             for (Object o : MinecraftServer.getServer()
                 .getConfigurationManager().playerEntityList) {
