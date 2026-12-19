@@ -35,9 +35,21 @@ final class Multiblocks {
         return Bridge.constructable(te);
     }
 
-    /** Builds the multiblock in the world, every block placed (nothing asked of a player). */
-    static void build(Object constructable) {
-        Bridge.build(constructable);
+    /**
+     * Builds the multiblock in the world, every block placed (nothing asked of a player), at a size: the projector's
+     * stack size, which picks the tier of those that have tiers (1 the smallest).
+     */
+    static void build(Object constructable, int size) {
+        Bridge.build(constructable, size);
+    }
+
+    /**
+     * Whether the tile entity's multiblock is one another mod registered with StructureLib (Blood Magic's altar,
+     * Botania's, Railcraft's through StructureCompat...), whose sizes are its tiers: each is built. GregTech's
+     * machines build themselves, their sizes mostly lengths and coils of one machine, and are built once.
+     */
+    static boolean tiered(TileEntity te) {
+        return AVAILABLE && te != null && Bridge.tiered(te);
     }
 
     /** Kept apart so that no StructureLib class is loaded unless it is there. */
@@ -59,10 +71,14 @@ final class Multiblocks {
             return null;
         }
 
-        static void build(Object constructable) {
-            // The projector's stack: one of it, the smallest of the multiblocks that have sizes.
+        static void build(Object constructable, int size) {
             ((IConstructable) constructable)
-                .construct(new ItemStack(StructureLibAPI.getDefaultHologramItem(), 1), false);
+                .construct(new ItemStack(StructureLibAPI.getDefaultHologramItem(), size), false);
+        }
+
+        static boolean tiered(TileEntity te) {
+            return !(te instanceof IConstructableProvider) && !(te instanceof IConstructable)
+                && IMultiblockInfoContainer.contains(te.getClass());
         }
     }
 }

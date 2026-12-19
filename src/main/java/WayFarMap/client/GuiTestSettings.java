@@ -23,7 +23,7 @@ import org.lwjgl.opengl.GL12;
 /**
  * The 3D map test's settings: which blocks it tests, chosen in three lists, mods, the blocks of the mod picked and the
  * kinds (metadata) of the block picked, each ticked as a whole or in part (none ticked: every block of every mod); a
- * search over all three; the rest (the natural patch, the camera bench, auto start, the time of day) on
+ * search over all three; the rest (the natural patch, the multiblocks, the camera bench, auto start, the time of day) on
  * {@link GuiTestOptions}. Saved into {@link TestSettings}' file.
  */
 final class GuiTestSettings extends GuiScreen {
@@ -36,8 +36,9 @@ final class GuiTestSettings extends GuiScreen {
     /** What is ticked here, saved only with Save. */
     private final Set<String> mods = new TreeSet<>(TestSettings.mods), blocks = new TreeSet<>(TestSettings.blocks),
         kinds = new TreeSet<>(TestSettings.kinds);
-    boolean bench = TestSettings.bench, auto = TestSettings.auto, nature = TestSettings.nature,
-        multiblocks = TestSettings.multiblocks;
+    boolean bench = TestSettings.bench, auto = TestSettings.auto, nature = TestSettings.nature;
+    TestSettings.Multi multiblocks = TestSettings.multiblocks;
+    final Set<String> multiMods = new TreeSet<>(TestSettings.multiMods);
     TestSettings.Time time = TestSettings.time;
 
     /** Every kind, by group (mod, or the fluids) and block, in the order of the lists. */
@@ -217,9 +218,21 @@ final class GuiTestSettings extends GuiScreen {
         if (TestSettings.natureOn()) {
             what += ", " + I18n.format("wayfarmap.test.will.nature");
         }
-        if (TestSettings.multiblocks) {
-            what += ", " + I18n
-                .format(TestSettings.partial() ? "wayfarmap.test.will.multi.chosen" : "wayfarmap.test.will.multi.all");
+        if (TestSettings.multiOn()) {
+            switch (TestSettings.multiblocks) {
+                case MODS:
+                    what += ", " + I18n.format("wayfarmap.test.will.multi.mods", TestSettings.multiMods.size());
+                    break;
+                case CHOSEN:
+                    if (TestSettings.partial()) {
+                        what += ", " + I18n.format("wayfarmap.test.will.multi.chosen");
+                        break;
+                    }
+                    // fall through: none chosen is every multiblock
+                default:
+                    what += ", " + I18n.format("wayfarmap.test.will.multi.all");
+                    break;
+            }
         }
         return what + ", " + time;
     }
@@ -287,6 +300,8 @@ final class GuiTestSettings extends GuiScreen {
                 TestSettings.auto = auto;
                 TestSettings.nature = nature;
                 TestSettings.multiblocks = multiblocks;
+                TestSettings.multiMods.clear();
+                TestSettings.multiMods.addAll(multiMods);
                 TestSettings.time = time;
                 TestSettings.save(AllBlocksTest.out());
                 mc.displayGuiScreen(parent);

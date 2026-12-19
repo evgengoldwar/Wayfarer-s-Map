@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 /**
  * What the 3D map test is to do, as its settings screen ({@link GuiTestSettings}) sets it, kept in
  * {@value #FILE} in the test's folder: the blocks to test (whole mods, whole blocks with all their kinds, single
- * kinds; none for no grid of blocks), whether to build the natural patch, whether to build multiblocks, whether to run
+ * kinds; none for no grid of blocks), whether to build the natural patch, which multiblocks to build (of the blocks
+ * chosen, of every mod, of some mods), whether to run
  * the camera bench, whether to
  * start by itself and close the game
  * at the end, and the time of day of the shots.
@@ -35,11 +36,27 @@ final class TestSettings {
     static String regex = "";
     /** Whether the natural patch is built and photographed; off as it starts. */
     static boolean nature;
-    /**
-     * Whether multiblocks are built whole and photographed, each on its own: those whose controller is among the
-     * blocks chosen, or every one of the game if none is chosen; off as it starts.
-     */
-    static boolean multiblocks;
+    /** Which multiblocks are built whole and photographed, each on its own. */
+    enum Multi {
+
+        /** None. */
+        OFF,
+        /** Those whose controller is among the blocks chosen; every one of the game if none is chosen. */
+        CHOSEN,
+        /** Every one of every mod, whatever blocks are chosen. */
+        ALL,
+        /** Every one of the mods in {@link #multiMods}, whatever blocks are chosen. */
+        MODS;
+
+        Multi next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
+    }
+
+    /** Which multiblocks are built; none as it starts. */
+    static Multi multiblocks = Multi.OFF;
+    /** The mods whose every multiblock is built, for {@link Multi#MODS}. */
+    static final Set<String> multiMods = new TreeSet<>();
     /** Whether the camera bench and the camera moves run after the grid's shots; off as it starts. */
     static boolean bench;
     /** Whether a run starts by itself once the game is up, without pressing Start, and closes the game at the end. */
@@ -75,9 +92,28 @@ final class TestSettings {
         return nature;
     }
 
+    /** Whether any multiblock is to be built: on, and for {@link Multi#MODS} some mod ticked. */
+    static boolean multiOn() {
+        return multiblocks != Multi.OFF && (multiblocks != Multi.MODS || !multiMods.isEmpty());
+    }
+
+    /** Whether the multiblock a block of this mod controls is built (its controller already among the candidates). */
+    static boolean multiOf(String group, String label, String shown) {
+        switch (multiblocks) {
+            case CHOSEN:
+                return !partial() || selected(group, label, shown);
+            case ALL:
+                return true;
+            case MODS:
+                return multiMods.contains(group);
+            default:
+                return false;
+        }
+    }
+
     /** Whether a run would test nothing: no block chosen, no natural patch, no multiblocks. */
     static boolean nothing() {
-        return !partial() && !nature && !multiblocks;
+        return !partial() && !nature && !multiOn();
     }
 
     /** A block's id without its kind: {@code mod:name} for {@code mod:name@meta}, a fluid's label as it is. */
@@ -102,7 +138,9 @@ final class TestSettings {
 
     /** What was chosen, for the log. */
     static String describe() {
-        String multi = multiblocks ? partial() ? ", their multiblocks" : ", every multiblock" : "";
+        String multi = !multiOn() ? ""
+            : multiblocks == Multi.MODS ? ", the multiblocks of " + String.join(" ", multiMods)
+                : multiblocks == Multi.ALL || !partial() ? ", every multiblock" : ", their multiblocks";
         if (!partial()) {
             return "no blocks" + multi;
         }
@@ -156,7 +194,8 @@ final class TestSettings {
         bench = on(p.getProperty("bench"));
         auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
-        multiblocks = on(p.getProperty("multiblocks"));
+        multiblocks = multi(p.getProperty("multiblocks"));
+        fill(multiMods, p.getProperty("multiMods", ""));
         try {
             time = Time.valueOf(
                 p.getProperty("time", "BOTH")
@@ -176,7 +215,8 @@ final class TestSettings {
         p.setProperty("bench", String.valueOf(bench));
         p.setProperty("auto", String.valueOf(auto));
         p.setProperty("nature", String.valueOf(nature));
-        p.setProperty("multiblocks", String.valueOf(multiblocks));
+        p.setProperty("multiblocks", multiblocks.name());
+        p.setProperty("multiMods", String.join(",", multiMods));
         p.setProperty("time", time.name());
         File f = new File(dir, FILE);
         try (Writer w = new OutputStreamWriter(new FileOutputStream(f), "UTF-8")) {
@@ -193,6 +233,18 @@ final class TestSettings {
                 .isEmpty()) {
                 set.add(s.trim());
             }
+        }
+    }
+
+    /** The multiblocks setting: OFF, CHOSEN, ALL or MODS; true (as it was before) is CHOSEN. */
+    private static Multi multi(String v) {
+        if (on(v)) {
+            return Multi.CHOSEN;
+        }
+        try {
+            return v == null ? Multi.OFF : Multi.valueOf(v.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return Multi.OFF;
         }
     }
 

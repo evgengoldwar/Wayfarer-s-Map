@@ -21,6 +21,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
@@ -86,7 +87,7 @@ public final class AllBlocksTest {
     public static final boolean ENABLED;
     public static boolean NO_GRID;
     static boolean NATURE_ON;
-    /** Whether multiblocks are built and photographed ({@link TestSettings#multiblocks}). */
+    /** Whether multiblocks are built and photographed ({@link TestSettings#multiOn}). */
     static boolean MULTI_ON;
     /** Whether the game closes when the test is done; else it shows the result ({@link Screen}). */
     static boolean QUIT;
@@ -101,7 +102,7 @@ public final class AllBlocksTest {
         TestSettings.load(out());
         NO_GRID = !TestSettings.partial();
         NATURE_ON = TestSettings.natureOn();
-        MULTI_ON = TestSettings.multiblocks;
+        MULTI_ON = TestSettings.multiOn();
         QUIT = TestSettings.auto;
     }
 
@@ -1969,6 +1970,8 @@ public final class AllBlocksTest {
         int[] variants = { 0 };
         /** Its place in the grid: the north-west corner of its first platform. */
         int x, z;
+        /** For a multiblock StructureLib knows nothing of: how it is built ({@link ModMultiblocks}). */
+        ModMultiblocks.Recipe recipe;
 
         Entry(String mod, String label, ItemStack stack, Block fluid) {
             this.mod = mod;
@@ -2535,7 +2538,7 @@ public final class AllBlocksTest {
         }
     }
 
-    private static boolean place(WorldServer w, FakePlayer fake, ItemStack stack, int x, int y, int z, int variant) {
+    static boolean place(WorldServer w, FakePlayer fake, ItemStack stack, int x, int y, int z, int variant) {
         int[] p = VARIANTS[variant];
         double r = Math.toRadians(p[0]);
         if (p[3] == 1) {
@@ -3097,6 +3100,12 @@ public final class AllBlocksTest {
 
         final Entry e;
         final int dx, dy, dz, w, h, d, blocks;
+        /** The projector's stack size it was built with: its tier, for those with tiers. */
+        int size = 1;
+        /** Whether its controller builds more than one tier (each a multiblock of its own, named with its size). */
+        boolean tiers;
+        /** What its builder found of it on the pad (formed or not), for those {@link ModMultiblocks} builds. */
+        String note = "";
         /** The north-west corner of its box in the field, on the floor. */
         int x, z;
 
@@ -3137,27 +3146,70 @@ public final class AllBlocksTest {
     private int mfMinX = OX, mfMinZ = MULTI_SOUTH, mfMaxX = OX, mfMaxZ = MULTI_SOUTH;
 
     /**
-     * The blocks with a tile entity among those chosen; every such block of the game if none is chosen.
+     * The blocks with a tile entity whose multiblock is to be built ({@link TestSettings#multiOf}): among those chosen
+     * (every such block of the game if none is), of every mod, or of the mods ticked for it; then the multiblocks
+     * StructureLib knows nothing of ({@link ModMultiblocks}), chosen the same way by their controller and mod.
      */
     private static List<Entry> multiCandidates() {
         List<Entry> found = new ArrayList<>();
         if (!Multiblocks.AVAILABLE) {
-            System.out.println("[wayfarmap allblocks] multiblocks: StructureLib is not there, none built");
-            return found;
-        }
-        for (Entry e : collectAll()) {
-            if (e.stack == null || TestSettings.partial() && !TestSettings.selected(e.group(), e.label, shownName(e))) {
-                continue;
-            }
-            try {
-                Block b = Block.getBlockFromItem(e.stack.getItem());
-                if (b.hasTileEntity(((ItemBlock) e.stack.getItem()).getMetadata(e.stack.getItemDamage()))) {
+            System.out.println("[wayfarmap allblocks] multiblocks: StructureLib is not there, only the mods' own built");
+        } else {
+            for (Entry e : collectAll()) {
+                if (e.stack != null && TestSettings.multiOf(e.group(), e.label, shownName(e)) && hasTile(e)) {
                     found.add(e);
                 }
-            } catch (Throwable ignored) {}
+            }
         }
-        System.out.println("[wayfarmap allblocks] multiblocks: " + found.size() + " blocks with a tile entity to try");
+        int tiles = found.size();
+        for (ModMultiblocks.Recipe r : ModMultiblocks.all()) {
+            if (TestSettings.multiOf(r.mod, r.controller, r.name)) {
+                Entry e = new Entry(r.mod, r.controller, r.stack(), null);
+                e.recipe = r;
+                found.add(e);
+            }
+        }
+        System.out.println(
+            "[wayfarmap allblocks] multiblocks (" + TestSettings.describe()
+                + "): "
+                + tiles
+                + " blocks with a tile entity to try, "
+                + (found.size() - tiles)
+                + " multiblocks StructureLib doesn't know of");
         return found;
+    }
+
+    /** Whether the kind is a block with a tile entity: what may control a multiblock. */
+    static boolean hasTile(Entry e) {
+        if (e.stack == null) {
+            return false;
+        }
+        try {
+            Block b = Block.getBlockFromItem(e.stack.getItem());
+            return b.hasTileEntity(((ItemBlock) e.stack.getItem()).getMetadata(e.stack.getItemDamage()));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * The mods with blocks that have a tile entity, each with how many kinds: the mods whose multiblocks can be built,
+     * for the list to tick them in (none if StructureLib is not there); and those with multiblocks StructureLib
+     * doesn't know of, each counted once more for each.
+     */
+    static Map<String, Integer> multiMods() {
+        Map<String, Integer> mods = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (Multiblocks.AVAILABLE) {
+            for (Entry e : collectAll()) {
+                if (hasTile(e)) {
+                    mods.merge(e.group(), 1, Integer::sum);
+                }
+            }
+        }
+        for (ModMultiblocks.Recipe r : ModMultiblocks.all()) {
+            mods.merge(r.mod, 1, Integer::sum);
+        }
+        return mods;
     }
 
     /**
@@ -3187,13 +3239,10 @@ public final class AllBlocksTest {
         while (multiTried < multiCandidates.size() && System.nanoTime() < end) {
             Entry e = multiCandidates.get(multiTried++);
             try {
-                Multi m = tryMulti(w, fake, e);
-                if (m != null) {
-                    multis.add(m);
-                }
+                multis.addAll(tryMulti(w, fake, e));
             } catch (Throwable t) {
                 System.out.println("[wayfarmap allblocks] multiblock of " + e.label + " failed: " + t);
-                clearBox(w, new int[] { MPX, MPY, MPZ, MPX, MPY, MPZ }, MULTI_R + MULTI_LOOK);
+                clearBox(w, new int[] { MPX, MPY, MPZ, MPX, MPY, MPZ }, MULTI_R + RECIPE_LOOK);
             }
         }
         if (multiTried < multiCandidates.size()) {
@@ -3204,37 +3253,116 @@ public final class AllBlocksTest {
                 + " of "
                 + multiCandidates.size()
                 + " blocks tried control one");
+        // How many each mod has: built of tried.
+        Map<String, int[]> byMod = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Entry e : multiCandidates) {
+            byMod.computeIfAbsent(e.group(), k -> new int[2])[1]++;
+        }
+        for (Multi m : multis) {
+            byMod.get(m.e.group())[0]++;
+        }
+        for (Map.Entry<String, int[]> b : byMod.entrySet()) {
+            if (b.getValue()[0] > 0) {
+                log(
+                    "multiblocks of " + b.getKey()
+                        + ": "
+                        + b.getValue()[0]
+                        + " of "
+                        + b.getValue()[1]
+                        + " blocks with a tile entity");
+            }
+        }
         return true;
     }
 
-    /** One candidate on the pad: its multiblock, measured; null if it controls none or it could not be built. */
-    private Multi tryMulti(WorldServer w, FakePlayer fake, Entry e) {
+    /** How far apart the parts of a multiblock {@link ModMultiblocks} builds may stand: stabilizers, pedestals. */
+    private static final int RECIPE_LOOK = 12;
+    /** The most tiers of a multiblock built: sizes past the last that adds blocks are not tried. */
+    private static final int MAX_TIERS = 12;
+
+    /**
+     * One candidate on the pad: its multiblock, measured; for a multiblock with tiers ({@link Multiblocks#tiered}),
+     * one for each size that builds more than the size before. None if it controls none or it could not be built.
+     */
+    private List<Multi> tryMulti(WorldServer w, FakePlayer fake, Entry e) throws Exception {
+        List<Multi> out = new ArrayList<>();
         int x = MPX, y = MPY, z = MPZ;
-        place(w, fake, e.stack, x, y, z, 0);
-        Object c = Multiblocks.constructable(w.getTileEntity(x, y, z));
-        if (c == null) {
-            clearBox(w, new int[] { x, y, z, x, y, z }, 2);
-            return null;
+        if (e.recipe != null) {
+            String note = e.recipe.builder.build(w, fake, x, y, z);
+            int[] box = grow(w, x, y, z, RECIPE_LOOK);
+            int n = box == null ? 0 : count(w, box);
+            clearBox(w, box == null ? new int[] { x, y, z, x, y, z } : box, box == null ? MULTI_R + RECIPE_LOOK : 1);
+            String why = box == null ? "bigger than " + (2 * MULTI_R + 1) + " blocks" : n <= 1 ? "nothing built" : null;
+            if (why != null) {
+                System.out.println("[wayfarmap allblocks] multiblock " + e.recipe.name + " left out: " + why);
+                return out;
+            }
+            Multi m = new Multi(e, box, x, y, z, n);
+            m.note = note == null ? "" : note;
+            log("multiblock " + e.recipe.name + ": " + m.w + "x" + m.h + "x" + m.d + " " + n + " blocks " + m.note);
+            out.add(m);
+            return out;
         }
-        String why = null;
-        try {
-            Multiblocks.build(c);
-        } catch (Throwable t) {
-            why = "building it threw " + t;
+        int last = -1;
+        boolean tiered = false;
+        for (int size = 1; size <= MAX_TIERS; size++) {
+            // Nothing left round the pad by the one before (a block dropped, a part outside its box): it would be
+            // measured with this one, and make a tier of its own.
+            clearBox(w, new int[] { x, y, z, x, y, z }, 4);
+            place(w, fake, e.stack, x, y, z, 0);
+            TileEntity te = w.getTileEntity(x, y, z);
+            Object c = Multiblocks.constructable(te);
+            if (c == null) {
+                clearBox(w, new int[] { x, y, z, x, y, z }, 2);
+                break;
+            }
+            tiered = Multiblocks.tiered(te);
+            String why = null;
+            try {
+                Multiblocks.build(c, size);
+            } catch (Throwable t) {
+                why = "building it threw " + t;
+            }
+            int[] box = grow(w, x, y, z);
+            int n = box == null ? 0 : count(w, box);
+            clearBox(w, box == null ? new int[] { x, y, z, x, y, z } : box, box == null ? MULTI_R + MULTI_LOOK : 1);
+            if (box == null) {
+                why = "bigger than " + (2 * MULTI_R + 1) + " blocks";
+            } else if (why == null && n <= 1) {
+                why = "nothing built";
+            }
+            if (why != null) {
+                if (tiered && box != null && n <= 1) {
+                    continue; // a tier that is the controller alone (Blood Magic's first altar): on to the next
+                }
+                System.out.println(
+                    "[wayfarmap allblocks] multiblock of " + e.label + (size > 1 ? " size " + size : "") + " left out: "
+                        + why);
+                break;
+            }
+            if (n == last) {
+                break; // this size builds what the one before did: no more tiers
+            }
+            last = n;
+            Multi m = new Multi(e, box, x, y, z, n);
+            m.size = size;
+            out.add(m);
+            if (!tiered) {
+                break;
+            }
         }
-        int[] box = grow(w, x, y, z);
-        int n = box == null ? 0 : count(w, box);
-        clearBox(w, box == null ? new int[] { x, y, z, x, y, z } : box, box == null ? MULTI_R + MULTI_LOOK : 1);
-        if (box == null) {
-            why = "bigger than " + (2 * MULTI_R + 1) + " blocks";
-        } else if (why == null && n <= 1) {
-            why = "nothing built";
+        if (out.size() > 1) {
+            for (Multi m : out) {
+                m.tiers = true;
+            }
+            log("multiblock of " + e.label + " (" + shownName(e) + "): " + out.size() + " tiers");
         }
-        if (why != null) {
-            System.out.println("[wayfarmap allblocks] multiblock of " + e.label + " left out: " + why);
-            return null;
-        }
-        return new Multi(e, box, x, y, z, n);
+        return out;
+    }
+
+    /** A multiblock's name: its controller's (or its builder's), and its size if it has tiers. */
+    private static String multiName(Multi m) {
+        return shownName(m.e) + (m.tiers ? " size " + m.size : "");
     }
 
     /**
@@ -3243,10 +3371,15 @@ public final class AllBlocksTest {
      * {@link #MULTI_R} from x y z.
      */
     private static int[] grow(WorldServer w, int x, int y, int z) {
+        return grow(w, x, y, z, MULTI_LOOK);
+    }
+
+    /** As {@link #grow(WorldServer, int, int, int)}, its parts found as far as look apart. */
+    private static int[] grow(WorldServer w, int x, int y, int z, int look) {
         int[] b = { x, y, z, x, y, z };
         while (true) {
-            int x0 = b[0] - MULTI_LOOK, y0 = Math.max(0, b[1] - MULTI_LOOK), z0 = b[2] - MULTI_LOOK,
-                x1 = b[3] + MULTI_LOOK, y1 = Math.min(255, b[4] + MULTI_LOOK), z1 = b[5] + MULTI_LOOK;
+            int x0 = b[0] - look, y0 = Math.max(0, b[1] - look), z0 = b[2] - look, x1 = b[3] + look,
+                y1 = Math.min(255, b[4] + look), z1 = b[5] + look;
             int[] f = null;
             for (int i = x0; i <= x1; i++) {
                 for (int k = z0; k <= z1; k++) {
@@ -3375,19 +3508,37 @@ public final class AllBlocksTest {
                 }
             }
             int[] box = { m.x, G + 1, m.z, m.x + m.w - 1, G + m.h, m.z + m.d - 1 };
-            String note = "multiblock " + m.w + "x" + m.h + "x" + m.d + " " + m.blocks + " blocks";
+            String note = "multiblock " + multiName(m)
+                + " "
+                + m.w
+                + "x"
+                + m.h
+                + "x"
+                + m.d
+                + " "
+                + m.blocks
+                + " blocks"
+                + (m.note.isEmpty() ? "" : ", " + m.note);
             try {
                 fill(w, m.x, G, m.z, m.x + m.w - 1, G, m.z + m.d - 1, Blocks.bedrock, 0);
                 int cx = m.x - m.dx, cy = G + 1 - m.dy, cz = m.z - m.dz;
-                place(w, fake, m.e.stack, cx, cy, cz, 0);
-                Object c = Multiblocks.constructable(w.getTileEntity(cx, cy, cz));
-                if (c == null) {
-                    note += ", NO CONTROLLER in the field";
-                } else {
-                    Multiblocks.build(c);
+                if (m.e.recipe != null) {
+                    String again = m.e.recipe.builder.build(w, fake, cx, cy, cz);
                     int n = count(w, box);
-                    if (n != m.blocks) {
-                        note += ", built " + n + " in the field";
+                    if (n != m.blocks || again != null && !again.equals(m.note)) {
+                        note += ", in the field " + n + " blocks " + again;
+                    }
+                } else {
+                    place(w, fake, m.e.stack, cx, cy, cz, 0);
+                    Object c = Multiblocks.constructable(w.getTileEntity(cx, cy, cz));
+                    if (c == null) {
+                        note += ", NO CONTROLLER in the field";
+                    } else {
+                        Multiblocks.build(c, m.size);
+                        int n = count(w, box);
+                        if (n != m.blocks) {
+                            note += ", built " + n + " in the field";
+                        }
                     }
                 }
             } catch (Throwable t) {
@@ -3425,7 +3576,7 @@ public final class AllBlocksTest {
             // The map is centred on the floor: the point under the middle moved away from the camera so that the
             // middle half its height up comes into the middle of the picture.
             double lift = m.h / 2.0 * Math.cos(e) / Math.sin(e);
-            String name = "multi-" + (m.e.label + "-" + shownName(m.e)).replaceAll("[^A-Za-z0-9@.]+", "_");
+            String name = "multi-" + (m.e.label + "-" + multiName(m)).replaceAll("[^A-Za-z0-9@.]+", "_");
             for (int yaw : new int[] { 45, 225 }) {
                 double a = Math.toRadians(yaw);
                 double x = m.x + m.w / 2.0 - Math.sin(a) * lift, z = m.z + m.d / 2.0 - Math.cos(a) * lift;
@@ -3439,6 +3590,12 @@ public final class AllBlocksTest {
     private static final java.util.regex.Pattern UNSAFE = java.util.regex.Pattern.compile(
         "(?i)hole|tnt|nuke|nuclear_bomb|explos|bomb|charge|fire|portal|taint|flux|spawner|rift|eldritch|void_?gate|"
             + "teleport|anchor|meteor|blackhole|singularity_?bomb|mine$|landmine|hungry|creative_?dimension|vortex|golden_?egg");
+
+    /**
+     * What UNSAFE names but is safe: Botania's Alfheim portal opens only when a player's wand wakes it with mana,
+     * and it controls a multiblock.
+     */
+    private static final java.util.regex.Pattern SAFE = java.util.regex.Pattern.compile("(?i)alfheimportal");
 
     /**
      * Debug tools, by their own name (one block item holds many machines): GregTech's structure writer draws over
@@ -3486,7 +3643,9 @@ public final class AllBlocksTest {
             }
             String id = Item.itemRegistry.getNameForObject(item);
             if (id != null && UNSAFE.matcher(id + " " + block.getUnlocalizedName())
-                .find()) {
+                .find()
+                && !SAFE.matcher(id)
+                    .find()) {
                 System.out.println("[wayfarmap allblocks] skipped (acts by itself): " + id);
                 continue;
             }
@@ -3532,6 +3691,9 @@ public final class AllBlocksTest {
 
     /** What the game shows as a block's name. */
     static String shownName(Entry e) {
+        if (e.recipe != null) {
+            return e.recipe.name;
+        }
         try {
             return e.stack == null ? e.label : e.stack.getDisplayName();
         } catch (Throwable t) {

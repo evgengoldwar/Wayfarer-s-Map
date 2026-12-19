@@ -7,14 +7,14 @@ import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
 
 /**
- * The test's options beside the blocks: whether the natural patch is built, whether multiblocks
- * are built, whether the camera bench runs, whether a
- * run starts by itself and closes the game
- * at the end, the time of day of the shots. Changes the settings screen's copy: saved with its Save.
+ * The test's options beside the blocks: whether the natural patch is built, which multiblocks are built (of the
+ * blocks chosen, of every mod, of the mods ticked on {@link GuiMultiMods}), whether the camera bench runs, whether a
+ * run starts by itself and closes the game at the end, the time of day of the shots. Changes the settings screen's
+ * copy: saved with its Save.
  */
 final class GuiTestOptions extends GuiScreen {
 
-    private static final int DONE = 0, BENCH = 1, NATURE = 2, TIME = 3, AUTO = 4, MULTI = 5;
+    private static final int DONE = 0, BENCH = 1, NATURE = 2, TIME = 3, AUTO = 4, MULTI = 5, MULTI_MODS = 6;
 
     private final GuiTestSettings parent;
 
@@ -29,9 +29,10 @@ final class GuiTestOptions extends GuiScreen {
         buttonList.add(new GuiButton(BENCH, x, y, 200, 20, ""));
         buttonList.add(new GuiButton(NATURE, x, y + 24, 200, 20, ""));
         buttonList.add(new GuiButton(MULTI, x, y + 48, 200, 20, ""));
-        buttonList.add(new GuiButton(AUTO, x, y + 72, 200, 20, ""));
-        buttonList.add(new GuiButton(TIME, x, y + 96, 200, 20, ""));
-        buttonList.add(new GuiButton(DONE, x, y + 128, 200, 20, I18n.format("gui.done")));
+        buttonList.add(new GuiButton(MULTI_MODS, x, y + 72, 200, 20, ""));
+        buttonList.add(new GuiButton(AUTO, x, y + 96, 200, 20, ""));
+        buttonList.add(new GuiButton(TIME, x, y + 120, 200, 20, ""));
+        buttonList.add(new GuiButton(DONE, x, y + 152, 200, 20, I18n.format("gui.done")));
         labels();
     }
 
@@ -50,7 +51,16 @@ final class GuiTestOptions extends GuiScreen {
                     b.displayString = I18n.format("wayfarmap.test.nature", onOff(parent.nature));
                     break;
                 case MULTI:
-                    b.displayString = I18n.format("wayfarmap.test.multiblocks", onOff(parent.multiblocks));
+                    b.displayString = I18n.format(
+                        "wayfarmap.test.multiblocks",
+                        parent.multiblocks == TestSettings.Multi.OFF ? onOff(false)
+                            : I18n.format(
+                                "wayfarmap.test.multiblocks." + parent.multiblocks.name()
+                                    .toLowerCase()));
+                    break;
+                case MULTI_MODS:
+                    b.displayString = I18n.format("wayfarmap.test.multimods", parent.multiMods.size());
+                    b.enabled = parent.multiblocks == TestSettings.Multi.MODS;
                     break;
                 case TIME:
                     b.displayString = I18n.format(
@@ -81,8 +91,11 @@ final class GuiTestOptions extends GuiScreen {
                 parent.nature = !parent.nature;
                 break;
             case MULTI:
-                parent.multiblocks = !parent.multiblocks;
+                parent.multiblocks = parent.multiblocks.next();
                 break;
+            case MULTI_MODS:
+                mc.displayGuiScreen(new GuiMultiMods(this, parent.multiMods));
+                return;
             case TIME:
                 parent.time = parent.time.next();
                 break;
