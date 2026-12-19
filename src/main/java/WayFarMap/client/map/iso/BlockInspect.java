@@ -1,10 +1,5 @@
 package WayFarMap.client.map.iso;
 
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -18,8 +13,6 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-
-import javax.imageio.ImageIO;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
@@ -43,8 +36,6 @@ public final class BlockInspect {
     private static final String[] SIDES = { "down", "up", "north", "south", "west", "east" };
     /** Rays followed through the block, per row and column of a grid over its outline on the screen. */
     private static final int RAY_GRID = 5;
-    /** Blocks of the projection plane around the block in the map picture, and its pixels per block. */
-    private static final int AROUND = 3, PICTURE_PIXELS_PER_BLOCK = 64, PICTURE_ZOOM = 2;
 
     private BlockInspect() {}
 
@@ -90,7 +81,6 @@ public final class BlockInspect {
         IsoMap.Dimension dimension = IsoMap.INSTANCE.dimension(world.provider.dimensionId);
         stored(r, directory, dimension, palette, x, y, z);
         fresh(r, directory, world, palette, x, y, z, key);
-        rays(r, directory, dimension, palette, x, y, z);
         try (Writer out = new OutputStreamWriter(
             new FileOutputStream(new File(directory, "report.txt")),
             StandardCharsets.UTF_8)) {
@@ -380,146 +370,6 @@ public final class BlockInspect {
             "(PNG: top row the pictures over a checkerboard, bottom row their alpha; usual = what the map uses, the"
                 + " others only to compare: noClip = not cut to its column, cullBackFaces, noItemLighting = tile"
                 + " entities without the game's item lights)\n");
-    }
-
-    // ---------------------------------------------------------------- rays
-
-    private static void rays(StringBuilder r, File directory, IsoMap.Dimension dimension, FacePalette palette, int x,
-        int y, int z) {
-        r.append("\n== RAYS THROUGH IT (map view side ")
-            .append(Config.isoRotation & 3)
-            .append(")\n");
-        if (dimension == null) {
-            r.append("no 3D map open\n");
-            return;
-        }
-        IsoProjection projection = IsoProjection.of(Config.isoRotation);
-        IsoTracer tracer = new IsoTracer(dimension.store, palette, dimension.noSky);
-        tracer.reset(projection, 0);
-        double uc = projection.u(x + 0.5, z + 0.5), vc = projection.v(x + 0.5, y + 0.5, z + 0.5);
-        // The map around it, as the tracer draws it at the finest detail; the rays below marked on a copy.
-        int pixels = AROUND * PICTURE_PIXELS_PER_BLOCK;
-        double u0 = uc - AROUND / 2.0, v0 = vc - AROUND / 2.0;
-        BufferedImage picture = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_RGB);
-        for (int py = 0; py < pixels; py++) {
-            for (int px = 0; px < pixels; px++) {
-                int color = tracer
-                    .trace(u0 + (px + 0.5) / PICTURE_PIXELS_PER_BLOCK, v0 + (py + 0.5) / PICTURE_PIXELS_PER_BLOCK);
-                int alpha = color >>> 24;
-                int checker = ((px >> 3) + (py >> 3) & 1) == 0 ? 0x30 : 0x20;
-                int red = ((color >> 16 & 0xFF) * alpha + checker * (255 - alpha)) / 255;
-                int green = ((color >> 8 & 0xFF) * alpha + checker * (255 - alpha)) / 255;
-                int blue = ((color & 0xFF) * alpha + checker * (255 - alpha)) / 255;
-                picture.setRGB(px, py, red << 16 | green << 8 | blue);
-            }
-        }
-        int zoomed = pixels * PICTURE_ZOOM;
-        BufferedImage map = new BufferedImage(zoomed, zoomed, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = map.createGraphics();
-        g.drawImage(picture, 0, 0, zoomed, zoomed, null);
-        g.dispose();
-        BufferedImage marked = new BufferedImage(zoomed, zoomed, BufferedImage.TYPE_INT_RGB);
-        g = marked.createGraphics();
-        g.drawImage(map, 0, 0, null);
-        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
-        g.setStroke(new BasicStroke(1f));
-        // The block's outline on the screen.
-        g.setColor(Color.YELLOW);
-        double[][] corners = outline(projection, x, y, z);
-        for (int i = 0; i < corners.length; i++) {
-            double[] a = corners[i], b = corners[(i + 1) % corners.length];
-            g.drawLine(screen(a[0], u0), screen(a[1], v0), screen(b[0], u0), screen(b[1], v0));
-        }
-        r.append("Rays on a grid over the block's outline on the screen, named by row A-")
-            .append((char) ('A' + RAY_GRID - 1))
-            .append(" (top to bottom) and column 1-")
-            .append(RAY_GRID)
-            .append(" (left to right); marked on map-rays.png (map.png without marks, ")
-            .append(PICTURE_PIXELS_PER_BLOCK)
-            .append(" px/block shown ")
-            .append(PICTURE_ZOOM)
-            .append("x, the block's outline in yellow).\n");
-        double[] bounds = bounds(corners);
-        for (int row = 0; row < RAY_GRID; row++) {
-            for (int column = 0; column < RAY_GRID; column++) {
-                double u = bounds[0] + (bounds[2] - bounds[0]) * (column + 0.5) / RAY_GRID;
-                double v = bounds[1] + (bounds[3] - bounds[1]) * (row + 0.5) / RAY_GRID;
-                String name = "" + (char) ('A' + row) + (column + 1);
-                tracer.debug = new StringBuilder();
-                int color = tracer.trace(u, v);
-                r.append(
-                    String.format(
-                        Locale.ROOT,
-                        "%nRAY %s at u=%.4f v=%.4f (from the block's center %+.3f,%+.3f): color argb=%08x%n",
-                        name,
-                        u,
-                        v,
-                        u - uc,
-                        v - vc,
-                        color))
-                    .append(tracer.debug);
-                tracer.debug = null;
-                int sx = screen(u, u0), sy = screen(v, v0);
-                g.setColor(Color.RED);
-                g.drawLine(sx - 2, sy, sx + 2, sy);
-                g.drawLine(sx, sy - 2, sx, sy + 2);
-                g.setColor(Color.WHITE);
-                g.drawString(name, sx + 3, sy - 2);
-            }
-        }
-        g.dispose();
-        try {
-            ImageIO.write(map, "png", new File(directory, "map.png"));
-            ImageIO.write(marked, "png", new File(directory, "map-rays.png"));
-        } catch (IOException e) {
-            r.append("map pictures could not be saved: ")
-                .append(e)
-                .append('\n');
-        }
-    }
-
-    private static int screen(double plane, double origin) {
-        return (int) Math.round((plane - origin) * PICTURE_PIXELS_PER_BLOCK * PICTURE_ZOOM);
-    }
-
-    /** The block's outline on the projection plane: the hull of its 8 corners, in turn. */
-    private static double[][] outline(IsoProjection p, int x, int y, int z) {
-        double[][] points = new double[8][];
-        for (int i = 0; i < 8; i++) {
-            double cx = x + (i & 1), cy = y + (i >> 1 & 1), cz = z + (i >> 2 & 1);
-            points[i] = new double[] { p.u(cx, cz), p.v(cx, cy, cz) };
-        }
-        Arrays.sort(points, (a, b) -> a[0] != b[0] ? Double.compare(a[0], b[0]) : Double.compare(a[1], b[1]));
-        // Monotone chain: the lower and upper hull.
-        double[][] hull = new double[16][];
-        int n = 0;
-        for (int pass = 0; pass < 2; pass++) {
-            int start = n;
-            for (int k = 0; k < 8; k++) {
-                double[] q = points[pass == 0 ? k : 7 - k];
-                while (n >= start + 2 && cross(hull[n - 2], hull[n - 1], q) <= 1e-9) {
-                    n--;
-                }
-                hull[n++] = q;
-            }
-            n--;
-        }
-        return Arrays.copyOf(hull, n);
-    }
-
-    private static double cross(double[] a, double[] b, double[] c) {
-        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    }
-
-    private static double[] bounds(double[][] corners) {
-        double minU = Double.MAX_VALUE, minV = Double.MAX_VALUE, maxU = -Double.MAX_VALUE, maxV = -Double.MAX_VALUE;
-        for (double[] c : corners) {
-            minU = Math.min(minU, c[0]);
-            maxU = Math.max(maxU, c[0]);
-            minV = Math.min(minV, c[1]);
-            maxV = Math.max(maxV, c[1]);
-        }
-        return new double[] { minU, minV, maxU, maxV };
     }
 
     private static String sides(int mask) {

@@ -34,8 +34,8 @@ import WayFarMap.share.DevStress;
 
 /**
  * The 3D (isometric) world map, drawn like Dynmap's HD maps from the blocks themselves: while playing, the blocks
- * of every explored chunk are kept ({@link BlockStore}); on the world map, tiles are drawn from them by ray tracing
- * ({@link IsoTracer}, {@link IsoTiles}). Only chunks whose blocks were copied are shown.
+ * of every explored chunk are kept ({@link BlockStore}); on the world map they are drawn by {@link FreeView}. Only
+ * chunks whose blocks were copied are shown.
  */
 public final class IsoMap implements BlockStore.Listener {
 
@@ -61,8 +61,6 @@ public final class IsoMap implements BlockStore.Listener {
     private static final int NEAR_CHUNKS = 2;
     /** Time for pictures of a chunk copied as it is let go. */
     private static final long UNLOAD_PICTURES_NANOS = 1_000_000L;
-    /** Time per frame the render thread spends working out block looks for the renderers. */
-    private static final long LOOK_BUDGET_NANOS = 10_000_000L;
     /** The same while playing: looks of the chunks copied are worked out ahead, a little each tick. */
     private static final long TICK_LOOK_BUDGET_NANOS = 2_000_000L;
 
@@ -93,10 +91,7 @@ public final class IsoMap implements BlockStore.Listener {
      * chunks would wait for it before they show on the map.
      */
     private ExecutorService saver;
-    private IsoTiles tiles;
     private String cacheId;
-    /** Chunk changes from the writer, for the tiles on screen: {dimension, chunk x, chunk z, top, time}. */
-    private final Queue<long[]> changes = new ConcurrentLinkedQueue<>();
     private final Map<Long, Long> lastCapture = new HashMap<>();
     private int lastCaptureDimension = Integer.MIN_VALUE;
     /**
@@ -286,10 +281,6 @@ public final class IsoMap implements BlockStore.Listener {
     /** The world was left: saves the blocks, waits for it, and frees everything (render thread). */
     public void close() {
         FreeView.INSTANCE.reset();
-        if (tiles != null) {
-            tiles.shutdown();
-            tiles = null;
-        }
         if (writer != null) {
             // The chunks still to be stored first, then everything saved.
             finish(writer);
@@ -299,7 +290,6 @@ public final class IsoMap implements BlockStore.Listener {
             saver = null;
         }
         dimensions.clear();
-        changes.clear();
         lastCapture.clear();
         captureQueue.clear();
         freshQueue.clear();
@@ -444,7 +434,7 @@ public final class IsoMap implements BlockStore.Listener {
                     freshQueue.size(),
                     captureQueue.size(),
                     unfinished.size(),
-                    tilesQueued(),
+                    0,
                     pictures == null ? 0 : pictures.unsavedBytes(),
                     pictures);
             }
@@ -456,7 +446,6 @@ public final class IsoMap implements BlockStore.Listener {
         long looks = Perf.start();
         BlockLooks.pump(TICK_LOOK_BUDGET_NANOS);
         Perf.end(Perf.Part.LOOKS_TICK, looks);
-        drainChanges();
         drainWriterResults();
         // Whatever is queued: /wf chunkload takes pictures with nothing queued here (block recording off), and
         // without this they piled up until the palette was full and chunks were stored without them.
@@ -1505,39 +1494,7 @@ public final class IsoMap implements BlockStore.Listener {
 
     @Override
     public void chunkChanged(BlockStore store, int chunkX, int chunkZ, int top, int[] box, boolean added) {
-        long now = System.currentTimeMillis();
-        long fresh = added ? 1 : 0;
-        if (box == null || box.length == 0) {
-            changes.add(new long[] { store.dimension, chunkX, chunkZ, top, now, fresh });
-        } else {
-            changes.add(
-                new long[] { store.dimension, chunkX, chunkZ, top, now, fresh, box[0], box[1], box[2], box[3], box[4],
-                    box[5] });
-        }
-    }
-
-    private void drainChanges() {
-        long[] change;
-        while ((change = changes.poll()) != null) {
-            if (tiles != null) {
-                int[] box = null;
-                if (change.length > 6) {
-                    box = new int[6];
-                    for (int i = 0; i < 6; i++) {
-                        box[i] = (int) change[6 + i];
-                    }
-                }
-                int marked = tiles.chunkChanged(
-                    (int) change[0],
-                    (int) change[1],
-                    (int) change[2],
-                    (int) change[3],
-                    change[4],
-                    box,
-                    change[5] != 0);
-                IsoLog.marked((int) change[0], (int) change[1], (int) change[2], change[4], marked, tiles.size(), box);
-            }
-        }
+        // The 3D map looks at the stored blocks itself each frame (FreeView).
     }
 
     /**
@@ -1629,9 +1586,6 @@ public final class IsoMap implements BlockStore.Listener {
         lastCapture.clear();
         signatures.clear();
         quietSignatures.clear();
-        if (tiles != null) {
-            tiles.invalidateAll();
-        }
     }
 
     /** Identifies the sprites: they depend on the textures, not on how tiles are drawn from them. */
@@ -1653,98 +1607,11 @@ public final class IsoMap implements BlockStore.Listener {
         return id;
     }
 
-    // ---------------------------------------------------------------- the world map
-
-    private IsoTiles tiles() {
-        if (tiles == null) {
-            tiles = new IsoTiles(this);
-        }
-        return tiles;
-    }
-
-    /**
-     * Draws the 3D map of a dimension into the screen rectangle (render thread).
-     *
-     * @param centerX,centerZ point of the plane at {@link IsoProjection#REFERENCE_Y} in the middle of the rectangle
-     * @param scale           GUI pixels per block
-     * @param factor          screen pixels per GUI pixel
-     */
-    public void draw(int dimensionId, int rotation, double centerX, double centerZ, double scale, int factor, int x,
-        int y, int width, int height) {
-        long perf = Perf.start();
-        try {
-            drawView(dimensionId, rotation, centerX, centerZ, scale, factor, x, y, width, height);
-        } finally {
-            Perf.end(Perf.Part.ISO_DRAW, perf);
-        }
-    }
-
-    private void drawView(int dimensionId, int rotation, double centerX, double centerZ, double scale, int factor,
-        int x, int y, int width, int height) {
-        Dimension dimension = dimension(dimensionId);
-        if (dimension == null) {
-            return;
-        }
-        long looks = Perf.start();
-        BlockLooks.pump(LOOK_BUDGET_NANOS);
-        Perf.end(Perf.Part.ISO_LOOKS, looks);
-        drainChanges();
-        IsoProjection projection = IsoProjection.of(rotation);
-        IsoTiles view = tiles();
-        view.draw(
-            dimension,
-            rotation,
-            projection.u(centerX, centerZ),
-            projection.v(centerX, IsoProjection.REFERENCE_Y, centerZ),
-            scale,
-            factor,
-            x,
-            y,
-            width,
-            height);
-    }
-
     /** Chunks waiting to be copied for the 3D map (render thread). */
     public int chunksQueued() {
         return freshQueue.size() + captureQueue.size()
             + checking.size()
             + awaiting.size()
             + (inProgress != null ? 1 : 0);
-    }
-
-    /** Tiles of the 3D map waiting to be drawn, 0 if none. */
-    public int tilesQueued() {
-        return tiles == null ? 0 : tiles.queued();
-    }
-
-    /**
-     * How far toward the viewer the map stops being see-through at each point of a grid on the projection plane (u0
-     * + i * step, v0 + j * step), row by row into {@code out}: NaN where nothing is drawn yet, negative infinity
-     * where nothing solid is seen. False if the 3D map has no tiles.
-     */
-    public boolean solidToward(int dimensionId, int rotation, double scale, int factor, double u0, double v0,
-        double step, int columns, int rows, float[] out) {
-        if (tiles == null) {
-            return false;
-        }
-        tiles.solidToward(dimensionId, rotation, scale, factor, u0, v0, step, columns, rows, out);
-        return true;
-    }
-
-    /**
-     * The block seen at a screen point: {x, y, z, side} (the side hit: 0 bottom, 1 top, 2 north, 3 south, 4 west,
-     * 5 east), or null if nothing is drawn there yet.
-     *
-     * @param offsetX,offsetY screen point relative to the middle of the map, in GUI pixels
-     */
-    public int[] pick(int dimensionId, int rotation, double centerX, double centerZ, double scale, int factor,
-        double offsetX, double offsetY) {
-        if (tiles == null) {
-            return null;
-        }
-        IsoProjection projection = IsoProjection.of(rotation);
-        double u = projection.u(centerX, centerZ) + offsetX / scale;
-        double v = projection.v(centerX, IsoProjection.REFERENCE_Y, centerZ) + offsetY / scale;
-        return tiles.pick(dimensionId, rotation, u, v, scale, factor);
     }
 }

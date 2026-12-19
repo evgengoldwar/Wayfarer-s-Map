@@ -1115,18 +1115,8 @@ public class GuiWorldMap extends ScaledScreen {
     private int[] blockAt(int mouseX, int mouseY) {
         if (isoShown()) {
             IsoProjection p = isoProjection();
-            int[] hit = isoDrawnLive()
-                ? FreeView.INSTANCE
-                    .pick(viewDimension(), p, centerX, centerZ, scale, mouseX - width / 2.0, mouseY - height / 2.0)
-                : IsoMap.INSTANCE.pick(
-                    viewDimension(),
-                    Config.isoRotation,
-                    centerX,
-                    centerZ,
-                    scale,
-                    ScaledScreen.currentFactor(),
-                    mouseX - width / 2.0,
-                    mouseY - height / 2.0);
+            int[] hit = FreeView.INSTANCE
+                .pick(viewDimension(), p, centerX, centerZ, scale, mouseX - width / 2.0, mouseY - height / 2.0);
             if (hit != null) {
                 return hit;
             }
@@ -1939,19 +1929,6 @@ public class GuiWorldMap extends ScaledScreen {
                     bench = null;
                 }
             }
-        } else if (iso) {
-            // 3D: the terrain; the mobs and the player come below. The mod layers and the grid are flat only.
-            IsoMap.INSTANCE.draw(
-                dimensionId,
-                Config.isoRotation,
-                centerX,
-                centerZ,
-                scale,
-                ScaledScreen.currentFactor(),
-                0,
-                0,
-                width,
-                height);
         } else {
             drawFlatLayers(dimension, dimensionId, otherDimension, mouseX, mouseY, partialTicks);
         }
@@ -1976,21 +1953,6 @@ public class GuiWorldMap extends ScaledScreen {
             }
         }
 
-        // 3D from the tiles: the mobs in sight and the player as their 3D models (mobs of the player's own dimension
-        // only).
-        model |= iso && !live
-            && !free
-            && !otherDimension
-            && IsoEntityDrawer.draw(
-                mc,
-                this::toScreen,
-                scale,
-                isoProjection(),
-                width,
-                height,
-                partialTicks,
-                true,
-                playerOnScreen && Config.isoPlayerModel && Config.playerMarkerShown);
         if (iso && !otherDimension) {
             // The items lying on the ground, over the 3D map.
             MapDrawer.drawItems(mc, this::toScreen, scale, 0, 0, width, height, 8f, mouseX, mouseY);

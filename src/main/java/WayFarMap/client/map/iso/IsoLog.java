@@ -1395,38 +1395,6 @@ public final class IsoLog {
 
     // ---------------------------------------------------------------- tiles
 
-    /** Chunk changes reached the tiles in memory. */
-    static void marked(int dimension, int cx, int cz, long changeTimeMs, int tiles, int tilesInMemory, int[] box) {
-        if (on()) {
-            line(
-                "MARKED " + cx
-                    + ","
-                    + cz
-                    + " dim="
-                    + dimension
-                    + " delayMs="
-                    + (System.currentTimeMillis() - changeTimeMs)
-                    + " changed="
-                    + (box == null ? "whole"
-                        : box[0] + "," + box[1] + "," + box[2] + ".." + box[3] + "," + box[4] + "," + box[5])
-                    + " tilesDirtied="
-                    + tiles
-                    + " tilesInMemory="
-                    + tilesInMemory);
-        }
-    }
-
-    /**
-     * @param kind new (nothing to show yet), stale (only out of date: behind the new ones), hole (a chunk was stored
-     *             where it shows nothing: as soon as the new ones)
-     */
-    static void tileQueued(IsoTiles.Key key, String kind, int queueSize) {
-        if (on()) {
-            line("TILE_QUEUED " + tile(key) + " " + kind + " queue=" + queueSize);
-            levelStats(key.level)["new".equals(kind) ? 0 : 1]++;
-        }
-    }
-
     /**
      * Per level of the 3D view: tiles queued with nothing to show yet, queued only out of date, drawn, and their
      * drawing times (ms) for percentiles.
@@ -1539,159 +1507,6 @@ public final class IsoLog {
                     + ms(nanos)
                     + (ok ? " (slow: the render thread works them out only while it draws frames)"
                         : " GAVE UP: the tile is drawn with blocks missing and again later"));
-        }
-    }
-
-    static void tileDone(IsoTiles.Key key, long waitedNanos, long nanos, String source, String retry, int[] pixels,
-        int[] nightPixels) {
-        TileWork w = TILE_WORK.get();
-        TILE_WORK.remove();
-        if (!on()) {
-            return;
-        }
-        boolean empty = pixels == null;
-        tilesDrawn.incrementAndGet();
-        tileNanos.addAndGet(nanos);
-        levelStats(key.level)[2]++;
-        List<Long> times = LEVEL_TIMES.computeIfAbsent(key.level, k -> Collections.synchronizedList(new ArrayList<>()));
-        if (times.size() < 50_000) {
-            times.add(nanos / 1_000_000);
-        }
-        if ("disk".equals(source)) {
-            tilesFromDisk.incrementAndGet();
-        }
-        if (retry != null) {
-            tilesRetry.incrementAndGet();
-        }
-        int[] day = pixelStats(pixels), night = pixelStats(nightPixels);
-        int total = IsoProjection.TILE_PIXELS * IsoProjection.TILE_PIXELS;
-        StringBuilder b = new StringBuilder("TILE_DONE ").append(tile(key))
-            .append(" src=")
-            .append(source)
-            .append(" waitedMs=")
-            .append(ms(waitedNanos))
-            .append(" ms=")
-            .append(ms(nanos));
-        if (w != null) {
-            b.append(" disk=")
-                .append(w.disk);
-            if (w.diskNanos > 0) {
-                b.append(" diskMs=")
-                    .append(ms(w.diskNanos))
-                    .append(" diskBytes=")
-                    .append(w.diskBytes)
-                    .append(" checkMs=")
-                    .append(ms(w.checkNanos));
-            }
-            if (w.rays > 0) {
-                b.append(" trace[ms=")
-                    .append(ms(w.traceNanos))
-                    .append(" rays=")
-                    .append(w.rays)
-                    .append(" usPerRay=")
-                    .append(String.format(Locale.ROOT, "%.2f", w.traceNanos / 1e3 / w.rays))
-                    .append(']');
-            }
-            if ("trace".equals(source)) {
-                b.append(" chunks[store=")
-                    .append(w.storeChunks)
-                    .append(" none=")
-                    .append(w.noChunks)
-                    .append("] reads[headers=")
-                    .append(w.headerReads)
-                    .append(" blobs=")
-                    .append(w.blobReads)
-                    .append(" ms=")
-                    .append(ms(w.readNanos))
-                    .append(" kb=")
-                    .append(w.readBytes >> 10)
-                    .append("] decoded=")
-                    .append(w.decoded)
-                    .append(" decodeMs=")
-                    .append(ms(w.decodeNanos))
-                    .append(" waits[looks=")
-                    .append(w.looksWaits)
-                    .append(" ms=")
-                    .append(ms(w.looksNanos))
-                    .append(w.looksTimeouts > 0 ? " gaveUp=" + w.looksTimeouts : "")
-                    .append("]")
-                    .append(w.noPalette ? " NO_PALETTE (block pictures not loaded: drawn from icons)" : "");
-            }
-            b.append(" saved=")
-                .append(w.saved);
-            if (w.savedNanos > 0) {
-                b.append(" saveMs=")
-                    .append(ms(w.savedNanos));
-            }
-        }
-        if (empty) {
-            b.append(" EMPTY");
-        } else {
-            b.append(" px[clear=")
-                .append(percent(day[0], total))
-                .append(" black=")
-                .append(percent(day[1], total))
-                .append(" dark=")
-                .append(percent(day[2], total))
-                .append(" avgLum=")
-                .append(day[3])
-                .append("] night[black=")
-                .append(percent(night[1], total))
-                .append(" avgLum=")
-                .append(night[3])
-                .append("]");
-        }
-        if (retry != null) {
-            b.append(" RETRY(")
-                .append(retry)
-                .append(", drawn again)");
-        }
-        line(b.toString());
-        countTile("src " + source + (empty ? " empty" : ""));
-        if (w != null) {
-            countTile("disk " + firstWord(w.disk));
-            countTile("saved " + firstWord(w.saved));
-            if (w.looksTimeouts > 0) {
-                countTile("looks gave up");
-            }
-        }
-        if (retry != null) {
-            countTile("retry");
-        }
-
-        // What looks wrong, on lines of their own so they are easy to find.
-        String where = tile(key) + " src=" + source;
-        if (!empty && day[1] + day[2] > total / 2) {
-            warn(
-                "DARK",
-                where + " black="
-                    + percent(day[1], total)
-                    + " dark="
-                    + percent(day[2], total)
-                    + " avgLum="
-                    + day[3]
-                    + (w != null && w.noPalette ? " (no block pictures)" : ""));
-        }
-        if (!empty && day[0] > total * 3 / 4 && w != null && w.storeChunks > 0) {
-            warn(
-                "MOSTLY_CLEAR",
-                where + " clear="
-                    + percent(day[0], total)
-                    + " though the rays met "
-                    + w.storeChunks
-                    + " chunks with blocks");
-        }
-        if (w != null && (w.disk.startsWith("io-error") || w.disk.startsWith("bad-magic"))) {
-            warn("BAD_FILE", where + " disk=" + w.disk + " (drawn anew)");
-        }
-        if (nanos > 2_000_000_000L) {
-            warn(
-                "SLOW",
-                where + " ms="
-                    + ms(nanos)
-                    + (w == null ? ""
-                        : " readMs=" + ms(
-                            w.readNanos) + " looksWaitMs=" + ms(w.looksNanos) + " decodeMs=" + ms(w.decodeNanos)));
         }
     }
 
@@ -1814,13 +1629,6 @@ public final class IsoLog {
         }
     }
 
-    static void tileSkipped(IsoTiles.Key key) {
-        if (on()) {
-            tilesSkipped.incrementAndGet();
-            line("TILE_SKIPPED " + tile(key) + " no longer on screen");
-        }
-    }
-
     /** A frame of the 3D view was drawn (render thread). */
     static void frameDrawn(int quads, int textured, int backlog) {
         viewFrames++;
@@ -1829,53 +1637,6 @@ public final class IsoLog {
         viewTextured = textured;
         viewBacklog = backlog;
         viewBacklogMax = Math.max(viewBacklogMax, backlog);
-    }
-
-    /**
-     * A tile was put on the graphics card and is on screen now (render thread).
-     *
-     * @param changeMs    from the oldest chunk change it shows to now, -1 if it shows none
-     * @param newNanos    from when it was first wanted with nothing to show, -1 if it had a picture
-     * @param waitNanos   from the renderer finishing it to its upload, -1 if not known
-     * @param queuedNanos from its job being queued to its upload, -1 if not known
-     * @param nanos       putting it on the card
-     */
-    static void tileShown(IsoTiles.Key key, String source, boolean empty, long changeMs, long newNanos, long waitNanos,
-        long queuedNanos, long nanos) {
-        if (!on()) {
-            return;
-        }
-        uploads.incrementAndGet();
-        uploadNanos.addAndGet(nanos);
-        uploadMaxNanos.accumulateAndGet(nanos, Math::max);
-        if (changeMs >= 0 && CHANGE_SHOWN.size() < 100_000) {
-            CHANGE_SHOWN.add(changeMs);
-        }
-        if (newNanos >= 0 && NEW_SHOWN.size() < 100_000) {
-            NEW_SHOWN.add(newNanos / 1_000_000L);
-        }
-        if (waitNanos >= 0 && UPLOAD_WAITS.size() < 100_000) {
-            UPLOAD_WAITS.add(waitNanos / 1_000_000L);
-        }
-        line(
-            "TILE_SHOWN " + tile(key)
-                + " src="
-                + source
-                + (empty ? " empty" : "")
-                + " changeMs="
-                + (changeMs < 0 ? "-" : String.valueOf(changeMs))
-                + " newMs="
-                + (newNanos < 0 ? "-" : ms(newNanos))
-                + " queuedToUploadMs="
-                + (queuedNanos < 0 ? "-" : ms(queuedNanos))
-                + " uploadWaitMs="
-                + (waitNanos < 0 ? "-" : ms(waitNanos))
-                + " uploadMs="
-                + ms(nanos));
-    }
-
-    private static String tile(IsoTiles.Key key) {
-        return "rot" + key.rotation + " L" + key.level + " " + key.tu + "," + key.tv;
     }
 
     // ---------------------------------------------------------------- per tick (render thread)

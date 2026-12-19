@@ -3189,14 +3189,14 @@ final class FaceRenderer {
 
     /** Whether a sprite from the first view side is drawn solid all over its block's outline (but its very edge). */
     private static boolean fillsOutline(int[] image, int size) {
-        double[] outline = IsoTracer.outline(IsoProjection.of(0));
+        double[] outline = outline(IsoProjection.of(0));
         // Three pixels in from the edge: the edge's pixels are drawn or not by where it crosses them.
         double margin = -3.0 * 2 / size;
         for (int py = 0; py < size; py++) {
             double v = (py + 0.5) / size * 2 - 1;
             for (int px = 0; px < size; px++) {
                 double u = (px + 0.5) / size * 2 - 1;
-                if (IsoTracer.within(outline, u, v, margin) && (image[py * size + px] >>> 24) < 128) {
+                if (within(outline, u, v, margin) && (image[py * size + px] >>> 24) < 128) {
                     return false;
                 }
             }
@@ -3738,5 +3738,54 @@ final class FaceRenderer {
             .put(1f);
         matrixBuffer.flip();
         GL11.glLoadMatrix(matrixBuffer);
+    }
+
+    /** The corners of a block's cell seen from the view, around its center, in turn (its convex outline). */
+    private static double[] outline(IsoProjection p) {
+        double[][] points = new double[8][];
+        for (int i = 0; i < 8; i++) {
+            double x = (i & 1) - 0.5, y = (i >> 1 & 1) - 0.5, z = (i >> 2 & 1) - 0.5;
+            points[i] = new double[] { p.u(x, z), p.v(x, y, z) };
+        }
+        Arrays.sort(points, (a, b) -> a[0] != b[0] ? Double.compare(a[0], b[0]) : Double.compare(a[1], b[1]));
+        // Monotone chain: the lower and upper hull.
+        double[][] hull = new double[16][];
+        int n = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            int start = n;
+            for (int k = 0; k < 8; k++) {
+                double[] q = points[pass == 0 ? k : 7 - k];
+                while (n >= start + 2 && cross(hull[n - 2], hull[n - 1], q) <= 1e-9) {
+                    n--;
+                }
+                hull[n++] = q;
+            }
+            n--;
+        }
+        double[] result = new double[n * 2];
+        for (int i = 0; i < n; i++) {
+            result[i * 2] = hull[i][0];
+            result[i * 2 + 1] = hull[i][1];
+        }
+        return result;
+    }
+
+    private static double cross(double[] a, double[] b, double[] c) {
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    }
+
+    /** Whether a point is within an outline ({@link #outline}), grown by the margin (shrunk if negative). */
+    private static boolean within(double[] o, double u, double v, double margin) {
+        int n = o.length / 2;
+        for (int i = 0; i < n; i++) {
+            double ax = o[i * 2], ay = o[i * 2 + 1];
+            double bx = o[(i + 1) % n * 2], by = o[(i + 1) % n * 2 + 1];
+            double ex = bx - ax, ey = by - ay;
+            double side = ex * (v - ay) - ey * (u - ax);
+            if (side < -margin * Math.sqrt(ex * ex + ey * ey)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

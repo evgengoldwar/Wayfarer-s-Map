@@ -3318,7 +3318,7 @@ public final class FreeView {
             GL20.glUniform2f(FreeShaders.lMaterialsSize, MATERIALS_WIDTH, MATERIALS_HEIGHT);
             GL20.glUniform1f(FreeShaders.lPass, pass);
             GL20.glUniform1f(FreeShaders.lLayer, cut - 1);
-            GL20.glUniform1f(FreeShaders.lLight, IsoTracer.gameLight(CUT_LIGHT, 0, IsoTracer.gamma()));
+            GL20.glUniform1f(FreeShaders.lLight, GameLight.of(CUT_LIGHT, 0, GameLight.gamma()));
             float y = (float) (cut - 0.005 - IsoProjection.REFERENCE_Y);
             GL13.glActiveTexture(GL13.GL_TEXTURE3);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, runsTexture);
@@ -3461,11 +3461,11 @@ public final class FreeView {
     private static final float[] MOON = { 0.82f, 0.94f, 1.47f }, WARM = { 1.05f, 0.88f, 0.62f };
 
     /**
-     * The game's lightmap ({@link IsoTracer#gameLight}): by day grey, sky light down, block light across; at night
+     * The game's lightmap ({@link GameLight#of}): by day grey, sky light down, block light across; at night
      * (pictures of the map at night) the sky's light lower and bluish, torches' warm.
      */
     private int lightmap() {
-        float gamma = IsoTracer.gamma();
+        float gamma = GameLight.gamma();
         if (lightmap >= 0 && gamma == lightmapGamma && night == lightmapNight) {
             return lightmap;
         }
@@ -3479,7 +3479,7 @@ public final class FreeView {
             for (int block = 0; block < 16; block++) {
                 if (night) {
                     int dim = Math.max(0, sky - NIGHT_SKY_DROP);
-                    float base = IsoTracer.gameLight(dim, 0, gamma), lit = IsoTracer.gameLight(dim, block, gamma);
+                    float base = GameLight.of(dim, 0, gamma), lit = GameLight.of(dim, block, gamma);
                     for (int c = 0; c < 3; c++) {
                         float v = base * MOON[c] + (lit - base) * WARM[c];
                         pixels.put((byte) Math.max(0, Math.min(255, Math.round(v * 255))));
@@ -3487,7 +3487,7 @@ public final class FreeView {
                     pixels.put((byte) 255);
                     continue;
                 }
-                float b = IsoTracer.gameLight(sky, block, gamma);
+                float b = GameLight.of(sky, block, gamma);
                 int v = Math.min(255, Math.round(b * 255));
                 pixels.put((byte) v)
                     .put((byte) v)
