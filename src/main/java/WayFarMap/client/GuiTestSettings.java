@@ -36,8 +36,7 @@ final class GuiTestSettings extends GuiScreen {
     /** What is ticked here, saved only with Save. */
     private final Set<String> mods = new TreeSet<>(TestSettings.mods), blocks = new TreeSet<>(TestSettings.blocks),
         kinds = new TreeSet<>(TestSettings.kinds);
-    TestSettings.Part scene = TestSettings.scene, nature = TestSettings.nature;
-    boolean lightOnly = TestSettings.lightOnly, quit = TestSettings.quit;
+    boolean scene = TestSettings.scene, nature = TestSettings.nature, quit = TestSettings.quit;
     TestSettings.Time time = TestSettings.time;
 
     /** Every kind, by group (mod, or the fluids) and block, in the order of the lists. */
@@ -202,11 +201,11 @@ final class GuiTestSettings extends GuiScreen {
         String time = I18n.format(
             "wayfarmap.test.time." + TestSettings.time.name()
                 .toLowerCase());
-        if (TestSettings.lightOnly) {
-            return I18n.format("wayfarmap.test.will.light") + ", " + time;
+        if (TestSettings.nothing()) {
+            return I18n.format("wayfarmap.test.will.none");
         }
         if (!TestSettings.partial()) {
-            what = I18n.format("wayfarmap.test.will.all");
+            what = I18n.format("wayfarmap.test.will.noblocks");
         } else {
             what = choice(
                 TestSettings.mods.size(),
@@ -239,7 +238,7 @@ final class GuiTestSettings extends GuiScreen {
             .isEmpty()) {
             parts.add(expression.trim());
         }
-        return parts.isEmpty() ? I18n.format("wayfarmap.test.will.all") : String.join(", ", parts);
+        return parts.isEmpty() ? I18n.format("wayfarmap.test.will.noblocks") : String.join(", ", parts);
     }
 
     // ---------------------------------------------------------------- the screen
@@ -284,7 +283,6 @@ final class GuiTestSettings extends GuiScreen {
                 TestSettings.kinds.addAll(kinds);
                 TestSettings.scene = scene;
                 TestSettings.nature = nature;
-                TestSettings.lightOnly = lightOnly;
                 TestSettings.quit = quit;
                 TestSettings.time = time;
                 TestSettings.save(AllBlocksTest.out());

@@ -16,26 +16,12 @@ import java.util.regex.Pattern;
 /**
  * What the 3D map test is to do, as its settings screen ({@link GuiTestSettings}) sets it, kept in
  * {@value #FILE} in the test's folder: the blocks to test (whole mods, whole blocks with all their kinds, single
- * kinds; none for every block of every mod), and whether to build the lighting scene and the natural patch, the
- * scene and patch alone, and whether to close the game at the end.
+ * kinds; none for no grid of blocks), whether to build the lighting scene and the natural patch, the time of day
+ * of the shots, and whether to close the game at the end.
  */
 final class TestSettings {
 
     static final String FILE = "TestSettings.properties";
-
-    /**
-     * Whether a part of the run is built and photographed: as the run is (on for every block, off for a few), on, off.
-     */
-    enum Part {
-
-        AUTO,
-        ON,
-        OFF;
-
-        Part next() {
-            return values()[(ordinal() + 1) % values().length];
-        }
-    }
 
     /** The mods ({@code minecraft}, {@link #FLUIDS} for every fluid) whose every block is tested. */
     static final Set<String> mods = new TreeSet<>();
@@ -45,8 +31,9 @@ final class TestSettings {
     static final Set<String> kinds = new TreeSet<>();
     /** A regular expression over the block's id with its kind or its shown name, for what the lists can't say. */
     static String only = "";
-    static Part scene = Part.AUTO, nature = Part.AUTO;
-    static boolean lightOnly, quit;
+    /** Whether the lighting scene and the natural patch are built and photographed; off as they start. */
+    static boolean scene, nature;
+    static boolean quit;
 
     /** The time of day of the shots: by day, by night, or by day with a few by night as well. */
     enum Time {
@@ -75,11 +62,16 @@ final class TestSettings {
     }
 
     static boolean sceneOn() {
-        return lightOnly || (scene == Part.AUTO ? !partial() : scene == Part.ON);
+        return scene;
     }
 
     static boolean natureOn() {
-        return lightOnly || (nature == Part.AUTO ? !partial() : nature == Part.ON);
+        return nature;
+    }
+
+    /** Whether a run would test nothing: no block chosen, no scene, no natural patch. */
+    static boolean nothing() {
+        return !partial() && !scene && !nature;
     }
 
     /** A block's id without its kind: {@code mod:name} for {@code mod:name@meta}, a fluid's label as it is. */
@@ -91,7 +83,7 @@ final class TestSettings {
     /** Whether the kind is tested: its mod, its block or itself chosen, or the expression finds it. */
     static boolean selected(String group, String label, String shown) {
         if (!partial()) {
-            return true;
+            return false;
         }
         if (mods.contains(group) || blocks.contains(block(label)) || kinds.contains(label)) {
             return true;
@@ -105,7 +97,7 @@ final class TestSettings {
     /** What was chosen, for the log. */
     static String describe() {
         if (!partial()) {
-            return "every block";
+            return "no blocks";
         }
         return mods.size() + " mods, "
             + blocks.size()
@@ -151,11 +143,8 @@ final class TestSettings {
             System.out.println("[wayfarmap allblocks] not a regular expression, left out: " + p.getProperty("only"));
             setOnly("");
         }
-        scene = part(p.getProperty("scene"));
-        nature = part(p.getProperty("nature"));
-        lightOnly = Boolean.parseBoolean(
-            p.getProperty("lightOnly", "false")
-                .trim());
+        scene = on(p.getProperty("scene"));
+        nature = on(p.getProperty("nature"));
         quit = Boolean.parseBoolean(
             p.getProperty("quit", "false")
                 .trim());
@@ -175,9 +164,8 @@ final class TestSettings {
         p.setProperty("blocks", String.join(",", blocks));
         p.setProperty("kinds", String.join(",", kinds));
         p.setProperty("only", only);
-        p.setProperty("scene", scene.name());
-        p.setProperty("nature", nature.name());
-        p.setProperty("lightOnly", String.valueOf(lightOnly));
+        p.setProperty("scene", String.valueOf(scene));
+        p.setProperty("nature", String.valueOf(nature));
         p.setProperty("quit", String.valueOf(quit));
         p.setProperty("time", time.name());
         File f = new File(dir, FILE);
@@ -198,23 +186,12 @@ final class TestSettings {
         }
     }
 
-    /** A part's setting: AUTO, ON, OFF, or true / false as the settings file had them. */
-    private static Part part(String v) {
+    /** A part's setting: true (or ON, as earlier versions had it) is on, anything else off. */
+    private static boolean on(String v) {
         if (v == null) {
-            return Part.AUTO;
+            return false;
         }
-        String t = v.trim()
-            .toUpperCase();
-        if (t.equals("TRUE")) {
-            return Part.ON;
-        }
-        if (t.equals("FALSE")) {
-            return Part.OFF;
-        }
-        try {
-            return Part.valueOf(t);
-        } catch (IllegalArgumentException e) {
-            return Part.AUTO;
-        }
+        String t = v.trim();
+        return t.equalsIgnoreCase("true") || t.equalsIgnoreCase("on");
     }
 }

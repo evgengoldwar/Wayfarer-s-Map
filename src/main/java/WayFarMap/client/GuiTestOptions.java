@@ -7,12 +7,12 @@ import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
 
 /**
- * The test's options beside the blocks: whether the lighting scene and the natural patch are built, the two alone, the
- * time of day of the shots, and what is done at the end. Changes the settings screen's copy: saved with its Save.
+ * The test's options beside the blocks: whether the lighting scene and the natural patch are built, the time of day of
+ * the shots, and what is done at the end. Changes the settings screen's copy: saved with its Save.
  */
 final class GuiTestOptions extends GuiScreen {
 
-    private static final int DONE = 0, SCENE = 1, NATURE = 2, LIGHT_ONLY = 3, TIME = 4, END = 5;
+    private static final int DONE = 0, SCENE = 1, NATURE = 2, TIME = 3, END = 4;
 
     private final GuiTestSettings parent;
 
@@ -26,17 +26,14 @@ final class GuiTestOptions extends GuiScreen {
         int x = width / 2 - 100, y = height / 6 + 24;
         buttonList.add(new GuiButton(SCENE, x, y, 200, 20, ""));
         buttonList.add(new GuiButton(NATURE, x, y + 24, 200, 20, ""));
-        buttonList.add(new GuiButton(LIGHT_ONLY, x, y + 48, 200, 20, ""));
-        buttonList.add(new GuiButton(END, x, y + 72, 200, 20, ""));
-        buttonList.add(new GuiButton(TIME, x, y + 104, 200, 20, ""));
-        buttonList.add(new GuiButton(DONE, x, y + 148, 200, 20, I18n.format("gui.done")));
+        buttonList.add(new GuiButton(END, x, y + 48, 200, 20, ""));
+        buttonList.add(new GuiButton(TIME, x, y + 80, 200, 20, ""));
+        buttonList.add(new GuiButton(DONE, x, y + 124, 200, 20, I18n.format("gui.done")));
         labels();
     }
 
-    private static String partName(TestSettings.Part p) {
-        return I18n.format(
-            "wayfarmap.test.part." + p.name()
-                .toLowerCase());
+    private static String onOff(boolean on) {
+        return I18n.format(on ? "options.on" : "options.off");
     }
 
     private void labels() {
@@ -44,17 +41,10 @@ final class GuiTestOptions extends GuiScreen {
             GuiButton b = (GuiButton) o;
             switch (b.id) {
                 case SCENE:
-                    b.displayString = I18n.format("wayfarmap.test.scene", partName(parent.scene));
-                    b.enabled = !parent.lightOnly;
+                    b.displayString = I18n.format("wayfarmap.test.scene", onOff(parent.scene));
                     break;
                 case NATURE:
-                    b.displayString = I18n.format("wayfarmap.test.nature", partName(parent.nature));
-                    b.enabled = !parent.lightOnly;
-                    break;
-                case LIGHT_ONLY:
-                    b.displayString = I18n.format(
-                        "wayfarmap.test.lightonly",
-                        I18n.format(parent.lightOnly ? "options.on" : "options.off"));
+                    b.displayString = I18n.format("wayfarmap.test.nature", onOff(parent.nature));
                     break;
                 case TIME:
                     b.displayString = I18n.format(
@@ -79,13 +69,10 @@ final class GuiTestOptions extends GuiScreen {
                 mc.displayGuiScreen(parent);
                 return;
             case SCENE:
-                parent.scene = parent.scene.next();
+                parent.scene = !parent.scene;
                 break;
             case NATURE:
-                parent.nature = parent.nature.next();
-                break;
-            case LIGHT_ONLY:
-                parent.lightOnly = !parent.lightOnly;
+                parent.nature = !parent.nature;
                 break;
             case TIME:
                 parent.time = parent.time.next();
@@ -117,9 +104,11 @@ final class GuiTestOptions extends GuiScreen {
             0xFFFFFF);
         drawCenteredString(
             fontRendererObj,
-            I18n.format("wayfarmap.test.time.hint"),
+            I18n.format(
+                "wayfarmap.test.time.hint." + parent.time.name()
+                    .toLowerCase()),
             width / 2,
-            height / 6 + 24 + 104 + 26,
+            height / 6 + 24 + 80 + 26,
             0x909090);
         super.drawScreen(mouseX, mouseY, partial);
     }

@@ -60,8 +60,8 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip} there, with the settings
  * ({@link TestSettings}). Far from the grid stands a lighting
  * scene of one light material: a few plain forms and buildings of ArchitectureCraft's shapes ({@link #buildScene}),
- * photographed on its own by day, by night and cut open; "scene and patch only" in the settings
- * builds and photographs only that and the natural patch, no grid. What mods' generation put there is cleared. Nothing
+ * photographed on its own by day, by night and cut open; the scene and the patch are built only if the settings
+ * turn them on, the grid only if they choose blocks. What mods' generation put there is cleared. Nothing
  * grows: random block
  * ticks are off and trees may not grow, so saplings stay saplings. The in-game camera looks along the map's own view
  * (heading, tilt, the same middle and about the same width of world), narrow, so both pictures line up.
@@ -86,7 +86,7 @@ public final class AllBlocksTest {
     private long startedAt;
 
     public static final boolean ENABLED;
-    public static boolean LIGHT_ONLY;
+    public static boolean NO_GRID;
     static boolean SCENE, NATURE_ON;
     /** Whether the game closes when the test is done; else it shows the result ({@link Screen}). */
     static boolean QUIT;
@@ -99,7 +99,7 @@ public final class AllBlocksTest {
     /** The run's settings as the settings screen saved them: as the game starts, and again for each run. */
     static void readSettings() {
         TestSettings.load(out());
-        LIGHT_ONLY = TestSettings.lightOnly;
+        NO_GRID = !TestSettings.partial();
         SCENE = TestSettings.sceneOn();
         NATURE_ON = TestSettings.natureOn();
         QUIT = TestSettings.quit;
@@ -528,11 +528,12 @@ public final class AllBlocksTest {
     static final class Screen extends net.minecraft.client.gui.GuiScreen {
 
         private static final int START = 0, SETUP = 1, FOLDER = 2, OFF = 3, QUIT_GAME = 4;
-        private String notice;
+        private String notice, error;
 
         @Override
         public void initGui() {
             buttonList.clear();
+            error = null; // back from the settings, or the run's state changed
             int x = width / 2 - 100, y = height / 2 + 6;
             boolean stopped = new File(out(), "allblocks.log").isFile() && !new File(out(), "DONE").isFile();
             boolean finished = current != null && current.state == State.FINISHED;
@@ -571,6 +572,10 @@ public final class AllBlocksTest {
         protected void actionPerformed(net.minecraft.client.gui.GuiButton b) {
             switch (b.id) {
                 case START:
+                    if (TestSettings.nothing()) {
+                        error = I18n.format("wayfarmap.test.nothing");
+                        return;
+                    }
                     startRun();
                     b.enabled = false;
                     break;
@@ -638,6 +643,9 @@ public final class AllBlocksTest {
             lines.add(I18n.format("wayfarmap.test.will", GuiTestSettings.summary()));
             for (int i = 0; i < lines.size(); i++) {
                 drawCenteredString(fontRendererObj, lines.get(i), cx, y + 26 + i * 11, i == 0 ? color : 0xCCCCCC);
+            }
+            if (error != null) {
+                drawCenteredString(fontRendererObj, error, cx, y + 26 + lines.size() * 11 + 4, 0xFF6060);
             }
             if (notice != null) {
                 drawCenteredString(fontRendererObj, notice, cx, height - 14, 0xFFFFFF);
@@ -711,7 +719,7 @@ public final class AllBlocksTest {
         "tectech", "etfuturum", "~fluids" };
 
     private void plan() {
-        if (!LIGHT_ONLY) {
+        if (!NO_GRID) {
             planGrid();
         }
         if (SCENE) {
@@ -1041,7 +1049,9 @@ public final class AllBlocksTest {
                 case WAIT_BUILT:
                     if (built) {
                         log("built; area " + OX + ".." + maxX + " x " + OZ + ".." + maxZ);
-                        if (LIGHT_ONLY) {
+                        if (NO_GRID && !SCENE) {
+                            teleport(NX + NATURE / 2.0, G + 40, NZ + NATURE / 2.0, 0, 90);
+                        } else if (NO_GRID) {
                             teleport(LX, G + 40, LZ, 0, 90);
                         } else {
                             teleport((OX + maxX) / 2.0, G + 40, (OZ + maxZ) / 2.0, 0, 90);
@@ -1055,7 +1065,7 @@ public final class AllBlocksTest {
                         mc.displayGuiScreen(null);
                     }
                     // Long enough for the client to get and record every chunk around.
-                    if (ticks > (LIGHT_ONLY ? 300 : 600)) {
+                    if (ticks > (NO_GRID ? 300 : 600)) {
                         plan();
                         shotIndex = -1;
                         state = State.INGAME;
@@ -1366,7 +1376,7 @@ public final class AllBlocksTest {
         if (shotIndex >= shots.size()) {
             logWorstChecks();
             setNight(baseNight());
-            if (LIGHT_ONLY) {
+            if (NO_GRID) {
                 state = State.DONE;
                 ticks = 0;
                 return;
@@ -1630,7 +1640,7 @@ public final class AllBlocksTest {
             if (entries == null) {
                 calm(w);
                 w.loadedTileEntityList = new TickedTiles(w.loadedTileEntityList);
-                entries = LIGHT_ONLY ? new ArrayList<>() : collect();
+                entries = NO_GRID ? new ArrayList<>() : collect();
                 layout = new PrintWriter(new FileWriter(new File(out(), "allblocks-layout.tsv")));
                 layout.println("x\tz\tmod\tname\tnote");
                 System.out.println("[wayfarmap allblocks] entries: " + entries.size());
@@ -2244,7 +2254,7 @@ public final class AllBlocksTest {
             toClear = new ArrayList<>();
             toLoad = new ArrayList<>();
             int pad = 3;
-            if (!LIGHT_ONLY) {
+            if (!NO_GRID) {
                 int gridX = gridMaxX, gridZ = gridMaxZ;
                 for (int cx = (OX >> 4) - pad; cx <= (gridX >> 4) + pad; cx++) {
                     for (int cz = (OZ >> 4) - pad; cz <= (gridZ >> 4) + pad; cz++) {
