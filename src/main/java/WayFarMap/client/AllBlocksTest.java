@@ -313,6 +313,7 @@ public final class AllBlocksTest {
     private boolean wasRecord3d, wasWholeChunks, wasLogView3d, wasIsometric, wasPause, wasClouds, wasBobbing;
     private int wasDisplayMode, wasRenderDistance;
     private float wasFov;
+    private net.minecraft.world.EnumDifficulty wasDifficulty;
 
     /** Frames of the camera moves ({@link #motion}). */
     private static final int MOTION_FRAMES = 4 * 240 + 400;
@@ -656,6 +657,7 @@ public final class AllBlocksTest {
         wasClouds = mc.gameSettings.clouds;
         wasBobbing = mc.gameSettings.viewBobbing;
         wasFov = mc.gameSettings.fovSetting;
+        wasDifficulty = mc.gameSettings.difficulty;
     }
 
     /** Random ticks as they were before the run. */
@@ -682,6 +684,9 @@ public final class AllBlocksTest {
         mc.gameSettings.clouds = wasClouds;
         mc.gameSettings.viewBobbing = wasBobbing;
         mc.gameSettings.fovSetting = wasFov;
+        if (wasDifficulty != null) {
+            mc.gameSettings.difficulty = wasDifficulty;
+        }
         unlockPlayer(mc);
         try {
             if (title != null) {
@@ -836,6 +841,86 @@ public final class AllBlocksTest {
         }
     }
 
+    // ---------------------------------------------------------------- the test world: nothing changes by itself
+
+    /** The test's world, on the server: it is made as "wfall". */
+    private static boolean isTestWorld(net.minecraft.world.World w) {
+        return w != null && !w.isRemote
+            && w.getWorldInfo() != null
+            && "wfall".equals(
+                w.getWorldInfo()
+                    .getWorldName());
+    }
+
+    /**
+     * Nothing in the test world changes by itself, from when it loads: no day and night (always noon, but for the
+     * shots by night the test sets), no random block ticks (nothing grows, spreads, melts or decays), no fire
+     * spreading, no mobs (peaceful, none spawned) and none that change blocks, no weather. It is made with no
+     * structures (no villages, dungeons and the like), and explosions break nothing ({@link #explosion}).
+     */
+    private static void calm(net.minecraft.world.World w) {
+        net.minecraft.world.GameRules rules = w.getGameRules();
+        rules.setOrCreateGameRule("doDaylightCycle", "false");
+        rules.setOrCreateGameRule("doMobSpawning", "false");
+        rules.setOrCreateGameRule("mobGriefing", "false");
+        rules.setOrCreateGameRule("doFireTick", "false");
+        if (w.provider.dimensionId == 0) {
+            w.setWorldTime(6000);
+        }
+        clearWeather(w);
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server != null && server.func_147135_j() != net.minecraft.world.EnumDifficulty.PEACEFUL) {
+            server.func_147139_a(net.minecraft.world.EnumDifficulty.PEACEFUL);
+        }
+        // The single player game sets the server's difficulty from the game's own.
+        Minecraft.getMinecraft().gameSettings.difficulty = net.minecraft.world.EnumDifficulty.PEACEFUL;
+        if (STOPPED.isEmpty()) {
+            stopRandomTicks();
+        }
+        System.out.println(
+            "[wayfarmap allblocks] test world " + w.provider.dimensionId
+                + " calmed: difficulty "
+                + (server == null ? "?" : server.func_147135_j())
+                + ", rules "
+                + rules.writeGameRulesToNBT());
+    }
+
+    private static void clearWeather(net.minecraft.world.World w) {
+        net.minecraft.world.storage.WorldInfo info = w.getWorldInfo();
+        if (info.isRaining() || info.isThundering() || info.getRainTime() < 1000) {
+            info.setRaining(false);
+            info.setThundering(false);
+            info.setRainTime(Integer.MAX_VALUE / 2);
+            info.setThunderTime(Integer.MAX_VALUE / 2);
+        }
+    }
+
+    @SubscribeEvent
+    public void worldLoad(net.minecraftforge.event.world.WorldEvent.Load event) {
+        if (isTestWorld(event.world)) {
+            calm(event.world);
+        }
+    }
+
+    /** No explosion in the test world: TNT, creepers, machines that blow up break nothing. */
+    @SubscribeEvent
+    public void explosion(net.minecraftforge.event.world.ExplosionEvent.Start event) {
+        if (isTestWorld(event.world)) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Should one go off all the same (a mod's own explosion): it takes no block and hurts nobody. */
+    @SubscribeEvent
+    public void detonate(net.minecraftforge.event.world.ExplosionEvent.Detonate event) {
+        if (isTestWorld(event.world)) {
+            event.getAffectedBlocks()
+                .clear();
+            event.getAffectedEntities()
+                .clear();
+        }
+    }
+
     /** Saplings stay saplings (those of mods that ask Forge first too). */
     @SubscribeEvent
     public void saplingGrow(SaplingGrowTreeEvent event) {
@@ -893,6 +978,7 @@ public final class AllBlocksTest {
                         // and the notice of it over every picture of the map).
                         org.apache.commons.io.FileUtils
                             .deleteQuietly(new File(mc.mcDataDir, "journeymap/data/sp/wfall"));
+                        // Creative, no structures (villages, dungeons, strongholds), not hardcore.
                         WorldSettings ws = new WorldSettings(
                             1234L,
                             WorldSettings.GameType.CREATIVE,
@@ -1492,6 +1578,15 @@ public final class AllBlocksTest {
         if (built && ++sweepTicks % 20 == 0) {
             sweepBlockEntities();
         }
+        if (buildRequested && MinecraftServer.getServer() != null
+            && MinecraftServer.getServer()
+                .getTickCounter() % 20 == 0) {
+            for (WorldServer ws : MinecraftServer.getServer().worldServers) {
+                if (isTestWorld(ws)) {
+                    clearWeather(ws);
+                }
+            }
+        }
         if (!built) {
             keepPlayersUp();
         }
@@ -1502,14 +1597,7 @@ public final class AllBlocksTest {
             WorldServer w = MinecraftServer.getServer()
                 .worldServerForDimension(0);
             if (entries == null) {
-                w.getGameRules()
-                    .setOrCreateGameRule("doDaylightCycle", "false");
-                w.getGameRules()
-                    .setOrCreateGameRule("doMobSpawning", "false");
-                w.getGameRules()
-                    .setOrCreateGameRule("doFireTick", "false");
-                w.setWorldTime(6000);
-                stopRandomTicks();
+                calm(w);
                 w.loadedTileEntityList = new TickedTiles(w.loadedTileEntityList);
                 entries = LIGHT_ONLY ? new ArrayList<>() : collect();
                 layout = new PrintWriter(new FileWriter(new File(out(), "allblocks-layout.tsv")));
