@@ -427,6 +427,40 @@ public final class IsoMap implements BlockStore.Listener {
      * them is waiting to be again (for the dev test: the map shows all of it). False if a chunk there isn't loaded yet.
      */
     public boolean recorded(World world, int cx0, int cz0, int cx1, int cz1) {
+        return recorded(world, cx0, cz0, cx1, cz1, 0);
+    }
+
+    /**
+     * For the dev test: the loaded chunks from (cx0, cz0) to (cx1, cz1) last copied before {@code sinceMs} (built on
+     * since) are copied again now, not after the wait a change soon after a copy has.
+     */
+    public void copyAgain(World world, int cx0, int cz0, int cx1, int cz1, long sinceMs) {
+        for (int cx = cx0; cx <= cx1; cx++) {
+            for (int cz = cz0; cz <= cz1; cz++) {
+                if (world.getChunkFromChunkCoords(cx, cz) instanceof net.minecraft.world.chunk.EmptyChunk) {
+                    continue;
+                }
+                long key = ((long) cx << 32) | (cz & 0xFFFFFFFFL);
+                Long last = lastCapture.get(key);
+                if (last != null && last < sinceMs
+                    && !freshQueue.contains(key)
+                    && !captureQueue.contains(key)
+                    && !Long.valueOf(key)
+                        .equals(inProgress)
+                    && !unfinished.contains(key)
+                    && !loading.contains(key)) {
+                    captureQueue.add(key);
+                }
+            }
+        }
+    }
+
+    /**
+     * {@link #recorded(World, int, int, int, int)}, each chunk with blocks copied at {@code sinceMs} or later: a chunk
+     * copied before it was built on is copied again only a while after (a change soon after a copy waits), and its
+     * old copy does not count.
+     */
+    public boolean recorded(World world, int cx0, int cz0, int cx1, int cz1, long sinceMs) {
         for (int cx = cx0; cx <= cx1; cx++) {
             for (int cz = cz0; cz <= cz1; cz++) {
                 if (!world.getChunkProvider()
@@ -449,8 +483,11 @@ public final class IsoMap implements BlockStore.Listener {
                     || loading.contains(key)) {
                     return false;
                 }
-                if (!chunk.isEmpty() && !lastCapture.containsKey(key)) {
-                    return false;
+                if (!chunk.isEmpty()) {
+                    Long last = lastCapture.get(key);
+                    if (last == null || last < sinceMs) {
+                        return false;
+                    }
                 }
             }
         }

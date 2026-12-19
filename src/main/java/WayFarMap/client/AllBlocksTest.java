@@ -1291,6 +1291,7 @@ public final class AllBlocksTest {
                 case WAIT_BUILT:
                     if (built) {
                         log("built; area " + OX + ".." + maxX + " x " + OZ + ".." + maxZ);
+                        builtAt = System.currentTimeMillis();
                         if (NO_GRID) {
                             teleport(NX + NATURE / 2.0, G + 40, NZ + NATURE / 2.0, 0, 90);
                         } else {
@@ -1396,16 +1397,44 @@ public final class AllBlocksTest {
      */
     private boolean builtRecorded(Minecraft mc) {
         WayFarMap.client.map.iso.IsoMap map = WayFarMap.client.map.iso.IsoMap.INSTANCE;
-        if (!NO_GRID && !map.recorded(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1)) {
-            return false;
+        if (!NO_GRID) {
+            // The player is over the grid from the start: the map copied its chunks empty before the build. Every
+            // chunk of the grid has platforms: the client has them all, and the copies are from after the build.
+            for (int cx = OX >> 4; cx <= maxX >> 4; cx++) {
+                for (int cz = OZ >> 4; cz <= maxZ >> 4; cz++) {
+                    net.minecraft.world.chunk.storage.ExtendedBlockStorage floor = mc.theWorld
+                        .getChunkFromChunkCoords(cx, cz)
+                        .getBlockStorageArray()[G >> 4];
+                    if (floor == null || floor.isEmpty()) {
+                        return false;
+                    }
+                }
+            }
+            map.copyAgain(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1, builtAt);
+            if (!map.recorded(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1, builtAt)) {
+                return false;
+            }
+        }
+        if (NATURE_ON) {
+            map.copyAgain(
+                mc.theWorld,
+                (NX >> 4) - 1,
+                (NZ >> 4) - 1,
+                ((NX + NATURE - 1) >> 4) + 1,
+                ((NZ + NATURE - 1) >> 4) + 1,
+                builtAt);
         }
         return !NATURE_ON || map.recorded(
             mc.theWorld,
             (NX >> 4) - 1,
             (NZ >> 4) - 1,
             ((NX + NATURE - 1) >> 4) + 1,
-            ((NZ + NATURE - 1) >> 4) + 1);
+            ((NZ + NATURE - 1) >> 4) + 1,
+            builtAt);
     }
+
+    /** When the client saw the build done: copies of the map from before are of the empty place. */
+    private long builtAt;
 
     /** Where the in-game camera of the shot stands (the player's feet). */
     private final double[] eye = new double[3];
@@ -2693,6 +2722,15 @@ public final class AllBlocksTest {
         int packets = 0;
         for (Object o : w.playerEntities) {
             EntityPlayerMP p = (EntityPlayerMP) o;
+            // Let go on the client first, as the server does when a player stops watching a chunk: a chunk sent over
+            // one the client has replaces it without unloading it, and the old one's tile entities stayed in the world.
+            for (net.minecraft.world.chunk.Chunk c : chunks) {
+                p.playerNetServerHandler.sendPacket(
+                    new net.minecraft.network.play.server.S21PacketChunkData(
+                        new net.minecraft.world.chunk.Chunk(w, c.xPosition, c.zPosition),
+                        true,
+                        0));
+            }
             for (int i = 0; i < chunks.size(); i += 5) {
                 p.playerNetServerHandler.sendPacket(
                     new net.minecraft.network.play.server.S26PacketMapChunkBulk(
