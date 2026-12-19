@@ -45,7 +45,9 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
- * Dev test for a full modpack ({@code test=true} in {@value #SETTINGS}, or {@code -Dwayfarmap.3dMapTest=true}): makes a
+ * Dev test for a full modpack ({@code test=true} in {@value #TOGGLE}, or {@code -Dwayfarmap.3dMapTest=true}): the game
+ * then opens the test's screen instead of the main menu ({@link Screen}), where it is set up ({@link GuiTestSettings})
+ * and started. A run makes a
  * void creative world with a floor of
  * grass only under what it builds, places every block item of every mod, each tried first every way a player could
  * place it: a row of each way that gives a different block if it turns, a 3 x 3 patch if its look depends on its
@@ -56,9 +58,9 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * the worst in its log), and quits. Everything it makes goes into one folder, {@code wayfarmap/Test} in the game
  * directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what stands where, its log, the camera
  * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip} there, with the settings
- * ({@value #SETTINGS}). Far from the grid stands a lighting
+ * ({@link TestSettings}). Far from the grid stands a lighting
  * scene of one light material: a few plain forms and buildings of ArchitectureCraft's shapes ({@link #buildScene}),
- * photographed on its own by day, by night and cut open; {@code lightOnly=true} in the custom run ({@link #CUSTOM})
+ * photographed on its own by day, by night and cut open; "scene and patch only" in the settings
  * builds and photographs only that and the natural patch, no grid. What mods' generation put there is cleared. Nothing
  * grows: random block
  * ticks are off and trees may not grow, so saplings stay saplings. The in-game camera looks along the map's own view
@@ -66,11 +68,10 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  */
 public final class AllBlocksTest {
 
-    /**
-     * The settings file in the results folder, wayfarmap/Test: made with the test off and every setting shown, if it
-     * isn't there.
-     */
-    static final String SETTINGS = "wayfarmap-test.properties";
+    /** The file in the test's folder that turns test mode on: {@code test=true}; made with {@code test=false}. */
+    static final String TOGGLE = "ToggleTest.properties";
+    /** The settings file of earlier versions: its settings are taken over, then it goes. */
+    private static final String OLD_SETTINGS = "wayfarmap-test.properties";
 
     /** The one folder that holds every result of a run. */
     static File out() {
@@ -84,257 +85,84 @@ public final class AllBlocksTest {
 
     private long startedAt;
 
-    /**
-     * The run's settings, in {@value #SETTINGS} in the results folder ({@link #out()}), read as the game starts (so no
-     * launcher setting
-     * changes; the launcher keeps those while it is open). Made, if it isn't there, with {@code test=false} and every
-     * setting below written out as a comment, to copy under them:
-     * <ul>
-     * <li>{@code test}: true runs the test as the game starts (as {@code -Dwayfarmap.3dMapTest=true} does);</li>
-     * <li>{@code only}: a regular expression; only the blocks whose name ({@code mod:name@meta}, {@code fluid:name}) or
-     * shown name it finds go in the grid, and the grid is photographed close all over (case is ignored);</li>
-     * <li>{@code scene}, {@code nature}: true or false, whether the lighting scene and the natural patch are built and
-     * photographed (on in a full run, off with {@code only}).</li>
-     * <li>{@code lightOnly}: true leaves out the grid of blocks: only the lighting scene and the natural patch.</li>
-     * </ul>
-     * Example: {@code only=minecraft:stained_glass|chisel:.*glass} and {@code scene=true}.
-     */
-    static java.util.Properties CUSTOM;
     public static final boolean ENABLED;
     public static boolean LIGHT_ONLY;
-    static java.util.regex.Pattern ONLY;
     static boolean SCENE, NATURE_ON;
     /** Whether the game closes when the test is done; else it shows the result ({@link Screen}). */
     static boolean QUIT;
 
     static {
+        ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest") || readToggle();
         readSettings();
-        ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest") || Boolean.parseBoolean(
-            CUSTOM.getProperty("test", "false")
-                .trim());
     }
 
-    /** Reads the settings file: as the game starts, and again for each new run. */
+    /** The run's settings as the settings screen saved them: as the game starts, and again for each run. */
     static void readSettings() {
-        CUSTOM = loadCustom();
-        LIGHT_ONLY = Boolean.parseBoolean(
-            CUSTOM.getProperty("lightOnly", "false")
-                .trim());
-        String only = CUSTOM.getProperty("only", "")
-            .trim();
-        ONLY = only.isEmpty() ? null : java.util.regex.Pattern.compile(only, java.util.regex.Pattern.CASE_INSENSITIVE);
-        SCENE = LIGHT_ONLY || Boolean.parseBoolean(CUSTOM.getProperty("scene", String.valueOf(ONLY == null)));
-        NATURE_ON = LIGHT_ONLY || Boolean.parseBoolean(CUSTOM.getProperty("nature", String.valueOf(ONLY == null)));
-        QUIT = Boolean.parseBoolean(
-            CUSTOM.getProperty("quit", "false")
-                .trim());
+        TestSettings.load(out());
+        LIGHT_ONLY = TestSettings.lightOnly;
+        SCENE = TestSettings.sceneOn();
+        NATURE_ON = TestSettings.natureOn();
+        QUIT = TestSettings.quit;
     }
 
-    private static java.util.Properties loadCustom() {
-        java.util.Properties p = new java.util.Properties();
-        File f = new File(out(), SETTINGS);
-        // Where it was before: moved into the folder.
-        File old = new File(Minecraft.getMinecraft().mcDataDir, SETTINGS);
-        if (!f.isFile() && old.isFile() && !old.renameTo(f)) {
-            System.out.println("[wayfarmap allblocks] could not move " + old + " to " + f);
-        }
-        if (f.isFile() && untouched(f)) {
-            // Only the settings it was made with: made again, as this version writes it.
-            f.delete();
-        }
-        if (!f.isFile()) {
-            try (PrintWriter w = new PrintWriter(
-                new java.io.OutputStreamWriter(new java.io.FileOutputStream(f), "UTF-8"))) {
-                w.print(settingsTemplate());
-            } catch (java.io.IOException e) {
-                System.out.println("[wayfarmap allblocks] could not write " + f + ": " + e);
+    /**
+     * Whether {@value #TOGGLE} says test=true; made with test=false if it isn't there. An earlier version's settings
+     * file ({@value #OLD_SETTINGS}, in the test's folder or the game's) gives its test value to it and its other
+     * settings to the settings screen's file, and goes.
+     */
+    private static boolean readToggle() {
+        File toggle = new File(out(), TOGGLE);
+        for (File old : new File[] { new File(out(), OLD_SETTINGS),
+            new File(Minecraft.getMinecraft().mcDataDir, OLD_SETTINGS) }) {
+            if (!old.isFile()) {
+                continue;
             }
-        }
-        if (f.isFile()) {
-            try (java.io.Reader r = new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8")) {
+            java.util.Properties p = new java.util.Properties();
+            try (java.io.Reader r = new java.io.InputStreamReader(new java.io.FileInputStream(old), "UTF-8")) {
                 p.load(r);
-                if (Boolean.parseBoolean(
-                    p.getProperty("test", "false")
-                        .trim())
-                    || Boolean.getBoolean("wayfarmap.3dMapTest")) {
-                    System.out.println("[wayfarmap allblocks] test run from " + f + ": " + p);
-                }
             } catch (java.io.IOException e) {
-                System.out.println("[wayfarmap allblocks] could not read " + f + ": " + e);
+                System.out.println("[wayfarmap allblocks] could not read " + old + ": " + e);
+            }
+            if (!toggle.isFile()) {
+                writeToggle(
+                    Boolean.parseBoolean(
+                        p.getProperty("test", "false")
+                            .trim()));
+            }
+            if (!new File(out(), TestSettings.FILE).isFile()) {
+                TestSettings.from(p);
+                TestSettings.save(out());
+            }
+            if (!old.delete()) {
+                System.out.println("[wayfarmap allblocks] could not delete " + old);
             }
         }
-        return p;
+        if (!toggle.isFile()) {
+            writeToggle(false);
+        }
+        java.util.Properties p = new java.util.Properties();
+        try (java.io.Reader r = new java.io.InputStreamReader(new java.io.FileInputStream(toggle), "UTF-8")) {
+            p.load(r);
+        } catch (java.io.IOException e) {
+            System.out.println("[wayfarmap allblocks] could not read " + toggle + ": " + e);
+        }
+        return Boolean.parseBoolean(
+            p.getProperty("test", "false")
+                .trim());
     }
 
-    /** What a new settings file holds: the test off, and every setting as an example to copy under the comments. */
-    /** Whether the settings file holds nothing but comments and test=false: nobody has written in it. */
-    private static boolean untouched(File f) {
+    private static boolean writeToggle(boolean on) {
+        File f = new File(out(), TOGGLE);
         try {
-            for (String line : org.apache.commons.io.FileUtils.readLines(f, "UTF-8")) {
-                String t = line.trim();
-                if (!t.isEmpty() && !t.startsWith("#")
-                    && !t.replace(" ", "")
-                        .equals("test=false")) {
-                    return false;
-                }
-            }
+            org.apache.commons.io.FileUtils.write(
+                f,
+                "# Wayfarer's Map: true opens the 3D map test's screen instead of the main menu\ntest=" + on + "\n",
+                "UTF-8");
             return true;
         } catch (java.io.IOException e) {
+            System.out.println("[wayfarmap allblocks] could not write " + f + ": " + e);
             return false;
         }
-    }
-
-    private static String settingsTemplate() {
-        return String.join(
-            "\n",
-            "test=false",
-            "#",
-            "# =====================================================================================================",
-            "#  Wayfarer's Map - test of every block on the 3D map",
-            "# =====================================================================================================",
-            "#",
-            "#  WHAT IT DOES",
-            "#    When the game starts with test=true, the test runs by itself:",
-            "#      1. makes a creative void world \"wfall\" (deleted and made again every run);",
-            "#      2. builds a grid of blocks, each placed every way a player could place it (turned, joined to",
-            "#         its neighbours), a block of every fluid, a natural patch and a lighting scene;",
-            "#      3. photographs the same places in game and on the 3D map;",
-            "#      4. checks every map picture against the blocks (phantoms: drawn but not there; holes: there",
-            "#         but not drawn), runs the camera bench;",
-            "#      5. shows the result on its screen (or closes the game with quit=true).",
-            "#",
-            "#  TEST MODE",
-            "#    - In test mode there is no main menu: the test's own screen is shown instead, with nothing else on it.",
-            "#      It starts the test 5 s after the game has loaded; its button \"Don't run\" turns test mode off.",
-            "#    - In the test world the pause menu, chat and inventory don't open, so nothing gets in the way.",
-            "#    - While it runs, the window's title shows what it does, how much is done and about how long is left.",
-            "#      While it builds, the same line is at the top left of the screen (it is in no picture).",
-            "#    - When it is done, the screen shows when it finished, how long it took, the phantoms and holes found,",
-            "#      and four buttons: run the test again (this file is read again), open the results folder,",
-            "#      turn test mode off (writes test=false here and shows the usual main menu), close the game.",
-            "#",
-            "#  QUICK START",
-            "#    1. Below \"YOUR SETTINGS\" at the end of this file write:   test=true",
-            "#    2. Start the game and touch nothing. When the test is done, its screen shows the result.",
-            "#    3. Look at the results (see RESULTS). To play as usual again, remove the line or write test=false.",
-            "#",
-            "#  RULES OF THIS FILE",
-            "#    - Lines starting with # are comments: they do nothing.",
-            "#    - One setting per line: key=value. If a key is written twice, the LAST one counts,",
-            "#      so test=true at the end wins over test=false at the top.",
-            "#    - Read when the game starts and by \"Run the test again\": no need to restart the game after a change.",
-            "#    - In a regular expression write a backslash twice: \\\\. means a dot (this file reads \\\\ as \\).",
-            "#",
-            "#  RESULTS (all in this folder, next to this file)",
-            "#    allblocks.log          what the test did; at the end \"CHECK ...\" with the worst pictures",
-            "#    checks.tsv             every map picture: points, phantoms, holes, bad per 1000",
-            "#    allblocks-layout.tsv   which block stands where (x, z) - to find a block seen on a picture",
-            "#    screenshots/           ab-NNN-ingame-*.png and ab-NNN-map-*.png: the same place, in game and on the map",
-            "#    wayfarmap-bench/       camera bench timings",
-            "#    logs/                  the 3D map's logs and the game's log of the run",
-            "#    DONE                   written when the run finished",
-            "#    wayfarmap-test.zip     all of the above in one file, to send",
-            "#    A run that stopped (crash, closed game) goes on from where it stopped the next time.",
-            "#    A new run after a finished one clears this folder (this file stays).",
-            "#",
-            "# -----------------------------------------------------------------------------------------------------",
-            "#  SETTINGS",
-            "# -----------------------------------------------------------------------------------------------------",
-            "#    test=true|false     run the test when the game starts (default false)",
-            "#",
-            "#    only=<regex>        test only these blocks: a regular expression, case ignored, searched in",
-            "#                          - the block's id with its kind:   mod:name@meta   e.g. minecraft:wool@14",
-            "#                          - a fluid:                        fluid:name      e.g. fluid:water",
-            "#                          - the name shown in game:         e.g. Red Wool",
-            "#                        The grid is then photographed close all over.",
-            "#                        Without only: every block of every mod.",
-            "#",
-            "#    scene=true|false    the lighting scene (default: on in a full run, off with only)",
-            "#    nature=true|false   the natural patch: hill, cave, waterfall, lake (default: as scene)",
-            "#    lightOnly=true      no grid of blocks at all: only the lighting scene and the natural patch",
-            "#    quit=true           close the game when the test is done (default false: the result is shown)",
-            "#",
-            "#  Regular expression in short:",
-            "#    a|b   a or b          ^   start of the name     $   end of the name     .*   anything",
-            "#    @0$   kind 0 only     @(1|2|3)$   kinds 1, 2, 3   [0-9]+   any number   \\\\.   a dot",
-            "#",
-            "# -----------------------------------------------------------------------------------------------------",
-            "#  EXAMPLES - copy one line (or a few) below YOUR SETTINGS and remove its #",
-            "# -----------------------------------------------------------------------------------------------------",
-            "#",
-            "#  ---- Whole runs",
-            "# test=true                                         every block, the lighting scene and the natural patch",
-            "# scene=false                                       ...without the lighting scene",
-            "# nature=false                                      ...without the natural patch",
-            "# lightOnly=true                                    only the lighting scene and the natural patch",
-            "# quit=true                                         close the game at the end (for a run nobody watches)",
-            "#",
-            "#  ---- Minecraft",
-            "# only=^minecraft:                                  every vanilla block",
-            "# only=^minecraft:(chest|trapped_chest|ender_chest|furnace|hopper|dispenser|dropper)@   containers",
-            "# only=^minecraft:(stained_glass|stained_glass_pane|glass|glass_pane)@                  glass",
-            "# only=^minecraft:(wool|carpet|stained_hardened_clay)@                                  colours",
-            "# only=^minecraft:.*_stairs@|^minecraft:(stone_slab|wooden_slab)@                       stairs and slabs",
-            "# only=^minecraft:(fence|fence_gate|nether_brick_fence|cobblestone_wall|iron_bars)@     fences and walls",
-            "# only=^minecraft:(rail|golden_rail|detector_rail|activator_rail)@                      rails",
-            "# only=^minecraft:(redstone_wire|unpowered_repeater|unpowered_comparator|lever|.*_button)@   redstone",
-            "# only=^minecraft:(sapling|tallgrass|red_flower|yellow_flower|double_plant|reeds)@      plants",
-            "# only=^minecraft:(beacon|enchanting_table|brewing_stand|anvil|cauldron|flower_pot|skull)@   special shapes",
-            "# only=^minecraft:(bed|wooden_door|iron_door)@                                          two-block blocks",
-            "# only=^minecraft:wool@14$                                                              one kind: red wool",
-            "#",
-            "#  ---- Fluids",
-            "# only=^fluid:                                      every fluid",
-            "# only=^fluid:(water|lava)$                         water and lava",
-            "# only=^fluid:.*steam                               every kind of steam",
-            "#",
-            "#  ---- GregTech and its addons",
-            "# only=^gregtech:gt\\\\.blockmachines@                 machines, cables, pipes, hatches (very many)",
-            "# only=^gregtech:gt\\\\.blockmachines@(1|2|3|4|5)$     a few of them",
-            "# only=^gregtech:gt\\\\.blockcasings                   every kind of casing",
-            "# only=^gregtech:gt\\\\.blockores@                     ores",
-            "# only=^gregtech:.*frames@                          frames",
-            "# only=^(bartworks:BW_GlasBlocks|bartworks:BW_TieredGlass|tectech:tile\\\\.quantumGlass)   GT glass",
-            "# only=^(bartworks|tectech|kekztech|kubatech|gtnhlanth|GoodGenerator|gtnhintergalactic):   addons",
-            "# only=^miscutils:                                  GT++ (very many)",
-            "#",
-            "#  ---- Other mods",
-            "# only=^IC2:                                        IndustrialCraft 2",
-            "# only=^IC2:(blockMachine|blockMachine2|blockMachine3|blockGenerator|blockElectric)@     IC2 machines",
-            "# only=^appliedenergistics2:                        Applied Energistics 2",
-            "# only=^appliedenergistics2:tile\\\\.(BlockController|BlockDrive|BlockChest|BlockInterface)@   AE2 machines",
-            "# only=^appliedenergistics2:tile\\\\.BlockCableBus@   AE2 cables",
-            "# only=^TConstruct:                                 Tinkers' Construct",
-            "# only=^TConstruct:(Smeltery|SearedBlock|LavaTank|CastingChannel)@                      the smeltery",
-            "# only=^TConstruct:(GlassBlock|GlassPane)           Tinkers' clear glass",
-            "# only=^chisel:                                     Chisel (connected textures)",
-            "# only=^Ztones:                                     Ztones",
-            "# only=^ArchitectureCraft:                          ArchitectureCraft shapes",
-            "# only=^CarpentersBlocks:                           Carpenter's Blocks",
-            "# only=^Thaumcraft:                                 Thaumcraft",
-            "# only=^(EnderIO|Railcraft|Forestry|BiomesOPlenty|Natura|Botania|ExtraUtilities):      more mods",
-            "# only=^DraconicEvolution:                          Draconic Evolution",
-            "# only=^ForgeMultipart:|^ForgeMicroblock:           microblocks",
-            "#",
-            "#  ---- By the name shown in game (any mod)",
-            "# only=glass                                        everything named \"... Glass ...\"",
-            "# only=(pipe|cable|wire|conduit)                    pipes and cables of every mod",
-            "# only=(chest|crate|barrel|tank)                    containers of every mod",
-            "# only=(stairs|slab)                                stairs and slabs of every mod",
-            "# only=^(Oak|Birch|Spruce|Jungle|Acacia|Dark Oak) Wood   logs by name",
-            "#",
-            "#  ---- Several groups at once: join them with |",
-            "# only=^minecraft:stained_glass@|^chisel:.*glass|^fluid:water$",
-            "#",
-            "#  ---- A few blocks, together with the lighting scene and the natural patch",
-            "# only=^minecraft:(chest|furnace)@",
-            "# scene=true",
-            "# nature=true",
-            "#",
-            "# =====================================================================================================",
-            "#  YOUR SETTINGS - write below this line",
-            "# =====================================================================================================",
-            "");
     }
 
     static final int OX = 2000, OZ = 2000, G = 63, ROW = 120, PER_ITEM = 400;
@@ -368,38 +196,21 @@ public final class AllBlocksTest {
         MinecraftForge.EVENT_BUS.register(run);
     }
 
-    /** A new run from the start, the settings file read again. */
-    static void runAgain() {
+    /** Starts a run with the settings as saved: a new one if the last has finished. */
+    static void startRun() {
         readSettings();
-        start(new AllBlocksTest());
-        Minecraft.getMinecraft()
-            .displayGuiScreen(new Screen());
+        if (current == null || current.state != State.MENU) {
+            start(new AllBlocksTest());
+        }
+        current.startRequested = true;
     }
 
     /**
-     * Test mode off: test=false written in the settings file, this run's handlers gone, the usual main menu. False if
+     * Test mode off: test=false written in {@value #TOGGLE}, this run's handlers gone, the usual main menu. False if
      * it is on from the launcher ({@code -Dwayfarmap.3dMapTest=true}), which this can't change.
      */
     static boolean turnOff() {
-        File f = new File(out(), SETTINGS);
-        boolean written = false;
-        try {
-            List<String> lines = org.apache.commons.io.FileUtils.readLines(f, "UTF-8");
-            for (int i = 0; i < lines.size(); i++) {
-                String t = lines.get(i)
-                    .trim();
-                if (!t.startsWith("#") && t.replace(" ", "")
-                    .startsWith("test=")) {
-                    lines.set(i, "test=false");
-                    written = true;
-                }
-            }
-            if (written) {
-                org.apache.commons.io.FileUtils.writeLines(f, "UTF-8", lines, "\n");
-            }
-        } catch (java.io.IOException e) {
-            System.out.println("[wayfarmap allblocks] could not write " + f + ": " + e);
-        }
+        boolean written = writeToggle(false);
         off = true;
         if (current != null) {
             FMLCommonHandler.instance()
@@ -429,7 +240,9 @@ public final class AllBlocksTest {
     }
 
     private State state = State.MENU;
-    private int ticks, menuTicks;
+    private int ticks;
+    /** Set by the screen's Start button. */
+    private volatile boolean startRequested;
     private volatile boolean buildRequested, built;
     private volatile int maxX = OX, maxZ = OZ;
     private PrintWriter log;
@@ -501,8 +314,6 @@ public final class AllBlocksTest {
     private int wasDisplayMode, wasRenderDistance;
     private float wasFov;
 
-    /** Ticks the main menu waits before the run starts. */
-    private static final int MENU_WAIT = 100;
     /** Frames of the camera moves ({@link #motion}). */
     private static final int MOTION_FRAMES = 4 * 240 + 400;
 
@@ -709,48 +520,61 @@ public final class AllBlocksTest {
     }
 
     /**
-     * The test's screen in place of the main menu: before the run, when it starts (and a button to turn test mode
-     * off); after it, how it went, with buttons to run it again, turn test mode off or close the game.
+     * The test's screen in place of the main menu: what the next run will test, and buttons to start it, set it up
+     * ({@link GuiTestSettings}), open the results folder, turn test mode off or close the game; after a run, how it
+     * went.
      */
     static final class Screen extends net.minecraft.client.gui.GuiScreen {
 
-        private static final int AGAIN = 0, OFF = 1, QUIT_GAME = 2, FOLDER = 3;
+        private static final int START = 0, SETUP = 1, FOLDER = 2, OFF = 3, QUIT_GAME = 4;
         private String notice;
-        /** Whether the buttons are the finished run's. */
-        private boolean finishedButtons;
+
+        @Override
+        public void initGui() {
+            buttonList.clear();
+            int x = width / 2 - 100, y = height / 2 + 6;
+            boolean stopped = new File(out(), "allblocks.log").isFile() && !new File(out(), "DONE").isFile();
+            boolean finished = current != null && current.state == State.FINISHED;
+            String start = I18n.format(
+                finished ? "wayfarmap.test.start.again"
+                    : stopped ? "wayfarmap.test.start.go_on" : "wayfarmap.test.start");
+            buttonList.add(new net.minecraft.client.gui.GuiButton(START, x, y, start));
+            buttonList
+                .add(new net.minecraft.client.gui.GuiButton(SETUP, x, y + 24, I18n.format("wayfarmap.test.setup")));
+            net.minecraft.client.gui.GuiButton folder = new net.minecraft.client.gui.GuiButton(
+                FOLDER,
+                x,
+                y + 48,
+                I18n.format("wayfarmap.test.folder"));
+            folder.enabled = new File(out(), "allblocks.log").isFile();
+            buttonList.add(folder);
+            buttonList
+                .add(new net.minecraft.client.gui.GuiButton(OFF, x, y + 72, I18n.format("wayfarmap.test.off.button")));
+            buttonList
+                .add(new net.minecraft.client.gui.GuiButton(QUIT_GAME, x, y + 96, I18n.format("wayfarmap.test.quit")));
+        }
 
         @Override
         public void updateScreen() {
-            if ((current != null && current.state == State.FINISHED) != finishedButtons) {
+            // The run's state changes the Start button's name.
+            boolean finished = current != null && current.state == State.FINISHED;
+            if (finished != wasFinished) {
+                wasFinished = finished;
                 initGui();
             }
         }
 
-        @Override
-        public void initGui() {
-            finishedButtons = current != null && current.state == State.FINISHED;
-            buttonList.clear();
-            int x = width / 2 - 100, y = height / 2 + 40;
-            if (current != null && current.state == State.FINISHED) {
-                buttonList.add(
-                    new net.minecraft.client.gui.GuiButton(AGAIN, x, y, I18n.format("wayfarmap.test.again.button")));
-                buttonList.add(
-                    new net.minecraft.client.gui.GuiButton(FOLDER, x, y + 24, I18n.format("wayfarmap.test.folder")));
-                buttonList.add(
-                    new net.minecraft.client.gui.GuiButton(OFF, x, y + 48, I18n.format("wayfarmap.test.off.button")));
-                buttonList.add(
-                    new net.minecraft.client.gui.GuiButton(QUIT_GAME, x, y + 72, I18n.format("wayfarmap.test.quit")));
-            } else {
-                buttonList
-                    .add(new net.minecraft.client.gui.GuiButton(OFF, x, y + 48, I18n.format("wayfarmap.test.cancel")));
-            }
-        }
+        private boolean wasFinished;
 
         @Override
         protected void actionPerformed(net.minecraft.client.gui.GuiButton b) {
             switch (b.id) {
-                case AGAIN:
-                    runAgain();
+                case START:
+                    startRun();
+                    b.enabled = false;
+                    break;
+                case SETUP:
+                    mc.displayGuiScreen(new GuiTestSettings(this));
                     break;
                 case OFF:
                     if (!turnOff()) {
@@ -785,13 +609,11 @@ public final class AllBlocksTest {
             drawDefaultBackground();
             AllBlocksTest run = current;
             boolean finished = run != null && run.state == State.FINISHED;
-            int cx = width / 2, y = height / 2 - 70;
+            int cx = width / 2, y = height / 2 - 84;
             drawCenteredString(fontRendererObj, I18n.format("wayfarmap.test.title"), cx, y, 0xFFFFFF);
             List<String> lines = new ArrayList<>();
-            double share;
             int color;
             if (finished) {
-                share = 1;
                 color = 0x80FF80;
                 lines.add(
                     I18n.format(
@@ -802,26 +624,22 @@ public final class AllBlocksTest {
                     lines.add(I18n.format("wayfarmap.test.checked", run.checkedShots, run.phantomsAll, run.holesAll));
                 }
                 lines.add(I18n.format("wayfarmap.test.results", "wayfarmap/Test"));
+                int bw = 240, bx = cx - bw / 2, by = y + 14;
+                drawRect(bx - 1, by - 1, bx + bw + 1, by + 7, 0xFF000000);
+                drawRect(bx, by, bx + bw, by + 6, 0xFF40C040);
             } else {
-                int left = run == null ? 0 : Math.max(0, (MENU_WAIT - run.menuTicks + 19) / 20);
-                share = run == null ? 0 : Math.min(1, run.menuTicks / (double) MENU_WAIT);
                 color = 0xFFFFAA;
-                lines.add(I18n.format("wayfarmap.test.starts", left));
                 if (new File(out(), "allblocks.log").isFile() && !new File(out(), "DONE").isFile()) {
                     lines.add(I18n.format("wayfarmap.test.resume"));
                 }
-                lines.add(I18n.format("wayfarmap.test.settings", "wayfarmap/Test/" + SETTINGS));
             }
-            // The bar.
-            int bw = 240, bx = cx - bw / 2, by = y + 16;
-            drawRect(bx - 1, by - 1, bx + bw + 1, by + 9, 0xFF000000);
-            drawRect(bx, by, bx + bw, by + 8, 0xFF303030);
-            drawRect(bx, by, bx + (int) (bw * share), by + 8, 0xFF000000 | (finished ? 0x40C040 : 0xC0A030));
+            lines.add("");
+            lines.add(I18n.format("wayfarmap.test.will", GuiTestSettings.summary()));
             for (int i = 0; i < lines.size(); i++) {
-                drawCenteredString(fontRendererObj, lines.get(i), cx, by + 16 + i * 11, i == 0 ? color : 0xCCCCCC);
+                drawCenteredString(fontRendererObj, lines.get(i), cx, y + 26 + i * 11, i == 0 ? color : 0xCCCCCC);
             }
             if (notice != null) {
-                drawCenteredString(fontRendererObj, notice, cx, by + 16 + lines.size() * 11, 0xFFFFFF);
+                drawCenteredString(fontRendererObj, notice, cx, height - 14, 0xFFFFFF);
             }
             super.drawScreen(mouseX, mouseY, partial);
         }
@@ -897,7 +715,7 @@ public final class AllBlocksTest {
         if (NATURE_ON) {
             planNature();
         }
-        log("planned " + shots.size() + " shots" + (ONLY != null ? " (only " + ONLY.pattern() + ")" : ""));
+        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ")");
     }
 
     /**
@@ -948,7 +766,7 @@ public final class AllBlocksTest {
                 shots.add(new Shot(String.format("overview-x%d-z%d", (int) x, (int) z), x, z, 45, 8));
             }
         }
-        if (ONLY != null) {
+        if (TestSettings.partial()) {
             // A custom run's few blocks: the whole grid close, from two sides.
             for (int z = OZ + 8; z < maxZ + 8; z += 18) {
                 for (int x = OX + 15; x < maxX + 15; x += 30) {
@@ -957,7 +775,7 @@ public final class AllBlocksTest {
                 }
             }
         }
-        for (String mod : ONLY != null ? new String[0] : CLOSE_MODS) {
+        for (String mod : TestSettings.partial() ? new String[0] : CLOSE_MODS) {
             List<int[]> spots = modSpots.get(mod);
             if (spots == null || spots.isEmpty()) {
                 log("no blocks of " + mod);
@@ -1036,10 +854,7 @@ public final class AllBlocksTest {
         try {
             switch (state) {
                 case MENU:
-                    if (mc.theWorld == null && mc.currentScreen != null) {
-                        menuTicks++;
-                    }
-                    if (menuTicks > MENU_WAIT) {
+                    if (startRequested && mc.theWorld == null) {
                         // A finished run's results make way for a new run; a stopped one's stay, to go on from.
                         File outDir = out();
                         if (new File(outDir, "DONE").isFile()) {
@@ -1047,7 +862,9 @@ public final class AllBlocksTest {
                             File[] old = outDir.listFiles();
                             for (File f : old == null ? new File[0] : old) {
                                 if (!f.getName()
-                                    .equals(SETTINGS)) {
+                                    .equals(TOGGLE)
+                                    && !f.getName()
+                                        .equals(TestSettings.FILE)) {
                                     org.apache.commons.io.FileUtils.deleteQuietly(f);
                                 }
                             }
@@ -1606,7 +1423,7 @@ public final class AllBlocksTest {
     // ---------------------------------------------------------------- server side
 
     /** One thing to place: a block item stack, or a fluid's block. */
-    private static final class Entry {
+    static final class Entry {
 
         final String mod, label;
         final ItemStack stack;
@@ -1623,6 +1440,11 @@ public final class AllBlocksTest {
             this.label = label;
             this.stack = stack;
             this.fluid = fluid;
+        }
+
+        /** The group it is listed and chosen in: its mod, or {@link TestSettings#FLUIDS}. */
+        String group() {
+            return fluid != null ? TestSettings.FLUIDS : mod;
         }
 
         String kindName() {
@@ -3134,8 +2956,23 @@ public final class AllBlocksTest {
         }
     }
 
-    /** Every block item sub-type and every fluid block, grouped by mod. */
+    /** The blocks the settings choose of {@link #collectAll}. */
     private static List<Entry> collect() {
+        List<Entry> all = new ArrayList<>();
+        for (Entry e : collectAll()) {
+            if (TestSettings.selected(e.group(), e.label, shownName(e))) {
+                all.add(e);
+            }
+        }
+        if (TestSettings.partial()) {
+            System.out
+                .println("[wayfarmap allblocks] custom run: " + all.size() + " blocks, " + TestSettings.describe());
+        }
+        return all;
+    }
+
+    /** Every block item sub-type and every fluid block, grouped by mod (the settings screen lists them too). */
+    static List<Entry> collectAll() {
         Map<String, List<Entry>> byMod = new TreeMap<>();
         for (Object o : Item.itemRegistry) {
             if (!(o instanceof ItemBlock)) {
@@ -3193,23 +3030,13 @@ public final class AllBlocksTest {
         }
         List<Entry> all = new ArrayList<>();
         for (List<Entry> l : byMod.values()) {
-            for (Entry e : l) {
-                if (ONLY == null || ONLY.matcher(e.label)
-                    .find()
-                    || ONLY.matcher(shownName(e))
-                        .find()) {
-                    all.add(e);
-                }
-            }
-        }
-        if (ONLY != null) {
-            System.out.println("[wayfarmap allblocks] custom run: " + all.size() + " blocks match " + ONLY.pattern());
+            all.addAll(l);
         }
         return all;
     }
 
-    /** What the game shows as a block's name, for {@code only} in {@code wayfarmap-test.properties}. */
-    private static String shownName(Entry e) {
+    /** What the game shows as a block's name. */
+    static String shownName(Entry e) {
         try {
             return e.stack == null ? e.label : e.stack.getDisplayName();
         } catch (Throwable t) {
