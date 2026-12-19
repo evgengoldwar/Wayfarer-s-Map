@@ -1558,13 +1558,19 @@ public final class AllBlocksTest {
             EntityPlayerMP p = (EntityPlayerMP) o;
             b.append(
                 String.format(
-                    "; server player in dim %d at %.1f %.1f %.1f, watching the grid %s",
+                    "; server player in dim %d at %.1f %.1f %.1f, watching the grid %s, in the world's entities %s,"
+                        + " added to chunk %s, chunks to send %d, own chunk loaded %s",
                     p.dimension,
                     p.posX,
                     p.posY,
                     p.posZ,
                     w != null && w.getPlayerManager()
-                        .isPlayerWatchingChunk(p, OX >> 4, OZ >> 4)));
+                        .isPlayerWatchingChunk(p, OX >> 4, OZ >> 4),
+                    w != null && w.loadedEntityList.contains(p),
+                    p.addedToChunk,
+                    p.loadedChunks.size(),
+                    w != null && w.theChunkProviderServer
+                        .chunkExists((int) Math.floor(p.posX) >> 4, (int) Math.floor(p.posZ) >> 4)));
         }
         return b.toString();
     }
@@ -1583,8 +1589,42 @@ public final class AllBlocksTest {
                 p.capabilities.disableDamage = true;
                 p.sendPlayerAbilities();
                 p.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, pitch);
+                // Into the chunk it is sent to at once: else it stays in the chunk it left until its next update,
+                // and that chunk, let go as the player left it, unloaded it with it (out of the world: no more
+                // chunks sent to it, every picture empty).
+                WorldServer w = p.getServerForPlayer();
+                w.theChunkProviderServer.loadChunk((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4);
+                w.updateEntityWithOptionalForce(p, false);
             }
         });
+    }
+
+    /**
+     * A player the world let go of (unloaded with a chunk) put back: in no list of the world's entities it is never
+     * updated, and the server sends no chunks to it.
+     */
+    private void keepPlayersInWorld() {
+        for (Object o : MinecraftServer.getServer()
+            .getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            WorldServer w = p.getServerForPlayer();
+            if (p.isDead || w.loadedEntityList.contains(p)) {
+                continue;
+            }
+            int cx = (int) Math.floor(p.posX) >> 4, cz = (int) Math.floor(p.posZ) >> 4;
+            w.theChunkProviderServer.loadChunk(cx, cz);
+            if (p.addedToChunk && w.theChunkProviderServer.chunkExists(p.chunkCoordX, p.chunkCoordZ)) {
+                w.getChunkFromChunkCoords(p.chunkCoordX, p.chunkCoordZ)
+                    .removeEntity(p);
+            }
+            w.getChunkFromChunkCoords(cx, cz)
+                .addEntity(p);
+            w.loadedEntityList.add(p);
+            if (!w.playerEntities.contains(p)) {
+                w.playerEntities.add(p);
+            }
+            log(String.format("player was out of the world at %.1f %.1f %.1f: put back", p.posX, p.posY, p.posZ));
+        }
     }
 
     @SubscribeEvent
@@ -2027,6 +2067,11 @@ public final class AllBlocksTest {
             } catch (Throwable t) {
                 t.printStackTrace();
             }
+        }
+        try {
+            keepPlayersInWorld();
+        } catch (Throwable t) {
+            t.printStackTrace();
         }
         if (built && ++sweepTicks % 20 == 0) {
             sweepBlockEntities();
@@ -3132,7 +3177,8 @@ public final class AllBlocksTest {
     private static final int MULTI_LOOK = 3;
     /**
      * The multiblocks' field: rows westward to eastward from {@link #OX}, no wider than {@link #MULTI_ROW}, the first
-     * row's south side {@link #MULTI_SOUTH}, the next rows north of it, {@link #MULTI_GAP} of air between any two.
+     * row's south side {@link #MULTI_SOUTH}, the next rows north of it, at least {@link #MULTI_GAP} of air between any
+     * two (more round tall ones: {@link #multiGap}).
      * North of the grid, out of the grid's pictures.
      */
     static final int MULTI_ROW = 384, MULTI_SOUTH = OZ - 160, MULTI_GAP = 4;
@@ -3454,41 +3500,67 @@ public final class AllBlocksTest {
         }
     }
 
-    /** Lays the field out: each multiblock's box in the next place of its row, a new row north once one is full. */
+    /**
+     * The air between two multiblocks so that neither hides the other from the shots: looked at from 30 degrees up,
+     * a box h high (on its floor of bedrock) hides the ground for h / tan 30 behind it, from either side.
+     */
+    private static int multiGap(int h1, int h2) {
+        return Math.max(MULTI_GAP, (int) Math.ceil((Math.max(h1, h2) + 1) / Math.tan(Math.toRadians(30))));
+    }
+
+    /**
+     * Lays the field out: the multiblocks from the lowest to the tallest (rows of alike heights, the field no bigger
+     * than it must be), each box in the next place of its row, a new row north once one is full; between any two
+     * the air {@link #multiGap} asks for, so that a tall one hides none behind it.
+     */
     private void layOutMultis() {
         if (multis.isEmpty()) {
             return;
         }
-        int x = OX, south = MULTI_SOUTH, row = 0;
+        List<Multi> byHeight = new ArrayList<>(multis);
+        byHeight.sort(java.util.Comparator.comparingInt(m -> m.h));
+        // Rows first: each as many as fit in its width, the gaps after each one's taller neighbour.
+        List<List<Multi>> rows = new ArrayList<>();
         List<Multi> inRow = new ArrayList<>();
+        int x = OX;
+        for (Multi m : byHeight) {
+            Multi prev = inRow.isEmpty() ? null : inRow.get(inRow.size() - 1);
+            int at = prev == null ? OX : x + multiGap(prev.h, m.h);
+            if (prev != null && at + m.w > OX + MULTI_ROW) {
+                rows.add(inRow);
+                inRow = new ArrayList<>();
+                at = OX;
+            }
+            m.x = at;
+            x = at + m.w;
+            inRow.add(m);
+        }
+        rows.add(inRow);
+        // Then northward: each row along its south side, the next north of its deepest, as far as the taller of the
+        // two rows asks.
         mfMinX = OX;
         mfMaxX = OX;
         mfMaxZ = MULTI_SOUTH - 1;
-        for (int i = 0; i <= multis.size(); i++) {
-            Multi m = i < multis.size() ? multis.get(i) : null;
-            if (m == null || !inRow.isEmpty() && x + m.w > OX + MULTI_ROW) {
-                // The row is full: its boxes along its south side, the next row north of its deepest.
-                int deep = 0;
-                for (Multi r : inRow) {
-                    deep = Math.max(deep, r.d);
-                }
-                for (Multi r : inRow) {
-                    r.z = south - r.d;
-                }
-                south -= deep + MULTI_GAP;
-                inRow.clear();
-                x = OX;
-                row++;
+        int south = MULTI_SOUTH, north = south;
+        for (int i = 0; i < rows.size(); i++) {
+            int deep = 0, high = 0;
+            for (Multi r : rows.get(i)) {
+                deep = Math.max(deep, r.d);
+                high = Math.max(high, r.h);
+                r.z = south - r.d;
+                mfMaxX = Math.max(mfMaxX, r.x + r.w - 1);
             }
-            if (m == null) {
-                break;
+            north = south - deep;
+            if (i + 1 < rows.size()) {
+                int nextHigh = 0;
+                for (Multi r : rows.get(i + 1)) {
+                    nextHigh = Math.max(nextHigh, r.h);
+                }
+                south = north - multiGap(high, nextHigh);
             }
-            m.x = x;
-            x += m.w + MULTI_GAP;
-            mfMaxX = Math.max(mfMaxX, m.x + m.w - 1);
-            inRow.add(m);
         }
-        mfMinZ = south + MULTI_GAP;
+        int row = rows.size();
+        mfMinZ = north;
         System.out.println(
             "[wayfarmap allblocks] multiblocks: " + multis
                 .size() + " in " + row + " rows over " + mfMinX + ".." + mfMaxX + " x " + mfMinZ + ".." + mfMaxZ);
