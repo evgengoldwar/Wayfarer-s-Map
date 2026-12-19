@@ -52,8 +52,8 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * grass only under what it builds, places every block item of every mod, each tried first every way a player could
  * place it: a row of each way that gives a different block if it turns, a 3 x 3 patch if its look depends on its
  * neighbours (pipes, fences, panes, connected textures: corners, T joins, a crossing), else a pair; a block of every
- * fluid (shut in by barriers, so gases don't spread nor liquids flow), the blocks whose tile entity draws far past them
- * apart south of the grid; a natural patch of terrain ({@link #buildNature}). It photographs the same regions in game
+ * fluid (shut in by barriers, so gases don't spread nor liquids flow), every one in the same grid, a block of air
+ * between any two; a natural patch of terrain ({@link #buildNature}). It photographs the same regions in game
  * and on the 3D map, checks each map picture against the blocks recorded (phantoms and holes, in {@code checks.tsv},
  * the worst in its log), and quits. Everything it makes goes into one folder, {@code wayfarmap/Test} in the game
  * directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what stands where, its log, the camera
@@ -781,8 +781,7 @@ public final class AllBlocksTest {
     }
 
     private void planGrid() {
-        // Over the grid itself (not the blocks that draw far, apart south of it: they have shots of their own), spread
-        // evenly so that no shot hangs over its edge.
+        // Over the grid, spread evenly so that no shot hangs over its edge.
         double ex = gridMaxX + 1, ez = gridMaxZ + 1;
         for (double z : spread(OZ, ez, 120)) {
             for (double x : spread(OX, ex, 120)) {
@@ -808,12 +807,6 @@ public final class AllBlocksTest {
                 String name = mod.replaceAll("[^A-Za-z0-9~]", "_") + "-" + (i + 1);
                 groupShots("close-" + name, (p[0] - OX) / (PITCH * ROWS), close);
             }
-        }
-        if (!far.isEmpty()) {
-            // The blocks that draw far, apart south of the grid: their first ones close.
-            int z0 = farZ0();
-            shots.add(new Shot("close-drawsfar-yaw45", OX + 24, z0 + 1, 45, 12));
-            shots.add(new Shot("close-drawsfar-yaw225", OX + 24, z0 + 1, 225, 12));
         }
         double cx = (OX + maxX) / 2.0, cz = (OZ + maxZ) / 2.0;
         shots.add(new Shot("far-scale2", cx, cz, 45, 2));
@@ -1008,7 +1001,7 @@ public final class AllBlocksTest {
         if (buildRequested && !event.world.isRemote
             && event.world.provider.dimensionId == 0
             && !(event.entity instanceof net.minecraft.entity.player.EntityPlayer)
-            && event.entity.posX < FROZEN_X) {
+            && frozen(event.entity.posX, event.entity.posZ)) {
             event.setCanceled(true);
         }
     }
@@ -1340,7 +1333,7 @@ public final class AllBlocksTest {
     private int ingameNeed = 20, ingameStuck, ingameReady, ingameFrames, settleReady;
 
     /**
-     * Whether the map has recorded every chunk of what was built: the grid with the blocks that draw far, the patch.
+     * Whether the map has recorded every chunk of what was built: the grid, the patch.
      */
     private boolean builtRecorded(Minecraft mc) {
         WayFarMap.client.map.iso.IsoMap map = WayFarMap.client.map.iso.IsoMap.INSTANCE;
@@ -1936,28 +1929,13 @@ public final class AllBlocksTest {
                 e.x = x;
                 e.z = z;
                 try {
-                    boolean drawsFar = false;
                     for (int i = 0; i < n; i++) {
                         int px = slotX(slot + i), pz = slotZ(slot + i);
                         if (e.fluid != null) {
                             fluidPlatform(w, e.fluid, px, pz);
                         } else {
                             patch(w, fake, e.stack, px, pz, e.kind == TURNS ? e.variants[i] : 0);
-                            drawsFar |= drawsFar(w, px, pz, 3, 3);
                         }
-                    }
-                    if (drawsFar) {
-                        // Its picture would cover its neighbours': taken away, placed apart after the grid; its
-                        // places go to the next block.
-                        for (int i = 0; i < n; i++) {
-                            int px = slotX(slot + i), pz = slotZ(slot + i);
-                            clearSpot(w, px, pz, 3, 3);
-                            fill(w, px, G, pz, px + 2, G, pz + 2, Blocks.air, 0);
-                        }
-                        far.add(e);
-                        layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tMOVED (draws far)");
-                        placed++;
-                        continue;
                     }
                     for (int i = 0; i < n; i++) {
                         maxX = Math.max(maxX, slotX(slot + i) + 3);
@@ -1973,9 +1951,6 @@ public final class AllBlocksTest {
                 placed++;
             }
             layout.flush();
-            if (placed >= entries.size() && !placeFar(w, fake)) {
-                return;
-            }
             if (placed >= entries.size()) {
                 if (NATURE_ON) {
                     buildNature(w, fake);
@@ -1994,8 +1969,14 @@ public final class AllBlocksTest {
         }
     }
 
-    /** Everything west of this x (the grid, the blocks that draw far, the trying pad) gets no scheduled ticks. */
-    static final int FROZEN_X = LX - 300;
+    /**
+     * Whether a place gets no scheduled ticks nor entities: everywhere but round the natural patch (the grid, however
+     * far east it goes, and the trying pad).
+     */
+    static boolean frozen(double x, double z) {
+        return x < NX - 16 || x >= NX + NATURE + 16 || z < NZ - 16 || z >= NZ + NATURE + 16;
+    }
+
     private Field pendingSet, pendingTree;
 
     /**
@@ -2019,7 +2000,7 @@ public final class AllBlocksTest {
             java.util.Set tree = (java.util.Set) pendingTree.get(w);
             for (java.util.Iterator it = tree.iterator(); it.hasNext();) {
                 net.minecraft.world.NextTickListEntry e = (net.minecraft.world.NextTickListEntry) it.next();
-                if (e.xCoord < FROZEN_X) {
+                if (frozen(e.xCoord, e.zCoord)) {
                     it.remove();
                     set.remove(e);
                 }
@@ -2280,7 +2261,6 @@ public final class AllBlocksTest {
         for (Entry e : entries) {
             total += platforms(e);
         }
-        // As far as it could reach: blocks that draw far leave it shorter.
         int last = Math.max(0, total - 1);
         gridMaxX = slotX(last) + 2;
         gridMaxZ = slotZ(Math.min(last, ROWS - 1)) + 2;
@@ -2338,11 +2318,6 @@ public final class AllBlocksTest {
                 w.setBlock(x + dx, G + 1, z + dz, fluid, 0, 2);
             }
         }
-    }
-
-    /** Where the blocks that draw far start, south of the grid. */
-    private int farZ0() {
-        return gridMaxZ + 1 + FAR_GAP;
     }
 
     /**
@@ -2464,46 +2439,6 @@ public final class AllBlocksTest {
         }
     }
 
-    /** Blocks whose tile entity draws well past its own block, taken out of the grid. */
-    private final List<Entry> far = new ArrayList<>();
-    private int farPlaced;
-    /** Apart from each other and from the grid: room for what they draw round them. */
-    static final int FAR_STEP = 16, FAR_GAP = 24;
-
-    /**
-     * Whether a tile entity at the grid spot (w x d blocks, and what they put above) draws more than two blocks past
-     * its
-     * own block, or everywhere: a sphere, a beam, a hologram that would cover the blocks round it.
-     */
-    private static boolean drawsFar(WorldServer w, int x, int z, int wide, int deep) {
-        for (int i = 0; i < wide * deep; i++) {
-            for (int y = G + 1; y <= G + 4; y++) {
-                net.minecraft.tileentity.TileEntity te = w.getTileEntity(x + i % wide, y, z + i / wide);
-                if (te == null) {
-                    continue;
-                }
-                try {
-                    net.minecraft.util.AxisAlignedBB b = te.getRenderBoundingBox();
-                    if (b == null) {
-                        continue;
-                    }
-                    if (b == net.minecraft.tileentity.TileEntity.INFINITE_EXTENT_AABB) {
-                        return true;
-                    }
-                    double reach = Math.max(
-                        Math.max(te.xCoord - b.minX, b.maxX - te.xCoord - 1),
-                        Math.max(Math.max(te.zCoord - b.minZ, b.maxZ - te.zCoord - 1), b.maxY - te.yCoord - 1));
-                    if (reach > 2) {
-                        return true;
-                    }
-                } catch (Throwable ignored) {
-                    // A client-only lookup on the server's tile entity: left where it is.
-                }
-            }
-        }
-        return false;
-    }
-
     /** Empties a grid spot of w x d blocks and what they stand up into. */
     private static void clearSpot(WorldServer w, int x, int z, int wide, int deep) {
         for (int i = 0; i < wide * deep; i++) {
@@ -2513,45 +2448,6 @@ public final class AllBlocksTest {
             }
         }
     }
-
-    /**
-     * Places the blocks that draw far south of the grid, each pair {@link #FAR_STEP} from the next, a share each tick.
-     * True once done.
-     */
-    private boolean placeFar(WorldServer w, FakePlayer fake) {
-        int perRow = ROW * 3 / FAR_STEP, z0 = farZ0();
-        long end = System.nanoTime() + 40_000_000L;
-        while (farPlaced < far.size() && System.nanoTime() < end) {
-            Entry e = far.get(farPlaced);
-            int x = OX + (farPlaced % perRow) * FAR_STEP, z = z0 + (farPlaced / perRow) * FAR_STEP;
-            maxX = Math.max(maxX, x + 3);
-            maxZ = Math.max(maxZ, z + 3);
-            for (int cx = (x >> 4); cx <= ((x + 2) >> 4); cx++) {
-                for (int cz = (z >> 4); cz <= ((z + 2) >> 4); cz++) {
-                    w.theChunkProviderServer.loadChunk(cx, cz);
-                    clearChunk(w, cx, cz, false);
-                }
-            }
-            try {
-                patch(w, fake, e.stack, x, z, 0);
-                layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tdraws far");
-                modSpots.computeIfAbsent(e.mod, k -> new ArrayList<>())
-                    .add(new int[] { x, z });
-            } catch (Throwable t) {
-                layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tdraws far, FAILED " + t);
-            }
-            farPlaced++;
-        }
-        if (farPlaced < far.size()) {
-            return false;
-        }
-        if (!far.isEmpty() && farLogged++ == 0) {
-            System.out.println("[wayfarmap allblocks] " + far.size() + " blocks that draw far placed apart");
-        }
-        return true;
-    }
-
-    private int farLogged;
 
     /**
      * No block gets random ticks from here on: saplings don't grow, crops don't ripen, grass and leaves stay as they
