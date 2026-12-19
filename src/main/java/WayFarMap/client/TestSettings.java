@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
 /**
  * What the 3D map test is to do, as its settings screen ({@link GuiTestSettings}) sets it, kept in
  * {@value #FILE} in the test's folder: the blocks to test (whole mods, whole blocks with all their kinds, single
- * kinds; none for no grid of blocks), whether to build the natural patch, whether to run the camera bench, whether to start by itself and close the game
+ * kinds; none for no grid of blocks), whether to build the natural patch, whether to run the camera bench, whether to
+ * start by itself and close the game
  * at the end, and the time of day of the shots.
  */
 final class TestSettings {

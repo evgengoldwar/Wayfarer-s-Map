@@ -1260,8 +1260,11 @@ public final class AllBlocksTest {
                     // Taken as soon as the world is seen drawn, frame by frame (frameEnd); these fixed waits only if
                     // that can't be told.
                     if (!snapPending && (ingameWait > ingameNeed || ingameStuck > 900)) {
-                        log("ingame " + shots.get(shotIndex).name + ": not seen drawn, took after " + ingameWait
-                            + " ticks");
+                        log(
+                            "ingame " + shots.get(shotIndex).name
+                                + ": not seen drawn, took after "
+                                + ingameWait
+                                + " ticks");
                         mc.gameSettings.hideGUI = true;
                         snapPending = true; // taken at the end of the next frame
                     }
@@ -1312,14 +1315,18 @@ public final class AllBlocksTest {
 
     private int ingameNeed = 20, ingameStuck, ingameReady, ingameFrames, settleReady;
 
-    /** Whether the map has recorded every chunk of what was built: the grid with the blocks that draw far, the patch. */
+    /**
+     * Whether the map has recorded every chunk of what was built: the grid with the blocks that draw far, the patch.
+     */
     private boolean builtRecorded(Minecraft mc) {
         WayFarMap.client.map.iso.IsoMap map = WayFarMap.client.map.iso.IsoMap.INSTANCE;
         if (!NO_GRID && !map.recorded(mc.theWorld, OX >> 4, OZ >> 4, maxX >> 4, maxZ >> 4)) {
             return false;
         }
-        return !NATURE_ON || map.recorded(mc.theWorld, NX >> 4, NZ >> 4, (NX + NATURE - 1) >> 4, (NZ + NATURE - 1) >> 4);
+        return !NATURE_ON
+            || map.recorded(mc.theWorld, NX >> 4, NZ >> 4, (NX + NATURE - 1) >> 4, (NZ + NATURE - 1) >> 4);
     }
+
     /** Where the in-game camera of the shot stands (the player's feet). */
     private final double[] eye = new double[3];
 

@@ -7,7 +7,8 @@ import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
 
 /**
- * The test's options beside the blocks: whether the natural patch is built, whether the camera bench runs, whether a run starts by itself and closes the game
+ * The test's options beside the blocks: whether the natural patch is built, whether the camera bench runs, whether a
+ * run starts by itself and closes the game
  * at the end, the time of day of the shots. Changes the settings screen's copy: saved with its Save.
  */
 final class GuiTestOptions extends GuiScreen {
