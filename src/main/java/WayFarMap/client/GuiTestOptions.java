@@ -7,13 +7,14 @@ import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
 
 /**
- * The test's options beside the blocks: whether the natural patch is built, whether the camera bench runs, whether a
+ * The test's options beside the blocks: whether the natural patch is built, whether multiblocks
+ * are built, whether the camera bench runs, whether a
  * run starts by itself and closes the game
  * at the end, the time of day of the shots. Changes the settings screen's copy: saved with its Save.
  */
 final class GuiTestOptions extends GuiScreen {
 
-    private static final int DONE = 0, BENCH = 1, NATURE = 2, TIME = 3, AUTO = 4;
+    private static final int DONE = 0, BENCH = 1, NATURE = 2, TIME = 3, AUTO = 4, MULTI = 5;
 
     private final GuiTestSettings parent;
 
@@ -27,9 +28,10 @@ final class GuiTestOptions extends GuiScreen {
         int x = width / 2 - 100, y = height / 6 + 24;
         buttonList.add(new GuiButton(BENCH, x, y, 200, 20, ""));
         buttonList.add(new GuiButton(NATURE, x, y + 24, 200, 20, ""));
-        buttonList.add(new GuiButton(AUTO, x, y + 48, 200, 20, ""));
-        buttonList.add(new GuiButton(TIME, x, y + 72, 200, 20, ""));
-        buttonList.add(new GuiButton(DONE, x, y + 104, 200, 20, I18n.format("gui.done")));
+        buttonList.add(new GuiButton(MULTI, x, y + 48, 200, 20, ""));
+        buttonList.add(new GuiButton(AUTO, x, y + 72, 200, 20, ""));
+        buttonList.add(new GuiButton(TIME, x, y + 96, 200, 20, ""));
+        buttonList.add(new GuiButton(DONE, x, y + 128, 200, 20, I18n.format("gui.done")));
         labels();
     }
 
@@ -46,6 +48,9 @@ final class GuiTestOptions extends GuiScreen {
                     break;
                 case NATURE:
                     b.displayString = I18n.format("wayfarmap.test.nature", onOff(parent.nature));
+                    break;
+                case MULTI:
+                    b.displayString = I18n.format("wayfarmap.test.multiblocks", onOff(parent.multiblocks));
                     break;
                 case TIME:
                     b.displayString = I18n.format(
@@ -74,6 +79,9 @@ final class GuiTestOptions extends GuiScreen {
                 break;
             case NATURE:
                 parent.nature = !parent.nature;
+                break;
+            case MULTI:
+                parent.multiblocks = !parent.multiblocks;
                 break;
             case TIME:
                 parent.time = parent.time.next();

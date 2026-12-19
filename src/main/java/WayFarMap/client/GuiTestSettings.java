@@ -36,7 +36,8 @@ final class GuiTestSettings extends GuiScreen {
     /** What is ticked here, saved only with Save. */
     private final Set<String> mods = new TreeSet<>(TestSettings.mods), blocks = new TreeSet<>(TestSettings.blocks),
         kinds = new TreeSet<>(TestSettings.kinds);
-    boolean bench = TestSettings.bench, auto = TestSettings.auto, nature = TestSettings.nature;
+    boolean bench = TestSettings.bench, auto = TestSettings.auto, nature = TestSettings.nature,
+        multiblocks = TestSettings.multiblocks;
     TestSettings.Time time = TestSettings.time;
 
     /** Every kind, by group (mod, or the fluids) and block, in the order of the lists. */
@@ -216,6 +217,10 @@ final class GuiTestSettings extends GuiScreen {
         if (TestSettings.natureOn()) {
             what += ", " + I18n.format("wayfarmap.test.will.nature");
         }
+        if (TestSettings.multiblocks) {
+            what += ", " + I18n
+                .format(TestSettings.partial() ? "wayfarmap.test.will.multi.chosen" : "wayfarmap.test.will.multi.all");
+        }
         return what + ", " + time;
     }
 
@@ -281,6 +286,7 @@ final class GuiTestSettings extends GuiScreen {
                 TestSettings.bench = bench;
                 TestSettings.auto = auto;
                 TestSettings.nature = nature;
+                TestSettings.multiblocks = multiblocks;
                 TestSettings.time = time;
                 TestSettings.save(AllBlocksTest.out());
                 mc.displayGuiScreen(parent);
