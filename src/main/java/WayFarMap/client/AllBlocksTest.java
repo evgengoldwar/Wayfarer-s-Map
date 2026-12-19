@@ -1485,6 +1485,27 @@ public final class AllBlocksTest {
         teleport(eyeX, eyeY - 1.62, eyeZ, (float) (180 - s.yaw), (float) s.pitch);
     }
 
+    /** Where the server has the players, and whether it sends them the grid's first chunk. */
+    private static String serverPlayers() {
+        StringBuilder b = new StringBuilder();
+        WorldServer w = MinecraftServer.getServer()
+            .worldServerForDimension(0);
+        for (Object o : MinecraftServer.getServer()
+            .getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            b.append(
+                String.format(
+                    "; server player in dim %d at %.1f %.1f %.1f, watching the grid %s",
+                    p.dimension,
+                    p.posX,
+                    p.posY,
+                    p.posZ,
+                    w != null && w.getPlayerManager()
+                        .isPlayerWatchingChunk(p, OX >> 4, OZ >> 4)));
+        }
+        return b.toString();
+    }
+
     private void teleport(double x, double y, double z, float yaw, float pitch) {
         toX = x;
         toY = y;
@@ -1539,7 +1560,11 @@ public final class AllBlocksTest {
                         + ", client "
                         + Block.blockRegistry.getNameForObject(mc.theWorld.getBlock(OX, G + 1, OZ))
                         + " te "
-                        + mc.theWorld.getTileEntity(OX, G + 1, OZ));
+                        + mc.theWorld.getTileEntity(OX, G + 1, OZ)
+                        + ", client chunk "
+                        + (mc.theWorld.getChunkFromBlockCoords(OX, OZ)
+                            .isEmpty() ? "empty" : "there")
+                        + serverPlayers());
                 ShotSaver.save(
                     out(),
                     String.format("ab-%03d-game-%s.png", shotIndex + 1, s.name),
@@ -2025,9 +2050,10 @@ public final class AllBlocksTest {
                 }
                 removeMobs(w);
                 logStray(w);
-                w.theChunkProviderServer.unloadAllChunks();
+                unloadUnwatched(w);
                 layout.close();
                 System.out.println("[wayfarmap allblocks] placed " + placed);
+                resendGrid(w);
                 built = true;
             }
         } catch (Throwable t) {
@@ -2609,9 +2635,87 @@ public final class AllBlocksTest {
             System.out.println("[wayfarmap allblocks] blocks taken from the chunks round the floor: " + voided);
             // A thousand chunks held for nothing: the game ran out of memory with them.
             unloaded = true;
-            w.theChunkProviderServer.unloadAllChunks();
+            unloadUnwatched(w);
         }
         return toClear.isEmpty();
+    }
+
+    /**
+     * Every chunk let go but the grid's and those the players see: a chunk unloaded while a player watched it kept
+     * the client's old copy in some packs (the grid stood empty in game and on the map, the server had it built).
+     */
+    private void unloadUnwatched(WorldServer w) {
+        w.theChunkProviderServer.unloadAllChunks();
+        int pad = 3, kept = 0;
+        // loadChunk takes a loaded chunk off the unload queue.
+        if (!NO_GRID) {
+            for (int cx = (OX >> 4) - pad; cx <= (gridMaxX >> 4) + pad; cx++) {
+                for (int cz = (OZ >> 4) - pad; cz <= (gridMaxZ >> 4) + pad; cz++) {
+                    if (w.theChunkProviderServer.chunkExists(cx, cz)) {
+                        w.theChunkProviderServer.loadChunk(cx, cz);
+                        kept++;
+                    }
+                }
+            }
+        }
+        int view = MinecraftServer.getServer()
+            .getConfigurationManager()
+            .getViewDistance() + 1;
+        for (Object o : w.playerEntities) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            int pcx = (int) Math.floor(p.posX) >> 4, pcz = (int) Math.floor(p.posZ) >> 4;
+            for (int cx = pcx - view; cx <= pcx + view; cx++) {
+                for (int cz = pcz - view; cz <= pcz + view; cz++) {
+                    if (w.theChunkProviderServer.chunkExists(cx, cz)) {
+                        w.theChunkProviderServer.loadChunk(cx, cz);
+                        kept++;
+                    }
+                }
+            }
+        }
+        System.out.println("[wayfarmap allblocks] chunks let go, " + kept + " kept (grid and in sight)");
+    }
+
+    /**
+     * The grid's chunks sent again to every player, whole, with their tile entities: whatever the client had of
+     * them before the build (the player is over the grid from the start), it has them as built now.
+     */
+    private void resendGrid(WorldServer w) {
+        if (NO_GRID) {
+            return;
+        }
+        List<net.minecraft.world.chunk.Chunk> chunks = new ArrayList<>();
+        for (int cx = (OX >> 4) - 1; cx <= (gridMaxX >> 4) + 1; cx++) {
+            for (int cz = (OZ >> 4) - 1; cz <= (gridMaxZ >> 4) + 1; cz++) {
+                chunks.add(w.getChunkFromChunkCoords(cx, cz));
+            }
+        }
+        int packets = 0;
+        for (Object o : w.playerEntities) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            for (int i = 0; i < chunks.size(); i += 5) {
+                p.playerNetServerHandler.sendPacket(
+                    new net.minecraft.network.play.server.S26PacketMapChunkBulk(
+                        chunks.subList(i, Math.min(chunks.size(), i + 5))));
+                packets++;
+            }
+            for (net.minecraft.world.chunk.Chunk c : chunks) {
+                for (Object t : new ArrayList<Object>(c.chunkTileEntityMap.values())) {
+                    try {
+                        net.minecraft.network.Packet d = ((net.minecraft.tileentity.TileEntity) t)
+                            .getDescriptionPacket();
+                        if (d != null) {
+                            p.playerNetServerHandler.sendPacket(d);
+                        }
+                    } catch (Throwable e) {
+                        System.out.println("[wayfarmap allblocks] tile entity not sent: " + t + ": " + e);
+                    }
+                }
+            }
+        }
+        System.out.println(
+            "[wayfarmap allblocks] grid sent again: " + chunks
+                .size() + " chunks in " + packets + " packets to " + w.playerEntities.size() + " players");
     }
 
     private int sweepTicks;
