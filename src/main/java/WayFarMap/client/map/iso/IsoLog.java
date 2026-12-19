@@ -174,7 +174,6 @@ public final class IsoLog {
         }
         file = target;
         detailsStopped = false;
-        BlockDiag.clear();
         written.set(0);
         LINES.clear();
         Thread writer = new Thread(() -> writeLines(out), "WayFarMap 3D log");
@@ -194,14 +193,7 @@ public final class IsoLog {
         synchronized (FRESH_ATTEMPTS) {
             FRESH_ATTEMPTS.clear();
         }
-        FaceRenderer.kindStats()
-            .clear();
         LOADED.clear();
-        HIDDEN_KINDS.clear();
-        visChecked = visHidden = visToDraw = visToDrawHidden = visNanos = 0;
-        visByReach = visByLines = visSeen = visLinesFollowed = visLinesSkipped = visReachNanos = visLinesNanos = 0;
-        hiddenReachedCount.set(0);
-        FaceRenderer.dataStatsClear();
         CHANGE_SHOWN.clear();
         NEW_SHOWN.clear();
         UPLOAD_WAITS.clear();
@@ -339,7 +331,6 @@ public final class IsoLog {
         SETTLED.clear();
         DONE.clear();
         DONE_NAMES.clear();
-        BLOCKS.clear();
         CHANGED_BY.clear();
         TILE_COUNTS.clear();
         VIEW_TIMES.clear();
@@ -583,12 +574,6 @@ public final class IsoLog {
         }
         long key = key(cx, cz);
         long now = System.nanoTime();
-        picturesReused.addAndGet(
-            FaceRenderer.kindHit + FaceRenderer.surroundingsHit
-                + FaceRenderer.placeHit
-                + FaceRenderer.dataHit
-                + FaceRenderer.dataShared);
-        picturesDrawn.addAndGet(FaceRenderer.lastDrawn);
         Trace trace = TRACES.get(key);
         if (trace == null) {
             trace = new Trace(cx, cz);
@@ -606,9 +591,6 @@ public final class IsoLog {
         trace.blockCaptureNanos += blockNanos;
         trace.facesNanos += faceNanos;
         trace.captureNanos += blockNanos + faceNanos;
-        trace.facesFound = FaceRenderer.lastFound;
-        trace.facesToDraw = FaceRenderer.lastToDraw;
-        trace.facesMissing = FaceRenderer.lastMissing;
         capturesDone.incrementAndGet();
         captureNanosSum.addAndGet(blockNanos + faceNanos);
         if (!complete) {
@@ -630,172 +612,11 @@ public final class IsoLog {
                 + unloading
                 + " blocksMs="
                 + ms(blockNanos)
-                + " picturesMs="
+                + " modelsMs="
                 + ms(faceNanos)
-                + " facesFound="
-                + FaceRenderer.lastFound
-                + " toDraw="
-                + FaceRenderer.lastToDraw
-                + " drawn="
-                + FaceRenderer.lastDrawn
-                + " missing="
-                + FaceRenderer.lastMissing
-                + " paletteFull="
-                + FaceRenderer.lastPaletteFull
-                + (storedAnyway ? " STORED_WITH_MISSING_PICTURES copies=" + copies : "")
+                + (storedAnyway ? " STORED_WITH_MISSING_MODELS copies=" + copies : "")
                 + " tickBudgetLeftMs="
                 + ms(budgetLeftNanos));
-        if (FaceRenderer.lastFound > 0) {
-            // Inside the pictures: why blocks need them, what the caches gave, where the time went.
-            line(
-                "FACES " + cx
-                    + ","
-                    + cz
-                    + " attempt="
-                    + trace.captures
-                    + (FaceRenderer.sessionReused != 0 ? " resumed" : " foundAnew")
-                    + " need[complex="
-                    + FaceRenderer.whyComplex
-                    + " ownRenderer="
-                    + FaceRenderer.whyOwnRenderer
-                    + " glass="
-                    + FaceRenderer.whyGlass
-                    + " sidesDependOnWorld="
-                    + FaceRenderer.whySides
-                    + " tileEntities="
-                    + FaceRenderer.tileEntities
-                    + "] cache[placeHit="
-                    + FaceRenderer.placeHit
-                    + " placeExpired="
-                    + FaceRenderer.placeExpired
-                    + " placeChanged="
-                    + FaceRenderer.placeChanged
-                    + " surroundingsHit="
-                    + FaceRenderer.surroundingsHit
-                    + " sharedInChunk="
-                    + FaceRenderer.surroundingsShared
-                    + " kindHit="
-                    + FaceRenderer.kindHit
-                    + "] byData[hit="
-                    + FaceRenderer.dataHit
-                    + " sharedInChunk="
-                    + FaceRenderer.dataShared
-                    + " learning="
-                    + FaceRenderer.dataLearning
-                    + " verify="
-                    + FaceRenderer.dataVerify
-                    + " notFitting="
-                    + FaceRenderer.dataNotFitting
-                    + " unreliable="
-                    + FaceRenderer.dataUnreliableKey
-                    + " classOff="
-                    + FaceRenderer.dataClassOff
-                    + " noKey="
-                    + FaceRenderer.dataNoKey
-                    + " keyMs="
-                    + ms(FaceRenderer.dataKeyNanos)
-                    + "] batches="
-                    + FaceRenderer.batches
-                    + " slots="
-                    + FaceRenderer.slotsUsed
-                    + " ms[find="
-                    + ms(FaceRenderer.findNanos)
-                    + " glSetup="
-                    + ms(FaceRenderer.setupNanos)
-                    + " draw="
-                    + ms(FaceRenderer.drawNanos)
-                    + " readBack="
-                    + ms(FaceRenderer.readNanos)
-                    + " storeSprites="
-                    + ms(FaceRenderer.storeNanos)
-                    + "] find[blocks="
-                    + FaceRenderer.blocksLooked
-                    + " openSidesMs="
-                    + ms(FaceRenderer.exposedNanos)
-                    + " tileEntityMs="
-                    + ms(FaceRenderer.tileEntityNanos)
-                    + " surroundingsMs="
-                    + ms(FaceRenderer.surroundingsNanos)
-                    + "] store[unshadeMs="
-                    + ms(FaceRenderer.unshadeNanos)
-                    + " idMs="
-                    + ms(FaceRenderer.idNanos)
-                    + " learnMs="
-                    + ms(FaceRenderer.learnNanos)
-                    + "] hiddenFromMap[blocksNotDrawn="
-                    + FaceRenderer.hiddenFound
-                    + "/"
-                    + FaceRenderer.visibilityChecked
-                    + " picturesLeftOut="
-                    + FaceRenderer.hiddenToDraw
-                    + " ms="
-                    + ms(FaceRenderer.visibilityNanos)
-                    + " hiddenByReach="
-                    + FaceRenderer.visHiddenByReach
-                    + " hiddenByLines="
-                    + FaceRenderer.visHiddenByLines
-                    + " seen="
-                    + FaceRenderer.visSeen
-                    + " lines="
-                    + FaceRenderer.visLinesFollowed
-                    + " linesSkipped="
-                    + FaceRenderer.visLinesSkipped
-                    + " reachMs="
-                    + ms(FaceRenderer.visReachNanos)
-                    + " linesMs="
-                    + ms(FaceRenderer.visLinesNanos)
-                    + "] skippable[expiredSame="
-                    + FaceRenderer.expiredSame
-                    + " expiredDiffer="
-                    + FaceRenderer.expiredDiffer
-                    + " sameAsTwin="
-                    + FaceRenderer.sameAsTwin
-                    + " differFromTwin="
-                    + FaceRenderer.differFromTwin
-                    + " sameAsTwinWithData="
-                    + FaceRenderer.sameAsTwinWithData
-                    + " differFromTwinWithData="
-                    + FaceRenderer.differFromTwinWithData
-                    + " onlyBottomOpen="
-                    + FaceRenderer.onlyBottomOpen
-                    + " allEmpty="
-                    + FaceRenderer.allEmpty
-                    + " allEmptyOnlyBottom="
-                    + FaceRenderer.allEmptyOnlyBottom
-                    + "]");
-        }
-    }
-
-    /** Per kind of block: pictures taken, views, time drawing (render thread). */
-    private static final Map<String, long[]> BLOCKS = new ConcurrentHashMap<>();
-
-    /** A block was drawn for its pictures. */
-    static void blockDrawn(net.minecraft.block.Block block, Object tileEntity, int views, long nanos) {
-        if (!on()) {
-            return;
-        }
-        String name;
-        try {
-            name = String.valueOf(net.minecraft.block.Block.blockRegistry.getNameForObject(block));
-        } catch (RuntimeException e) {
-            name = block.getClass()
-                .getName();
-        }
-        if (tileEntity != null) {
-            name += " [" + tileEntity.getClass()
-                .getSimpleName() + "]";
-        }
-        long[] stats = BLOCKS.get(name);
-        if (stats == null) {
-            if (BLOCKS.size() > 5000) {
-                return;
-            }
-            stats = new long[3];
-            BLOCKS.put(name, stats);
-        }
-        stats[0]++;
-        stats[1] += views;
-        stats[2] += nanos;
     }
 
     private static final AtomicLong unchangedSkipped = new AtomicLong();
@@ -844,181 +665,6 @@ public final class IsoLog {
                 + " (only fluids, leaves or light changed: not stored, copied again in "
                 + IsoMap.NOISY_RECAPTURE_MS / 1000
                 + "s at the earliest)");
-    }
-
-    /**
-     * Its pictures were drawn and are read back from the graphics card next tick; the chunk is finished then (its
-     * time so far counts in its copying).
-     */
-    static void inFlight(int cx, int cz, long blockNanos, long faceNanos, int flights) {
-        if (!on()) {
-            return;
-        }
-        Trace trace = TRACES.get(key(cx, cz));
-        if (trace != null) {
-            if (trace.firstCapture == 0) {
-                trace.firstCapture = System.nanoTime() - blockNanos - faceNanos;
-            }
-            trace.blockCaptureNanos += blockNanos;
-            trace.facesNanos += faceNanos;
-            trace.captureNanos += blockNanos + faceNanos;
-        }
-        captureNanosSum.addAndGet(blockNanos + faceNanos);
-        picturesDrawn.addAndGet(FaceRenderer.lastDrawn);
-        line(
-            "IN_FLIGHT " + cx
-                + ","
-                + cz
-                + " blocksMs="
-                + ms(blockNanos)
-                + " picturesMs="
-                + ms(faceNanos)
-                + " drawn="
-                + FaceRenderer.lastDrawn
-                + " batchesReadBack="
-                + flights
-                + " (pictures read back next tick, then stored)");
-    }
-
-    /**
-     * Blocks needing pictures since the log started ({@link MapVisibility}): looked at, hidden from every view side,
-     * to draw, to draw and hidden, nanos looking; and per kind of block to draw: {to draw, hidden}.
-     */
-    private static long visChecked, visHidden, visToDraw, visToDrawHidden, visNanos;
-    private static final Map<Integer, long[]> HIDDEN_KINDS = new ConcurrentHashMap<>();
-
-    /** A block needing pictures: not drawn at all (hidden from every side) or drawn (render thread). */
-    static void visibility(int lookKey, boolean hidden) {
-        long[] counts = HIDDEN_KINDS.get(lookKey);
-        if (counts == null) {
-            if (HIDDEN_KINDS.size() > 5000) {
-                return;
-            }
-            counts = new long[2];
-            HIDDEN_KINDS.put(lookKey, counts);
-        }
-        counts[0]++;
-        if (hidden) {
-            counts[1]++;
-        }
-    }
-
-    /**
-     * Pictures looked at by {@link MapVisibility} since the log started: hidden by its first step alone (open space
-     * reaches no cell around), hidden after following lines, seen; lines followed and skipped; time of each step.
-     */
-    private static long visByReach, visByLines, visSeen, visLinesFollowed, visLinesSkipped, visReachNanos,
-        visLinesNanos;
-
-    /** A chunk's blocks needing pictures were looked at (render thread). */
-    static void visibilityTotals(int checked, int hidden, int toDraw, int toDrawHidden, long nanos) {
-        visChecked += checked;
-        visHidden += hidden;
-        visToDraw += toDraw;
-        visToDrawHidden += toDrawHidden;
-        visNanos += nanos;
-        visByReach += FaceRenderer.visHiddenByReach;
-        visByLines += FaceRenderer.visHiddenByLines;
-        visSeen += FaceRenderer.visSeen;
-        visLinesFollowed += FaceRenderer.visLinesFollowed;
-        visLinesSkipped += FaceRenderer.visLinesSkipped;
-        visReachNanos += FaceRenderer.visReachNanos;
-        visLinesNanos += FaceRenderer.visLinesNanos;
-    }
-
-    /** Rays that reached a picture left out as hidden from the map (renderer threads): should be none. */
-    private static final AtomicLong hiddenReachedCount = new AtomicLong();
-    /** Lines logged for them at most per log (the count goes on). */
-    private static final int HIDDEN_REACHED_LINES = 40;
-
-    /**
-     * A ray of a tile reached a picture left out as hidden ({@link MapVisibility} said the map can't show it from
-     * there): the block is drawn from its icons. Counted; the first few logged with where it is (renderer threads).
-     *
-     * @param side the solid cube's side, -1 for a block that isn't one (then the view side counts)
-     */
-    static void hiddenReached(int x, int y, int z, int lookKey, int rotation, int side) {
-        if (!on()) {
-            return;
-        }
-        long n = hiddenReachedCount.incrementAndGet();
-        if (n <= HIDDEN_REACHED_LINES) {
-            line(
-                "HIDDEN_REACHED " + x
-                    + ","
-                    + y
-                    + ","
-                    + z
-                    + " "
-                    + BlockDiag.name(lookKey)
-                    + " view="
-                    + rotation
-                    + (side >= 0 ? " side=" + side : "")
-                    + " (left out as hidden, yet a ray got there: drawn from icons; logged "
-                    + HIDDEN_REACHED_LINES
-                    + " times at most)");
-        }
-    }
-
-    /** How many pictures were left out as hidden from the map, and of which kinds of blocks. */
-    private static void visibilitySummary(String title) {
-        if (visChecked == 0 && hiddenReachedCount.get() == 0) {
-            return;
-        }
-        line(
-            title + " hidden from the map (pictures left out, drawn from icons should a ray get there): blocks not "
-                + "drawn at all "
-                + visHidden
-                + "/"
-                + visChecked
-                + " ("
-                + share(visHidden, visChecked)
-                + "), of the "
-                + visToDraw
-                + " blocks drawn pictures left out "
-                + visToDrawHidden
-                + ", looking took "
-                + ms(visNanos)
-                + "ms (pictures hidden by reach alone "
-                + visByReach
-                + ", after following lines "
-                + visByLines
-                + ", seen "
-                + visSeen
-                + "; lines followed "
-                + visLinesFollowed
-                + ", skipped "
-                + visLinesSkipped
-                + "; reachMs="
-                + ms(visReachNanos)
-                + " linesMs="
-                + ms(visLinesNanos)
-                + ") raysReachingHiddenPictures="
-                + hiddenReachedCount.get()
-                + " (should be 0)");
-        List<Map.Entry<Integer, long[]>> kinds = new ArrayList<>(HIDDEN_KINDS.entrySet());
-        kinds.sort((a, b) -> Long.compare(b.getValue()[1], a.getValue()[1]));
-        for (int n = 0; n < Math.min(20, kinds.size()); n++) {
-            long[] c = kinds.get(n)
-                .getValue();
-            if (c[1] == 0) {
-                break;
-            }
-            line(
-                title + "   hidden#"
-                    + (n + 1)
-                    + " "
-                    + BlockDiag.name(
-                        kinds.get(n)
-                            .getKey())
-                    + " needingPictures="
-                    + c[0]
-                    + " notDrawnHidden="
-                    + c[1]
-                    + " ("
-                    + share(c[1], c[0])
-                    + ")");
-        }
     }
 
     /** Copying it failed or gave nothing. */
@@ -1195,7 +841,7 @@ public final class IsoLog {
             return;
         }
         int blocks = 0, light = 0;
-        Map<String, Integer> blockNames = new java.util.HashMap<>(), pictureNames = new java.util.HashMap<>();
+        Map<String, Integer> blockNames = new java.util.HashMap<>();
         int from = Math.max(before.yMin, now.yMin), to = Math.min(before.yMax, now.yMax);
         for (int y = from; y <= to; y++) {
             for (int i = 0; i < 256; i++) {
@@ -1217,33 +863,7 @@ public final class IsoLog {
         boolean range = before.yMin != now.yMin || before.yMax != now.yMax;
         boolean colors = !Arrays.equals(before.grass, now.grass) || !Arrays.equals(before.foliage, now.foliage)
             || !Arrays.equals(before.water, now.water);
-        // Pictures by cell: the same cell in both copies (cells are indices from yMin, so compared by place).
-        Map<Long, Integer> old = new java.util.HashMap<>();
-        for (int n = 0; n < before.faceCells.length; n++) {
-            old.put(place(before, before.faceCells[n]), n);
-        }
-        int pictures = 0, picturesNew = 0, picturesGone = 0, generation = 0;
-        if (before.faceGeneration != now.faceGeneration) {
-            generation = 1;
-        }
-        for (int n = 0; n < now.faceCells.length; n++) {
-            int cell = now.faceCells[n];
-            Integer m = old.remove(place(now, cell));
-            if (m == null) {
-                picturesNew++;
-                continue;
-            }
-            for (int slot = 0; slot < ChunkBlocks.PER_CELL; slot++) {
-                if (before.faceIds[m * ChunkBlocks.PER_CELL + slot] != now.faceIds[n * ChunkBlocks.PER_CELL + slot]) {
-                    pictures++;
-                    countChange(pictureNames, blockName(ChunkBlocks.blockId(now.cells[cell])), 2);
-                    break;
-                }
-            }
-        }
-        picturesGone = old.size();
-        boolean picturesChanged = pictures + picturesNew + picturesGone > 0;
-        // What changed, joined: BLOCKS, LIGHT, COLORS, PICTURES, HEIGHT; NOTHING_SEEN if only other stored data.
+        // What changed, joined: BLOCKS, LIGHT, COLORS, HEIGHT; NOTHING_SEEN if only other stored data (models).
         StringBuilder parts = new StringBuilder();
         if (blocks > 0) {
             parts.append("+BLOCKS");
@@ -1254,17 +874,12 @@ public final class IsoLog {
         if (colors) {
             parts.append("+COLORS");
         }
-        if (picturesChanged) {
-            parts.append("+PICTURES");
-        }
         if (range) {
             parts.append("+HEIGHT");
         }
         String what = parts.length() == 0 ? "NOTHING_SEEN" : parts.substring(1);
         if (blocks > 0) {
             diffBlocks.incrementAndGet();
-        } else if (what.equals("PICTURES")) {
-            diffPicturesOnly.incrementAndGet();
         } else if (what.equals("LIGHT")) {
             diffLightOnly.incrementAndGet();
         } else if (what.equals("COLORS")) {
@@ -1284,23 +899,11 @@ public final class IsoLog {
                 + blocks
                 + " lightOnlyCells="
                 + light
-                + " pictures="
-                + pictures
-                + " picturesNew="
-                + picturesNew
-                + " picturesGone="
-                + picturesGone
                 + " colors="
                 + colors
                 + " heightRange="
                 + (range ? before.yMin + ".." + before.yMax + "->" + now.yMin + ".." + now.yMax : "same")
-                + (generation != 0 ? " otherPalette" : "")
-                + (blockNames.isEmpty() ? "" : " changedBlocks=" + top(blockNames))
-                + (pictureNames.isEmpty() ? "" : " changedPicturesOf=" + top(pictureNames)));
-    }
-
-    private static long place(ChunkBlocks blocks, int cell) {
-        return (long) (blocks.yMin + (cell >> 8)) << 8 | (cell & 255);
+                + (blockNames.isEmpty() ? "" : " changedBlocks=" + top(blockNames)));
     }
 
     /** The five most frequent names, with counts. */
@@ -1662,8 +1265,7 @@ public final class IsoLog {
     static final AtomicLong decodedHits = new AtomicLong(), decodedMisses = new AtomicLong(),
         decodeNanos = new AtomicLong();
 
-    static void tick(long nanos, boolean outOfTime, int fresh, int again, int unfinished, int tilesQueued,
-        long paletteUnsaved, FacePalette palette) {
+    static void tick(long nanos, boolean outOfTime, int fresh, int again, int unfinished) {
         if (!on()) {
             return;
         }
@@ -1682,13 +1284,12 @@ public final class IsoLog {
             line("SLOW_TICK ms=" + ms(nanos) + " freshQueue=" + fresh + " againQueue=" + again);
         }
         long now = System.currentTimeMillis();
-        boolean busy = fresh + again + unfinished + tilesQueued > 0 || writerBacklog.get() > 0
+        boolean busy = fresh + again + unfinished > 0 || writerBacklog.get() > 0
             || saverBusySince != 0
             || capturesDone.get() > 0;
         if (now - lastStats >= (busy ? 1000 : 10_000)) {
             long statsMs = lastStats == 0 ? 1000 : now - lastStats;
             lastStats = now;
-            long tileSum = tileNanos.getAndSet(0);
             Runtime runtime = Runtime.getRuntime();
             long since = saverBusySince;
             line(
@@ -1715,8 +1316,6 @@ public final class IsoLog {
                     + noiseSkipped.getAndSet(0)
                     + " captureMs="
                     + ms(captureNanosSum.getAndSet(0))
-                    + " picturesReadLaterMs="
-                    + takeFinishNanos()
                     + " stored="
                     + stored.getAndSet(0)
                     + " storedUnchanged="
@@ -1735,40 +1334,7 @@ public final class IsoLog {
                     + unloadSkipped.getAndSet(0)
                     + " scanDeferred="
                     + scanDeferred.getAndSet(0)
-                    + " tilesQueued="
-                    + tilesQueued
-                    + " tilesDrawn="
-                    + tilesDrawn.getAndSet(0)
-                    + " tileMs="
-                    + ms(tileSum)
-                    + " renderers["
-                    + renderers
-                    + " busy="
-                    + share(tileSum, renderers * statsMs * 1_000_000L)
-                    + "]"
-                    + viewStats()
-                    + " tilesFromDisk="
-                    + tilesFromDisk.getAndSet(0)
-                    + " tilesRetry="
-                    + tilesRetry.getAndSet(0)
-                    + " tilesSkipped="
-                    + tilesSkipped.getAndSet(0)
-                    + " looksPending="
-                    + BlockLooks.pending()
-                    + " picturesUnsavedMB="
-                    + (paletteUnsaved >> 20)
                     + gc()
-                    + (palette == null ? ""
-                        : " sprites[new=" + palette.spritesNew
-                            + " known="
-                            + palette.spritesKnown
-                            + " empty="
-                            + palette.spritesEmpty
-                            + " refused="
-                            + palette.spritesRefused
-                            + " total="
-                            + palette.size()
-                            + "]")
                     + " decoded[hit="
                     + decodedHits.getAndSet(0)
                     + " miss="
@@ -1817,17 +1383,6 @@ public final class IsoLog {
             + "]";
         viewFrames = viewQuads = viewQuadsMax = 0;
         viewBacklogMax = 0;
-        return text;
-    }
-
-    /** "ms[batches=n readMs=r]" of the pictures read back later since the last stats line; then starts again. */
-    private static String takeFinishNanos() {
-        String text = ms(FaceRenderer.finishNanos) + "[batches="
-            + FaceRenderer.finishBatches
-            + " readMs="
-            + ms(FaceRenderer.finishReadNanos)
-            + "]";
-        FaceRenderer.finishNanos = FaceRenderer.finishReadNanos = FaceRenderer.finishBatches = 0;
         return text;
     }
 
@@ -2317,16 +1872,9 @@ public final class IsoLog {
         }
         line(title + " chunksStored=" + all.size() + " stillTraced=" + TRACES.size() + " stillSettling=" + SEEN.size());
         bottleneck(title, all, names);
-        tileSummary(title);
-        visibilitySummary(title);
         latencySummary(title);
-        levelSummary(title);
         attemptSummary(title);
-        kindSummary(title);
-        FaceRenderer.dataSummary(title);
-        blockSummary(title);
         changeSummary(title);
-        BlockDiag.fallbackSummary(title);
         if (all.isEmpty()) {
             return;
         }
@@ -2351,9 +1899,7 @@ public final class IsoLog {
                     + " queuedMsAgo="
                     + span(t.queued, now)
                     + " captures="
-                    + t.captures
-                    + " facesMissing="
-                    + t.facesMissing);
+                    + t.captures);
         }
         writeSlowest(title, all, names);
     }
@@ -2401,45 +1947,6 @@ public final class IsoLog {
         line(title + " latency (ms) tile finished by a renderer -> uploaded: " + percentiles(UPLOAD_WAITS));
     }
 
-    /** Per level of the 3D view: tiles with nothing yet / only out of date queued, drawn, and drawing times. */
-    private static void levelSummary(String title) {
-        List<Integer> levels = new ArrayList<>(LEVEL_COUNTS.keySet());
-        Collections.sort(levels);
-        for (int level : levels) {
-            long[] c = LEVEL_COUNTS.get(level);
-            StringBuilder b = new StringBuilder(title).append(" tiles L")
-                .append(level)
-                .append(": queuedMissing=")
-                .append(c[0])
-                .append(" queuedRefresh=")
-                .append(c[1])
-                .append(" drawn=")
-                .append(c[2]);
-            List<Long> times = LEVEL_TIMES.get(level);
-            if (times != null && !times.isEmpty()) {
-                List<Long> sorted;
-                synchronized (times) {
-                    sorted = new ArrayList<>(times);
-                }
-                Collections.sort(sorted);
-                long sum = 0;
-                for (long t : sorted) {
-                    sum += t;
-                }
-                b.append(" drawMs[p50=")
-                    .append(sorted.get(sorted.size() / 2))
-                    .append(" p90=")
-                    .append(sorted.get(sorted.size() * 9 / 10))
-                    .append(" max=")
-                    .append(sorted.get(sorted.size() - 1))
-                    .append(" totalS=")
-                    .append(sum / 1000)
-                    .append(']');
-            }
-            line(b.toString());
-        }
-    }
-
     /** How many copies new chunks needed (more than one: pictures not all taken in one go). */
     private static void attemptSummary(String title) {
         long[] buckets = new long[5];
@@ -2471,100 +1978,6 @@ public final class IsoLog {
 
     /** How many copies each new chunk stored needed. */
     private static final List<Integer> FRESH_ATTEMPTS = new ArrayList<>();
-
-    /**
-     * Pictures learned by kind: per block, how many were reused without drawing, drawn, drawn and all empty, drawn and
-     * the same as learned, and drawn different (the kind is then drawn every time); the share of drawing saved.
-     */
-    private static void kindSummary(String title) {
-        Map<Integer, long[]> stats = FaceRenderer.kindStats();
-        if (stats.isEmpty()) {
-            return;
-        }
-        long reused = 0, drawn = 0, empty = 0;
-        List<Map.Entry<Integer, long[]>> kinds = new ArrayList<>(stats.entrySet());
-        for (Map.Entry<Integer, long[]> kind : kinds) {
-            reused += kind.getValue()[0];
-            drawn += kind.getValue()[1];
-            empty += kind.getValue()[2];
-        }
-        int[] learned = FaceRenderer.learnedKinds();
-        line(
-            title + " learned pictures: reused without drawing="
-                + reused
-                + " drawn="
-                + drawn
-                + " (all empty "
-                + empty
-                + ") drawingSaved="
-                + share(reused, reused + drawn)
-                + " kinds[learned="
-                + learned[0]
-                + " unreliable="
-                + learned[1]
-                + " seen="
-                + learned[2]
-                + "] byBlock[learned="
-                + learned[3]
-                + " unreliable="
-                + learned[4]
-                + " seen="
-                + learned[5]
-                + "]");
-        kinds.sort((a, b) -> Long.compare(b.getValue()[0] + b.getValue()[1], a.getValue()[0] + a.getValue()[1]));
-        for (int n = 0; n < Math.min(25, kinds.size()); n++) {
-            long[] v = kinds.get(n)
-                .getValue();
-            StringBuilder b = new StringBuilder(title).append("   kind#")
-                .append(n + 1)
-                .append(' ')
-                .append(
-                    BlockDiag.name(
-                        kinds.get(n)
-                            .getKey()));
-            for (int f = 0; f < FaceRenderer.KIND_FIELDS.length; f++) {
-                b.append(' ')
-                    .append(FaceRenderer.KIND_FIELDS[f])
-                    .append('=')
-                    .append(v[f]);
-            }
-            b.append(" saved=")
-                .append(share(v[0], v[0] + v[1]));
-            line(b.toString());
-        }
-    }
-
-    /** Tiles of the 3D view: what reading and saving them gave, warnings, and how long the screen took. */
-    private static void tileSummary(String title) {
-        List<Map.Entry<String, AtomicLong>> counts = new ArrayList<>(TILE_COUNTS.entrySet());
-        counts.sort(Map.Entry.comparingByKey());
-        StringBuilder b = new StringBuilder(title).append(" tiles:");
-        for (Map.Entry<String, AtomicLong> count : counts) {
-            b.append(" [")
-                .append(count.getKey())
-                .append("]=")
-                .append(
-                    count.getValue()
-                        .get());
-        }
-        line(b.toString());
-        List<Long> times;
-        synchronized (VIEW_TIMES) {
-            times = new ArrayList<>(VIEW_TIMES);
-        }
-        if (!times.isEmpty()) {
-            Collections.sort(times);
-            line(
-                title + " screen complete after (ms): n="
-                    + times.size()
-                    + " p50="
-                    + times.get(times.size() / 2)
-                    + " p90="
-                    + times.get(times.size() * 9 / 10)
-                    + " max="
-                    + times.get(times.size() - 1));
-        }
-    }
 
     /** What made copies count as changed, and which kinds of blocks. */
     private static void changeSummary(String title) {
@@ -2599,42 +2012,6 @@ public final class IsoLog {
                     + stats[1]
                     + " pictureChanged="
                     + stats[2]);
-        }
-    }
-
-    /** The kinds of blocks whose pictures took the most time. */
-    private static void blockSummary(String title) {
-        List<Map.Entry<String, long[]>> kinds = new ArrayList<>(BLOCKS.entrySet());
-        if (kinds.isEmpty()) {
-            return;
-        }
-        kinds.sort((a, b) -> Long.compare(b.getValue()[2], a.getValue()[2]));
-        long total = 0;
-        for (Map.Entry<String, long[]> kind : kinds) {
-            total += kind.getValue()[2];
-        }
-        line(
-            title + " pictures by block: "
-                + kinds.size()
-                + " kinds, drawing "
-                + ms(total)
-                + "ms in all (without "
-                + "reading back)");
-        for (int n = 0; n < Math.min(40, kinds.size()); n++) {
-            long[] stats = kinds.get(n)
-                .getValue();
-            line(
-                String.format(
-                    Locale.ROOT,
-                    "%s   block#%d %s drawn=%d views=%d ms=%s msPerBlock=%s",
-                    title,
-                    n + 1,
-                    kinds.get(n)
-                        .getKey(),
-                    stats[0],
-                    stats[1],
-                    ms(stats[2]),
-                    String.format(Locale.ROOT, "%.3f", stats[2] / 1e6 / Math.max(1, stats[0]))));
         }
     }
 

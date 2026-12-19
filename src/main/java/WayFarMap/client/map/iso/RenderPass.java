@@ -7,8 +7,9 @@ import WayFarMap.WayFarMap;
 /**
  * The render pass Forge tells block and tile entity renderers ({@code ForgeHooksClient.getWorldRenderPass()},
  * {@code MinecraftForgeClient.getRenderPass()}). Outside the world's own drawing it holds whatever was left there, and
- * renderers that check it draw nothing in the "wrong" pass; {@link FaceRenderer} sets it while taking pictures.
- * Reached by reflection: if a Forge build keeps it elsewhere, nothing is set and pictures are taken as before.
+ * renderers that check it draw nothing in the "wrong" pass; the 3D map sets it while it records their models
+ * ({@link BlockModels}) and draws them ({@link FreeView}). Reached by reflection: if a Forge build keeps it elsewhere,
+ * nothing is set.
  */
 final class RenderPass {
 
@@ -27,7 +28,7 @@ final class RenderPass {
             worldPass = field(hooks, "worldRenderPass");
             entityPass = field(hooks, "renderPass");
             WayFarMap.LOG.info(
-                "3D map pictures: Forge block render pass {}, tile entity render pass {}",
+                "3D map: Forge block render pass {}, tile entity render pass {}",
                 worldPass != null ? "found" : "not found",
                 entityPass != null ? "found" : "not found");
         } catch (Throwable t) {

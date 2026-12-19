@@ -205,7 +205,6 @@ final class BlockCapture {
         if (neighbourFloor < yMin) {
             yMin = Math.max(neighbourFloor, yMin - MAX_EXTRA_DEPTH);
         }
-        int picturesFrom = yMin;
         // At the edge of the explored map the 3D map shows the chunk's side, all the way down: the whole chunk is
         // kept, so the edge shows the real ground (layers, ores, caves).
         if (whole) {
@@ -259,7 +258,6 @@ final class BlockCapture {
             }
         }
         ChunkBlocks blocks = new ChunkBlocks(yMin, yMax, cells, grass, foliage, water);
-        blocks.picturesFrom = picturesFrom;
         // The blocks drawn from their tile entities, as the game draws them: the map can't once the chunk is gone.
         BlockModels.capture(world, chunk, blocks);
         return blocks;

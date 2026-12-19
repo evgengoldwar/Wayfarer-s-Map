@@ -231,11 +231,6 @@ public class Config {
     /** Keep every block of a chunk down to the bottom of the world, so the 3D map's cut shows caves and ores. */
     public static boolean isoWholeChunks = true;
     /**
-     * Pictures of the blocks' sides taken from the game as chunks are copied: only the exported pictures of the 3D
-     * map use them (connected textures, machines); the 3D map itself doesn't. Most of the time a copy took.
-     */
-    public static boolean isoPictures = false;
-    /**
      * Write a detailed log of how chunks get onto the 3D map ({@code .minecraft/wayfarmap/logs/3d-*.log}), for finding
      * why some take long.
      */
@@ -1158,15 +1153,6 @@ public class Config {
             true,
             () -> isoWholeChunks,
             v -> isoWholeChunks = v);
-        bool(
-            c,
-            "isoPictures",
-            "Take pictures of the blocks' sides from the game as chunks are copied, for the exported pictures of the "
-                + "3D map (connected textures, machines as the game draws them). The 3D map doesn't use them; off, "
-                + "chunks are copied several times faster and exported pictures draw those blocks from their icons.",
-            false,
-            () -> isoPictures,
-            v -> isoPictures = v);
         integer(
             c,
             "isoCaptureMs",

@@ -7,7 +7,6 @@ import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
 
 import WayFarMap.client.AllBlocksTest;
-import WayFarMap.client.InspectCommand;
 import WayFarMap.client.KeyHandler;
 import WayFarMap.client.Lang;
 import WayFarMap.client.MapModelRenderer;
@@ -152,8 +151,6 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(WaypointShare.INSTANCE);
         MinecraftForge.EVENT_BUS.register(Lang.ChatTranslator.INSTANCE);
         ClientCommandHandler.instance.registerCommand(new WaypointShare.AddCommand());
-        // Report of how a block gets onto the 3D map, to send when it looks wrong there.
-        ClientCommandHandler.instance.registerCommand(new InspectCommand());
         // Material to make the map's mob icons from: every mob drawn by the game, its skin and model.
         ClientCommandHandler.instance.registerCommand(new MobIconDump());
         ClientCommandHandler.instance.registerCommand(new MobTextureDump());
