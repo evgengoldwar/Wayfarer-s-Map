@@ -6,6 +6,7 @@ import net.minecraft.client.resources.IResourceManager;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.common.MinecraftForge;
 
+import WayFarMap.client.AllBlocksTest;
 import WayFarMap.client.InspectCommand;
 import WayFarMap.client.KeyHandler;
 import WayFarMap.client.Lang;
@@ -50,6 +51,7 @@ public class ClientProxy extends CommonProxy {
 
         KeyHandler keyHandler = new KeyHandler();
         keyHandler.register();
+        AllBlocksTest.register();
         FMLCommonHandler.instance()
             .bus()
             .register(keyHandler);

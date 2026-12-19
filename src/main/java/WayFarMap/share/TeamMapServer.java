@@ -743,8 +743,9 @@ public final class TeamMapServer {
             int taken = 0;
             long now = System.currentTimeMillis();
             for (int dimension : other.dimensions()) {
-                for (RegionKey key : new ArrayList<>(other.index(dimension)
-                    .keySet())) {
+                for (RegionKey key : new ArrayList<>(
+                    other.index(dimension)
+                        .keySet())) {
                     StoredRegion source = read(other.file(key));
                     if (source == null || source.chunks.isEmpty()) {
                         continue;

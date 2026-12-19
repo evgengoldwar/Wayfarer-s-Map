@@ -539,15 +539,26 @@ wayfarmap.option.map.followPlayer.desc=世界地图始终在玩家位置打开�
 wayfarmap.option.map.smoothCamera=平滑镜头
 wayfarmap.option.map.smoothCamera.desc=将地图居中到自己（Space 或跟随按钮）或队友位置时，会平滑移动过去，而不是瞬间跳转。
 wayfarmap.gui.iso=3D 地图（等距视角，类似 Dynmap）
-wayfarmap.gui.iso_hint=3D：按住 Q / E 旋转，W / S 倾斜
+wayfarmap.gui.iso_hint=3D：按住 Q / E 旋转，W / S 倾斜 · N 朝北 · T 俯视 · C 剖切
+wayfarmap.gui.iso_cut_hint=剖切高度 y %s：PageUp / PageDown 或 Shift+滚轮 每次 1 格 · C 关闭
+wayfarmap.gui.iso_cut=剖切：自动，显示完整地图。点击后用滑块选择剖切高度（C）
+wayfarmap.gui.iso_cut_auto=剖切：恢复自动，再次显示完整地图（C）
 wayfarmap.gui.iso_free_hint=自由视角：按 R 恢复常规视角
 wayfarmap.gui.iso_free_building=自由视角：正在绘制方块…
 wayfarmap.gui.waypoints_hidden=路径点已隐藏（按 H 显示）
 wayfarmap.gui.iso_not_recording=方块记录已关闭：新地点不会出现在 3D 地图上（画质下方的 REC 开关或设置）
 wayfarmap.option.map.isoCaptureMs=区块复制时间，每刻毫秒数
 wayfarmap.option.map.isoCaptureMs.desc=每个游戏刻用于将已加载区块中的方块复制到 3D 地图的时间。数值越高，新区块越快显示在地图上，但飞越新区域时可能降低帧率。
+wayfarmap.option.map.isoWorkers=3D 地图构建线程
+wayfarmap.option.map.isoWorkers.desc=构建 3D 地图几何体的线程数；0 = 处理器核心数减二。下次在世界中打开地图时生效。
+wayfarmap.option.map.isoRegionsMax=内存中的 3D 地图区域
+wayfarmap.option.map.isoRegionsMax.desc=同时保持解压的区域（32×32 区块）最多数量；0 = 24。至少为 4。
+wayfarmap.option.map.isoRegionMemoryMb=3D 地图区域内存（MB）
+wayfarmap.option.map.isoRegionMemoryMb.desc=解压区域所用内存；0 = 游戏内存的六分之一（256 MB 至 2 GB）。完整保存到基岩的区域最多可占 256 MB。
 wayfarmap.option.logs.log3d=3D 地图日志
 wayfarmap.option.logs.log3d.desc=记录区块如何进入 3D 地图的详细日志（.minecraft/wayfarmap/logs/3d-*.log），用于查找某些区块加载缓慢的原因。进入世界后生效。
+wayfarmap.option.logs.logView3d=3D 地图查看日志
+wayfarmap.option.logs.logView3d.desc=记录打开的 3D 地图及其查看过程的日志（.minecraft/wayfarmap/logs/view3d-*.log）：每个视角（缩放、旋转、俯仰、剖切）、每秒绘制的内容、空洞、失败的方块渲染器、以方盒绘制的方块、远处猜测的颜色、OpenGL 错误。用于捕捉地图绘制错误。立即生效。 在 3D 地图上按 I 记录鼠标下方块的全部信息（地图中与游戏中的样子）。 按 1-4 隐藏或显示绘制图层（1 方块与模型，2 半透明，3 游戏渲染器绘制的内容，4 远景），以找出哪一层绘制了错误内容。
 wayfarmap.option.logs.log2d=平面地图日志
 wayfarmap.option.logs.log2d.desc=记录平面地图的详细日志（.minecraft/wayfarmap/logs/2d-*.log）：扫描的区块、从磁盘读取和保存的区域、纹理及绘制情况。进入世界后生效。
 wayfarmap.option.commands.chunkloadServerMs=服务器每刻时间，毫秒
@@ -650,6 +661,8 @@ wayfarmap.option.map.isoSmooth=远距离平滑
 wayfarmap.option.map.isoSmooth.desc=远距离缩小时，每像素使用四条射线，以避免 3D 地图看起来过于嘈杂。关闭后，这些图块的绘制速度最高可提高四倍。
 wayfarmap.option.map.record3d=记录方块
 wayfarmap.option.map.record3d.desc=保存已探索区块中的方块（dim<id>/blocks，每个 512x512 区域约占几 MB）；3D 地图将根据这些数据绘制。没有记录数据的区块在 3D 地图上保持为空白。
+wayfarmap.option.map.isoWholeChunks=完整保存区块
+wayfarmap.option.map.isoWholeChunks.desc=保存区块从世界底部开始的所有方块（洞穴、矿石），以便在任意高度剖切 3D 地图。会占用更多磁盘空间。已保存的区块会在再次到访时补全。
 wayfarmap.gui.ores=矿石
 wayfarmap.gui.fluids=流体
 wayfarmap.gui.vein_deplete=标记矿脉已耗尽

@@ -220,13 +220,31 @@ public class Config {
     public static boolean isoSmooth = true;
     /** Milliseconds per game tick spent copying chunks' blocks for the 3D map. */
     public static int isoCaptureMs = 5;
+    /** Threads building the 3D map's drawings; 0: all cores but two. */
+    public static int isoWorkers = 0;
+    /** Regions (32x32 chunks) of the 3D map unpacked in memory at once at most; 0: 24. */
+    public static int isoRegionsMax = 0;
+    /** Memory for the 3D map's unpacked regions, in MB; 0: a sixth of the game's memory (256 MB to 2 GB). */
+    public static int isoRegionMemoryMb = 0;
     /** Keep the blocks of explored chunks, which the 3D map is drawn from. */
     public static boolean record3d = false;
+    /** Keep every block of a chunk down to the bottom of the world, so the 3D map's cut shows caves and ores. */
+    public static boolean isoWholeChunks = true;
+    /**
+     * Pictures of the blocks' sides taken from the game as chunks are copied: only the exported pictures of the 3D
+     * map use them (connected textures, machines); the 3D map itself doesn't. Most of the time a copy took.
+     */
+    public static boolean isoPictures = false;
     /**
      * Write a detailed log of how chunks get onto the 3D map ({@code .minecraft/wayfarmap/logs/3d-*.log}), for finding
      * why some take long.
      */
     public static boolean log3d = false;
+    /**
+     * Write a log of the 3D map while it is open ({@code .minecraft/wayfarmap/logs/view3d-*.log}): views, what is
+     * drawn, renderers that failed, holes, colors from afar, OpenGL errors; for catching what it draws wrong.
+     */
+    public static boolean logView3d = false;
     /**
      * Write a detailed log of the flat map ({@code .minecraft/wayfarmap/logs/2d-*.log}): chunks scanned, regions read,
      * saved and drawn, for finding what is slow or wrong.
@@ -1132,6 +1150,23 @@ public class Config {
             () -> record3d,
             v -> record3d = v);
         parent("record3d");
+        bool(
+            c,
+            "isoWholeChunks",
+            "Keep every block of a chunk down to the bottom of the world (caves, ores), so the 3D map can be cut open "
+                + "anywhere. Takes more room on disk.",
+            true,
+            () -> isoWholeChunks,
+            v -> isoWholeChunks = v);
+        bool(
+            c,
+            "isoPictures",
+            "Take pictures of the blocks' sides from the game as chunks are copied, for the exported pictures of the "
+                + "3D map (connected textures, machines as the game draws them). The 3D map doesn't use them; off, "
+                + "chunks are copied several times faster and exported pictures draw those blocks from their icons.",
+            false,
+            () -> isoPictures,
+            v -> isoPictures = v);
         integer(
             c,
             "isoCaptureMs",
@@ -1143,6 +1178,38 @@ public class Config {
             1,
             () -> isoCaptureMs,
             v -> isoCaptureMs = v);
+        integer(
+            c,
+            "isoWorkers",
+            "Threads building the 3D map's drawings from the unpacked blocks; 0 = all processor cores but two. "
+                + "Takes effect when the map is next opened in a world.",
+            0,
+            0,
+            32,
+            1,
+            () -> isoWorkers,
+            v -> isoWorkers = v);
+        integer(
+            c,
+            "isoRegionsMax",
+            "Regions (32x32 chunks) of the 3D map kept unpacked in memory at once at most; 0 = 24. At least 4.",
+            0,
+            0,
+            256,
+            1,
+            () -> isoRegionsMax,
+            v -> isoRegionsMax = v);
+        integer(
+            c,
+            "isoRegionMemoryMb",
+            "Memory for the 3D map's unpacked regions, in MB; 0 = a sixth of the game's memory (256 MB to 2 GB). "
+                + "A region kept whole down to bedrock can take up to 256 MB.",
+            0,
+            0,
+            8192,
+            64,
+            () -> isoRegionMemoryMb,
+            v -> isoRegionMemoryMb = v);
         tab(TAB_MOD_LAYERS);
         group("oreVeins");
         parent(null);
@@ -1866,6 +1933,16 @@ public class Config {
             false,
             () -> log3d,
             v -> log3d = v);
+        bool(
+            c,
+            "logView3d",
+            "Write a log of the open 3D map and of looking at it (.minecraft/wayfarmap/logs/view3d-*.log): each view "
+                + "(zoom, turn, tilt, cut), what each second drew, holes, renderers of blocks that failed, blocks drawn "
+                + "as a box, colors from afar that are a guess, OpenGL errors. To catch what the map draws wrong. "
+                + "Takes effect at once.",
+            false,
+            () -> logView3d,
+            v -> logView3d = v);
         bool(
             c,
             "log2d",

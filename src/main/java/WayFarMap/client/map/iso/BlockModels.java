@@ -1,0 +1,2010 @@
+package WayFarMap.client.map.iso;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderBlocks;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
+import net.minecraft.client.shader.TesselatorVertexState;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.IIcon;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+
+import WayFarMap.WayFarMap;
+
+/**
+ * The 3D models of the blocks whose look the map can't work out from its recorded blocks alone: those drawn from their
+ * tile entity's data (Carpenter's Blocks, ArchitectureCraft shapes, LittleTiles, pipes and cables), which the map
+ * doesn't have once the chunk is gone. While the chunk is loaded, each such block is drawn by the game's own block
+ * renderer, with the real world and tile entity, and the quads it makes are kept with the chunk: the 3D map draws them
+ * at any angle, cut or not, exactly as the game drew them.
+ * <p>
+ * Kept per quad ({@link #QUAD} ints): the sprite (index into the chunk's sprite names) and render pass, then per corner
+ * x and y, z and u, v and light (see {@link #vertex}), the color (ARGB). Positions are in 1/256 of a block from the
+ * block's corner, texture coordinates relative to the sprite (so a changed texture atlas doesn't matter).
+ */
+final class BlockModels {
+
+    private BlockModels() {}
+
+    /** Ints per quad: the sprite and pass, then 4 corners of 4 ints. */
+    static final int QUAD = 17;
+    /** At most this many ints of models per chunk (a huge LittleTiles build is kept in part rather than not at all). */
+    private static final int MAX_INTS = 16 << 20;
+    /** Units of texture coordinates relative to the sprite: 1 is 16384, 0 is stored as 32768. */
+    private static final float UV_SCALE = 16384, UV_BIAS = 32768;
+
+    // ---------------------------------------------------------------- packing
+
+    static int pos(float v) {
+        return Math.max(-32768, Math.min(32767, Math.round(v * 256)));
+    }
+
+    static float unpos(int v) {
+        return (short) v / 256f;
+    }
+
+    static int uv(float relative) {
+        return Math.max(0, Math.min(65535, Math.round(relative * UV_SCALE + UV_BIAS)));
+    }
+
+    static float unuv(int v) {
+        return ((v & 0xFFFF) - UV_BIAS) / UV_SCALE;
+    }
+
+    // ---------------------------------------------------------------- capturing (render thread)
+
+    private static final boolean DEBUG = Boolean.getBoolean("wayfarmap.debugModels");
+    private static final boolean OFF = Boolean.getBoolean("wayfarmap.noModels");
+    private static Field isDrawing, vertexCount;
+
+    private static int vertexCount(Tessellator tessellator) {
+        try {
+            return vertexCount.getInt(tessellator);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static Method reset;
+    private static boolean reflected, reflectionFailed;
+    private static final boolean LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
+    private static boolean failedLogged;
+
+    /** One block's model as made: its quads, with sprite indices into its own names. */
+    private static final class Model {
+
+        final int lookKey;
+        final int[] quads;
+        final String[] sprites;
+        /** What it was made in ({@link #context}), 0 if not known. */
+        long context;
+        /**
+         * Its copies lit no brighter than a light (sky << 4 | block), made when first needed: the blocks alike that
+         * are as dark share one, not a copy each (a chunk of them took more than a gigabyte).
+         */
+        Model[] darker;
+
+        Model(int lookKey, int[] quads, String[] sprites) {
+            this.lookKey = lookKey;
+            this.quads = quads;
+            this.sprites = sprites;
+        }
+    }
+
+    /**
+     * The models made in each loaded chunk, by place in the chunk ({@code y << 8 | z << 4 | x}): made again only
+     * when the game marks the block (or one next to it) to be drawn again, as it does when its tile entity's data
+     * changes. Copies of a chunk every few seconds then cost next to nothing.
+     */
+    private static final Map<Long, Map<Integer, Model>> MADE = new java.util.LinkedHashMap<Long, Map<Integer, Model>>(
+        64,
+        0.75f,
+        true) {
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Map<Integer, Model>> eldest) {
+            return size() > 1024;
+        }
+    };
+    /** Places marked to be drawn again since their model was made, per chunk. */
+    private static final Map<Long, java.util.BitSet> DIRTY = new HashMap<>();
+    private static World listened;
+    /** Time for making models per chunk copy: the rest is made at the next copies. */
+    private static final long BUDGET_NANOS = 6_000_000L;
+
+    private static long chunkKey(int cx, int cz) {
+        return (long) cx << 32 | (cz & 0xFFFFFFFFL);
+    }
+
+    private static void markDirty(int x, int y, int z) {
+        if (y < 0 || y > 255) {
+            return;
+        }
+        long key = chunkKey(x >> 4, z >> 4);
+        if (!MADE.containsKey(key)) {
+            return;
+        }
+        DIRTY.computeIfAbsent(key, k -> new java.util.BitSet())
+            .set(y << 8 | (z & 15) << 4 | (x & 15));
+    }
+
+    private static void forgetChunk(int cx, int cz) {
+        long key = chunkKey(cx, cz);
+        MADE.remove(key);
+        DIRTY.remove(key);
+    }
+
+    /** Listens to the world for blocks the game draws again: their models are made again. */
+    private static void listen(World world) {
+        if (world == listened) {
+            return;
+        }
+        MADE.clear();
+        DIRTY.clear();
+        ALIKE.clear();
+        listened = world;
+        world.addWorldAccess(new net.minecraft.world.IWorldAccess() {
+
+            @Override
+            public void markBlockForUpdate(int x, int y, int z) {
+                if (listened != world) {
+                    return;
+                }
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            markDirty(x + dx, y + dy, z + dz);
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void markBlockForRenderUpdate(int x, int y, int z) {
+                markBlockForUpdate(x, y, z);
+            }
+
+            @Override
+            public void markBlockRangeForRenderUpdate(int x0, int y0, int z0, int x1, int y1, int z1) {
+                if (listened != world) {
+                    return;
+                }
+                if ((long) (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 4096) {
+                    // A whole chunk (it came, or much of it changed): all of it is made again.
+                    for (int cx = (x0 - 1) >> 4; cx <= (x1 + 1) >> 4; cx++) {
+                        for (int cz = (z0 - 1) >> 4; cz <= (z1 + 1) >> 4; cz++) {
+                            forgetChunk(cx, cz);
+                        }
+                    }
+                    return;
+                }
+                for (int y = y0 - 1; y <= y1 + 1; y++) {
+                    for (int z = z0 - 1; z <= z1 + 1; z++) {
+                        for (int x = x0 - 1; x <= x1 + 1; x++) {
+                            markDirty(x, y, z);
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void playSound(String a, double b, double c, double d, float e, float f) {}
+
+            @Override
+            public void playSoundToNearExcept(net.minecraft.entity.player.EntityPlayer a, String b, double c, double d,
+                double e, float f, float g) {}
+
+            @Override
+            public void spawnParticle(String a, double b, double c, double d, double e, double f, double g) {}
+
+            @Override
+            public void onEntityCreate(net.minecraft.entity.Entity entity) {}
+
+            @Override
+            public void onEntityDestroy(net.minecraft.entity.Entity entity) {}
+
+            @Override
+            public void playRecord(String a, int b, int c, int d) {}
+
+            @Override
+            public void broadcastSound(int a, int b, int c, int d, int e) {}
+
+            @Override
+            public void playAuxSFX(net.minecraft.entity.player.EntityPlayer a, int b, int c, int d, int e, int f) {}
+
+            @Override
+            public void destroyBlockPartially(int a, int b, int c, int d, int e) {}
+
+            @Override
+            public void onStaticEntitiesChanged() {}
+        });
+    }
+
+    /**
+     * Records the models of the chunk's blocks drawn from their tile entities into {@code blocks} (render thread,
+     * the chunk loaded).
+     */
+    static void capture(World world, Chunk chunk, ChunkBlocks blocks) {
+        capture(world, chunk, blocks, true);
+    }
+
+    /**
+     * Makes more of the models of a chunk whose models are still being made, within the time for it, from its last
+     * copy, without putting them in a copy (that is done when it is copied next).
+     */
+    static void advance(World world, Chunk chunk, ChunkBlocks blocks) {
+        capture(world, chunk, blocks, false);
+    }
+
+    private static void capture(World world, Chunk chunk, ChunkBlocks blocks, boolean build) {
+        if (OFF || world == null || blocks == null || blocks.cells.length == 0) {
+            return;
+        }
+        Tessellator tessellator = Tessellator.instance;
+        if (!reflect()) {
+            return;
+        }
+        SpriteIndex sprites = SpriteIndex.get();
+        if (sprites == null) {
+            return;
+        }
+        listen(world);
+        takeSeeds();
+        long started = System.nanoTime();
+        long key = chunkKey(chunk.xPosition, chunk.zPosition);
+        Map<Integer, Model> made = MADE.get(key);
+        if (made == null) {
+            MADE.put(key, made = new HashMap<>());
+        }
+        java.util.BitSet dirty = DIRTY.remove(key);
+        java.util.BitSet stillDirty = null;
+        // Models of the places in this copy; the others are forgotten after.
+        java.util.BitSet kept = new java.util.BitSet();
+        int ox = chunk.xPosition << 4, oz = chunk.zPosition << 4;
+        int[] cells = blocks.cells;
+        List<String> names = new ArrayList<>();
+        Map<String, Integer> nameIndex = new HashMap<>();
+        int[] modelCells = new int[16];
+        int[] modelShapes = new int[16];
+        int[] offsets = new int[17];
+        int count = 0, shapeCount = 0;
+        // Blocks that look the same share one shape: by the model made, then by what its quads are.
+        java.util.IdentityHashMap<Model, Integer> shapeOf = new java.util.IdentityHashMap<>();
+        Map<Long, int[]> shapesByHash = new HashMap<>();
+        int[] data = new int[1024];
+        int size = 0;
+        RenderBlocks renderBlocks = null;
+        int worldPass = RenderPass.world();
+        int madeNow = 0, reused = 0, shared = 0;
+        long contextNanos = 0, makeNanos = 0;
+        Around around = null;
+        boolean capped = false;
+        try {
+            // Blocks seen from outside first, then the ones closed in on every side (seen only in a cut): when a
+            // chunk has more models than are kept, the closed-in ones are left out (drawn as cubes), and a chunk of
+            // such blocks no longer waits for models that can't be kept.
+            int[] order = new int[cells.length];
+            int total = 0;
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = 0; i < cells.length; i++) {
+                    int cell = cells[i];
+                    if (ChunkBlocks.blockId(cell) == 0
+                        || FreeBlocks.draw(FreeBlocks.key(cell)) != FreeBlocks.DRAW_SPECIAL) {
+                        continue;
+                    }
+                    if (ChunkBlocks.deep(cells, i)) {
+                        // Can't be seen: left out of the map, not made.
+                        continue;
+                    }
+                    if (ChunkBlocks.closedIn(cells, i) == (pass == 1)) {
+                        order[total++] = i;
+                    }
+                }
+            }
+            Model[] chosen = new Model[cells.length];
+            java.util.IdentityHashMap<Model, Boolean> counted = new java.util.IdentityHashMap<>();
+            long ints = 0;
+            for (int n = 0; n < total; n++) {
+                int i = order[n];
+                int look = FreeBlocks.key(cells[i]);
+                int lx = i & 15, lz = i >> 4 & 15, y = blocks.yMin + (i >> 8);
+                int place = y << 8 | lz << 4 | lx;
+                Model model = made.get(place);
+                boolean fresh = model != null && model.lookKey == look && (dirty == null || !dirty.get(place));
+                if (!fresh) {
+                    if (ints >= MAX_INTS) {
+                        // No room left for it: a cube, not made at all.
+                        capped = true;
+                        continue;
+                    }
+                    boolean inTime = System.nanoTime() - started < BUDGET_NANOS;
+                    long context = 0;
+                    if (inTime) {
+                        long c0 = System.nanoTime();
+                        if (around == null) {
+                            around = new Around(world, blocks, ox, oz);
+                        }
+                        context = context(around, look, ox + lx, y, oz + lz);
+                        contextNanos += System.nanoTime() - c0;
+                    }
+                    if (inTime && model != null && model.lookKey == look && context != 0 && model.context == context) {
+                        // Marked again but nothing it is made from changed (light changing marks blocks too): kept.
+                        reused++;
+                    } else if (inTime) {
+                        // A block like one made before, with the same blocks and data around: its model.
+                        Model same = context == 0 ? null : ALIKE.get(context);
+                        if (same != null && same.lookKey == look) {
+                            model = lit(around, same, ox + lx, y, oz + lz);
+                            shared++;
+                        } else {
+                            if (renderBlocks == null) {
+                                renderBlocks = new RenderBlocks(world);
+                            }
+                            long m0 = System.nanoTime();
+                            model = make(world, chunk, tessellator, renderBlocks, sprites, look, ox + lx, y, oz + lz);
+                            makeNanos += System.nanoTime() - m0;
+                            madeNow++;
+                            model.context = context;
+                            if (context != 0) {
+                                ALIKE.put(context, model);
+                            }
+                        }
+                    } else {
+                        // Made at the next copy; meanwhile the one before, if it is of the same block.
+                        if (stillDirty == null) {
+                            stillDirty = new java.util.BitSet();
+                        }
+                        stillDirty.set(place);
+                        if (model != null && model.lookKey != look) {
+                            model = null;
+                        }
+                    }
+                } else {
+                    reused++;
+                }
+                if (model == null) {
+                    continue;
+                }
+                if (model != made.get(place)) {
+                    made.put(place, model);
+                }
+                kept.set(place);
+                if (model.quads.length == 0) {
+                    continue;
+                }
+                if (!counted.containsKey(model)) {
+                    // Only the shapes take room: blocks that look the same share one.
+                    if (ints + model.quads.length > MAX_INTS) {
+                        capped = true;
+                        continue;
+                    }
+                    counted.put(model, Boolean.TRUE);
+                    ints += model.quads.length;
+                }
+                chosen[i] = model;
+            }
+            // Kept in the order of their cells.
+            int[] remap = new int[16];
+            for (int i = 0; build && i < cells.length; i++) {
+                Model model = chosen[i];
+                if (model == null) {
+                    continue;
+                }
+                Integer known = shapeOf.get(model);
+                int shape;
+                if (known != null) {
+                    shape = known;
+                } else {
+                    if (remap.length < model.sprites.length) {
+                        remap = new int[model.sprites.length * 2];
+                    }
+                    for (int n = 0; n < model.sprites.length; n++) {
+                        Integer index = nameIndex.get(model.sprites[n]);
+                        if (index == null) {
+                            index = names.size();
+                            names.add(model.sprites[n]);
+                            nameIndex.put(model.sprites[n], index);
+                        }
+                        remap[n] = index;
+                    }
+                    if (size + model.quads.length > data.length) {
+                        data = Arrays.copyOf(data, Math.max(data.length * 2, size + model.quads.length));
+                    }
+                    int start = size;
+                    long hash = 0xCBF29CE484222325L;
+                    for (int q = 0; q < model.quads.length; q += QUAD) {
+                        int head = model.quads[q];
+                        data[size] = (head & 0xFF000000) | remap[head & 0xFFFFFF];
+                        System.arraycopy(model.quads, q + 1, data, size + 1, QUAD - 1);
+                        for (int k = 0; k < QUAD; k++) {
+                            hash = (hash ^ data[size + k]) * 0x100000001B3L;
+                        }
+                        size += QUAD;
+                    }
+                    // The same quads as a shape kept before (made apart, or lit alike): that one.
+                    shape = -1;
+                    int[] candidates = shapesByHash.get(hash);
+                    if (candidates != null) {
+                        for (int candidate : candidates) {
+                            if (ChunkBlocks
+                                .sameRange(data, start, size, data, offsets[candidate], offsets[candidate + 1])) {
+                                shape = candidate;
+                                break;
+                            }
+                        }
+                    }
+                    if (shape >= 0) {
+                        size = start;
+                    } else {
+                        shape = shapeCount++;
+                        if (shapeCount + 1 > offsets.length) {
+                            offsets = Arrays.copyOf(offsets, offsets.length * 2);
+                        }
+                        offsets[shape] = start;
+                        offsets[shape + 1] = size;
+                        int[] grown = candidates == null ? new int[1]
+                            : Arrays.copyOf(candidates, candidates.length + 1);
+                        grown[grown.length - 1] = shape;
+                        shapesByHash.put(hash, grown);
+                    }
+                    shapeOf.put(model, shape);
+                }
+                if (count == modelCells.length) {
+                    modelCells = Arrays.copyOf(modelCells, count * 2);
+                    modelShapes = Arrays.copyOf(modelShapes, count * 2);
+                }
+                modelCells[count] = i;
+                modelShapes[count] = shape;
+                count++;
+            }
+        } finally {
+            RenderPass.setWorld(worldPass);
+        }
+        // Only the blocks there now are kept: removed ones are forgotten.
+        if (made.size() > kept.cardinality()) {
+            made.keySet()
+                .removeIf(place -> !kept.get(place));
+        }
+        if (stillDirty != null) {
+            DIRTY.computeIfAbsent(key, k -> new java.util.BitSet())
+                .or(stillDirty);
+        }
+        if (!build) {
+            lastLeft = stillDirty == null ? 0 : stillDirty.cardinality();
+            return;
+        }
+        // Cells left without a model (to make at the next copies, or past the size kept): drawn as cubes meanwhile.
+        blocks.modelsPending = stillDirty != null || capped;
+        if (stillDirty != null || shared > 0) {
+            lastMade = madeNow;
+            lastShared = shared;
+            lastLeft = stillDirty == null ? 0 : stillDirty.cardinality();
+            lastTimes = "context " + contextNanos / 1000
+                + " us, make "
+                + makeNanos / 1000
+                + " us, all "
+                + (System.nanoTime() - started) / 1000
+                + " us";
+        }
+        if (DEBUG && count > 0) {
+            WayFarMap.LOG.info(
+                "3D map models: chunk {} {}: {} models ({} made, {} kept), {} ints, {} us",
+                chunk.xPosition,
+                chunk.zPosition,
+                count,
+                madeNow,
+                reused,
+                size,
+                (System.nanoTime() - started) / 1000);
+        }
+        blocks.setModels(
+            Arrays.copyOf(modelCells, count),
+            Arrays.copyOf(modelShapes, count),
+            Arrays.copyOf(offsets, shapeCount + 1),
+            Arrays.copyOf(data, size),
+            names.toArray(new String[0]));
+    }
+
+    /** Models of blocks alike ({@link #context}), shared by the blocks that look the same. */
+    private static final Map<Long, Model> ALIKE = new java.util.LinkedHashMap<Long, Model>(1024, 0.75f, true) {
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Model> eldest) {
+            return size() > 50_000;
+        }
+    };
+    /** Made and shared at the last copy that made any, for the log. */
+    static int lastMade, lastShared, lastLeft;
+    static String lastTimes = "";
+
+    /** Stored copies whose models are taken for the chunk's (writer thread to render thread). */
+    private static final java.util.concurrent.ConcurrentLinkedQueue<Object[]> SEEDS = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Gives the models of a stored copy of the chunk to the ones being made (any thread). */
+    static void seed(int chunkX, int chunkZ, ChunkBlocks stored) {
+        SEEDS.add(new Object[] { chunkKey(chunkX, chunkZ), stored });
+    }
+
+    /** The models of the stored copies given, for the places that have none made yet (render thread). */
+    private static void takeSeeds() {
+        Object[] seed;
+        while ((seed = SEEDS.poll()) != null) {
+            long key = (Long) seed[0];
+            ChunkBlocks stored = (ChunkBlocks) seed[1];
+            Map<Integer, Model> made = MADE.get(key);
+            if (made == null) {
+                continue;
+            }
+            java.util.BitSet dirty = DIRTY.get(key);
+            int taken = 0;
+            Model[] byShape = new Model[stored.shapes()];
+            for (int n = 0; n < stored.modelCells.length; n++) {
+                int i = stored.modelCells[n];
+                int place = (stored.yMin + (i >> 8)) << 8 | i & 255;
+                int look = FreeBlocks.key(stored.cells[i]);
+                Model have = made.get(place);
+                if (have != null && have.lookKey == look && (dirty == null || !dirty.get(place))) {
+                    continue;
+                }
+                Model shaped = byShape[stored.shape(n)];
+                if (shaped == null || shaped.lookKey != look) {
+                    shaped = new Model(
+                        look,
+                        Arrays.copyOfRange(stored.modelData, stored.quadsFrom(n), stored.quadsTo(n)),
+                        stored.modelSprites);
+                    byShape[stored.shape(n)] = shaped;
+                }
+                made.put(place, shaped);
+                if (dirty != null) {
+                    dirty.clear(place);
+                }
+                taken++;
+            }
+            if (DEBUG) {
+                WayFarMap.LOG.info("3D map models: {} taken from the stored copy", taken);
+            }
+        }
+    }
+
+    /** Whether some models of a chunk are still to be made: it is to be copied again soon. */
+    static boolean pending(int chunkX, int chunkZ) {
+        java.util.BitSet dirty = DIRTY.get(chunkKey(chunkX, chunkZ));
+        return dirty != null && !dirty.isEmpty();
+    }
+
+    /** What a block's model is worked out from: the chunk's copy, and the world past its edges. */
+    private static final class Around {
+
+        final World world;
+        final int[] cells;
+        final int yMin, layers, ox, oz;
+        /** Hashes of what the tile entities keep, by cell (0: not yet), each written once per copy. */
+        final long[] dataHashes;
+        final Map<TileEntity, Long> outside = new java.util.IdentityHashMap<>();
+
+        Around(World world, ChunkBlocks blocks, int ox, int oz) {
+            this.world = world;
+            cells = blocks.cells;
+            yMin = blocks.yMin;
+            layers = cells.length >> 8;
+            this.ox = ox;
+            this.oz = oz;
+            if (blocks.modelDataHashes == null || blocks.modelDataHashes.length != cells.length) {
+                blocks.modelDataHashes = new long[cells.length];
+            }
+            dataHashes = blocks.modelDataHashes;
+        }
+
+        /** The cell's index in the copy, or -1 if it is outside it. */
+        int index(int x, int y, int z) {
+            int lx = x - ox, lz = z - oz, layer = y - yMin;
+            if (lx < 0 || lx > 15 || lz < 0 || lz > 15 || layer < 0 || layer >= layers) {
+                return -1;
+            }
+            return layer << 8 | lz << 4 | lx;
+        }
+
+        /** Block, data and light of a cell as {@link ChunkBlocks} keeps them. */
+        int cell(int x, int y, int z) {
+            int i = index(x, y, z);
+            if (i >= 0) {
+                return cells[i];
+            }
+            Block block = world.getBlock(x, y, z);
+            int light = world.getLightBrightnessForSkyBlocks(x, y, z, 0);
+            return Block.getIdFromBlock(block) & 0xFFFF | (world.getBlockMetadata(x, y, z) & 15) << 16
+                | (light >> 4 & 15) << 20
+                | (light >> 20 & 15) << 24;
+        }
+
+        long dataHash(int x, int y, int z) {
+            int i = index(x, y, z);
+            if (i >= 0 && dataHashes[i] != 0) {
+                return dataHashes[i];
+            }
+            TileEntity te = world.getTileEntity(x, y, z);
+            if (te == null) {
+                return 0;
+            }
+            long hash;
+            if (i < 0) {
+                Long known = outside.get(te);
+                if (known != null) {
+                    return known;
+                }
+                hash = BlockModels.dataHash(te);
+                outside.put(te, hash);
+            } else {
+                hash = BlockModels.dataHash(te);
+                dataHashes[i] = hash;
+            }
+            return hash;
+        }
+    }
+
+    /**
+     * What a block's model may depend on but light: the block, what its tile entity keeps, and the blocks and their
+     * data in the 3x3x3 cells around it. Blocks alike in all that are drawn alike ({@link #lit} for the light). 0 if
+     * it can't be worked out.
+     */
+    private static long context(Around around, int look, int x, int y, int z) {
+        try {
+            long h = 0xCBF29CE484222325L ^ look;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = x + dx, ny = y + dy, nz = z + dz;
+                        if (ny < 0 || ny > 255) {
+                            h = (h ^ -1) * 0x100000001B3L;
+                            continue;
+                        }
+                        int cell = around.cell(nx, ny, nz);
+                        int id = ChunkBlocks.blockId(cell), meta = ChunkBlocks.meta(cell);
+                        h = (h ^ (id | (long) meta << 16)) * 0x100000001B3L;
+                        Block block = Block.getBlockById(id);
+                        if (block != null && block.hasTileEntity(meta)) {
+                            h = (h ^ around.dataHash(nx, ny, nz)) * 0x100000001B3L;
+                        }
+                    }
+                }
+            }
+            return h == 0 ? 1 : h;
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * A model made elsewhere, for a block alike here: its light no brighter than the brightest around this block (the
+     * map makes it at least that of the cell each face looks at).
+     */
+    private static Model lit(Around around, Model model, int x, int y, int z) {
+        int sky = 0, block = 0;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int ny = y + dy;
+                    if (ny < 0 || ny > 255) {
+                        continue;
+                    }
+                    int cell = around.cell(x + dx, ny, z + dz);
+                    sky = Math.max(sky, ChunkBlocks.skyLight(cell));
+                    block = Math.max(block, ChunkBlocks.blockLight(cell));
+                }
+            }
+        }
+        if (sky == 15 && block == 15) {
+            return model;
+        }
+        int light = sky << 4 | block;
+        Model[] known = model.darker;
+        if (known != null && known[light] != null) {
+            return known[light];
+        }
+        boolean darker = false;
+        for (int q = 0; q + QUAD <= model.quads.length && !darker; q += QUAD) {
+            for (int c = 0; c < 4; c++) {
+                int v = model.quads[q + 1 + c * 4 + 2];
+                if ((v >> 4 & 15) > sky || (v & 15) > block) {
+                    darker = true;
+                    break;
+                }
+            }
+        }
+        if (!darker) {
+            if (known == null) {
+                model.darker = known = new Model[256];
+            }
+            known[light] = model;
+            return model;
+        }
+        int[] quads = model.quads.clone();
+        for (int q = 0; q + QUAD <= quads.length; q += QUAD) {
+            for (int c = 0; c < 4; c++) {
+                int at = q + 1 + c * 4 + 2;
+                int v = quads[at];
+                int s = Math.min(v >> 4 & 15, sky), b = Math.min(v & 15, block);
+                quads[at] = v & ~0xFF | s << 4 | b;
+            }
+        }
+        Model lit = new Model(model.lookKey, quads, model.sprites);
+        lit.context = model.context;
+        if (known == null) {
+            model.darker = known = new Model[256];
+        }
+        known[light] = lit;
+        return lit;
+    }
+
+    /** A hash of what a tile entity keeps, but where it is. */
+    private static long dataHash(TileEntity te) {
+        net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
+        te.writeToNBT(tag);
+        tag.removeTag("x");
+        tag.removeTag("y");
+        tag.removeTag("z");
+        long hash = (long) tag.hashCode() * 31 + te.getClass()
+            .getName()
+            .hashCode();
+        return hash == 0 ? 1 : hash;
+    }
+
+    /** Makes a block's model by its renderer; null if it isn't drawn from its tile entity. */
+    private static Model make(World world, Chunk chunk, Tessellator tessellator, RenderBlocks renderBlocks,
+        SpriteIndex sprites, int look, int x, int y, int z) {
+        Block block = chunk.getBlock(x & 15, y, z & 15);
+        int meta = look >>> 16 & 15;
+        boolean byTileEntity;
+        try {
+            byTileEntity = block.hasTileEntity(meta) && world.getTileEntity(x, y, z) != null;
+        } catch (RuntimeException e) {
+            byTileEntity = false;
+        }
+        if (!byTileEntity) {
+            return new Model(look, new int[0], new String[0]);
+        }
+        List<String> names = new ArrayList<>();
+        Map<String, Integer> nameIndex = new HashMap<>();
+        int[] data = new int[QUAD * 8];
+        int size = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            boolean inPass;
+            try {
+                inPass = block.canRenderInPass(pass);
+            } catch (RuntimeException e) {
+                inPass = pass == 0;
+            }
+            if (!inPass) {
+                continue;
+            }
+            RenderPass.setWorld(pass);
+            TesselatorVertexState state = draw(tessellator, renderBlocks, block, x, y, z);
+            if (state == null || !state.getHasTexture()) {
+                continue;
+            }
+            int[] raw = state.getRawBuffer();
+            int vertices = state.getVertexCount();
+            for (int v = 0; v + 4 <= vertices; v += 4) {
+                int at = v * 8;
+                float cu = 0, cv = 0;
+                for (int c = 0; c < 4; c++) {
+                    cu += Float.intBitsToFloat(raw[at + c * 8 + 3]);
+                    cv += Float.intBitsToFloat(raw[at + c * 8 + 4]);
+                }
+                TextureAtlasSprite sprite = sprites.find(cu / 4, cv / 4);
+                if (sprite == null) {
+                    continue;
+                }
+                Integer index = nameIndex.get(sprite.getIconName());
+                if (index == null) {
+                    index = names.size();
+                    names.add(sprite.getIconName());
+                    nameIndex.put(sprite.getIconName(), index);
+                }
+                if (size + QUAD > data.length) {
+                    data = Arrays.copyOf(data, data.length * 2);
+                }
+                data[size++] = pass << 24 | index;
+                float u0 = sprite.getMinU(), du = sprite.getMaxU() - u0;
+                float v0 = sprite.getMinV(), dv = sprite.getMaxV() - v0;
+                for (int c = 0; c < 4; c++) {
+                    int b = at + c * 8;
+                    float px = Float.intBitsToFloat(raw[b]), py = Float.intBitsToFloat(raw[b + 1]),
+                        pz = Float.intBitsToFloat(raw[b + 2]);
+                    float u = Float.intBitsToFloat(raw[b + 3]), w = Float.intBitsToFloat(raw[b + 4]);
+                    int light = state.getHasBrightness() ? raw[b + 7] : 0xF000F0;
+                    int sky = light >> 20 & 15, blockLight = light >> 4 & 15;
+                    int color = state.getHasColor() ? argb(raw[b + 5]) : 0xFFFFFFFF;
+                    data[size++] = pos(px) << 16 | pos(py) & 0xFFFF;
+                    data[size++] = pos(pz) << 16 | uv(du == 0 ? 0 : (u - u0) / du);
+                    data[size++] = uv(dv == 0 ? 0 : (w - v0) / dv) << 16 | sky << 4 | blockLight;
+                    data[size++] = color;
+                }
+            }
+        }
+        // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
+        TileEntity tileEntity = world.getTileEntity(x, y, z);
+        if (tileEntity != null && !feedbackFailed) {
+            boolean special;
+            try {
+                special = TileEntityRendererDispatcher.instance.hasSpecialRenderer(tileEntity);
+            } catch (RuntimeException e) {
+                special = false;
+            }
+            if (special) {
+                for (int pass = 0; pass < 2; pass++) {
+                    boolean inPass;
+                    try {
+                        inPass = tileEntity.shouldRenderInPass(pass);
+                    } catch (RuntimeException e) {
+                        inPass = pass == 0;
+                    }
+                    if (inPass) {
+                        int[] made = feedback(tileEntity, pass, sprites, names, nameIndex);
+                        if (made != null && made.length > 0) {
+                            if (size + made.length > data.length) {
+                                data = Arrays.copyOf(data, Math.max(data.length * 2, size + made.length));
+                            }
+                            System.arraycopy(made, 0, data, size, made.length);
+                            size += made.length;
+                        }
+                    }
+                }
+            }
+        }
+        return new Model(look, Arrays.copyOf(data, size), names.toArray(new String[0]));
+    }
+
+    /** Sprite names of textures not in the block atlas: this, then the texture's resource location. */
+    static final String TEXTURE = "#tex:";
+    /** Half the size of the box a tile entity's model is taken in, in blocks, around the block's corner. */
+    private static final float BOX = 4;
+    private static final int VIEWPORT = 1024;
+    private static java.nio.FloatBuffer feedbackBuffer;
+    private static boolean feedbackFailed, feedbackLogged;
+
+    /** The texture manager while a model is taken: marks in the feedback which texture is bound from there on. */
+    private static final class Recording extends net.minecraft.client.renderer.texture.TextureManager {
+
+        final net.minecraft.client.renderer.texture.TextureManager real;
+        final List<net.minecraft.util.ResourceLocation> bound = new ArrayList<>();
+
+        Recording(net.minecraft.client.renderer.texture.TextureManager real) {
+            super(
+                Minecraft.getMinecraft()
+                    .getResourceManager());
+            this.real = real;
+        }
+
+        @Override
+        public void bindTexture(net.minecraft.util.ResourceLocation location) {
+            int index = bound.indexOf(location);
+            if (index < 0) {
+                index = bound.size();
+                bound.add(location);
+            }
+            org.lwjgl.opengl.GL11.glPassThrough(index);
+            real.bindTexture(location);
+        }
+
+        @Override
+        public net.minecraft.util.ResourceLocation getResourceLocation(int id) {
+            return real.getResourceLocation(id);
+        }
+
+        @Override
+        public boolean loadTextureMap(net.minecraft.util.ResourceLocation location,
+            net.minecraft.client.renderer.texture.TextureMap map) {
+            return real.loadTextureMap(location, map);
+        }
+
+        @Override
+        public boolean loadTickableTexture(net.minecraft.util.ResourceLocation location,
+            net.minecraft.client.renderer.texture.ITickableTextureObject texture) {
+            return real.loadTickableTexture(location, texture);
+        }
+
+        @Override
+        public boolean loadTexture(net.minecraft.util.ResourceLocation location,
+            net.minecraft.client.renderer.texture.ITextureObject texture) {
+            return real.loadTexture(location, texture);
+        }
+
+        @Override
+        public net.minecraft.client.renderer.texture.ITextureObject getTexture(
+            net.minecraft.util.ResourceLocation location) {
+            return real.getTexture(location);
+        }
+
+        @Override
+        public net.minecraft.util.ResourceLocation getDynamicTextureLocation(String name,
+            net.minecraft.client.renderer.texture.DynamicTexture texture) {
+            return real.getDynamicTextureLocation(name, texture);
+        }
+
+        @Override
+        public void deleteTexture(net.minecraft.util.ResourceLocation location) {
+            real.deleteTexture(location);
+        }
+    }
+
+    /**
+     * What the tile entity's own renderer draws in a pass, as quads: drawn in OpenGL's feedback mode, which gives
+     * back every polygon instead of drawing it, from no particular side (nothing is culled), lit as tile entities
+     * are in the world. Null if it failed.
+     */
+    private static int[] feedback(TileEntity tileEntity, int pass, SpriteIndex sprites, List<String> names,
+        Map<String, Integer> nameIndex) {
+        Minecraft mc = Minecraft.getMinecraft();
+        TileEntityRendererDispatcher dispatcher = TileEntityRendererDispatcher.instance;
+        net.minecraft.client.renderer.texture.TextureManager real = dispatcher.field_147553_e != null
+            ? dispatcher.field_147553_e
+            : mc.getTextureManager();
+        if (real == null) {
+            return null;
+        }
+        if (feedbackBuffer == null) {
+            feedbackBuffer = org.lwjgl.BufferUtils.createFloatBuffer(1 << 20);
+        }
+        Recording recording = new Recording(real);
+        net.minecraft.client.renderer.texture.TextureManager realEngine = mc.renderEngine;
+        int entityPass = RenderPass.entity();
+        int rendered;
+        org.lwjgl.opengl.GL11.glPushAttrib(org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS);
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glLoadIdentity();
+        org.lwjgl.opengl.GL11.glOrtho(-BOX, BOX, -BOX, BOX, -BOX, BOX);
+        org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
+        org.lwjgl.opengl.GL11.glPushMatrix();
+        org.lwjgl.opengl.GL11.glLoadIdentity();
+        int[] stacks = TessGuard.stacks();
+        try {
+            org.lwjgl.opengl.GL11.glViewport(0, 0, VIEWPORT, VIEWPORT);
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_CULL_FACE);
+            real.bindTexture(TextureMap.locationBlocksTexture);
+            feedbackBuffer.clear();
+            org.lwjgl.opengl.GL11.glFeedbackBuffer(org.lwjgl.opengl.GL11.GL_3D_COLOR_TEXTURE, feedbackBuffer);
+            org.lwjgl.opengl.GL11.glRenderMode(org.lwjgl.opengl.GL11.GL_FEEDBACK);
+            try {
+                dispatcher.field_147553_e = recording;
+                mc.renderEngine = recording;
+                RenderPass.setEntity(pass);
+                net.minecraft.client.renderer.RenderHelper.enableStandardItemLighting();
+                net.minecraft.client.renderer.OpenGlHelper
+                    .setLightmapTextureCoords(net.minecraft.client.renderer.OpenGlHelper.lightmapTexUnit, 240f, 240f);
+                org.lwjgl.opengl.GL11.glColor4f(1, 1, 1, 1);
+                dispatcher.renderTileEntityAt(tileEntity, 0, 0, 0, 0f);
+            } finally {
+                dispatcher.field_147553_e = real;
+                mc.renderEngine = realEngine;
+                RenderPass.setEntity(entityPass);
+                net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
+                rendered = org.lwjgl.opengl.GL11.glRenderMode(org.lwjgl.opengl.GL11.GL_RENDER);
+            }
+        } catch (Throwable t) {
+            if (!feedbackLogged) {
+                feedbackLogged = true;
+                WayFarMap.LOG.debug(
+                    "3D map: the model of {} could not be taken",
+                    tileEntity.getClass()
+                        .getName(),
+                    t);
+            }
+            return null;
+        } finally {
+            // A renderer that failed half way: what it pushed is not taken for ours.
+            TessGuard.restore(
+                stacks,
+                tileEntity.getClass()
+                    .getName());
+            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
+            org.lwjgl.opengl.GL11.glPopMatrix();
+            org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
+            org.lwjgl.opengl.GL11.glPopMatrix();
+            org.lwjgl.opengl.GL11.glPopAttrib();
+            real.bindTexture(TextureMap.locationBlocksTexture);
+        }
+        if (DEBUG) {
+            WayFarMap.LOG.info(
+                "3D map models: tile entity {} pass {}: feedback {} floats, textures {}",
+                tileEntity.getClass()
+                    .getSimpleName(),
+                pass,
+                rendered,
+                recording.bound);
+        }
+        if (rendered < 0) {
+            // More than the buffer holds: a model that big is left out.
+            return new int[0];
+        }
+        int[] out = new int[1024];
+        int size = 0;
+        int texture = -1;
+        float[] v = new float[11 * 64];
+        int i = 0;
+        while (i < rendered) {
+            int token = Math.round(feedbackBuffer.get(i++));
+            switch (token) {
+                case 0x0700: // pass through
+                    texture = Math.round(feedbackBuffer.get(i++));
+                    break;
+                case 0x0701: // point
+                case 0x0704: // bitmap
+                case 0x0705: // draw pixel
+                case 0x0706: // copy pixel
+                    i += 11;
+                    break;
+                case 0x0702: // line
+                case 0x0707: // line reset
+                    i += 22;
+                    break;
+                case 0x0703: { // polygon
+                    int n = Math.round(feedbackBuffer.get(i++));
+                    if (n < 3 || n > 64 || i + n * 11 > rendered) {
+                        i += Math.max(0, n) * 11;
+                        break;
+                    }
+                    for (int k = 0; k < n * 11; k++) {
+                        v[k] = feedbackBuffer.get(i + k);
+                    }
+                    i += n * 11;
+                    if (DEBUG && size == 0) {
+                        WayFarMap.LOG
+                            .info("3D map models: first polygon {}", Arrays.toString(Arrays.copyOf(v, n * 11)));
+                    }
+                    // The polygon as a fan of quads (a triangle: a quad with its last corner twice).
+                    for (int f = 1; f + 1 < n; f += 2) {
+                        int c2 = Math.min(f + 2, n - 1);
+                        int[] corners = { 0, f, f + 1, c2 };
+                        size = quad(out, size, v, corners, texture, recording, sprites, names, nameIndex, pass);
+                        if (size < 0) {
+                            return new int[0];
+                        }
+                        out = ensure(out, size);
+                    }
+                    break;
+                }
+                default:
+                    // Not understood: the rest can't be read.
+                    i = rendered;
+            }
+        }
+        return Arrays.copyOf(out, size);
+    }
+
+    private static int[] ensure(int[] out, int size) {
+        return size + QUAD > out.length ? Arrays.copyOf(out, out.length * 2) : out;
+    }
+
+    /** One quad of a polygon given back by the feedback, appended; -1 if it can't be. */
+    private static int quad(int[] out, int size, float[] v, int[] corners, int texture, Recording recording,
+        SpriteIndex sprites, List<String> names, Map<String, Integer> nameIndex, int pass) {
+        float[] us = new float[4], vs = new float[4];
+        float cu = 0, cv = 0;
+        for (int c = 0; c < 4; c++) {
+            int b = corners[c] * 11;
+            float q = v[b + 10] == 0 ? 1 : v[b + 10];
+            us[c] = v[b + 7] / q;
+            vs[c] = v[b + 8] / q;
+            cu += us[c];
+            cv += vs[c];
+        }
+        String name;
+        float u0 = 0, du = 1, v0 = 0, dv = 1;
+        if (texture < 0 || texture >= recording.bound.size()
+            || TextureMap.locationBlocksTexture.equals(recording.bound.get(texture))) {
+            TextureAtlasSprite sprite = sprites.find(cu / 4, cv / 4);
+            if (sprite == null) {
+                return size;
+            }
+            name = sprite.getIconName();
+            u0 = sprite.getMinU();
+            du = sprite.getMaxU() - u0;
+            v0 = sprite.getMinV();
+            dv = sprite.getMaxV() - v0;
+        } else {
+            name = TEXTURE + recording.bound.get(texture);
+        }
+        Integer index = nameIndex.get(name);
+        if (index == null) {
+            index = names.size();
+            names.add(name);
+            nameIndex.put(name, index);
+        }
+        out[size++] = pass << 24 | index;
+        float half = VIEWPORT / 2f;
+        for (int c = 0; c < 4; c++) {
+            int b = corners[c] * 11;
+            float px = (v[b] / half - 1) * BOX, py = (v[b + 1] / half - 1) * BOX, pz = BOX * (1 - 2 * v[b + 2]);
+            int color = Math.round(clamp(v[b + 6]) * 255) << 24 | Math.round(clamp(v[b + 3]) * 255) << 16
+                | Math.round(clamp(v[b + 4]) * 255) << 8
+                | Math.round(clamp(v[b + 5]) * 255);
+            out[size++] = pos(px) << 16 | pos(py) & 0xFFFF;
+            out[size++] = pos(pz) << 16 | uv(du == 0 ? 0 : (us[c] - u0) / du);
+            // No light of its own: the light of the place, as the game lights tile entities.
+            out[size++] = uv(dv == 0 ? 0 : (vs[c] - v0) / dv) << 16;
+            out[size++] = color;
+        }
+        return size;
+    }
+
+    private static float clamp(float f) {
+        return Math.max(0, Math.min(1, f));
+    }
+
+    /** The tessellator's color (bytes in memory order R, G, B, A) as ARGB. */
+    private static int argb(int c) {
+        int r, g, b, a;
+        if (LITTLE_ENDIAN) {
+            r = c & 255;
+            g = c >> 8 & 255;
+            b = c >> 16 & 255;
+            a = c >>> 24;
+        } else {
+            r = c >>> 24;
+            g = c >> 16 & 255;
+            b = c >> 8 & 255;
+            a = c & 255;
+        }
+        return a << 24 | r << 16 | g << 8 | b;
+    }
+
+    /** What the block's renderer makes in the pass set, relative to the block's corner; null if it failed. */
+    private static TesselatorVertexState draw(Tessellator tessellator, RenderBlocks renderBlocks, Block block, int x,
+        int y, int z) {
+        boolean started = false;
+        int[] stacks = TessGuard.stacks();
+        try {
+            tessellator.startDrawingQuads();
+            started = true;
+            tessellator.setTranslation(-x, -y, -z);
+            int start = TessGuard.start(tessellator);
+            renderBlocks.renderBlockByRenderType(block, x, y, z);
+            // Not what a renderer drew far from the block (or after moving the translation): not part of it.
+            TessGuard.keepNear(tessellator, start, 0, 0, 0);
+            if (DEBUG) {
+                WayFarMap.LOG.info(
+                    "3D map models: {} at {} {} {} pass {}: {} vertices",
+                    block.getUnlocalizedName(),
+                    x,
+                    y,
+                    z,
+                    RenderPass.world(),
+                    vertexCount(tessellator));
+            }
+            if (vertexCount(tessellator) < 4) {
+                return null;
+            }
+            return tessellator.getVertexState(0, 0, 0);
+        } catch (Throwable t) {
+            if (!failedLogged) {
+                failedLogged = true;
+                WayFarMap.LOG.debug("3D map: the model of {} could not be recorded", block.getUnlocalizedName(), t);
+            }
+            return null;
+        } finally {
+            TessGuard.restore(stacks, block.getUnlocalizedName());
+            tessellator.setTranslation(0, 0, 0);
+            if (started) {
+                discard(tessellator);
+            }
+        }
+    }
+
+    /**
+     * Takes what the tessellator holds into {@code target} as {@link FreeMesher} vertices with textures (x, y, z, u, v,
+     * color, light), and starts it again empty: nothing drawn. False if it couldn't be read.
+     */
+    static boolean take(Tessellator tessellator, FreeMesher.Ints target) {
+        if (!reflect()) {
+            return false;
+        }
+        try {
+            if (!isDrawing.getBoolean(tessellator)) {
+                tessellator.startDrawingQuads();
+                return true;
+            }
+            int vertices = vertexCount(tessellator);
+            if (vertices >= 4) {
+                TesselatorVertexState state = tessellator.getVertexState(0, 0, 0);
+                if (state != null && state.getHasTexture()) {
+                    int[] raw = state.getRawBuffer();
+                    int count = Math.min(state.getVertexCount(), raw.length / 8) & ~3;
+                    boolean colored = state.getHasColor(), lit = state.getHasBrightness();
+                    for (int v = 0; v < count; v++) {
+                        int b = v * 8;
+                        target.add(raw[b]);
+                        target.add(raw[b + 1]);
+                        target.add(raw[b + 2]);
+                        target.add(raw[b + 3]);
+                        target.add(raw[b + 4]);
+                        target.add(colored ? raw[b + 5] : -1);
+                        target.add(lit ? raw[b + 7] : FreeMesher.light(15, 15));
+                    }
+                }
+            }
+            discard(tessellator);
+            tessellator.startDrawingQuads();
+            return true;
+        } catch (Throwable t) {
+            WayFarMap.LOG.debug("3D map: the tessellator's vertices could not be taken", t);
+            return false;
+        }
+    }
+
+    /** Ends the tessellator's drawing without drawing anything (render thread). */
+    static void end(Tessellator tessellator) {
+        if (reflect()) {
+            discard(tessellator);
+        } else {
+            tessellator.draw();
+        }
+    }
+
+    /** Ends the tessellator's drawing without drawing anything. */
+    private static void discard(Tessellator tessellator) {
+        try {
+            reset.invoke(tessellator);
+            isDrawing.setBoolean(tessellator, false);
+        } catch (Throwable t) {
+            reflectionFailed = true;
+            try {
+                tessellator.draw();
+            } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private static boolean reflect() {
+        if (!reflected) {
+            reflected = true;
+            try {
+                isDrawing = field("isDrawing", "field_78415_z");
+                vertexCount = field("vertexCount", "field_78406_i");
+                reset = method("reset", "func_78379_d");
+            } catch (Throwable t) {
+                reflectionFailed = true;
+                WayFarMap.LOG.warn("3D map: block models can't be recorded (the tessellator is not as expected)", t);
+            }
+        }
+        return !reflectionFailed;
+    }
+
+    private static Field field(String... names) throws NoSuchFieldException {
+        for (String name : names) {
+            try {
+                Field f = Tessellator.class.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException ignored) {}
+        }
+        throw new NoSuchFieldException(names[0]);
+    }
+
+    private static Method method(String... names) throws NoSuchMethodException {
+        for (String name : names) {
+            try {
+                Method m = Tessellator.class.getDeclaredMethod(name);
+                m.setAccessible(true);
+                return m;
+            } catch (NoSuchMethodException ignored) {}
+        }
+        throw new NoSuchMethodException(names[0]);
+    }
+
+    // ---------------------------------------------------------------- drawing (render thread)
+
+    /**
+     * Draws a block's recorded model of one pass into the tessellator (drawing, translated to the chunk). Light is
+     * the recorded one, but at least what the map has next to each face (light recorded while unlit is not kept).
+     */
+    /** Where the drawing goes: the tessellator's vertices taken by texture, not drawn. */
+    interface Sink {
+
+        /** What the tessellator holds goes with the texture before; from now on with this one (0: the atlas). */
+        void texture(Tessellator tessellator, int glTexture);
+    }
+
+    static boolean draw(Tessellator tessellator, ChunkBlocks blocks, int model, int pass, int x, int y, int z,
+        FreeAccess access, boolean texturesOnly, Sink sink) {
+        int[] data = blocks.modelData;
+        int from = blocks.quadsFrom(model), to = blocks.quadsTo(model);
+        TextureMap atlas = atlas();
+        if (atlas == null) {
+            return false;
+        }
+        String[] names = blocks.modelSprites;
+        IIcon[] icons = new IIcon[names.length];
+        boolean any = false;
+        java.util.BitSet textures = null;
+        // The block atlas first (the tessellator draws with it bound), then each texture of its own.
+        for (int q = from; q + QUAD <= to; q += QUAD) {
+            int head = data[q];
+            int index = head & 0xFFFFFF;
+            if ((head >>> 24) != pass || index >= names.length || TessGuard.wild(data, q)) {
+                continue;
+            }
+            if (names[index].startsWith(TEXTURE)) {
+                if (textures == null) {
+                    textures = new java.util.BitSet();
+                }
+                textures.set(index);
+                continue;
+            }
+            if (texturesOnly) {
+                // Its atlas quads are in the chunk's drawing already.
+                continue;
+            }
+            IIcon icon = icons[index];
+            if (icon == null) {
+                icon = icons[index] = atlas.getAtlasSprite(names[index]);
+            }
+            emit(
+                tessellator,
+                data,
+                q,
+                icon.getMinU(),
+                icon.getMaxU() - icon.getMinU(),
+                icon.getMinV(),
+                icon.getMaxV() - icon.getMinV(),
+                x,
+                y,
+                z,
+                access);
+            any = true;
+        }
+        if (textures != null) {
+            net.minecraft.client.renderer.texture.TextureManager manager = Minecraft.getMinecraft()
+                .getTextureManager();
+            for (int t = textures.nextSetBit(0); t >= 0; t = textures.nextSetBit(t + 1)) {
+                // Only with its own texture: drawn with another one bound (the block atlas), a quad showed all of
+                // it, a square of many colors where nothing like it is.
+                net.minecraft.client.renderer.texture.ITextureObject texture;
+                try {
+                    net.minecraft.util.ResourceLocation location = new net.minecraft.util.ResourceLocation(
+                        names[t].substring(TEXTURE.length()));
+                    texture = manager.getTexture(location);
+                } catch (RuntimeException e) {
+                    texture = null;
+                }
+                if (texture == null || texture == net.minecraft.client.renderer.texture.TextureUtil.missingTexture
+                    || texture.getGlTextureId()
+                        == net.minecraft.client.renderer.texture.TextureUtil.missingTexture.getGlTextureId()) {
+                    continue;
+                }
+                sink.texture(tessellator, texture.getGlTextureId());
+                for (int q = from; q + QUAD <= to; q += QUAD) {
+                    int head = data[q];
+                    if ((head >>> 24) == pass && (head & 0xFFFFFF) == t && !TessGuard.wild(data, q)) {
+                        emit(tessellator, data, q, 0, 1, 0, 1, x, y, z, access);
+                        any = true;
+                    }
+                }
+                sink.texture(tessellator, 0);
+            }
+        }
+        return any;
+    }
+
+    /**
+     * Loads the textures of a chunk's models that aren't yet: call it before compiling a display list, as a texture
+     * loaded while one is compiled is uploaded into the list, not onto the card.
+     */
+    static void loadTextures(ChunkBlocks blocks) {
+        if (blocks == null || blocks.modelSprites == null) {
+            return;
+        }
+        net.minecraft.client.renderer.texture.TextureManager manager = Minecraft.getMinecraft()
+            .getTextureManager();
+        boolean loaded = false;
+        for (String name : blocks.modelSprites) {
+            if (!name.startsWith(TEXTURE)) {
+                continue;
+            }
+            try {
+                net.minecraft.util.ResourceLocation location = new net.minecraft.util.ResourceLocation(
+                    name.substring(TEXTURE.length()));
+                if (manager.getTexture(location) == null) {
+                    manager.bindTexture(location);
+                    loaded = true;
+                }
+            } catch (RuntimeException e) {
+                // Not a texture the game has: drawn with whatever is bound.
+            }
+        }
+        if (loaded) {
+            manager.bindTexture(TextureMap.locationBlocksTexture);
+        }
+    }
+
+    /** One quad, its texture coordinates in the box given, lit at least as the place it faces. */
+    private static void emit(Tessellator tessellator, int[] data, int q, float u0, float du, float v0, float dv, int x,
+        int y, int z, FreeAccess access) {
+        float[] p = new float[12];
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            p[c * 3] = unpos(data[b] >> 16);
+            p[c * 3 + 1] = unpos(data[b]);
+            p[c * 3 + 2] = unpos(data[b + 1] >> 16);
+        }
+        // The face's outward side: the light of the place it faces.
+        float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
+        float bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        int fx = 0, fy = 0, fz = 0;
+        if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+            fx = nx > 0 ? 1 : -1;
+        } else if (Math.abs(ny) >= Math.abs(nz)) {
+            fy = ny > 0 ? 1 : -1;
+        } else {
+            fz = nz > 0 ? 1 : -1;
+        }
+        float cx = (p[0] + p[3] + p[6] + p[9]) / 4, cy = (p[1] + p[4] + p[7] + p[10]) / 4,
+            cz = (p[2] + p[5] + p[8] + p[11]) / 4;
+        int lx = x + (int) Math.floor(cx + fx * 0.51f), ly = y + (int) Math.floor(cy + fy * 0.51f),
+            lz = z + (int) Math.floor(cz + fz * 0.51f);
+        int around = access.getLightBrightnessForSkyBlocks(lx, ly, lz, 0);
+        int skyAround = around >> 20 & 15, blockAround = around >> 4 & 15;
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            int light = data[b + 2];
+            int sky = Math.max(light >> 4 & 15, skyAround), blockLight = Math.max(light & 15, blockAround);
+            int color = data[b + 3];
+            tessellator.setBrightness(sky << 20 | blockLight << 4);
+            tessellator.setColorRGBA(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24);
+            tessellator.addVertexWithUV(
+                x + p[c * 3],
+                y + p[c * 3 + 1],
+                z + p[c * 3 + 2],
+                u0 + unuv(data[b + 1]) * du,
+                v0 + unuv(data[b + 2] >>> 16) * dv);
+        }
+    }
+
+    // ---------------------------------------------------------------- the models on builder threads
+
+    /** The atlas icons of a chunk's models' sprites (null for textures of their own); null if not ready. */
+    static IIcon[] icons(ChunkBlocks blocks) {
+        TextureMap atlas = FreeBlocks.atlasMap();
+        if (atlas == null) {
+            return null;
+        }
+        Object cached = blocks.modelIcons;
+        if (cached instanceof Object[] && ((Object[]) cached)[0] == atlas) {
+            return (IIcon[]) ((Object[]) cached)[1];
+        }
+        String[] names = blocks.modelSprites;
+        IIcon[] icons = new IIcon[names.length];
+        for (int i = 0; i < names.length; i++) {
+            if (!names[i].startsWith(TEXTURE)) {
+                icons[i] = atlas.getAtlasSprite(names[i]);
+            }
+        }
+        blocks.modelIcons = new Object[] { atlas, icons };
+        return icons;
+    }
+
+    /** Whether the model has quads of textures of their own (a tile entity's renderer): drawn on the render thread. */
+    static boolean hasTextures(ChunkBlocks blocks, int model) {
+        int[] data = blocks.modelData;
+        String[] names = blocks.modelSprites;
+        for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
+            int index = data[q] & 0xFFFFFF;
+            if (index < names.length && names[index].startsWith(TEXTURE)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- sides covered
+
+    /** Within this much (of a block) a corner is on a side of its block. */
+    private static final float ON_SIDE = 1f / 512;
+
+    /**
+     * The side of its block (0 below, 1 above, 2 north, 3 south, 4 west, 5 east) a quad lies flat on and faces out
+     * of, -1 if none.
+     */
+    static int sideOf(int[] data, int q) {
+        float x0 = unpos(data[q + 1] >> 16), y0 = unpos(data[q + 1]), z0 = unpos(data[q + 2] >> 16);
+        float x1 = unpos(data[q + 5] >> 16), y1 = unpos(data[q + 5]), z1 = unpos(data[q + 6] >> 16);
+        float x2 = unpos(data[q + 9] >> 16), y2 = unpos(data[q + 9]), z2 = unpos(data[q + 10] >> 16);
+        float ax = x1 - x0, ay = y1 - y0, az = z1 - z0, bx = x2 - x0, by = y2 - y0, bz = z2 - z0;
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        int axis, side;
+        if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+            axis = 0;
+            side = nx > 0 ? 5 : 4;
+        } else if (Math.abs(ny) >= Math.abs(nz)) {
+            axis = 1;
+            side = ny > 0 ? 1 : 0;
+        } else {
+            axis = 2;
+            side = nz > 0 ? 3 : 2;
+        }
+        float plane = (side & 1) == 1 ? 1 : 0;
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            float v = axis == 0 ? unpos(data[b] >> 16) : axis == 1 ? unpos(data[b]) : unpos(data[b + 1] >> 16);
+            if (Math.abs(v - plane) > ON_SIDE) {
+                return -1;
+            }
+        }
+        return side;
+    }
+
+    /** The quad's place on its side, in sixteenths: {u min, u max, v min, v max, area in sixteenths squared}. */
+    private static float[] spread(int[] data, int q, int side) {
+        float uMin = 2, uMax = -1, vMin = 2, vMax = -1;
+        float[] u = new float[4], v = new float[4];
+        for (int c = 0; c < 4; c++) {
+            int b = q + 1 + c * 4;
+            float x = unpos(data[b] >> 16), y = unpos(data[b]), z = unpos(data[b + 1] >> 16);
+            u[c] = (side >> 1 == 2 ? z : x) * 16;
+            v[c] = (side >> 1 == 0 ? z : y) * 16;
+            uMin = Math.min(uMin, u[c]);
+            uMax = Math.max(uMax, u[c]);
+            vMin = Math.min(vMin, v[c]);
+            vMax = Math.max(vMax, v[c]);
+        }
+        // Shoelace: a quad that is its box (not a triangle or a slant) has the box's area.
+        float area = 0;
+        for (int c = 0; c < 4; c++) {
+            int d = (c + 1) & 3;
+            area += u[c] * v[d] - u[d] * v[c];
+        }
+        return new float[] { uMin, uMax, vMin, vMax, Math.abs(area) / 2 };
+    }
+
+    /**
+     * Per shape of the chunk's models, 6 sides of 256 bits (4 longs each, a sixteenth of a block per bit): where its
+     * opaque quads lie flat on that side, facing out. Null if the atlas isn't read yet (nothing is left out then).
+     * Any thread; worked out once per copy.
+     */
+    static long[] covers(ChunkBlocks blocks, IIcon[] icons) {
+        long[] covers = blocks.modelCovers;
+        int shapes = blocks.shapes();
+        if (covers != null && covers.length == shapes * 24) {
+            return covers;
+        }
+        if (icons == null || !FreeBlocks.colorsReady()) {
+            return null;
+        }
+        covers = new long[shapes * 24];
+        int[] data = blocks.modelData;
+        for (int shape = 0; shape < shapes; shape++) {
+            for (int q = blocks.modelOffsets[shape]; q + QUAD <= blocks.modelOffsets[shape + 1]; q += QUAD) {
+                int head = data[q];
+                int index = head & 0xFFFFFF;
+                if (index >= icons.length || icons[index] == null || FreeBlocks.average(icons[index]) >>> 24 != 255) {
+                    // See-through, or a texture of its own: covers nothing.
+                    continue;
+                }
+                boolean solid = true;
+                for (int c = 0; c < 4; c++) {
+                    solid &= data[q + 1 + c * 4 + 3] >>> 24 == 255;
+                }
+                int side = solid ? sideOf(data, q) : -1;
+                if (side < 0) {
+                    continue;
+                }
+                float[] at = spread(data, q, side);
+                if (Math.abs(at[4] - (at[1] - at[0]) * (at[3] - at[2])) > 0.05f) {
+                    continue;
+                }
+                int u0 = Math.max(0, (int) Math.ceil(at[0] - 0.01f)),
+                    u1 = Math.min(16, (int) Math.floor(at[1] + 0.01f));
+                int v0 = Math.max(0, (int) Math.ceil(at[2] - 0.01f)),
+                    v1 = Math.min(16, (int) Math.floor(at[3] + 0.01f));
+                int base = shape * 24 + side * 4;
+                for (int v = v0; v < v1; v++) {
+                    for (int u = u0; u < u1; u++) {
+                        int bit = v << 4 | u;
+                        covers[base + (bit >> 6)] |= 1L << (bit & 63);
+                    }
+                }
+            }
+        }
+        blocks.modelCovers = covers;
+        return covers;
+    }
+
+    /** Whether the quad (lying on a side) is all against what the shape covers on its side {@code side}. */
+    static boolean covered(long[] covers, int shape, int side, int[] data, int q) {
+        float[] at = spread(data, q, side);
+        int u0 = Math.max(0, (int) Math.floor(at[0] + 0.01f)), u1 = Math.min(16, (int) Math.ceil(at[1] - 0.01f));
+        int v0 = Math.max(0, (int) Math.floor(at[2] + 0.01f)), v1 = Math.min(16, (int) Math.ceil(at[3] - 0.01f));
+        if (u1 <= u0 || v1 <= v0) {
+            return false;
+        }
+        int base = shape * 24 + side * 4;
+        for (int v = v0; v < v1; v++) {
+            for (int u = u0; u < u1; u++) {
+                int bit = v << 4 | u;
+                if ((covers[base + (bit >> 6)] & 1L << (bit & 63)) == 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Average colors (ARGB) of textures of their own, by resource name; read once. */
+    private static final ConcurrentHashMap<String, Integer> TEXTURE_COLORS = new ConcurrentHashMap<>();
+
+    private static int textureColor(String name) {
+        Integer known = TEXTURE_COLORS.get(name);
+        if (known != null) {
+            return known;
+        }
+        int value = 0xFF808080;
+        try (java.io.InputStream in = Minecraft.getMinecraft()
+            .getResourceManager()
+            .getResource(new net.minecraft.util.ResourceLocation(name.substring(TEXTURE.length())))
+            .getInputStream()) {
+            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(in);
+            if (image != null) {
+                long r = 0, g = 0, b = 0, n = 0;
+                for (int y = 0; y < image.getHeight(); y++) {
+                    for (int x = 0; x < image.getWidth(); x++) {
+                        int p = image.getRGB(x, y);
+                        if (p >>> 24 < 128) {
+                            continue;
+                        }
+                        r += p >> 16 & 255;
+                        g += p >> 8 & 255;
+                        b += p & 255;
+                        n++;
+                    }
+                }
+                if (n > 0) {
+                    value = 0xFF000000 | (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (b / n);
+                }
+            }
+        } catch (Throwable t) {
+            // Grey.
+        }
+        TEXTURE_COLORS.put(name, value);
+        return value;
+    }
+
+    /** Colors from afar of models, by id: {top, side} ARGB; the id is kept in a palette key's high bits. */
+    private static final ConcurrentHashMap<Long, Integer> LOD_IDS = new ConcurrentHashMap<>();
+    private static volatile int[][] lodColors = new int[1][];
+    private static final int MAX_LOD_IDS = 2047;
+
+    /** A key from afar's colors, if it is a model's ({@link #lodKey}): {top, side}, else null. */
+    static int[] lodColors(int key) {
+        int id = key >>> 20;
+        int[][] colors = lodColors;
+        return id == 0 || id >= colors.length ? null : colors[id];
+    }
+
+    /**
+     * The key a block drawn from its model has from afar: the block's key with its model's colors (top, sides, as
+     * the model's textures and shades average) in the high bits; 0 if the model is small and thin (a rod, a lamp):
+     * left out from afar rather than shown as a whole cube. -1 if not known yet (the atlas isn't read). Any thread.
+     */
+    static int lodKey(ChunkBlocks blocks, int model, int key) {
+        int[] cache = blocks.modelLod;
+        if (cache == null || cache.length != blocks.shapes()) {
+            cache = new int[blocks.shapes()];
+            blocks.modelLod = cache;
+        }
+        int shape = blocks.shape(model);
+        int cached = cache[shape];
+        if (cached != 0) {
+            // Kept per shape: another block of the same shape has its own key, the same colors.
+            return cached == Integer.MIN_VALUE ? 0 : cached >>> 20 == 0 ? key : (key & 0xFFFFF) | cached & ~0xFFFFF;
+        }
+        IIcon[] icons = icons(blocks);
+        if (icons == null || !FreeBlocks.colorsReady()) {
+            return -1;
+        }
+        int[] data = blocks.modelData;
+        String[] names = blocks.modelSprites;
+        float minX = 1, minY = 1, minZ = 1, maxX = 0, maxY = 0, maxZ = 0;
+        float[] p = new float[12];
+        for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
+            int index = data[q] & 0xFFFFFF;
+            if (index >= names.length || TessGuard.wild(data, q)) {
+                continue;
+            }
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                p[c * 3] = unpos(data[b] >> 16);
+                p[c * 3 + 1] = unpos(data[b]);
+                p[c * 3 + 2] = unpos(data[b + 1] >> 16);
+                minX = Math.min(minX, p[c * 3]);
+                maxX = Math.max(maxX, p[c * 3]);
+                minY = Math.min(minY, p[c * 3 + 1]);
+                maxY = Math.max(maxY, p[c * 3 + 1]);
+                minZ = Math.min(minZ, p[c * 3 + 2]);
+                maxZ = Math.max(maxZ, p[c * 3 + 2]);
+            }
+        }
+        // The colors as seen from outside, as up close: the quads on the outside of the model first (a tower of
+        // hoppers shows their outer walls, not the dark insides). From afar the sides are shaded 0.6 and 0.8: the
+        // sides' color is as bright as they are up close on average (as the game shades them, or as the model did).
+        double[] top = new double[4], topIn = new double[4], sideIn = new double[4];
+        // Per side (-x, +x, -z, +z): its outer quads.
+        double[][] sides = new double[4][4];
+        for (int q = blocks.quadsFrom(model); q + QUAD <= blocks.quadsTo(model); q += QUAD) {
+            int index = data[q] & 0xFFFFFF;
+            if (index >= names.length || TessGuard.wild(data, q)) {
+                continue;
+            }
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                p[c * 3] = unpos(data[b] >> 16);
+                p[c * 3 + 1] = unpos(data[b]);
+                p[c * 3 + 2] = unpos(data[b + 1] >> 16);
+            }
+            float ax = p[6] - p[0], ay = p[7] - p[1], az = p[8] - p[2];
+            float bx = p[9] - p[3], by = p[10] - p[4], bz = p[11] - p[5];
+            float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+            double area = Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
+            if (area < 1e-6) {
+                continue;
+            }
+            double up = ny / (area * 2);
+            float mx = (p[0] + p[3] + p[6] + p[9]) / 4, my = (p[1] + p[4] + p[7] + p[10]) / 4,
+                mz = (p[2] + p[5] + p[8] + p[11]) / 4;
+            boolean outer;
+            int direction = -1;
+            final float edge = 1 / 16f;
+            if (Math.abs(nx) >= Math.abs(ny) && Math.abs(nx) >= Math.abs(nz)) {
+                outer = nx > 0 ? mx >= maxX - edge : mx <= minX + edge;
+                direction = nx > 0 ? 1 : 0;
+            } else if (Math.abs(ny) >= Math.abs(nz)) {
+                outer = ny > 0 ? my >= maxY - edge : my <= minY + edge;
+            } else {
+                outer = nz > 0 ? mz >= maxZ - edge : mz <= minZ + edge;
+                direction = nz > 0 ? 3 : 2;
+            }
+            int texture = icons[index] != null ? FreeBlocks.average(icons[index]) : textureColor(names[index]);
+            int r = 0, g = 0, bl = 0;
+            for (int c = 0; c < 4; c++) {
+                int color = data[q + 1 + c * 4 + 3];
+                r += color >> 16 & 255;
+                g += color >> 8 & 255;
+                bl += color & 255;
+            }
+            if (data[q] >>> 24 == 1 && !(icons[index] != null ? FreeMesher.solid(data, q, icons[index])
+                : textureColor(names[index]) >>> 24 == 255)) {
+                // See-through (glass over a slope): from afar what is behind shows, as up close.
+                continue;
+            }
+            double[] sum = up > 0.5 ? (outer ? top : topIn)
+                : up < -0.5 ? null : outer && direction >= 0 ? sides[direction] : sideIn;
+            if (sum == null) {
+                continue;
+            }
+            // The corners' color as a tint only, without its brightness (the light and the shading at the corners,
+            // which differ block by block): blocks of one look have one color from afar, which shades it itself.
+            int brightest = Math.max(r, Math.max(g, bl));
+            double unshade = brightest <= 0 ? 0 : 1.0 / brightest;
+            sum[0] += (texture >> 16 & 255) * r * unshade * area;
+            sum[1] += (texture >> 8 & 255) * g * unshade * area;
+            sum[2] += (texture & 255) * bl * unshade * area;
+            sum[3] += area;
+        }
+        if (top[3] <= 0) {
+            top = topIn;
+        }
+        // The brightest side: the one seen from outside. The game darkens the sides against other blocks (a tower
+        // of hoppers has dark sides against each other, hidden), not the ones in the open.
+        double[] side = sideIn;
+        double brightest = -1;
+        for (double[] candidate : sides) {
+            if (candidate[3] > 0) {
+                double light = (candidate[0] + candidate[1] + candidate[2]) / candidate[3];
+                if (light > brightest) {
+                    brightest = light;
+                    side = candidate;
+                }
+            }
+        }
+        int result;
+        float ex = Math.max(0, Math.min(1, maxX) - Math.max(0, minX));
+        float ey = Math.max(0, Math.min(1, maxY) - Math.max(0, minY));
+        float ez = Math.max(0, Math.min(1, maxZ) - Math.max(0, minZ));
+        // Long ones (a microblock strip or post, a pipe) are kept: lines of them show from afar, as up close.
+        boolean thin = ex * ey * ez < 0.2f && Math.max(ex * ez, Math.max(ex * ey, ey * ez)) < 0.7f
+            && (Math.max(ex, Math.max(ey, ez)) < 0.9f || ex * ey * ez < 1 / 80f);
+        if (top[3] + side[3] <= 0 || thin) {
+            result = Integer.MIN_VALUE;
+        } else {
+            double[] t = top[3] > 0 ? top : side, sd = side[3] > 0 ? side : top;
+            int topColor = 0xFF000000 | (int) Math.min(255, t[0] / t[3]) << 16
+                | (int) Math.min(255, t[1] / t[3]) << 8
+                | (int) Math.min(255, t[2] / t[3]);
+            int sideColor = 0xFF000000 | (int) Math.min(255, sd[0] / sd[3]) << 16
+                | (int) Math.min(255, sd[1] / sd[3]) << 8
+                | (int) Math.min(255, sd[2] / sd[3]);
+            int id = lodId(topColor, sideColor);
+            result = id == 0 ? key : (key & 0xFFFFF) | id << 20;
+        }
+        cache[shape] = result;
+        return result == Integer.MIN_VALUE ? 0 : result;
+    }
+
+    private static int to444(int argb) {
+        return (argb >> 20 & 15) << 8 | (argb >> 12 & 15) << 4 | (argb >> 4 & 15);
+    }
+
+    private static int nearestLodId(int top, int side) {
+        int[][] colors = lodColors;
+        int best = 0;
+        long bestDistance = Long.MAX_VALUE;
+        for (int id = 1; id < colors.length; id++) {
+            long distance = distance(colors[id][0], top) + distance(colors[id][1], side);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = id;
+            }
+        }
+        return best;
+    }
+
+    private static long distance(int a, int b) {
+        long r = (a >> 16 & 255) - (b >> 16 & 255), g = (a >> 8 & 255) - (b >> 8 & 255), bl = (a & 255) - (b & 255);
+        return r * r + g * g + bl * bl;
+    }
+
+    /** The id of a model's look from afar by its colors (top, sides). Any thread. */
+    static int lodId(int top, int side) {
+        // 4 bits a channel: colors only the light or the shading at the corners sets apart are one from afar (else
+        // a big base fills the ids within seconds).
+        long pair = (long) to444(top) << 12 | to444(side);
+        Integer known = LOD_IDS.get(pair);
+        if (known != null) {
+            return known;
+        }
+        synchronized (LOD_IDS) {
+            known = LOD_IDS.get(pair);
+            if (known != null) {
+                return known;
+            }
+            int id = lodColors.length;
+            if (id > MAX_LOD_IDS) {
+                // No room for more (lit models give many colors): the nearest kept, not the block's icon (a
+                // machine's model then turned into its gray hull from afar, like stone).
+                id = nearestLodId(top, side);
+                LOD_IDS.put(pair, id);
+                ViewLog.once("lodFull", "LOD_FULL", "colors from afar full (" + MAX_LOD_IDS + "): nearest ones used");
+                return id;
+            }
+            int[][] grown = Arrays.copyOf(lodColors, id + 1);
+            grown[id] = new int[] { top, side };
+            lodColors = grown;
+            LOD_IDS.put(pair, id);
+            return id;
+        }
+    }
+
+    private static TextureMap atlas() {
+        try {
+            return (TextureMap) Minecraft.getMinecraft()
+                .getTextureManager()
+                .getTexture(TextureMap.locationBlocksTexture);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------- texture coordinates to sprites
+
+    /** Finds the sprite of the block atlas a texture coordinate is in. Render thread. */
+    static final class SpriteIndex {
+
+        private static final int GRID = 512;
+        private static SpriteIndex current;
+        private static Field uploaded;
+
+        private final Object map;
+        private final int signature;
+        private final TextureAtlasSprite[][] grid = new TextureAtlasSprite[GRID * GRID][];
+
+        private SpriteIndex(Object map, int signature, Iterable<TextureAtlasSprite> sprites) {
+            this.map = map;
+            this.signature = signature;
+            List<List<TextureAtlasSprite>> lists = new ArrayList<>(GRID * GRID);
+            for (int i = 0; i < GRID * GRID; i++) {
+                lists.add(null);
+            }
+            for (TextureAtlasSprite sprite : sprites) {
+                int x0 = cell(sprite.getMinU()), x1 = cell(sprite.getMaxU());
+                int y0 = cell(sprite.getMinV()), y1 = cell(sprite.getMaxV());
+                for (int gy = y0; gy <= y1; gy++) {
+                    for (int gx = x0; gx <= x1; gx++) {
+                        List<TextureAtlasSprite> list = lists.get(gy * GRID + gx);
+                        if (list == null) {
+                            lists.set(gy * GRID + gx, list = new ArrayList<>(2));
+                        }
+                        list.add(sprite);
+                    }
+                }
+            }
+            for (int i = 0; i < grid.length; i++) {
+                List<TextureAtlasSprite> list = lists.get(i);
+                if (list != null) {
+                    grid[i] = list.toArray(new TextureAtlasSprite[0]);
+                }
+            }
+        }
+
+        private static int cell(float f) {
+            return Math.max(0, Math.min(GRID - 1, (int) Math.floor(f * GRID)));
+        }
+
+        TextureAtlasSprite find(float u, float v) {
+            TextureAtlasSprite[] list = grid[cell(v) * GRID + cell(u)];
+            if (list == null) {
+                return null;
+            }
+            for (TextureAtlasSprite sprite : list) {
+                if (u >= sprite.getMinU() && u <= sprite.getMaxU() && v >= sprite.getMinV() && v <= sprite.getMaxV()) {
+                    return sprite;
+                }
+            }
+            return null;
+        }
+
+        @SuppressWarnings("unchecked")
+        static SpriteIndex get() {
+            TextureMap atlas = atlas();
+            if (atlas == null) {
+                return null;
+            }
+            try {
+                if (uploaded == null) {
+                    for (String name : new String[] { "mapUploadedSprites", "field_94252_e" }) {
+                        try {
+                            uploaded = TextureMap.class.getDeclaredField(name);
+                            uploaded.setAccessible(true);
+                            break;
+                        } catch (NoSuchFieldException ignored) {}
+                    }
+                    if (uploaded == null) {
+                        return null;
+                    }
+                }
+                Map<String, TextureAtlasSprite> map = (Map<String, TextureAtlasSprite>) uploaded.get(atlas);
+                if (map == null || map.isEmpty()) {
+                    return null;
+                }
+                // Laid out anew when the resources are reloaded: worked out again then.
+                int signature = map.size();
+                TextureAtlasSprite any = map.values()
+                    .iterator()
+                    .next();
+                signature = signature * 31 + any.getOriginX() * 7
+                    + any.getOriginY()
+                    + Float.floatToIntBits(any.getMinU());
+                SpriteIndex index = current;
+                if (index == null || index.map != map || index.signature != signature) {
+                    current = index = new SpriteIndex(map, signature, map.values());
+                }
+                return index;
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+    }
+}

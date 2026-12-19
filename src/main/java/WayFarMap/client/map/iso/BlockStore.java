@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.share.DevStress;
 
 /**
  * The blocks of the explored chunks of one dimension, for the 3D map: {@code dim<id>/blocks/r.X.Z.wfb}, one file per
@@ -111,6 +112,11 @@ public final class BlockStore {
 
     private static long key(int x, int z) {
         return ((long) x << 32) | (z & 0xFFFFFFFFL);
+    }
+
+    /** Where the regions' files are. */
+    File directory() {
+        return directory;
     }
 
     private File file(int rx, int rz) {
@@ -283,6 +289,107 @@ public final class BlockStore {
         return dropped;
     }
 
+    // ---------------------------------------------------------------- reading without waiting on the disk
+
+    /**
+     * Whether the region's chunk list is in memory, or the region is known to have no file: the reads below
+     * ({@link #time}, {@link #top}, {@link #anyInRegion}) then touch no file. Any thread.
+     */
+    public boolean headerKnown(int rx, int rz) {
+        long key = key(rx, rz);
+        return regions.containsKey(key) || noFile.contains(key);
+    }
+
+    /** When the chunk's blocks last changed (0 if none), or -1 if its region's chunk list isn't read yet. */
+    public long timeIfKnown(int chunkX, int chunkZ) {
+        long key = key(chunkX >> 5, chunkZ >> 5);
+        Region region = regions.get(key);
+        if (region == null) {
+            return noFile.contains(key) ? 0 : -1;
+        }
+        return region.times[(chunkZ & 31) * CHUNKS + (chunkX & 31)];
+    }
+
+    /** Reads the region's chunk list if it isn't known yet (the 3D map's loader thread). */
+    void loadHeader(int rx, int rz) {
+        readRegion(rx, rz);
+    }
+
+    /** The chunks of a region as they are now, compressed: one version of each, read together. */
+    static final class RegionBlobs {
+
+        final long[] times;
+        final byte[][] blobs;
+        /** Nanos spent reading the file, 0 if it was in memory; its bytes. */
+        final long readNanos, bytes;
+
+        RegionBlobs(long[] times, byte[][] blobs, long readNanos, long bytes) {
+            this.times = times;
+            this.blobs = blobs;
+            this.readNanos = readNanos;
+            this.bytes = bytes;
+        }
+    }
+
+    /**
+     * Every chunk of a region, its file read whole if its chunks aren't in memory (the 3D map's loader thread, the
+     * only one reading regions for it). Chunks without blocks have time 0 and no blob.
+     */
+    RegionBlobs regionBlobs(int rx, int rz) {
+        Region region = readRegion(rx, rz);
+        if (region == EMPTY) {
+            return new RegionBlobs(new long[CHUNKS * CHUNKS], new byte[CHUNKS * CHUNKS][], 0, 0);
+        }
+        long start = System.nanoTime();
+        long[] times;
+        byte[][] blobs;
+        boolean loaded;
+        synchronized (region) {
+            loaded = loadBlobs(region);
+            times = region.times.clone();
+            blobs = region.blobs.clone();
+        }
+        long read = loaded ? System.nanoTime() - start : 0;
+        if (loaded) {
+            trimBlobs(region);
+        }
+        long bytes = 0;
+        for (int i = 0; i < blobs.length; i++) {
+            if (times[i] == 0) {
+                blobs[i] = null;
+            } else if (blobs[i] != null) {
+                bytes += blobs[i].length;
+            }
+        }
+        return new RegionBlobs(times, blobs, read, bytes);
+    }
+
+    /** One chunk as it is now, compressed: {time, blob} (the loader thread, for a chunk recorded again). */
+    Object[] chunkBlob(int chunkX, int chunkZ) {
+        Region region = readRegion(chunkX >> 5, chunkZ >> 5);
+        if (region == EMPTY) {
+            return new Object[] { 0L, null };
+        }
+        int index = (chunkZ & 31) * CHUNKS + (chunkX & 31);
+        boolean loaded;
+        Object[] out;
+        synchronized (region) {
+            loaded = loadBlobs(region);
+            out = new Object[] { region.times[index], region.times[index] == 0 ? null : region.blobs[index] };
+        }
+        if (loaded) {
+            trimBlobs(region);
+        }
+        return out;
+    }
+
+    /** The chunk's blocks if they are unpacked in memory now, else null: never reads or unpacks. */
+    ChunkBlocks chunkIfUnpacked(int chunkX, int chunkZ) {
+        synchronized (decoded) {
+            return decoded.get(key(chunkX, chunkZ));
+        }
+    }
+
     // ---------------------------------------------------------------- reading (tile renderers)
 
     /** Highest block of the chunk, or -1 if there are no blocks for it. */
@@ -385,6 +492,11 @@ public final class BlockStore {
      *               {@link ChunkBlocks#changedBox})
      */
     void put(int chunkX, int chunkZ, ChunkBlocks blocks, long[] timing, int[] box) {
+        DevStress.step(
+            "stored",
+            chunkX,
+            chunkZ,
+            "(" + blocks.modelCells.length + " models, " + blocks.shapes() + " shapes)");
         long t0 = System.nanoTime();
         byte[] blob = blocks.encode();
         long t1 = System.nanoTime();

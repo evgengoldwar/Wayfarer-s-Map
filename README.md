@@ -55,7 +55,7 @@ An isometric view of the world in the style of **Dynmap HD**, ray-traced from th
 - Water as one body — shallows show the floor, depth fades to blue.
 - Blocks the game draws specially — **Chisel connected textures, chests, signs, modded machines, GregTech pipes and cables**, crops, beds, rails, redstone — are captured from the game's own renderer, so they look exactly like in game.
 - A day **and** a night version of every tile, with a smooth transition.
-- Hold `Q` / `E` to turn the camera smoothly all the way around and `W` / `S` to tilt it, so buildings can be looked at from any angle. `R` brings back the nearest of the four standard views. The free view draws the explored blocks live; mobs show only in the standard views. The **compass** in the upper left shows the four cardinal directions. The red needle points north.
+- Hold `Q` / `E` to turn the camera smoothly all the way around and `W` / `S` to tilt it, so buildings can be looked at from any angle. `R` brings back the nearest of the four standard views. The free view draws the explored blocks live; mobs show only in the standard views. `C` (or the button on the right) cuts the map open at a height and takes it apart one block layer at a time, down into caves and ores; with "Keep whole chunks" on, every block down to the bottom of the world is kept for it. The **compass** in the upper left shows the four cardinal directions. The red needle points north.
 - Pick a quality of **8, 16, 32 or 64 px per block**.
 - Tiles render in background threads, nearest first; far zoom levels are cached on disk.
 
@@ -145,6 +145,9 @@ All keys can be rebound in **Options → Controls → Wayfarer's Map**.
 | `Q` / `E` | *(3D map)* Turn the camera (hold) |
 | `W` / `S` | *(3D map)* Tilt the camera (hold) |
 | `R` | *(3D map)* Back to the standard view |
+| `N` / `T` | *(3D map)* North up / view from above |
+| `C` | *(3D map)* Cut the map open at a height |
+| `PageUp` / `PageDown`, `Shift` + wheel | *(3D map)* Move the cut one block |
 | `Right click` | *(world map)* Teleport, new waypoint, edit a waypoint |
 
 <details>

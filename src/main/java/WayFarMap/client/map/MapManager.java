@@ -44,6 +44,7 @@ import WayFarMap.WayFarMap;
 import WayFarMap.client.MapDrawer;
 import WayFarMap.client.gui.GuiWorldMap;
 import WayFarMap.client.map.export.MapExport;
+import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoLog;
 import WayFarMap.client.map.iso.IsoMap;
 import WayFarMap.client.waypoint.WaypointManager;
@@ -773,6 +774,10 @@ public class MapManager implements IResourceManagerReloadListener {
         }
         long isoStart = System.nanoTime();
         IsoMap.INSTANCE.tick(world);
+        if (Config.isometric && Config.record3d && !(mc.currentScreen instanceof GuiWorldMap) && mc.thePlayer != null) {
+            // The 3D map's blocks around the player drawn ahead: opened, the map shows them at once.
+            FreeView.INSTANCE.background(world.provider.dimensionId, mc.thePlayer.posX, mc.thePlayer.posZ);
+        }
         long isoNanos = System.nanoTime() - isoStart;
         Perf.add(Perf.Part.CAPTURE_3D, isoNanos);
         MapExport.tick();

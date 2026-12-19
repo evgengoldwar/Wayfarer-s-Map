@@ -852,7 +852,7 @@ public class GuiWorldMap extends ScaledScreen {
     // The free camera of the 3D map: Q/E turn it around, W/S tilt it, R back to the nearest of the four views.
 
     /** Elevation of the four views the tiles are drawn at, and the free camera's limits, in degrees. */
-    private static final double ISO_PITCH = 30, MIN_PITCH = 10, MAX_PITCH = 89;
+    private static final double ISO_PITCH = 30, MIN_PITCH = 15, MAX_PITCH = 90;
     /** Turning speeds at full hold, degrees a second. */
     private static final double YAW_SPEED = 90, PITCH_SPEED = 45;
     /** The camera's side (as the tiles' azimuth) and height in degrees: NaN until shown. Kept while the game runs. */
@@ -860,8 +860,12 @@ public class GuiWorldMap extends ScaledScreen {
     /** The view the free angles were taken from: when the setting changes elsewhere, the camera follows it. */
     private static int isoSyncedRotation = -1;
     private double yawSpeed, pitchSpeed;
-    /** R was pressed: the camera glides back to the nearest of the four views. */
-    private boolean isoReturning;
+    /** Where the camera glides to (R, north, from above): yaw and pitch, NaN when it doesn't. */
+    private double glideYaw = Double.NaN, glidePitch = Double.NaN;
+    /** The cut of the 3D map: blocks from this height up are left out ({@link FreeView#NO_CUT}: none). */
+    private static int isoCut = FreeView.NO_CUT;
+    /** The cut slider's knob is being dragged. */
+    private boolean draggingCut;
     /** The world point kept in the middle of the screen while the camera turns. */
     private double[] turnPivot;
 
@@ -891,12 +895,15 @@ public class GuiWorldMap extends ScaledScreen {
             && !isCtrlKeyDown();
     }
 
-    /** Turns the camera while Q/E/W/S are held, speeding up and slowing down smoothly, around the middle point. */
+    /**
+     * Turns the camera while Q/E/W/S are held, speeding up and slowing down smoothly, or glides it to a chosen view,
+     * around the world point in the middle of the screen.
+     */
     private void updateIsoTurn(double seconds) {
         if (!isoShown()) {
             yawSpeed = 0;
             pitchSpeed = 0;
-            isoReturning = false;
+            glideYaw = Double.NaN;
             turnPivot = null;
             return;
         }
@@ -908,7 +915,7 @@ public class GuiWorldMap extends ScaledScreen {
             ? (Keyboard.isKeyDown(Keyboard.KEY_W) ? 1 : 0) - (Keyboard.isKeyDown(Keyboard.KEY_S) ? 1 : 0)
             : 0;
         if (yawHeld != 0 || pitchHeld != 0) {
-            isoReturning = false;
+            glideYaw = Double.NaN;
         }
         double ease = 1 - Math.exp(-9 * seconds);
         yawSpeed += (yawHeld * YAW_SPEED - yawSpeed) * ease;
@@ -919,26 +926,29 @@ public class GuiWorldMap extends ScaledScreen {
         if (pitchHeld == 0 && Math.abs(pitchSpeed) < 1) {
             pitchSpeed = 0;
         }
-        if (yawSpeed == 0 && pitchSpeed == 0 && !isoReturning) {
+        boolean gliding = !Double.isNaN(glideYaw);
+        if (yawSpeed == 0 && pitchSpeed == 0 && !gliding) {
             turnPivot = null;
             return;
         }
         if (turnPivot == null || dragging) {
             turnPivot = middlePoint();
         }
-        if (isoReturning) {
-            int nearest = (int) Math.round((isoYaw - 45) / 90);
-            double targetYaw = standardYaw(nearest);
+        if (gliding) {
             double t = 1 - Math.exp(-8 * seconds);
-            isoYaw += (targetYaw - isoYaw) * t;
-            isoPitch += (ISO_PITCH - isoPitch) * t;
-            if (Math.abs(targetYaw - isoYaw) < 0.05 && Math.abs(ISO_PITCH - isoPitch) < 0.05) {
-                isoReturning = false;
-                int rotation = Math.floorMod(nearest, 4);
-                Config.rotateIso(rotation - Config.isoRotation);
-                isoYaw = standardYaw(Config.isoRotation);
-                isoPitch = ISO_PITCH;
-                isoSyncedRotation = Config.isoRotation;
+            isoYaw += (glideYaw - isoYaw) * t;
+            isoPitch += (glidePitch - isoPitch) * t;
+            if (Math.abs(glideYaw - isoYaw) < 0.05 && Math.abs(glidePitch - isoPitch) < 0.05) {
+                isoYaw = glideYaw;
+                isoPitch = glidePitch;
+                glideYaw = Double.NaN;
+                double quarters = (isoYaw - 45) / 90;
+                if (isoPitch == ISO_PITCH && quarters == Math.rint(quarters)) {
+                    // One of the four views: its tiles again.
+                    Config.rotateIso(Math.floorMod((int) quarters, 4) - Config.isoRotation);
+                    isoYaw = standardYaw(Config.isoRotation);
+                    isoSyncedRotation = Config.isoRotation;
+                }
             }
         } else {
             isoYaw += yawSpeed * seconds;
@@ -946,16 +956,137 @@ public class GuiWorldMap extends ScaledScreen {
         }
         // Kept near the setting's view, so the nearest one is found by rounding.
         double base = standardYaw(Config.isoRotation);
-        while (isoYaw - base > 180) {
-            isoYaw -= 360;
+        double shift = 0;
+        while (isoYaw + shift - base > 180) {
+            shift -= 360;
         }
-        while (isoYaw - base < -180) {
-            isoYaw += 360;
+        while (isoYaw + shift - base < -180) {
+            shift += 360;
+        }
+        isoYaw += shift;
+        if (!Double.isNaN(glideYaw)) {
+            glideYaw += shift;
         }
         if (!following()) {
             centerOn(turnPivot[0], turnPivot[1], turnPivot[2]);
         }
         zooming = false;
+    }
+
+    /** Glides the camera to a side ({@code yaw} as the tiles' azimuth, taken the short way round) and height. */
+    private void glideIso(double yaw, double pitch) {
+        syncIsoAngles();
+        double delta = yaw - isoYaw;
+        delta -= 360 * Math.rint(delta / 360);
+        glideYaw = isoYaw + delta;
+        glidePitch = pitch;
+    }
+
+    /** R: back to the nearest of the four views the tiles are drawn at. */
+    private void glideToStandard() {
+        glideIso(standardYaw((int) Math.round((isoYaw - 45) / 90)), ISO_PITCH);
+    }
+
+    /** North up, at the height the camera is. */
+    private void glideNorth() {
+        glideIso(0, isoPitch);
+    }
+
+    /** Straight from above, and back to the usual height from there. */
+    private void glideTopDown() {
+        glideIso(isoYaw, isoPitch > MAX_PITCH - 1 ? ISO_PITCH : MAX_PITCH);
+    }
+
+    /** Whether the 3D map is drawn live (turned freely or cut), not from its tiles. */
+    private boolean isoLive() {
+        return isoShown() && (isoFree() || isoCut != FreeView.NO_CUT);
+    }
+
+    /**
+     * Whether the 3D map is drawn from the recorded blocks: always. One renderer for the four views, any angle and the
+     * cut, so turning, going back to a view (R), zooming and cutting never change how it looks.
+     */
+    private boolean isoDrawnLive() {
+        return isoShown();
+    }
+
+    /** The scripted run over the 3D map, while one goes ({@link IsoBench}). */
+    private IsoBench bench;
+
+    private IsoBench.Camera benchCamera() {
+        syncIsoAngles();
+        followPaused = true;
+        return new IsoBench.Camera() {
+
+            @Override
+            public double yaw() {
+                return isoYaw;
+            }
+
+            @Override
+            public double standardYaw() {
+                return GuiWorldMap.standardYaw(Config.isoRotation);
+            }
+
+            @Override
+            public void set(double yaw, double pitch, double scale, double x, double z, int cut) {
+                isoYaw = yaw;
+                isoPitch = pitch;
+                GuiWorldMap.this.scale = scale;
+                zooming = false;
+                glideYaw = Double.NaN;
+                followPaused = true;
+                centerX = x;
+                centerZ = z;
+                isoCut = cut;
+            }
+
+            @Override
+            public double scale() {
+                return scale;
+            }
+
+            @Override
+            public double centerX() {
+                return centerX;
+            }
+
+            @Override
+            public double centerZ() {
+                return centerZ;
+            }
+
+            @Override
+            public double groundY() {
+                return middlePoint()[1];
+            }
+
+            @Override
+            public void pressR() {
+                glideToStandard();
+            }
+
+            @Override
+            public boolean gliding() {
+                return !Double.isNaN(glideYaw);
+            }
+        };
+    }
+
+    /** Turns the cut on (at the block in the middle of the screen, which is taken away) or off. */
+    private void toggleCut() {
+        if (isoCut != FreeView.NO_CUT) {
+            isoCut = FreeView.NO_CUT;
+            return;
+        }
+        double[] middle = middlePoint();
+        isoCut = Math.max(1, Math.min(256, (int) Math.floor(middle[1]) - 1));
+    }
+
+    private void moveCut(int blocks) {
+        if (isoCut != FreeView.NO_CUT) {
+            isoCut = Math.max(1, Math.min(256, isoCut + blocks));
+        }
     }
 
     /** World move {dx, dz} that shows as the screen move (ox, oy); in 3D on the plane at sea level. */
@@ -984,7 +1115,7 @@ public class GuiWorldMap extends ScaledScreen {
     private int[] blockAt(int mouseX, int mouseY) {
         if (isoShown()) {
             IsoProjection p = isoProjection();
-            int[] hit = p.free
+            int[] hit = isoDrawnLive()
                 ? FreeView.INSTANCE
                     .pick(viewDimension(), p, centerX, centerZ, scale, mouseX - width / 2.0, mouseY - height / 2.0)
                 : IsoMap.INSTANCE.pick(
@@ -1758,16 +1889,56 @@ public class GuiWorldMap extends ScaledScreen {
         updateLayerButtons();
 
         updateView(partialTicks);
+        if (bench != null) {
+            bench.beforeFrame();
+        }
         MapDrawer.clearHoveredItem();
         // The dimension shown: the player's, or another one picked from the title.
         int dimensionId = viewDimension();
         boolean otherDimension = MapManager.INSTANCE.isViewingOtherDimension();
         boolean iso = isoShown();
-        IsoProjection freeView = iso ? isoProjection() : null;
-        boolean free = freeView != null && freeView.free;
-        if (free) {
-            // The camera turned freely: the recorded blocks drawn live, at its angle.
-            FreeView.INSTANCE.draw(dimensionId, freeView, centerX, centerZ, scale, width, height);
+        boolean live = iso && isoDrawnLive();
+        // Drawn from the tiles (not live), turned off the four views or cut: the mobs' and teammates' models can't
+        // be hidden behind the map there and are left out.
+        boolean free = iso && (isoFree() || isoCut != FreeView.NO_CUT);
+        double px = mc.thePlayer.prevPosX + (mc.thePlayer.posX - mc.thePlayer.prevPosX) * partialTicks;
+        double py = mc.thePlayer.prevPosY + (mc.thePlayer.posY - mc.thePlayer.prevPosY) * partialTicks
+            - mc.thePlayer.yOffset;
+        double pz = mc.thePlayer.prevPosZ + (mc.thePlayer.posZ - mc.thePlayer.prevPosZ) * partialTicks;
+        double[] playerScreen = toScreen(px, py, pz);
+        double playerScreenX = playerScreen[0], playerScreenY = playerScreen[1];
+        boolean playerOnScreen = !otherDimension && playerScreenX >= 0
+            && playerScreenY >= 0
+            && playerScreenX <= width
+            && playerScreenY <= height;
+        // Whether the player was drawn as its 3D model (if not, as the arrow).
+        boolean model = false;
+        if (live) {
+            // The recorded blocks drawn live: at any angle, cut, and the same at the four views.
+            FreeView.INSTANCE.draw(dimensionId, isoProjection(), centerX, centerZ, scale, width, height, isoCut, true);
+            if (!otherDimension) {
+                // The mobs in sight and the player as their 3D models, in the map's depth: hidden by the blocks in
+                // front of them the same at any angle, zoom and cut.
+                model = IsoEntityDrawer.draw(
+                    mc,
+                    this::toScreen,
+                    scale,
+                    isoProjection(),
+                    width,
+                    height,
+                    partialTicks,
+                    true,
+                    playerOnScreen && Config.isoPlayerModel && Config.playerMarkerShown,
+                    FreeView.INSTANCE.hasDepth() ? FreeView.INSTANCE : null);
+            }
+            // What is drawn over the map (the panels, the markers) mustn't hide behind it.
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            if (bench != null) {
+                bench.afterMap();
+                if (bench.done()) {
+                    bench = null;
+                }
+            }
         } else if (iso) {
             // 3D: the terrain; the mobs and the player come below. The mod layers and the grid are flat only.
             IsoMap.INSTANCE.draw(
@@ -1799,24 +1970,16 @@ public class GuiWorldMap extends ScaledScreen {
                 partialTicks,
                 8f,
                 true,
-                iso && !free && !otherDimension && IsoEntityDrawer.drawsPlayers());
+                iso && (live || !free) && !otherDimension && IsoEntityDrawer.drawsPlayers());
             if (!waypointsHidden) {
                 drawWaypoints(mouseX, mouseY);
             }
         }
 
-        double px = mc.thePlayer.prevPosX + (mc.thePlayer.posX - mc.thePlayer.prevPosX) * partialTicks;
-        double py = mc.thePlayer.prevPosY + (mc.thePlayer.posY - mc.thePlayer.prevPosY) * partialTicks
-            - mc.thePlayer.yOffset;
-        double pz = mc.thePlayer.prevPosZ + (mc.thePlayer.posZ - mc.thePlayer.prevPosZ) * partialTicks;
-        double[] playerScreen = toScreen(px, py, pz);
-        double playerScreenX = playerScreen[0], playerScreenY = playerScreen[1];
-        boolean playerOnScreen = !otherDimension && playerScreenX >= 0
-            && playerScreenY >= 0
-            && playerScreenX <= width
-            && playerScreenY <= height;
-        // 3D: the mobs in sight and the player as their 3D models (mobs of the player's own dimension only).
-        boolean model = iso && !free
+        // 3D from the tiles: the mobs in sight and the player as their 3D models (mobs of the player's own dimension
+        // only).
+        model |= iso && !live
+            && !free
             && !otherDimension
             && IsoEntityDrawer.draw(
                 mc,
@@ -2074,6 +2237,9 @@ public class GuiWorldMap extends ScaledScreen {
             rightColor = Theme.ACCENT;
         } else if (waypointsHidden) {
             right = Lang.format("wayfarmap.gui.waypoints_hidden");
+        } else if (iso && isoCut != FreeView.NO_CUT) {
+            right = Lang.format("wayfarmap.gui.iso_cut_hint", isoCut);
+            rightColor = Theme.ACCENT;
         } else if (iso && isoFree()) {
             right = Lang.format(
                 FreeView.INSTANCE.building() ? "wayfarmap.gui.iso_free_building" : "wayfarmap.gui.iso_free_hint");
@@ -2125,6 +2291,7 @@ public class GuiWorldMap extends ScaledScreen {
             drawCaveSlider(mouseX, mouseY);
         }
         if (iso) {
+            drawCameraPanel(mouseX, mouseY);
             drawQualitySlider(mouseX, mouseY);
             if (!Config.record3d) {
                 // Nothing new comes onto the 3D map: chunks without copied blocks stay empty.
@@ -2335,6 +2502,96 @@ public class GuiWorldMap extends ScaledScreen {
             String text = Lang.format("wayfarmap.iso.quality") + ": "
                 + Lang.format("wayfarmap.iso.quality_value", 8 << hovered);
             drawHoveringText(Collections.singletonList(text), mouseX, mouseY, fontRendererObj);
+        }
+    }
+
+    // ---------------------------------------------------------------- 3D cut slider
+
+    /**
+     * Under the quality slider on the right, like the cave layer slider of the flat map: "A" (automatic) shows the
+     * map whole; off, the slider below it picks the height the map is cut at.
+     */
+    private int cutAutoTop() {
+        return recordTop() + QUALITY_ROW + 8;
+    }
+
+    private int cutTrackTop() {
+        return cutAutoTop() + 18;
+    }
+
+    private int cutTrackBottom() {
+        return Math.max(cutTrackTop() + 40, height - FOOTER_HEIGHT - 8);
+    }
+
+    /** The cut height at a height of the mouse on the track: 256 at the top, 1 at the bottom. */
+    private int cutAt(int mouseY) {
+        double t = (mouseY - cutTrackTop()) / (double) Math.max(1, cutTrackBottom() - cutTrackTop());
+        return Math.max(1, Math.min(256, (int) Math.round(256 - t * 255)));
+    }
+
+    private boolean onCutAuto(int mouseX, int mouseY) {
+        int x = sliderX(), top = cutAutoTop();
+        return Theme.inside(mouseX, mouseY, x - 4, top, x + SLIDER_WIDTH + 4, top + 14);
+    }
+
+    private boolean onCutTrack(int mouseX, int mouseY) {
+        int x = sliderX();
+        return isoCut != FreeView.NO_CUT
+            && Theme.inside(mouseX, mouseY, x - 4, cutTrackTop(), x + SLIDER_WIDTH + 4, cutTrackBottom());
+    }
+
+    private boolean clickCameraPanel(int mouseX, int mouseY) {
+        if (onCutAuto(mouseX, mouseY)) {
+            toggleCut();
+            return true;
+        }
+        if (onCutTrack(mouseX, mouseY)) {
+            draggingCut = true;
+            isoCut = cutAt(mouseY);
+            return true;
+        }
+        return false;
+    }
+
+    private void drawCameraPanel(int mouseX, int mouseY) {
+        if (draggingCut) {
+            if (Mouse.isButtonDown(0) && isoCut != FreeView.NO_CUT) {
+                isoCut = cutAt(mouseY);
+            } else {
+                draggingCut = false;
+            }
+        }
+        int x = sliderX();
+        boolean auto = isoCut == FreeView.NO_CUT;
+        int autoTop = cutAutoTop();
+        boolean autoHovered = menu == null && onCutAuto(mouseX, mouseY);
+        Theme.fill(x - 4, autoTop, x + SLIDER_WIDTH + 4, autoTop + 14, auto ? Theme.ACCENT_DIM : Theme.CONTROL);
+        Theme.outline(x - 4, autoTop, x + SLIDER_WIDTH + 4, autoTop + 14, autoHovered ? Theme.ACCENT : Theme.BORDER);
+        Theme.centered(fontRendererObj, "A", x + SLIDER_WIDTH / 2, autoTop + 3, Theme.TEXT);
+        if (!auto) {
+            int top = cutTrackTop(), bottom = cutTrackBottom();
+            Theme.fill(x - 1, top - 1, x + SLIDER_WIDTH + 1, bottom + 1, Theme.BORDER);
+            Theme.fill(x, top, x + SLIDER_WIDTH, bottom, Theme.PANEL);
+            // A mark every 16 blocks, as the cave slider's layers.
+            for (int y = 16; y < 256; y += 16) {
+                int mark = top + (int) Math.round((256 - y) / 255.0 * (bottom - top));
+                Theme.fill(x + 2, mark, x + SLIDER_WIDTH - 2, mark + 1, Theme.CONTROL_HOVER);
+            }
+            int knob = top + (int) Math.round((256 - isoCut) / 255.0 * (bottom - top));
+            Theme.fill(x, knob - 2, x + SLIDER_WIDTH, knob + 2, Theme.ACCENT);
+            boolean hovered = draggingCut || onCutTrack(mouseX, mouseY);
+            String label = "Y " + isoCut;
+            int labelWidth = fontRendererObj.getStringWidth(label);
+            int labelY = knob - 4;
+            Theme.label(x - labelWidth - 10, labelY - 2, x - 4, labelY + 10);
+            Theme.text(fontRendererObj, label, x - labelWidth - 7, labelY, hovered ? Theme.TEXT : Theme.TEXT_MUTED);
+        }
+        if (autoHovered) {
+            drawHoveringText(
+                Collections.singletonList(Lang.format(auto ? "wayfarmap.gui.iso_cut" : "wayfarmap.gui.iso_cut_auto")),
+                mouseX,
+                mouseY,
+                fontRendererObj);
         }
     }
 
@@ -3421,6 +3678,11 @@ public class GuiWorldMap extends ScaledScreen {
         if (wheel == 0) {
             return;
         }
+        if (isoShown() && isoCut != FreeView.NO_CUT && isShiftKeyDown()) {
+            // Shift and the wheel: the cut one block at a time.
+            moveCut(wheel > 0 ? 1 : -1);
+            return;
+        }
         zoomBy(
             wheel > 0 ? 1 : -1,
             Mouse.getEventX() * (double) width / mc.displayWidth,
@@ -3506,6 +3768,12 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (isoShown() && IsoCompass.contains(mouseX, mouseY, COMPASS_Y)) {
+            if (button == 0) {
+                glideNorth();
+            }
+            return;
+        }
+        if (button == 0 && isoShown() && clickCameraPanel(mouseX, mouseY)) {
             return;
         }
         if (button == 0 && isoShown() && qualityAt(mouseX, mouseY) >= 0) {
@@ -4352,7 +4620,82 @@ public class GuiWorldMap extends ScaledScreen {
         }
         if (isoShown() && keyCode == Keyboard.KEY_R) {
             // Back to the nearest of the four views the map is drawn at.
-            isoReturning = isoFree();
+            if (isoFree()) {
+                glideToStandard();
+            }
+            return;
+        }
+        if (IsoBench.ENABLED && isoShown() && keyCode == Keyboard.KEY_F9) {
+            bench = bench == null ? new IsoBench(benchCamera(), mc.mcDataDir) : null;
+            return;
+        }
+        if (isoShown() && keyCode == Keyboard.KEY_N) {
+            glideNorth();
+            return;
+        }
+        if (isoShown() && isoDrawnLive()
+            && Config.logView3d
+            && keyCode >= Keyboard.KEY_1
+            && keyCode <= Keyboard.KEY_5) {
+            // Layers of the drawing hidden and shown, to see which one draws something wrong.
+            int number = keyCode - Keyboard.KEY_1 + 1;
+            int layer = 1 << (number - 1);
+            boolean shown = FreeView.toggleLayer(layer);
+            String[] names = { "blocks and models", "see-through", "the game's renderers", "from afar",
+                "models with their own textures" };
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(
+                    new net.minecraft.util.ChatComponentText(
+                        "WayFarMap 3D layer " + number
+                            + " ("
+                            + names[number - 1]
+                            + "): "
+                            + (shown ? "shown" : "hidden")));
+            return;
+        }
+        if (isoShown() && isoDrawnLive() && Config.logView3d && keyCode == Keyboard.KEY_8) {
+            // The next frame checked against the recorded blocks: phantoms and holes, to the log.
+            FreeView.INSTANCE.askCheck();
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(
+                    new net.minecraft.util.ChatComponentText("WayFarMap 3D: the drawing checked, see the log"));
+            return;
+        }
+        if (isoShown() && isoDrawnLive()
+            && Config.logView3d
+            && (keyCode == Keyboard.KEY_6 || keyCode == Keyboard.KEY_7)) {
+            // The kind of block drawing a wrong thing up close, found by halves: half the suspected kinds left out,
+            // 6 if the wrong thing went away with them, 7 if not.
+            String say = FreeView.INSTANCE.searchKinds(keyCode == Keyboard.KEY_6);
+            mc.ingameGUI.getChatGUI()
+                .printChatMessage(new net.minecraft.util.ChatComponentText("WayFarMap 3D: " + say));
+            return;
+        }
+        if (isoShown() && isoDrawnLive() && keyCode == Keyboard.KEY_I && Config.logView3d) {
+            // The block under the mouse, as the map has it and as the game does: written to the 3D view log.
+            int mouseX = Mouse.getX() * width / mc.displayWidth;
+            int mouseY = height - Mouse.getY() * height / mc.displayHeight - 1;
+            int[] block = blockAt(mouseX, mouseY);
+            if (block != null && block[1] >= 0) {
+                FreeView.INSTANCE.inspect(viewDimension(), block[0], block[1], block[2]);
+                mc.ingameGUI.getChatGUI()
+                    .printChatMessage(
+                        new net.minecraft.util.ChatComponentText(
+                            "WayFarMap: " + block[0] + " " + block[1] + " " + block[2] + " -> view3d log (PICK)"));
+            }
+            return;
+        }
+        if (isoShown() && keyCode == Keyboard.KEY_T) {
+            glideTopDown();
+            return;
+        }
+        if (isoShown() && keyCode == Keyboard.KEY_C) {
+            toggleCut();
+            return;
+        }
+        if (isoShown() && (keyCode == Keyboard.KEY_PRIOR || keyCode == Keyboard.KEY_NEXT)) {
+            // The cut one block up or down.
+            moveCut(keyCode == Keyboard.KEY_PRIOR ? 1 : -1);
             return;
         }
         if (keyCode == Keyboard.KEY_SPACE && mc.thePlayer != null) {
@@ -4371,6 +4714,7 @@ public class GuiWorldMap extends ScaledScreen {
     @Override
     public void onGuiClosed() {
         super.onGuiClosed();
+        FreeView.showAllLayers();
         MapManager.INSTANCE.setSurfaceView(false);
         Keyboard.enableRepeatEvents(false);
         // The map's search stays on: the minimap highlights the same biomes, veins, fluids, power failures and nodes.
@@ -4461,6 +4805,10 @@ public class GuiWorldMap extends ScaledScreen {
     public void updateScreen() {
         if (searchField != null) {
             searchField.updateCursorCounter();
+        }
+        if (isoShown()) {
+            // The live 3D view goes on filling in (or is drawn ahead), also while the frame rate is low.
+            FreeView.INSTANCE.tick();
         }
         // Twice a second: free the regions scrolled away from, so a long look around doesn't fill the memory.
         if (++ticks % 10 == 0 && mc.thePlayer != null) {

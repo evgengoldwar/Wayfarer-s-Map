@@ -30,6 +30,7 @@ import WayFarMap.Perf;
 import WayFarMap.WayFarMap;
 import WayFarMap.client.map.ChunkScanner;
 import WayFarMap.client.map.MapManager;
+import WayFarMap.share.DevStress;
 
 /**
  * The 3D (isometric) world map, drawn like Dynmap's HD maps from the blocks themselves: while playing, the blocks
@@ -127,6 +128,12 @@ public final class IsoMap implements BlockStore.Listener {
      * with icons where machines, glass and connected textures belong.
      */
     private final Map<Long, Integer> unfinished = new HashMap<>();
+    /** Chunks stored before all their models or pictures were made: when (ms). */
+    private final Map<Long, Long> earlyStored = new HashMap<>();
+    /** The last copy of a chunk whose models are still being made: more are made from it between copies. */
+    private final Map<Long, ChunkBlocks> modelsCopy = new HashMap<>();
+    /** How often a chunk whose models are still being made is stored meanwhile. */
+    private static final long EARLY_STORE_MS = 15_000;
     /**
      * Per chunk, {@link ChunkBlocks#signature} of the copy last stored with all its pictures: a chunk copied again
      * whose blocks are the same is left as it is, without taking its pictures again. Chunks there change pictures
@@ -299,6 +306,8 @@ public final class IsoMap implements BlockStore.Listener {
         partial.clear();
         copiedWhileLoaded.clear();
         unfinished.clear();
+        earlyStored.clear();
+        modelsCopy.clear();
         signatures.clear();
         quietSignatures.clear();
         storedAt.clear();
@@ -480,6 +489,8 @@ public final class IsoMap implements BlockStore.Listener {
             partial.clear();
             copiedWhileLoaded.clear();
             unfinished.clear();
+            earlyStored.clear();
+            modelsCopy.clear();
             refreshing.clear();
             inProgress = null;
             return false;
@@ -621,10 +632,21 @@ public final class IsoMap implements BlockStore.Listener {
         if (!ChunkScanner.isChunkReady(world, cx, cz)) {
             inProgress = null;
             unfinished.remove(key);
+            earlyStored.remove(key);
+            modelsCopy.remove(key);
             IsoLog.dropped(cx, cz, "no longer loaded while its pictures were taken");
             return;
         }
         inProgressTries++;
+        ChunkBlocks copy = modelsCopy.get(key);
+        Long stored = earlyStored.get(key);
+        if (copy != null && stored != null
+            && BlockModels.pending(cx, cz)
+            && System.currentTimeMillis() - stored < EARLY_STORE_MS) {
+            // More of its models made; the chunk is copied again (and stored) every few seconds and when all are.
+            BlockModels.advance(world, world.getChunkFromChunkCoords(cx, cz), copy);
+            return;
+        }
         if (capture(world, world.getChunkFromChunkCoords(cx, cz), false, false, deadline)) {
             inProgress = null;
             logInProgressDone(key);
@@ -822,6 +844,8 @@ public final class IsoMap implements BlockStore.Listener {
             partial.clear();
             copiedWhileLoaded.clear();
             unfinished.clear();
+            earlyStored.clear();
+            modelsCopy.clear();
             signatures.clear();
             quietSignatures.clear();
             storedAt.clear();
@@ -1012,6 +1036,8 @@ public final class IsoMap implements BlockStore.Listener {
             refreshing.remove(key);
         }
         unfinished.remove(key);
+        earlyStored.remove(key);
+        modelsCopy.remove(key);
         freshQueue.remove(key);
         captureQueue.remove(key);
         awaiting.remove(key);
@@ -1059,9 +1085,15 @@ public final class IsoMap implements BlockStore.Listener {
         long t0 = System.nanoTime(), t1 = t0;
         long signature = 0;
         boolean refresh = refreshing.contains(key);
+        boolean modelsToMake = false;
         try {
-            blocks = resumed != null ? resumed : BlockCapture.capture(world, chunk, whole);
+            blocks = resumed != null ? resumed : BlockCapture.capture(world, chunk, whole || Config.isoWholeChunks);
             t1 = System.nanoTime();
+            DevStress.step(
+                "copied",
+                cx,
+                cz,
+                "(copy " + (t1 - t0) / 1_000_000 + " ms" + (resumed != null ? ", resumed" : "") + ")");
             if (resumed != null) {
                 // Looked at when it was copied: only its pictures are to finish.
                 signature = resumed.signature();
@@ -1129,7 +1161,11 @@ public final class IsoMap implements BlockStore.Listener {
                             + ": pictures taken");
                 }
             }
-            if (blocks != null && palette != null) {
+            modelsToMake = resumed == null && blocks != null && BlockModels.pending(cx, cz);
+            if (modelsToMake) {
+                // Its models are made a few at a time: pictures once they are all there (the copy changes until).
+                blocks.picturesMissing = true;
+            } else if (blocks != null && palette != null && Config.isoPictures) {
                 // Read back later but for a chunk let go now (one of /wf chunkload is kept until stored).
                 // Only the chunks the map has hide blocks: one loaded but never put on it is empty for the tiles.
                 BlockStore store = dimension.store;
@@ -1153,6 +1189,16 @@ public final class IsoMap implements BlockStore.Listener {
         if (blocks == null) {
             unfinished.remove(key);
             IsoLog.captureFailed(cx, cz, "no blocks (empty chunk)");
+            if (dimension.store.time(cx, cz) != 0) {
+                // Everything in it was taken away: the copy of what was there goes too.
+                signatures.remove(key);
+                quietSignatures.remove(key);
+                writer.submit(() -> {
+                    if (dimension.store.remove(cx, cz)) {
+                        IsoLog.log("EMPTIED " + cx + "," + cz + " nothing left in it: taken off the map");
+                    }
+                });
+            }
             return true;
         }
         if (!complete && FaceRenderer.lastInFlight && forLoad) {
@@ -1173,6 +1219,60 @@ public final class IsoMap implements BlockStore.Listener {
         BlockLooks.warm(blocks.lookKeys());
         String reason = unloading ? unloadReason : null;
         boolean unfinishedGaveUp = false;
+        if (modelsToMake && !unloading) {
+            // Stored now (the map shows it at once, blocks without their model yet as cubes), and every few seconds
+            // as more models are made; copied again next tick until they all are.
+            unfinished.put(key, 0);
+            signatures.remove(key);
+            modelsCopy.put(key, blocks);
+            long now = System.currentTimeMillis();
+            Long last = earlyStored.get(key);
+            if (last == null || now - last >= EARLY_STORE_MS) {
+                earlyStored.put(key, now);
+                if (ViewLog.on()) {
+                    ViewLog.log(
+                        "MODELS",
+                        cx + " "
+                            + cz
+                            + " pending: made "
+                            + BlockModels.lastMade
+                            + ", shared "
+                            + BlockModels.lastShared
+                            + ", left "
+                            + BlockModels.lastLeft
+                            + " ("
+                            + BlockModels.lastTimes
+                            + ")");
+                }
+                IsoLog.log(
+                    "MODELS_PENDING " + cx
+                        + ","
+                        + cz
+                        + " stored before all its models are made ("
+                        + BlockModels.lastMade
+                        + " made, "
+                        + BlockModels.lastShared
+                        + " shared at this copy, "
+                        + BlockModels.lastLeft
+                        + " left; "
+                        + BlockModels.lastTimes
+                        + ")");
+                submitStore(dimension, blocks, cx, cz, key, null, false, false, true);
+            }
+            return false;
+        }
+        if (!complete && !unloading && !earlyStored.containsKey(key)) {
+            // Stored now, pictures or not: the map draws the blocks by their models. The copy with all the pictures
+            // (they are for pictures of the map) is stored again once they are taken.
+            earlyStored.put(key, System.currentTimeMillis());
+            submitStore(dimension, blocks, cx, cz, key, palette, false, false);
+        }
+        modelsCopy.remove(key);
+        if (complete || unloading) {
+            if (earlyStored.remove(key) != null) {
+                DevStress.step("all models made, stored", cx, cz);
+            }
+        }
         if (!complete && !unloading) {
             // Only copies that took no picture at all count toward giving up.
             int copies = FaceRenderer.lastDrawn > 0 ? 0 : unfinished.getOrDefault(key, 0) + 1;
@@ -1203,6 +1303,8 @@ public final class IsoMap implements BlockStore.Listener {
                 if (unfinished.size() > 10_000) {
                     IsoLog.log("UNFINISHED_CLEARED over 10000 chunks with missing pictures");
                     unfinished.clear();
+                    earlyStored.clear();
+                    modelsCopy.clear();
                 }
                 return false;
             }
@@ -1250,6 +1352,22 @@ public final class IsoMap implements BlockStore.Listener {
         }
         boolean force = refreshing.remove(key);
         boolean mayBeNoise = !unloading && !whole;
+        submitStore(dimension, blocks, cx, cz, key, pictures, force, mayBeNoise);
+        return complete;
+    }
+
+    /** Has the writer store a chunk's copy (unless only noise or retaken pictures changed). */
+    private void submitStore(Dimension dimension, ChunkBlocks blocks, int cx, int cz, long key, FacePalette pictures,
+        boolean force, boolean mayBeNoise) {
+        submitStore(dimension, blocks, cx, cz, key, pictures, force, mayBeNoise, false);
+    }
+
+    /**
+     * @param partial a copy whose models are still being made: not stored over a copy of the same blocks with more
+     *                models (one stored in an earlier game), whose models are given to the ones being made instead
+     */
+    private void submitStore(Dimension dimension, ChunkBlocks blocks, int cx, int cz, long key, FacePalette pictures,
+        boolean force, boolean mayBeNoise, boolean partial) {
         int dimensionId = dimension.id;
         IsoLog.Trace trace = IsoLog.submitted(cx, cz);
         writer.submit(() -> {
@@ -1258,11 +1376,30 @@ public final class IsoMap implements BlockStore.Listener {
             long[] timing = new long[7];
             try {
                 ChunkBlocks before = dimension.store.chunk(cx, cz);
+                if (partial && before != null
+                    && before.modelCells.length >= blocks.modelCells.length
+                    && !blocks.blocksDiffer(before)) {
+                    // Its models were made before (in an earlier game): kept, and made from that copy.
+                    BlockModels.seed(cx, cz, before);
+                    IsoLog.log(
+                        "STORE_KEPT " + cx
+                            + ","
+                            + cz
+                            + " the stored copy has the same blocks and "
+                            + before.modelCells.length
+                            + " models (this one "
+                            + blocks.modelCells.length
+                            + "): kept, its models taken");
+                    return;
+                }
                 if (pictures != null) {
                     long start = System.nanoTime();
                     // Pictures this copy lacks, or took without the chunk next door, are kept from the one before.
                     blocks.keepPicturesFrom(before, pictures.generation);
                     keepNanos = System.nanoTime() - start;
+                }
+                if (IsoLog.on() && before != null && !blocks.blocksDiffer(before) && !blocks.sameModels(before)) {
+                    IsoLog.log("MODELS_DIFFER " + cx + "," + cz + " " + blocks.modelDiff(before));
                 }
                 if (!force && blocks.onlyRetakenPictures(before)) {
                     // Only pictures of animated blocks differ: the stored copy stays, the tiles aren't redrawn.
@@ -1299,7 +1436,6 @@ public final class IsoMap implements BlockStore.Listener {
                 IsoLog.stored(trace, cx, cz, keepNanos, timing);
             }
         });
-        return complete;
     }
 
     /**
