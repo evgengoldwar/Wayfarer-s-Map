@@ -52,9 +52,10 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * fluid (shut in by barriers, so gases don't spread nor liquids flow), the blocks whose tile entity draws far past them
  * apart south of the grid; a natural patch of terrain ({@link #buildNature}). It photographs the same regions in game
  * and on the 3D map, checks each map picture against the blocks recorded (phantoms and holes, in {@code checks.tsv},
- * the worst in its log), and quits. Everything it makes goes into one folder, {@code wayfarmap-test} in the game
+ * the worst in its log), and quits. Everything it makes goes into one folder, {@code wayfarmap/Test} in the game
  * directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what stands where, its log, the camera
- * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip}. Far from the grid stands a lighting
+ * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip} there, with the settings
+ * ({@value #SETTINGS}). Far from the grid stands a lighting
  * scene of one light material: a few plain forms and buildings of ArchitectureCraft's shapes ({@link #buildScene}),
  * photographed on its own by day, by night and cut open; {@code lightOnly=true} in the custom run ({@link #CUSTOM})
  * builds and photographs only that and the natural patch, no grid. What mods' generation put there is cleared. Nothing
@@ -64,20 +65,27 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  */
 public final class AllBlocksTest {
 
-    /** The settings file in the game directory: made with the test off and every setting shown, if it isn't there. */
+    /**
+     * The settings file in the results folder, wayfarmap/Test: made with the test off and every setting shown, if it
+     * isn't there.
+     */
     static final String SETTINGS = "wayfarmap-test.properties";
 
     /** The one folder that holds every result of a run. */
     static File out() {
-        File dir = new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap-test");
+        File dir = new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap/Test");
         dir.mkdirs();
         return dir;
     }
 
+    /** The results packed in one file, in the results folder. */
+    static final String ZIP = "wayfarmap-test.zip";
+
     private long startedAt;
 
     /**
-     * The run's settings, in {@value #SETTINGS} in the game directory, read as the game starts (so no launcher setting
+     * The run's settings, in {@value #SETTINGS} in the results folder ({@link #out()}), read as the game starts (so no
+     * launcher setting
      * changes; the launcher keeps those while it is open). Made, if it isn't there, with {@code test=false} and every
      * setting below written out as a comment, to copy under them:
      * <ul>
@@ -111,7 +119,12 @@ public final class AllBlocksTest {
 
     private static java.util.Properties loadCustom() {
         java.util.Properties p = new java.util.Properties();
-        File f = new File(Minecraft.getMinecraft().mcDataDir, SETTINGS);
+        File f = new File(out(), SETTINGS);
+        // Where it was before: moved into the folder.
+        File old = new File(Minecraft.getMinecraft().mcDataDir, SETTINGS);
+        if (!f.isFile() && old.isFile() && !old.renameTo(f)) {
+            System.out.println("[wayfarmap allblocks] could not move " + old + " to " + f);
+        }
         if (!f.isFile()) {
             try (PrintWriter w = new PrintWriter(
                 new java.io.OutputStreamWriter(new java.io.FileOutputStream(f), "UTF-8"))) {
@@ -145,8 +158,9 @@ public final class AllBlocksTest {
             "# Wayfarer's Map: тест всех блоков на 3D-карте.",
             "# test=true запускает его при старте игры: он создаёт мир \"wfall\" (каждый прогон удаляет и создаёт заново),",
             "# строит, снимает в игре и на карте, сверяет снимки и сам закрывает игру.",
-            "# Результаты: папка wayfarmap-test и архив wayfarmap-test.zip рядом с этим файлом.",
-            "# Оборванный прогон продолжается с места остановки; результаты законченного удаляет следующий прогон.",
+            "# Всё, что делает тест (снимки, логи, таблицы, архив wayfarmap-test.zip), пишется в эту же папку.",
+            "# Оборванный прогон продолжается с места остановки; результаты законченного удаляет следующий прогон",
+            "# (этот файл остаётся).",
             "# Чтобы играть как обычно, поставь test=false. Файл читается при старте: после правки перезапусти игру.",
             "#",
             "# Строки с # - комментарии. Скопируй пример ниже комментариев и убери у него #.",
@@ -429,10 +443,16 @@ public final class AllBlocksTest {
                     }
                     if (menuTicks > 100) {
                         // A finished run's results make way for a new run; a stopped one's stay, to go on from.
-                        File outDir = new File(mc.mcDataDir, "wayfarmap-test");
+                        File outDir = out();
                         if (new File(outDir, "DONE").isFile()) {
-                            org.apache.commons.io.FileUtils.deleteQuietly(outDir);
-                            org.apache.commons.io.FileUtils.deleteQuietly(new File(mc.mcDataDir, "wayfarmap-test.zip"));
+                            // All but the settings.
+                            File[] old = outDir.listFiles();
+                            for (File f : old == null ? new File[0] : old) {
+                                if (!f.getName()
+                                    .equals(SETTINGS)) {
+                                    org.apache.commons.io.FileUtils.deleteQuietly(f);
+                                }
+                            }
                         }
                         startedAt = System.currentTimeMillis();
                         log = new PrintWriter(new FileWriter(new File(out(), "allblocks.log"), true));
@@ -926,8 +946,8 @@ public final class AllBlocksTest {
                 }
             }
             org.apache.commons.io.FileUtils.write(new File(dir, "DONE"), "finished " + new java.util.Date() + "\n");
-            zip(dir, new File(mc.mcDataDir, "wayfarmap-test.zip"));
-            System.out.println("[wayfarmap allblocks] results in " + dir + " and wayfarmap-test.zip");
+            zip(dir, new File(dir, ZIP));
+            System.out.println("[wayfarmap allblocks] results in " + dir);
         } catch (Throwable t) {
             System.out.println("[wayfarmap allblocks] collecting results failed: " + t);
         }
@@ -936,6 +956,9 @@ public final class AllBlocksTest {
     private static void zip(File dir, File to) throws java.io.IOException {
         try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(to))) {
             for (File f : org.apache.commons.io.FileUtils.listFiles(dir, null, true)) {
+                if (f.equals(to)) {
+                    continue;
+                }
                 String name = dir.getName() + "/"
                     + dir.toURI()
                         .relativize(f.toURI())
