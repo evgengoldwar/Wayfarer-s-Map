@@ -1236,8 +1236,13 @@ wayfarmap.test.progress=%s - %d%% done, %s so far
 wayfarmap.test.left=about %s left
 wayfarmap.test.starts=Wayfarer's Map test starts in %d s
 wayfarmap.test.resume=The last run stopped before the end: it goes on from there
-wayfarmap.test.off=To turn it off: test=false in %s
 wayfarmap.test.finished=Wayfarer's Map test finished at %s (took %s)
 wayfarmap.test.checked=%d map pictures checked: %d phantoms, %d holes
 wayfarmap.test.results=Results: %s
-wayfarmap.test.again=test=true is still set in %s: the test runs again at the next start
+wayfarmap.test.title=Wayfarer's Map - 3D map test
+wayfarmap.test.again.button=Run the test again
+wayfarmap.test.folder=Open the results folder
+wayfarmap.test.off.button=Turn test mode off
+wayfarmap.test.quit=Close the game
+wayfarmap.test.cancel=Don't run: turn test mode off
+wayfarmap.test.settings=Settings: %s

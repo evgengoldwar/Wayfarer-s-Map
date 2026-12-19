@@ -1236,8 +1236,13 @@ wayfarmap.test.progress=%s - 已完成 %d%%，已用 %s
 wayfarmap.test.left=约剩 %s
 wayfarmap.test.starts=Wayfarer's Map 测试将在 %d 秒后开始
 wayfarmap.test.resume=上次运行未完成：将从中断处继续
-wayfarmap.test.off=关闭：在 %s 中设置 test=false
 wayfarmap.test.finished=Wayfarer's Map 测试已于 %s 完成（用时 %s）
 wayfarmap.test.checked=已检查 %d 张地图截图：%d 个幻影，%d 个空洞
 wayfarmap.test.results=结果：%s
-wayfarmap.test.again=%s 中仍为 test=true：下次启动时会再次运行测试
+wayfarmap.test.title=Wayfarer's Map - 3D 地图测试
+wayfarmap.test.again.button=再次运行测试
+wayfarmap.test.folder=打开结果文件夹
+wayfarmap.test.off.button=关闭测试模式
+wayfarmap.test.quit=关闭游戏
+wayfarmap.test.cancel=不运行：关闭测试模式
+wayfarmap.test.settings=设置：%s

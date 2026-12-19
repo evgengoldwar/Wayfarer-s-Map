@@ -99,28 +99,36 @@ public final class AllBlocksTest {
      * </ul>
      * Example: {@code only=minecraft:stained_glass|chisel:.*glass} and {@code scene=true}.
      */
-    static final java.util.Properties CUSTOM = loadCustom();
-    public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest") || Boolean.parseBoolean(
-        CUSTOM.getProperty("test", "false")
-            .trim());
-    public static final boolean LIGHT_ONLY = Boolean.parseBoolean(
-        CUSTOM.getProperty("lightOnly", "false")
-            .trim());
-    static final java.util.regex.Pattern ONLY = CUSTOM.getProperty("only", "")
-        .trim()
-        .isEmpty() ? null
-            : java.util.regex.Pattern.compile(
-                CUSTOM.getProperty("only")
-                    .trim(),
-                java.util.regex.Pattern.CASE_INSENSITIVE);
-    static final boolean SCENE = LIGHT_ONLY
-        || Boolean.parseBoolean(CUSTOM.getProperty("scene", String.valueOf(ONLY == null)));
-    /** Whether the game closes when the test is done; else it goes back to the main menu, which shows the result. */
-    static final boolean QUIT = Boolean.parseBoolean(
-        CUSTOM.getProperty("quit", "false")
-            .trim());
-    static final boolean NATURE_ON = LIGHT_ONLY
-        || Boolean.parseBoolean(CUSTOM.getProperty("nature", String.valueOf(ONLY == null)));
+    static java.util.Properties CUSTOM;
+    public static final boolean ENABLED;
+    public static boolean LIGHT_ONLY;
+    static java.util.regex.Pattern ONLY;
+    static boolean SCENE, NATURE_ON;
+    /** Whether the game closes when the test is done; else it shows the result ({@link Screen}). */
+    static boolean QUIT;
+
+    static {
+        readSettings();
+        ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest") || Boolean.parseBoolean(
+            CUSTOM.getProperty("test", "false")
+                .trim());
+    }
+
+    /** Reads the settings file: as the game starts, and again for each new run. */
+    static void readSettings() {
+        CUSTOM = loadCustom();
+        LIGHT_ONLY = Boolean.parseBoolean(
+            CUSTOM.getProperty("lightOnly", "false")
+                .trim());
+        String only = CUSTOM.getProperty("only", "")
+            .trim();
+        ONLY = only.isEmpty() ? null : java.util.regex.Pattern.compile(only, java.util.regex.Pattern.CASE_INSENSITIVE);
+        SCENE = LIGHT_ONLY || Boolean.parseBoolean(CUSTOM.getProperty("scene", String.valueOf(ONLY == null)));
+        NATURE_ON = LIGHT_ONLY || Boolean.parseBoolean(CUSTOM.getProperty("nature", String.valueOf(ONLY == null)));
+        QUIT = Boolean.parseBoolean(
+            CUSTOM.getProperty("quit", "false")
+                .trim());
+    }
 
     private static java.util.Properties loadCustom() {
         java.util.Properties p = new java.util.Properties();
@@ -193,24 +201,28 @@ public final class AllBlocksTest {
             "#      3. photographs the same places in game and on the 3D map;",
             "#      4. checks every map picture against the blocks (phantoms: drawn but not there; holes: there",
             "#         but not drawn), runs the camera bench;",
-            "#      5. goes back to the main menu, which shows the result (or closes the game with quit=true).",
+            "#      5. shows the result on its screen (or closes the game with quit=true).",
             "#",
-            "#  HOW FAR IT HAS GOT",
-            "#    - The main menu says when the test starts (5 s after it opens) and, at the end, when it finished,",
-            "#      how long it took, how many pictures had phantoms and holes, and where the results are.",
+            "#  TEST MODE",
+            "#    - In test mode there is no main menu: the test's own screen is shown instead, with nothing else on it.",
+            "#      It starts the test 5 s after the game has loaded; its button \"Don't run\" turns test mode off.",
+            "#    - In the test world the pause menu, chat and inventory don't open, so nothing gets in the way.",
             "#    - While it runs, the window's title shows what it does, how much is done and about how long is left.",
             "#      While it builds, the same line is at the top left of the screen (it is in no picture).",
+            "#    - When it is done, the screen shows when it finished, how long it took, the phantoms and holes found,",
+            "#      and four buttons: run the test again (this file is read again), open the results folder,",
+            "#      turn test mode off (writes test=false here and shows the usual main menu), close the game.",
             "#",
             "#  QUICK START",
             "#    1. Below \"YOUR SETTINGS\" at the end of this file write:   test=true",
-            "#    2. Start the game and touch nothing. When the test is done, the main menu shows the result.",
+            "#    2. Start the game and touch nothing. When the test is done, its screen shows the result.",
             "#    3. Look at the results (see RESULTS). To play as usual again, remove the line or write test=false.",
             "#",
             "#  RULES OF THIS FILE",
             "#    - Lines starting with # are comments: they do nothing.",
             "#    - One setting per line: key=value. If a key is written twice, the LAST one counts,",
             "#      so test=true at the end wins over test=false at the top.",
-            "#    - Read when the game starts: restart the game after a change.",
+            "#    - Read when the game starts and by \"Run the test again\": no need to restart the game after a change.",
             "#    - In a regular expression write a backslash twice: \\\\. means a dot (this file reads \\\\ as \\).",
             "#",
             "#  RESULTS (all in this folder, next to this file)",
@@ -240,7 +252,7 @@ public final class AllBlocksTest {
             "#    scene=true|false    the lighting scene (default: on in a full run, off with only)",
             "#    nature=true|false   the natural patch: hill, cave, waterfall, lake (default: as scene)",
             "#    lightOnly=true      no grid of blocks at all: only the lighting scene and the natural patch",
-            "#    quit=true           close the game when the test is done (default false: back to the main menu)",
+            "#    quit=true           close the game when the test is done (default false: the result is shown)",
             "#",
             "#  Regular expression in short:",
             "#    a|b   a or b          ^   start of the name     $   end of the name     .*   anything",
@@ -329,16 +341,76 @@ public final class AllBlocksTest {
     /** The lighting scene: far enough east that it is in no picture of the grid. */
     static final int LX = 2900, LZ = 2130;
 
-    private static final AllBlocksTest INSTANCE = new AllBlocksTest();
+    /** The run going on, or the last one; a new one for each run. */
+    private static AllBlocksTest current;
+    /** Set once test mode is turned off from its screen: the game is as usual from then on. */
+    private static boolean off;
 
     public static void register() {
         if (ENABLED) {
+            start(new AllBlocksTest());
+        }
+    }
+
+    private static void start(AllBlocksTest run) {
+        if (current != null) {
             FMLCommonHandler.instance()
                 .bus()
-                .register(INSTANCE);
-            MinecraftForge.TERRAIN_GEN_BUS.register(INSTANCE);
-            MinecraftForge.EVENT_BUS.register(INSTANCE);
+                .unregister(current);
+            MinecraftForge.TERRAIN_GEN_BUS.unregister(current);
+            MinecraftForge.EVENT_BUS.unregister(current);
         }
+        current = run;
+        FMLCommonHandler.instance()
+            .bus()
+            .register(run);
+        MinecraftForge.TERRAIN_GEN_BUS.register(run);
+        MinecraftForge.EVENT_BUS.register(run);
+    }
+
+    /** A new run from the start, the settings file read again. */
+    static void runAgain() {
+        readSettings();
+        start(new AllBlocksTest());
+        Minecraft.getMinecraft()
+            .displayGuiScreen(new Screen());
+    }
+
+    /**
+     * Test mode off: test=false written in the settings file, this run's handlers gone, the usual main menu. False if
+     * it is on from the launcher ({@code -Dwayfarmap.3dMapTest=true}), which this can't change.
+     */
+    static boolean turnOff() {
+        File f = new File(out(), SETTINGS);
+        boolean written = false;
+        try {
+            List<String> lines = org.apache.commons.io.FileUtils.readLines(f, "UTF-8");
+            for (int i = 0; i < lines.size(); i++) {
+                String t = lines.get(i)
+                    .trim();
+                if (!t.startsWith("#") && t.replace(" ", "")
+                    .startsWith("test=")) {
+                    lines.set(i, "test=false");
+                    written = true;
+                }
+            }
+            if (written) {
+                org.apache.commons.io.FileUtils.writeLines(f, "UTF-8", lines, "\n");
+            }
+        } catch (java.io.IOException e) {
+            System.out.println("[wayfarmap allblocks] could not write " + f + ": " + e);
+        }
+        off = true;
+        if (current != null) {
+            FMLCommonHandler.instance()
+                .bus()
+                .unregister(current);
+            MinecraftForge.TERRAIN_GEN_BUS.unregister(current);
+            MinecraftForge.EVENT_BUS.unregister(current);
+        }
+        Minecraft.getMinecraft()
+            .displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu());
+        return written || !Boolean.getBoolean("wayfarmap.3dMapTest");
     }
 
     private enum State {
@@ -533,66 +605,225 @@ public final class AllBlocksTest {
         } catch (Throwable ignored) {}
     }
 
-    /**
-     * On the screen too, while the world is made and built and the chunks come in: nothing is photographed then (the
-     * pictures in game hide this with the rest of the interface).
-     */
-    @SubscribeEvent
-    public void overlay(net.minecraftforge.client.event.RenderGameOverlayEvent.Post event) {
-        if (event.type != net.minecraftforge.client.event.RenderGameOverlayEvent.ElementType.ALL
-            || (state != State.WAIT_WORLD && state != State.WAIT_BUILT && state != State.SETTLE)) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        String line = progress();
-        int w = mc.fontRenderer.getStringWidth(line);
-        net.minecraft.client.gui.Gui.drawRect(2, 2, w + 8, 16, 0xA0000000);
-        mc.fontRenderer.drawStringWithShadow(line, 5, 5, 0xFFFFAA);
+    /** Whether the run is in the test world now (made, built, photographed), where nothing may get in its way. */
+    private boolean inWorld(Minecraft mc) {
+        return mc.theWorld != null && state != State.MENU && state != State.FINISHED;
     }
 
-    /** The main menu says that the test is about to start, or how the finished one went and where its results are. */
+    /** The game's own mouse handling while the run goes: the mouse turns nothing. */
+    private net.minecraft.util.MouseHelper wasMouse;
+
+    /**
+     * Nothing a player does gets in the run's way in the test world: the interface stays hidden (as F1 does: it is
+     * in no picture), the view stays first person, the mouse neither turns the view nor clicks, the keys don't move
+     * the player.
+     */
+    private void lockPlayer(Minecraft mc) {
+        if (!inWorld(mc)) {
+            return;
+        }
+        mc.gameSettings.hideGUI = true;
+        mc.gameSettings.thirdPersonView = 0;
+        if (wasMouse == null) {
+            wasMouse = mc.mouseHelper;
+            mc.mouseHelper = new net.minecraft.util.MouseHelper() {
+
+                @Override
+                public void mouseXYChange() {
+                    // Read and dropped: the view doesn't turn.
+                    org.lwjgl.input.Mouse.getDX();
+                    org.lwjgl.input.Mouse.getDY();
+                    deltaX = 0;
+                    deltaY = 0;
+                }
+            };
+        }
+        if (mc.thePlayer != null && mc.thePlayer.movementInput.getClass() != net.minecraft.util.MovementInput.class) {
+            mc.thePlayer.movementInput = new net.minecraft.util.MovementInput();
+        }
+    }
+
+    private void unlockPlayer(Minecraft mc) {
+        if (wasMouse != null) {
+            mc.mouseHelper = wasMouse;
+            wasMouse = null;
+        }
+        mc.gameSettings.hideGUI = false;
+    }
+
+    /** Clicks in the test world do nothing (no block broken or placed, nothing used). */
     @SubscribeEvent
-    public void mainMenu(net.minecraftforge.client.event.GuiScreenEvent.DrawScreenEvent.Post event) {
-        if (!(event.gui instanceof net.minecraft.client.gui.GuiMainMenu)) {
+    public void mouse(net.minecraftforge.client.event.MouseEvent event) {
+        if (inWorld(Minecraft.getMinecraft())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /**
+     * The progress bar over everything, drawn after the frame's picture is taken: each frame is drawn anew, so it is
+     * on the screen and in no picture.
+     */
+    private void drawProgress(Minecraft mc) {
+        if (!inWorld(mc)) {
             return;
         }
-        List<String> lines = new ArrayList<>();
-        int color;
-        if (state == State.FINISHED) {
-            color = 0x80FF80;
-            lines.add(
-                I18n.format(
-                    "wayfarmap.test.finished",
-                    new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(finishedAt)),
-                    duration(finishedAt - startedAt)));
-            if (checkedShots > 0) {
-                lines.add(I18n.format("wayfarmap.test.checked", checkedShots, phantomsAll, holesAll));
-            }
-            lines.add(I18n.format("wayfarmap.test.results", "wayfarmap/Test"));
-            lines.add(I18n.format("wayfarmap.test.again", SETTINGS));
-        } else if (state == State.MENU) {
-            color = 0xFFFFAA;
-            lines.add(I18n.format("wayfarmap.test.starts", Math.max(0, (MENU_WAIT - menuTicks + 19) / 20)));
-            if (new File(out(), "allblocks.log").isFile() && !new File(out(), "DONE").isFile()) {
-                lines.add(I18n.format("wayfarmap.test.resume"));
-            }
-            lines.add(I18n.format("wayfarmap.test.off", "wayfarmap/Test/" + SETTINGS));
-        } else {
+        try {
+            net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(
+                mc,
+                mc.displayWidth,
+                mc.displayHeight);
+            mc.entityRenderer.setupOverlayRendering();
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_LIGHTING);
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+            String line = progress();
+            int w = Math.max(220, mc.fontRenderer.getStringWidth(line) + 12);
+            int x = (sr.getScaledWidth() - w) / 2, y = 4;
+            net.minecraft.client.gui.Gui.drawRect(x - 1, y - 1, x + w + 1, y + 24, 0xC0000000);
+            net.minecraft.client.gui.Gui.drawRect(x + 4, y + 14, x + w - 4, y + 20, 0xFF303030);
+            net.minecraft.client.gui.Gui.drawRect(x + 4, y + 14, x + 4 + (int) ((w - 8) * done()), y + 20, 0xFFC0A030);
+            org.lwjgl.opengl.GL11.glColor4f(1, 1, 1, 1);
+            mc.fontRenderer
+                .drawStringWithShadow(line, x + (w - mc.fontRenderer.getStringWidth(line)) / 2, y + 3, 0xFFFFAA);
+            org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * In test mode the main menu is not shown: the test's own screen is, with nothing else on it, so nothing gets in
+     * the run's way. In the test world the game's own menus (pause, chat, inventory) don't open while it runs.
+     */
+    @SubscribeEvent
+    public void openScreen(net.minecraftforge.client.event.GuiOpenEvent event) {
+        if (off) {
             return;
         }
-        net.minecraft.client.gui.FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        int w = 0;
-        for (String l : lines) {
-            w = Math.max(w, font.getStringWidth(l));
+        if (event.gui instanceof net.minecraft.client.gui.GuiMainMenu) {
+            event.gui = new Screen();
+        } else if (state != State.MENU && state != State.FINISHED
+            && (event.gui instanceof net.minecraft.client.gui.GuiIngameMenu
+                || event.gui instanceof net.minecraft.client.gui.GuiChat
+                || event.gui instanceof net.minecraft.client.gui.inventory.GuiInventory
+                || event.gui instanceof net.minecraft.client.gui.inventory.GuiContainerCreative)) {
+                    event.setCanceled(true);
+                }
+    }
+
+    /**
+     * The test's screen in place of the main menu: before the run, when it starts (and a button to turn test mode
+     * off); after it, how it went, with buttons to run it again, turn test mode off or close the game.
+     */
+    static final class Screen extends net.minecraft.client.gui.GuiScreen {
+
+        private static final int AGAIN = 0, OFF = 1, QUIT_GAME = 2, FOLDER = 3;
+        private String notice;
+        /** Whether the buttons are the finished run's. */
+        private boolean finishedButtons;
+
+        @Override
+        public void updateScreen() {
+            if ((current != null && current.state == State.FINISHED) != finishedButtons) {
+                initGui();
+            }
         }
-        int x = (event.gui.width - w) / 2, y = 4, h = lines.size() * 11;
-        net.minecraft.client.gui.Gui.drawRect(x - 6, y - 3, x + w + 6, y + h + 2, 0xC0000000);
-        for (int i = 0; i < lines.size(); i++) {
-            font.drawStringWithShadow(
-                lines.get(i),
-                x + (w - font.getStringWidth(lines.get(i))) / 2,
-                y + i * 11,
-                i == 0 ? color : 0xDDDDDD);
+
+        @Override
+        public void initGui() {
+            finishedButtons = current != null && current.state == State.FINISHED;
+            buttonList.clear();
+            int x = width / 2 - 100, y = height / 2 + 40;
+            if (current != null && current.state == State.FINISHED) {
+                buttonList.add(
+                    new net.minecraft.client.gui.GuiButton(AGAIN, x, y, I18n.format("wayfarmap.test.again.button")));
+                buttonList.add(
+                    new net.minecraft.client.gui.GuiButton(FOLDER, x, y + 24, I18n.format("wayfarmap.test.folder")));
+                buttonList.add(
+                    new net.minecraft.client.gui.GuiButton(OFF, x, y + 48, I18n.format("wayfarmap.test.off.button")));
+                buttonList.add(
+                    new net.minecraft.client.gui.GuiButton(QUIT_GAME, x, y + 72, I18n.format("wayfarmap.test.quit")));
+            } else {
+                buttonList
+                    .add(new net.minecraft.client.gui.GuiButton(OFF, x, y + 48, I18n.format("wayfarmap.test.cancel")));
+            }
+        }
+
+        @Override
+        protected void actionPerformed(net.minecraft.client.gui.GuiButton b) {
+            switch (b.id) {
+                case AGAIN:
+                    runAgain();
+                    break;
+                case OFF:
+                    if (!turnOff()) {
+                        WayFarMap.WayFarMap.LOG
+                            .warn("Test mode is on from the launcher: remove -Dwayfarmap.3dMapTest=true there");
+                    }
+                    break;
+                case QUIT_GAME:
+                    mc.shutdown();
+                    break;
+                case FOLDER:
+                    try {
+                        org.lwjgl.Sys.openURL(
+                            "file://" + out().getAbsolutePath()
+                                .replace('\\', '/'));
+                    } catch (Throwable t) {
+                        notice = out().getAbsolutePath();
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        @Override
+        protected void keyTyped(char c, int key) {
+            // Esc does nothing here: there is no menu behind.
+        }
+
+        @Override
+        public void drawScreen(int mouseX, int mouseY, float partial) {
+            drawDefaultBackground();
+            AllBlocksTest run = current;
+            boolean finished = run != null && run.state == State.FINISHED;
+            int cx = width / 2, y = height / 2 - 70;
+            drawCenteredString(fontRendererObj, I18n.format("wayfarmap.test.title"), cx, y, 0xFFFFFF);
+            List<String> lines = new ArrayList<>();
+            double share;
+            int color;
+            if (finished) {
+                share = 1;
+                color = 0x80FF80;
+                lines.add(
+                    I18n.format(
+                        "wayfarmap.test.finished",
+                        new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(run.finishedAt)),
+                        duration(run.finishedAt - run.startedAt)));
+                if (run.checkedShots > 0) {
+                    lines.add(I18n.format("wayfarmap.test.checked", run.checkedShots, run.phantomsAll, run.holesAll));
+                }
+                lines.add(I18n.format("wayfarmap.test.results", "wayfarmap/Test"));
+            } else {
+                int left = run == null ? 0 : Math.max(0, (MENU_WAIT - run.menuTicks + 19) / 20);
+                share = run == null ? 0 : Math.min(1, run.menuTicks / (double) MENU_WAIT);
+                color = 0xFFFFAA;
+                lines.add(I18n.format("wayfarmap.test.starts", left));
+                if (new File(out(), "allblocks.log").isFile() && !new File(out(), "DONE").isFile()) {
+                    lines.add(I18n.format("wayfarmap.test.resume"));
+                }
+                lines.add(I18n.format("wayfarmap.test.settings", "wayfarmap/Test/" + SETTINGS));
+            }
+            // The bar.
+            int bw = 240, bx = cx - bw / 2, by = y + 16;
+            drawRect(bx - 1, by - 1, bx + bw + 1, by + 9, 0xFF000000);
+            drawRect(bx, by, bx + bw, by + 8, 0xFF303030);
+            drawRect(bx, by, bx + (int) (bw * share), by + 8, 0xFF000000 | (finished ? 0x40C040 : 0xC0A030));
+            for (int i = 0; i < lines.size(); i++) {
+                drawCenteredString(fontRendererObj, lines.get(i), cx, by + 16 + i * 11, i == 0 ? color : 0xCCCCCC);
+            }
+            if (notice != null) {
+                drawCenteredString(fontRendererObj, notice, cx, by + 16 + lines.size() * 11, 0xFFFFFF);
+            }
+            super.drawScreen(mouseX, mouseY, partial);
         }
     }
 
@@ -609,9 +840,21 @@ public final class AllBlocksTest {
         wasFov = mc.gameSettings.fovSetting;
     }
 
-    /** Back to the main menu, the settings the run changed as they were, the window's title too. */
+    /** Random ticks as they were before the run. */
+    private static void restoreRandomTicks() {
+        try {
+            Field f = ReflectionHelper.findField(Block.class, "needsRandomTick", "field_149789_z");
+            for (Block b : STOPPED) {
+                f.setBoolean(b, true);
+            }
+        } catch (Throwable ignored) {}
+        STOPPED.clear();
+    }
+
+    /** Back to the test's screen, the settings the run changed as they were, the window's title too. */
     private void finish(Minecraft mc) {
         finishedAt = System.currentTimeMillis();
+        restoreRandomTicks();
         Config.record3d = wasRecord3d;
         Config.isoWholeChunks = wasWholeChunks;
         Config.logView3d = wasLogView3d;
@@ -621,7 +864,7 @@ public final class AllBlocksTest {
         mc.gameSettings.clouds = wasClouds;
         mc.gameSettings.viewBobbing = wasBobbing;
         mc.gameSettings.fovSetting = wasFov;
-        mc.gameSettings.hideGUI = false;
+        unlockPlayer(mc);
         try {
             if (title != null) {
                 org.lwjgl.opengl.Display.setTitle(title);
@@ -631,8 +874,8 @@ public final class AllBlocksTest {
             mc.theWorld.sendQuittingDisconnectingPacket();
             mc.loadWorld((net.minecraft.client.multiplayer.WorldClient) null);
         }
-        mc.displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu());
         state = State.FINISHED;
+        mc.displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu());
     }
 
     /** Where each mod's blocks start in the grid, in placing order (filled by the server). */
@@ -789,6 +1032,7 @@ public final class AllBlocksTest {
         Minecraft mc = Minecraft.getMinecraft();
         ticks++;
         showInTitle();
+        lockPlayer(mc);
         try {
             switch (state) {
                 case MENU:
@@ -1040,6 +1284,12 @@ public final class AllBlocksTest {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
+        // After the frame's picture, if one is taken.
+        frameEnd(mc);
+        drawProgress(mc);
+    }
+
+    private void frameEnd(Minecraft mc) {
         try {
             if (state == State.INGAME && snapPending && mc.currentScreen == null) {
                 Shot s = shots.get(shotIndex);
@@ -2021,6 +2271,9 @@ public final class AllBlocksTest {
      * before
      * anything is placed.
      */
+    /** The blocks whose random ticks the run stopped, to give them back after it. */
+    private static final List<Block> STOPPED = new ArrayList<>();
+
     private static void stopRandomTicks() {
         Field f = ReflectionHelper.findField(Block.class, "needsRandomTick", "field_149789_z");
         int n = 0;
@@ -2028,6 +2281,7 @@ public final class AllBlocksTest {
             try {
                 if (f.getBoolean(o)) {
                     f.setBoolean(o, false);
+                    STOPPED.add((Block) o);
                     n++;
                 }
             } catch (Throwable ignored) {}

@@ -1236,8 +1236,13 @@ wayfarmap.test.progress=%s - готово %d%%, прошло %s
 wayfarmap.test.left=осталось около %s
 wayfarmap.test.starts=Тест Wayfarer's Map начнётся через %d с
 wayfarmap.test.resume=Прошлый прогон оборвался: тест продолжит с места остановки
-wayfarmap.test.off=Выключить: test=false в %s
 wayfarmap.test.finished=Тест Wayfarer's Map закончен в %s (длился %s)
 wayfarmap.test.checked=Проверено снимков карты: %d, фантомов: %d, дыр: %d
 wayfarmap.test.results=Результаты: %s
-wayfarmap.test.again=В %s всё ещё test=true: при следующем запуске тест пойдёт снова
+wayfarmap.test.title=Wayfarer's Map - тест 3D-карты
+wayfarmap.test.again.button=Запустить тест снова
+wayfarmap.test.folder=Открыть папку результатов
+wayfarmap.test.off.button=Выключить режим теста
+wayfarmap.test.quit=Закрыть игру
+wayfarmap.test.cancel=Не запускать: выключить режим теста
+wayfarmap.test.settings=Настройки: %s
