@@ -254,12 +254,13 @@ final class FreeMesher {
             }
             float cx = (p[0] + p[3] + p[6] + p[9]) / 4, cy = (p[1] + p[4] + p[7] + p[10]) / 4,
                 cz = (p[2] + p[5] + p[8] + p[11]) / 4;
-            int around = access.cell(
+            // As the game reads it: the next of a row of stairs lends the light round it, not its own (none).
+            int around = access.light(
                 x + (int) Math.floor(cx + fx * 0.51f),
                 y + (int) Math.floor(cy + fy * 0.51f),
                 z + (int) Math.floor(cz + fz * 0.51f));
-            int skyAround = around == FreeAccess.BELOW ? 0 : ChunkBlocks.skyLight(around);
-            int blockAround = around == FreeAccess.BELOW ? 0 : ChunkBlocks.blockLight(around);
+            int skyAround = around < 0 ? 0 : around >> 4;
+            int blockAround = around < 0 ? 0 : around & 15;
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
                 int recorded = data[b + 2];

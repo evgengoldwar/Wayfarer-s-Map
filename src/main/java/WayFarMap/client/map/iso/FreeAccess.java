@@ -219,11 +219,39 @@ final class FreeAccess implements IBlockAccess {
 
     @Override
     public int getLightBrightnessForSkyBlocks(int x, int y, int z, int minBlockLight) {
-        int cell = cell(x, y, z);
-        if (cell == BELOW) {
+        int light = light(x, y, z);
+        if (light < 0) {
             return minBlockLight << 4;
         }
-        return ChunkBlocks.skyLight(cell) << 20 | Math.max(ChunkBlocks.blockLight(cell), minBlockLight) << 4;
+        return (light >> 4) << 20 | Math.max(light & 15, minBlockLight) << 4;
+    }
+
+    /** The places whose light a block that takes its neighbours' has: over it and the four beside it. */
+    private static final int[][] LIGHT_FROM = { { 0, 1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+
+    /**
+     * The light at x y z as the game reads it, sky light << 4 | block light; -1 below the world. A block that takes
+     * its neighbours' light (stairs, slabs, farmland: they keep none of their own, being solid to light) has the
+     * brightest of the places over it and beside it, else the inner sides of stairs were drawn black.
+     */
+    int light(int x, int y, int z) {
+        int cell = cell(x, y, z);
+        if (cell == BELOW) {
+            return -1;
+        }
+        Block block = Block.getBlockById(ChunkBlocks.blockId(cell));
+        if (block == null || !block.getUseNeighborBrightness()) {
+            return ChunkBlocks.skyLight(cell) << 4 | ChunkBlocks.blockLight(cell);
+        }
+        int sky = 0, blockLight = 0;
+        for (int[] d : LIGHT_FROM) {
+            int next = cell(x + d[0], y + d[1], z + d[2]);
+            if (next != BELOW) {
+                sky = Math.max(sky, ChunkBlocks.skyLight(next));
+                blockLight = Math.max(blockLight, ChunkBlocks.blockLight(next));
+            }
+        }
+        return sky << 4 | blockLight;
     }
 
     @Override
