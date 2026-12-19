@@ -44,7 +44,8 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
- * Dev-only test for a full modpack ({@code -Dwayfarmap.3dMapTest=true}): makes a void creative world with a floor of
+ * Dev test for a full modpack ({@code test=true} in {@value #SETTINGS}, or {@code -Dwayfarmap.3dMapTest=true}): makes a
+ * void creative world with a floor of
  * grass only under what it builds, places every block item of every mod, each tried first every way a player could
  * place it: a row of each way that gives a different block if it turns, a 3 x 3 patch if its look depends on its
  * neighbours (pipes, fences, panes, connected textures: corners, T joins, a crossing), else a pair; a block of every
@@ -63,7 +64,8 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  */
 public final class AllBlocksTest {
 
-    public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest");
+    /** The settings file in the game directory: made with the test off and every setting shown, if it isn't there. */
+    static final String SETTINGS = "wayfarmap-test.properties";
 
     /** The one folder that holds every result of a run. */
     static File out() {
@@ -75,9 +77,11 @@ public final class AllBlocksTest {
     private long startedAt;
 
     /**
-     * A custom run, set in {@code wayfarmap-test.properties} in the game directory, read as the game starts (so no
-     * launcher setting changes; the launcher keeps those while it is open):
+     * The run's settings, in {@value #SETTINGS} in the game directory, read as the game starts (so no launcher setting
+     * changes; the launcher keeps those while it is open). Made, if it isn't there, with {@code test=false} and every
+     * setting below written out as a comment, to copy under them:
      * <ul>
+     * <li>{@code test}: true runs the test as the game starts (as {@code -Dwayfarmap.3dMapTest=true} does);</li>
      * <li>{@code only}: a regular expression; only the blocks whose name ({@code mod:name@meta}, {@code fluid:name}) or
      * shown name it finds go in the grid, and the grid is photographed close all over (case is ignored);</li>
      * <li>{@code scene}, {@code nature}: true or false, whether the lighting scene and the natural patch are built and
@@ -87,6 +91,9 @@ public final class AllBlocksTest {
      * Example: {@code only=minecraft:stained_glass|chisel:.*glass} and {@code scene=true}.
      */
     static final java.util.Properties CUSTOM = loadCustom();
+    public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest") || Boolean.parseBoolean(
+        CUSTOM.getProperty("test", "false")
+            .trim());
     public static final boolean LIGHT_ONLY = Boolean.parseBoolean(
         CUSTOM.getProperty("lightOnly", "false")
             .trim());
@@ -104,19 +111,71 @@ public final class AllBlocksTest {
 
     private static java.util.Properties loadCustom() {
         java.util.Properties p = new java.util.Properties();
-        if (!ENABLED) {
-            return p;
+        File f = new File(Minecraft.getMinecraft().mcDataDir, SETTINGS);
+        if (!f.isFile()) {
+            try (PrintWriter w = new PrintWriter(
+                new java.io.OutputStreamWriter(new java.io.FileOutputStream(f), "UTF-8"))) {
+                w.print(settingsTemplate());
+            } catch (java.io.IOException e) {
+                System.out.println("[wayfarmap allblocks] could not write " + f + ": " + e);
+            }
         }
-        File f = new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap-test.properties");
         if (f.isFile()) {
-            try (java.io.Reader r = new java.io.FileReader(f)) {
+            try (java.io.Reader r = new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8")) {
                 p.load(r);
-                System.out.println("[wayfarmap allblocks] custom run from " + f + ": " + p);
+                if (Boolean.parseBoolean(
+                    p.getProperty("test", "false")
+                        .trim())
+                    || Boolean.getBoolean("wayfarmap.3dMapTest")) {
+                    System.out.println("[wayfarmap allblocks] test run from " + f + ": " + p);
+                }
             } catch (java.io.IOException e) {
                 System.out.println("[wayfarmap allblocks] could not read " + f + ": " + e);
             }
         }
         return p;
+    }
+
+    /** What a new settings file holds: the test off, and every setting as an example to copy under the comments. */
+    private static String settingsTemplate() {
+        return String.join(
+            "\n",
+            "test=false",
+            "#",
+            "# Wayfarer's Map: тест всех блоков на 3D-карте.",
+            "# test=true запускает его при старте игры: он создаёт мир \"wfall\" (каждый прогон удаляет и создаёт заново),",
+            "# строит, снимает в игре и на карте, сверяет снимки и сам закрывает игру.",
+            "# Результаты: папка wayfarmap-test и архив wayfarmap-test.zip рядом с этим файлом.",
+            "# Оборванный прогон продолжается с места остановки; результаты законченного удаляет следующий прогон.",
+            "# Чтобы играть как обычно, поставь test=false. Файл читается при старте: после правки перезапусти игру.",
+            "#",
+            "# Строки с # - комментарии. Скопируй пример ниже комментариев и убери у него #.",
+            "# Обратная косая в регулярном выражении пишется двойной (\\\\.): этот файл читает \\\\ как одну.",
+            "#",
+            "# ---- Полный прогон: все блоки, сцена освещения и природный участок",
+            "# test=true",
+            "#",
+            "# ---- Только некоторые блоки: регулярное выражение по мод:имя@мета, fluid:имя или показанному имени",
+            "# ---- (регистр не важен); сетка тогда снимается крупно целиком; сцена и природа выключены, если не заданы",
+            "# only=minecraft:stained_glass|chisel:.*glass",
+            "# only=^gregtech:",
+            "# only=^minecraft:(chest|furnace|lit_furnace|hopper)@",
+            "# only=fluid:",
+            "# only=Oak|Birch",
+            "#",
+            "# ---- Вместе с only: ещё сцена освещения и/или природный участок",
+            "# scene=true",
+            "# nature=true",
+            "#",
+            "# ---- Полный прогон без них",
+            "# scene=false",
+            "# nature=false",
+            "#",
+            "# ---- Только сцена освещения и природный участок, без сетки блоков",
+            "# lightOnly=true",
+            "#",
+            "# ---- Твои настройки ниже:",
+            "");
     }
 
     static final int OX = 2000, OZ = 2000, G = 63, ROW = 120, PER_ITEM = 400;
