@@ -898,6 +898,7 @@ final class BlockModels {
                 bound.add(location);
             }
             org.lwjgl.opengl.GL11.glPassThrough(index);
+            ModelCapture.bound(TextureMap.locationBlocksTexture.equals(location) ? -1 : index);
             real.bindTexture(location);
         }
 
@@ -964,6 +965,7 @@ final class BlockModels {
         net.minecraft.client.renderer.texture.TextureManager realEngine = mc.renderEngine;
         int entityPass = RenderPass.entity();
         int rendered;
+        float[] parts = new float[0];
         org.lwjgl.opengl.GL11.glPushAttrib(org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS);
         org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
         org.lwjgl.opengl.GL11.glPushMatrix();
@@ -983,6 +985,7 @@ final class BlockModels {
             try {
                 dispatcher.field_147553_e = recording;
                 mc.renderEngine = recording;
+                ModelCapture.begin();
                 RenderPass.setEntity(pass);
                 net.minecraft.client.renderer.RenderHelper.enableStandardItemLighting();
                 net.minecraft.client.renderer.OpenGlHelper
@@ -990,6 +993,7 @@ final class BlockModels {
                 org.lwjgl.opengl.GL11.glColor4f(1, 1, 1, 1);
                 dispatcher.renderTileEntityAt(tileEntity, 0, 0, 0, 0f);
             } finally {
+                parts = ModelCapture.end();
                 dispatcher.field_147553_e = real;
                 mc.renderEngine = realEngine;
                 RenderPass.setEntity(entityPass);
@@ -1063,6 +1067,10 @@ final class BlockModels {
                         v[k] = feedbackBuffer.get(i + k);
                     }
                     i += n * 11;
+                    if (ModelCapture.NEEDED && noTexture(v, n)) {
+                        // Angelica's: no texture coordinates came (a part taken below, or nothing to tell).
+                        break;
+                    }
                     if (DEBUG && size == 0) {
                         WayFarMap.LOG
                             .info("3D map models: first polygon {}", Arrays.toString(Arrays.copyOf(v, n * 11)));
@@ -1084,7 +1092,45 @@ final class BlockModels {
                     i = rendered;
             }
         }
+        // The model's parts as they told themselves (with Angelica), laid out as the feedback would have them.
+        float half = VIEWPORT / 2f;
+        int[] corners = { 0, 1, 2, 3 };
+        for (int q = 0; q + ModelCapture.QUAD <= parts.length; q += ModelCapture.QUAD) {
+            int tex = Math.round(parts[q]);
+            float shade = parts[q + ModelCapture.QUAD - 1];
+            for (int c = 0; c < 4; c++) {
+                int from = q + 1 + c * 5, b = c * 11;
+                v[b] = (parts[from] / BOX + 1) * half;
+                v[b + 1] = (parts[from + 1] / BOX + 1) * half;
+                v[b + 2] = (1 - parts[from + 2] / BOX) / 2;
+                v[b + 3] = v[b + 4] = v[b + 5] = shade;
+                v[b + 6] = 1;
+                v[b + 7] = parts[from + 3];
+                v[b + 8] = parts[from + 4];
+                v[b + 9] = 0;
+                v[b + 10] = 1;
+            }
+            size = quad(out, size, v, corners, tex, recording, sprites, names, nameIndex, pass);
+            if (size < 0) {
+                return new int[0];
+            }
+            out = ensure(out, size);
+        }
+        if (DEBUG) {
+            WayFarMap.LOG
+                .info("3D map models: {} parts' quads taken from the model itself", parts.length / ModelCapture.QUAD);
+        }
         return Arrays.copyOf(out, size);
+    }
+
+    /** Whether no corner of the polygon has a texture coordinate (Angelica's feedback). */
+    private static boolean noTexture(float[] v, int n) {
+        for (int c = 0; c < n; c++) {
+            if (v[c * 11 + 7] != 0 || v[c * 11 + 8] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int[] ensure(int[] out, int size) {

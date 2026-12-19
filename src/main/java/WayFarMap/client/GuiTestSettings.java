@@ -621,6 +621,12 @@ final class GuiTestSettings extends GuiScreen {
         if (noIcon.contains(key)) {
             return;
         }
+        // Chests and other items drawn by their tile entity's renderer bind their texture through the dispatcher,
+        // which has none until a world is first loaded: they would show the block atlas instead.
+        net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher tiles = net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher.instance;
+        if (tiles.field_147553_e == null) {
+            tiles.field_147553_e = mc.getTextureManager();
+        }
         try {
             GL11.glPushMatrix();
             RenderHelper.enableGUIStandardItemLighting();

@@ -975,6 +975,12 @@ public final class AllBlocksTest {
         ticks++;
         showInTitle();
         lockPlayer(mc);
+        if (inWorld(mc) && mc.gameSettings.renderDistanceChunks != 16) {
+            // Something reads the options file again once the world is in: the server would send chunks only that
+            // far round the camera, about 100 blocks from what it photographs, and the pictures hold nothing.
+            log("render distance " + mc.gameSettings.renderDistanceChunks + " set back to 16");
+            mc.gameSettings.renderDistanceChunks = 16;
+        }
         try {
             switch (state) {
                 case MENU:
@@ -1149,9 +1155,8 @@ public final class AllBlocksTest {
 
     /**
      * The in-game camera lined up with the map's: looking along the map's rays (heading {@code 180 - azimuth}, pitch
-     * the map's tilt) at the point the map has in its middle, from as far as makes the screen's height hold as much
-     * world as the map's does. The field of view is narrow, so it is nearly the map's flat projection; never farther
-     * than 110 blocks, inside the fog.
+     * the map's tilt) at the point the map has in its middle, from 56 blocks, with the field of view that makes the
+     * screen's height hold as much world as the map's does: near enough that tile entities are drawn.
      */
     private void nextIngame(Minecraft mc) {
         shotIndex++;
@@ -1195,8 +1200,10 @@ public final class AllBlocksTest {
         // World blocks the map's screen holds from top to bottom, across the view (the map is a true orthographic
         // view).
         double high = mc.displayHeight / (double) ScaledScreen.factor(mc) / s.scale;
-        double fov = Math.max(12, Math.toDegrees(2 * Math.atan(high / 2 / 110)));
-        double d = high / 2 / Math.tan(Math.toRadians(fov / 2));
+        // From 56 blocks: the game draws tile entities (chests, most machines' models) only within 64 of the camera,
+        // and from the 110 it was a row of chests came out as bare ground.
+        double d = 56;
+        double fov = Math.toDegrees(2 * Math.atan(high / 2 / d));
         // Flying widens the view by a tenth.
         mc.gameSettings.fovSetting = (float) (fov / 1.1);
         double a = Math.toRadians(s.yaw), e = Math.toRadians(s.pitch);
@@ -1237,6 +1244,28 @@ public final class AllBlocksTest {
         try {
             if (state == State.INGAME && snapPending && mc.currentScreen == null) {
                 Shot s = shots.get(shotIndex);
+                log(
+                    String.format(
+                        "game %s: player at %.1f %.1f %.1f, yaw %.0f pitch %.0f, eye wanted %.1f %.1f %.1f; client %s",
+                        s.name,
+                        mc.thePlayer.posX,
+                        mc.thePlayer.posY,
+                        mc.thePlayer.posZ,
+                        mc.thePlayer.rotationYaw,
+                        mc.thePlayer.rotationPitch,
+                        eye[0],
+                        eye[1],
+                        eye[2],
+                        mc.theWorld.getProviderName())
+                        + "; at the grid's first spot: server "
+                        + Block.blockRegistry.getNameForObject(
+                            MinecraftServer.getServer()
+                                .worldServerForDimension(0)
+                                .getBlock(OX, G + 1, OZ))
+                        + ", client "
+                        + Block.blockRegistry.getNameForObject(mc.theWorld.getBlock(OX, G + 1, OZ))
+                        + " te "
+                        + mc.theWorld.getTileEntity(OX, G + 1, OZ));
                 ScreenShotHelper.saveScreenshot(
                     out(),
                     String.format("ab-%03d-game-%s.png", shotIndex + 1, s.name),
@@ -1728,6 +1757,7 @@ public final class AllBlocksTest {
                     buildNature(w, fake);
                 }
                 removeMobs(w);
+                logStray(w);
                 w.theChunkProviderServer.unloadAllChunks();
                 layout.close();
                 System.out.println("[wayfarmap allblocks] placed " + placed);
@@ -2058,6 +2088,22 @@ public final class AllBlocksTest {
      * the block chooses its metadata from the face clicked and where on it ({@code onBlockPlaced}), then from the
      * player ({@code placeBlockAt}). True if placed.
      */
+    /** What stands high over the grid, which the test never puts there: counted by block, for the log. */
+    private static void logStray(WorldServer w) {
+        Map<String, Integer> found = new java.util.TreeMap<>();
+        for (int x = OX - 64; x < OX + 160; x++) {
+            for (int z = OZ - 64; z < OZ + 160; z++) {
+                for (int y = G + 8; y < 256; y++) {
+                    Block b = w.getBlock(x, y, z);
+                    if (b != Blocks.air) {
+                        found.merge(Block.blockRegistry.getNameForObject(b) + " y" + (y / 16 * 16), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        System.out.println("[wayfarmap allblocks] stray blocks over the grid: " + found);
+    }
+
     private static boolean place(WorldServer w, FakePlayer fake, ItemStack stack, int x, int y, int z, int variant) {
         int[] p = VARIANTS[variant];
         double r = Math.toRadians(p[0]);
@@ -2241,7 +2287,7 @@ public final class AllBlocksTest {
     }
 
     private final java.util.Set<Long> cleared = new java.util.HashSet<>();
-    private List<int[]> toClear, toLoad;
+    private List<int[]> toClear, toLoad, around;
     private boolean unloaded;
 
     /**
@@ -2285,6 +2331,7 @@ public final class AllBlocksTest {
                     }
                 }
             }
+            around = new ArrayList<>(toLoad);
             System.out
                 .println("[wayfarmap allblocks] loading " + toLoad.size() + ", clearing " + toClear.size() + " chunks");
         }
@@ -2302,6 +2349,15 @@ public final class AllBlocksTest {
             clearChunk(w, c[0], c[1]);
         }
         if (toClear.isEmpty() && !unloaded) {
+            // The chunks round the floor, loaded so the world decorated those it clears: void again, as the world is
+            // (Natura's clouds over them showed on the map round the grid).
+            int voided = 0;
+            for (int[] c : around) {
+                if (!cleared.contains(((long) c[0] << 32) ^ (c[1] & 0xffffffffL))) {
+                    voided += voidChunk(w, c[0], c[1]);
+                }
+            }
+            System.out.println("[wayfarmap allblocks] blocks taken from the chunks round the floor: " + voided);
             // A thousand chunks held for nothing: the game ran out of memory with them.
             unloaded = true;
             w.theChunkProviderServer.unloadAllChunks();
@@ -2433,9 +2489,12 @@ public final class AllBlocksTest {
         if (!cleared.add(((long) cx << 32) ^ (cz & 0xffffffffL))) {
             return;
         }
+        // Up to the chunk's highest part, not its height map: Natura's clouds let the light through, so the height
+        // map is under them, and they stayed over the grid (on the map, not in game: their clouds are see-through).
+        int h = w.getChunkFromChunkCoords(cx, cz)
+            .getTopFilledSegment() + 15;
         for (int x = cx << 4; x < (cx << 4) + 16; x++) {
             for (int z = cz << 4; z < (cz << 4) + 16; z++) {
-                int h = w.getHeightValue(x, z);
                 for (int y = h; y > G; y--) {
                     if (!w.isAirBlock(x, y, z)) {
                         w.setBlock(x, y, z, Blocks.air, 0, 2);
@@ -2452,6 +2511,23 @@ public final class AllBlocksTest {
         }
         chunk.generateSkylightMap();
         chunk.isModified = true;
+    }
+
+    /** Every block of the chunk taken away; how many there were. */
+    private static int voidChunk(WorldServer w, int cx, int cz) {
+        net.minecraft.world.chunk.Chunk chunk = w.getChunkFromChunkCoords(cx, cz);
+        int top = chunk.getTopFilledSegment() + 15, n = 0;
+        for (int x = cx << 4; x < (cx << 4) + 16; x++) {
+            for (int z = cz << 4; z < (cz << 4) + 16; z++) {
+                for (int y = top; y >= 0; y--) {
+                    if (!w.isAirBlock(x, y, z)) {
+                        w.setBlock(x, y, z, Blocks.air, 0, 2);
+                        n++;
+                    }
+                }
+            }
+        }
+        return n;
     }
 
     private static void set(WorldServer w, int x, int y, int z, Block b, int meta) {
