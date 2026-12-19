@@ -1,5 +1,7 @@
 package WayFarMap.share;
 
+import java.io.DataOutputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,6 +22,11 @@ import net.minecraft.item.ItemDoor;
 import net.minecraft.item.ItemReed;
 import net.minecraft.item.ItemSkull;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.Packet;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IProgressUpdate;
 import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.GameRules;
@@ -36,6 +43,7 @@ import net.minecraft.world.storage.WorldInfo;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.ExplosionEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fluids.Fluid;
@@ -48,6 +56,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.ReflectionHelper;
+import io.netty.buffer.Unpooled;
 
 /**
  * A world type with every block of the game and its mods, to look at them (on the 3D map, in the game): a flat floor of
@@ -172,7 +181,11 @@ public final class AllBlocksWorld {
 
     @SubscribeEvent
     public void onWorldTick(TickEvent.WorldTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || event.world.isRemote || !isOurs(event.world)) {
+        if (event.world.isRemote || !isOurs(event.world)) {
+            return;
+        }
+        if (event.phase == TickEvent.Phase.START) {
+            checkSomeTiles(event.world);
             return;
         }
         WorldInfo info = event.world.getWorldInfo();
@@ -228,6 +241,120 @@ public final class AllBlocksWorld {
             WayFarMap.LOG.warn("All blocks world: random ticks can't be stopped", t);
             return null;
         }
+    }
+
+    // ---------------------------------------------------------------- broken tile entities
+
+    /**
+     * Some tile entities, placed with no player and never set up, keep an empty value in what they save or send to the
+     * players: writing it then fails, and the server stops ("Ticking entity", a null tag in the tile's description
+     * packet). Each one is tried as it is placed, when its chunk is loaded, and then again in turns while the world
+     * runs; one that fails is taken out with its block, and the log says which.
+     */
+    @SubscribeEvent
+    public void onChunkLoad(ChunkEvent.Load event) {
+        World w = event.world;
+        if (w == null || w.isRemote || !isOurs(w)) {
+            return;
+        }
+        for (Object o : new ArrayList<Object>(event.getChunk().chunkTileEntityMap.values())) {
+            removeIfBroken(w, (TileEntity) o);
+        }
+    }
+
+    /** Tiles tried per tick: about 1200 a second, all of them within some seconds. */
+    private static final int TILES_PER_TICK = 64;
+    private static int nextTile;
+
+    private static void checkSomeTiles(World w) {
+        List<?> tiles = w.loadedTileEntityList;
+        if (tiles.isEmpty()) {
+            return;
+        }
+        List<TileEntity> some = new ArrayList<>(TILES_PER_TICK);
+        for (int i = 0; i < TILES_PER_TICK && i < tiles.size(); i++) {
+            if (nextTile >= tiles.size()) {
+                nextTile = 0;
+            }
+            some.add((TileEntity) tiles.get(nextTile++));
+        }
+        for (TileEntity te : some) {
+            removeIfBroken(w, te);
+        }
+    }
+
+    /** The tiles a just placed block made: its own, and those of its other parts (doors, beds, small multiblocks). */
+    private static void checkPlaced(World w, int x, int y, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = 0; dy <= 2; dy++) {
+                    TileEntity te = w.getTileEntity(x + dx, y + dy, z + dz);
+                    if (te != null) {
+                        removeIfBroken(w, te);
+                    }
+                }
+            }
+        }
+    }
+
+    private static final OutputStream NOWHERE = new OutputStream() {
+
+        @Override
+        public void write(int b) {}
+
+        @Override
+        public void write(byte[] b, int off, int len) {}
+    };
+
+    private static void removeIfBroken(World w, TileEntity te) {
+        if (te == null || te.isInvalid() || te.getWorldObj() != w) {
+            return;
+        }
+        String broken = null;
+        try {
+            Packet p = te.getDescriptionPacket();
+            if (p != null) {
+                p.writePacketData(new PacketBuffer(Unpooled.buffer()));
+            }
+        } catch (Throwable t) {
+            broken = "its packet to the players: " + t;
+        }
+        if (broken == null) {
+            try {
+                NBTTagCompound tag = new NBTTagCompound();
+                te.writeToNBT(tag);
+                CompressedStreamTools.write(tag, new DataOutputStream(NOWHERE));
+            } catch (Throwable t) {
+                broken = "saving it: " + t;
+            }
+        }
+        if (broken == null) {
+            return;
+        }
+        int x = te.xCoord, y = te.yCoord, z = te.zCoord;
+        Block b = w.getBlock(x, y, z);
+        GameRegistry.UniqueIdentifier u = GameRegistry.findUniqueIdentifierFor(b);
+        WayFarMap.LOG.warn(
+            "All blocks world: removed {}@{} ({}) at {} {} {}, writing failed in {}",
+            u,
+            w.getBlockMetadata(x, y, z),
+            te.getClass()
+                .getName(),
+            x,
+            y,
+            z,
+            broken);
+        try {
+            // The tile first: so the block's breaking doesn't use it.
+            w.removeTileEntity(x, y, z);
+        } catch (Throwable ignored) {}
+        try {
+            w.setBlock(x, y, z, Blocks.air, 0, 2);
+        } catch (Throwable ignored) {}
+        try {
+            // Should the block's breaking have left it.
+            w.removeTileEntity(x, y, z);
+        } catch (Throwable ignored) {}
     }
 
     // ---------------------------------------------------------------- the floor
@@ -420,6 +547,7 @@ public final class AllBlocksWorld {
                 // Doors, beds, heads, cakes and the like: used on the top of the floor, as a player would.
                 item.onItemUse(copy, fake, w, x, y - 1, z, 1, 0.5F, 1F, 0.5F);
             }
+            checkPlaced(w, x, y, z);
         } catch (Throwable t) {
             WayFarMap.LOG.warn("All blocks world: could not place {} at {} {} {}: {}", e.label, x, y, z, t.toString());
             try {
