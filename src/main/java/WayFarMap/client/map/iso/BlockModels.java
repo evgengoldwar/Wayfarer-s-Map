@@ -93,6 +93,11 @@ final class BlockModels {
         /** What it was made in ({@link #context}), 0 if not known. */
         long context;
         /**
+         * No quads on purpose: its tile entity's renderer drew nothing at all (the second half of a double chest, which
+         * the first draws). Kept as an empty model, so the map draws nothing there, not a box of the block's icon.
+         */
+        boolean nothing;
+        /**
          * Its copies lit no brighter than a light (sky << 4 | block), made when first needed: the blocks alike that
          * are as dark share one, not a copy each (a chunk of them took more than a gigabyte).
          */
@@ -383,7 +388,7 @@ final class BlockModels {
                     made.put(place, model);
                 }
                 kept.set(place);
-                if (model.quads.length == 0) {
+                if (model.quads.length == 0 && !model.nothing) {
                     continue;
                 }
                 if (!counted.containsKey(model)) {
@@ -837,6 +842,7 @@ final class BlockModels {
             }
         }
         // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
+        boolean triedSpecial = false, drewNothing = true;
         TileEntity tileEntity = world.getTileEntity(x, y, z);
         if (tileEntity != null && !feedbackFailed) {
             boolean special;
@@ -855,6 +861,8 @@ final class BlockModels {
                     }
                     if (inPass) {
                         int[] made = feedback(tileEntity, pass, sprites, names, nameIndex);
+                        triedSpecial = true;
+                        drewNothing &= made == NOTHING;
                         if (made != null && made.length > 0) {
                             if (size + made.length > data.length) {
                                 data = Arrays.copyOf(data, Math.max(data.length * 2, size + made.length));
@@ -866,8 +874,13 @@ final class BlockModels {
                 }
             }
         }
-        return new Model(look, Arrays.copyOf(data, size), names.toArray(new String[0]));
+        Model result = new Model(look, Arrays.copyOf(data, size), names.toArray(new String[0]));
+        result.nothing = size == 0 && triedSpecial && drewNothing;
+        return result;
     }
+
+    /** What {@link #feedback} gives back when the renderer drew nothing at all and bound no texture. */
+    private static final int[] NOTHING = new int[0];
 
     /** Sprite names of textures not in the block atlas: this, then the texture's resource location. */
     static final String TEXTURE = "#tex:";
@@ -1035,6 +1048,9 @@ final class BlockModels {
         if (rendered < 0) {
             // More than the buffer holds: a model that big is left out.
             return new int[0];
+        }
+        if (rendered == 0 && parts.length == 0 && recording.bound.isEmpty()) {
+            return NOTHING;
         }
         int[] out = new int[1024];
         int size = 0;
