@@ -132,7 +132,10 @@ final class FreeBlocks {
             } else if (block == Blocks.snow_layer || block instanceof BlockSnow) {
                 draw = block == Blocks.snow_layer ? DRAW_SNOW : DRAW_SPECIAL;
                 look = LOOK_OPAQUE;
-            } else if ((type == 0 || type == 31 || type == 39) && (full || opaque)) {
+            } else if ((type == 0 || type == 31 || type == 39) && (opaque || full && block.renderAsNormalBlock())) {
+                // Not by its bounds alone: those of the block as made, whatever its state (trapdoors and buttons
+                // are whole blocks until placed, and were drawn as cubes); one that isn't drawn as a normal block is
+                // made as the game draws it.
                 draw = DRAW_CUBE;
                 // Drawn in the see-through pass (tinted glass): from afar what is behind shows, as up close, not a
                 // cube of its color (dark glass turned into stone).

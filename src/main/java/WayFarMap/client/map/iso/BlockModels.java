@@ -141,9 +141,22 @@ final class BlockModels {
     private static final Map<Long, Map<Integer, Long>> WAITING = new HashMap<>();
 
     /**
-     * Whether a block whose tile entity isn't ready is still to be made again: true until it has waited long enough.
+     * The blocks (by chunk, then place in it) that waited their time once, with what was there then: not waited for
+     * again while it stays. A tile entity may draw nothing for good (the second half of a double chest): waiting at
+     * each copy of its chunk held the chunk unfinished, and the chunks after it, so the map kept old copies.
      */
-    private static boolean waiting(long chunk, int place) {
+    private static final Map<Long, Map<Integer, Integer>> WAITED = new HashMap<>();
+
+    /**
+     * Whether a block whose tile entity isn't ready is still to be made again: true until it has waited long enough,
+     * once.
+     */
+    private static boolean waiting(long chunk, int place, int look) {
+        Map<Integer, Integer> waited = WAITED.get(chunk);
+        Integer was = waited == null ? null : waited.get(place);
+        if (was != null && was == look) {
+            return false;
+        }
         long now = System.currentTimeMillis();
         Map<Integer, Long> places = WAITING.computeIfAbsent(chunk, k -> new HashMap<>());
         Long since = places.putIfAbsent(place, now);
@@ -151,6 +164,11 @@ final class BlockModels {
             return true;
         }
         forget(chunk, place);
+        if (WAITED.size() > 50_000) {
+            WAITED.clear();
+        }
+        WAITED.computeIfAbsent(chunk, k -> new HashMap<>())
+            .put(place, look);
         return false;
     }
 
@@ -196,6 +214,7 @@ final class BlockModels {
         DIRTY.clear();
         ALIKE.clear();
         WAITING.clear();
+        WAITED.clear();
         listened = world;
         world.addWorldAccess(new net.minecraft.world.IWorldAccess() {
 
@@ -398,7 +417,7 @@ final class BlockModels {
                             model = make(world, chunk, tessellator, renderBlocks, sprites, look, ox + lx, y, oz + lz);
                             makeNanos += System.nanoTime() - m0;
                             madeNow++;
-                            if (model.unready && waiting(key, place)) {
+                            if (model.unready && waiting(key, place, look)) {
                                 // Its tile entity not ready: made again at the next copies; meanwhile the one before.
                                 if (stillDirty == null) {
                                     stillDirty = new java.util.BitSet();
