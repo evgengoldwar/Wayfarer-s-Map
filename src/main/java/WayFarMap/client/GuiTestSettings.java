@@ -379,6 +379,13 @@ final class GuiTestSettings extends GuiScreen {
         super.mouseClicked(x, y, button);
         search.mouseClicked(x, y, button);
         expression.mouseClicked(x, y, button);
+        for (Column c : new Column[] { modList, blockList, kindList }) {
+            if (button == 0 && c.onBar(x, y)) {
+                dragging = c;
+                c.scrollTo(y);
+                return;
+            }
+        }
         Row r = rowAt(x, y);
         if (r == null) {
             return;
@@ -401,6 +408,25 @@ final class GuiTestSettings extends GuiScreen {
                 blockPicked = null;
                 blockList.scroll = kindList.scroll = 0;
             }
+        }
+    }
+
+    /** The list whose scroll bar is held. */
+    private Column dragging;
+
+    @Override
+    protected void mouseClickMove(int x, int y, int button, long held) {
+        super.mouseClickMove(x, y, button, held);
+        if (dragging != null) {
+            dragging.scrollTo(y);
+        }
+    }
+
+    @Override
+    protected void mouseMovedOrUp(int x, int y, int which) {
+        super.mouseMovedOrUp(x, y, which);
+        if (which >= 0) {
+            dragging = null;
         }
     }
 
@@ -460,6 +486,35 @@ final class GuiTestSettings extends GuiScreen {
         void add(Row r) {
             r.column = this;
             rows.add(r);
+        }
+
+        static final int BAR = 6;
+
+        boolean scrolls() {
+            return rows.size() > visible();
+        }
+
+        /** Whether the point is on the scroll bar's track. */
+        boolean onBar(int mx, int my) {
+            return scrolls() && mx >= x + w - BAR - 1 && mx < x + w && my >= y + 14 && my < y + h;
+        }
+
+        int thumb() {
+            return Math.max(10, (h - 14) * visible() / Math.max(1, rows.size()));
+        }
+
+        int thumbTop() {
+            return y + 14 + (h - 14 - thumb()) * scroll / Math.max(1, maxScroll());
+        }
+
+        /** Scrolls so the thumb's middle is at the point. */
+        void scrollTo(int my) {
+            int track = h - 14 - thumb();
+            if (track <= 0) {
+                return;
+            }
+            double t = (my - (y + 14) - thumb() / 2.0) / track;
+            scroll = (int) Math.round(Math.max(0, Math.min(1, t)) * maxScroll());
         }
     }
 
@@ -528,7 +583,7 @@ final class GuiTestSettings extends GuiScreen {
 
     private Row rowAt(int mx, int my) {
         for (Column c : new Column[] { modList, blockList, kindList }) {
-            if (!c.inside(mx, my) || my < c.y + 14) {
+            if (!c.inside(mx, my) || my < c.y + 14 || c.onBar(mx, my)) {
                 continue;
             }
             int i = c.scroll + (my - c.y - 14) / ROW;
@@ -603,14 +658,18 @@ final class GuiTestSettings extends GuiScreen {
                 drawIcon(r.icon, tx, ry + 1);
                 tx += 18;
             }
-            fontRendererObj
-                .drawString(fontRendererObj.trimStringToWidth(r.text, c.x + c.w - tx - 3), tx, ry + 5, 0xFFFFFF);
+            fontRendererObj.drawString(
+                fontRendererObj.trimStringToWidth(r.text, c.x + c.w - tx - Column.BAR - 4),
+                tx,
+                ry + 5,
+                0xFFFFFF);
         }
-        if (c.rows.size() > n) {
-            // Where the list is scrolled to.
-            int th = Math.max(8, (c.h - 14) * n / c.rows.size());
-            int ty = c.y + 14 + (c.h - 14 - th) * c.scroll / Math.max(1, c.maxScroll());
-            drawRect(c.x + c.w - 3, ty, c.x + c.w - 1, ty + th, 0xFF808080);
+        if (c.scrolls()) {
+            // The scroll bar: its track, and the thumb, lighter under the mouse or held.
+            int bx = c.x + c.w - Column.BAR - 1, ty = c.thumbTop();
+            drawRect(bx, c.y + 14, bx + Column.BAR, c.y + c.h - 1, 0xFF181818);
+            boolean hot = dragging == c || c.onBar(mouseX, mouseY);
+            drawRect(bx, ty, bx + Column.BAR, ty + c.thumb(), hot ? 0xFFC0C0C0 : 0xFF808080);
         }
     }
 
