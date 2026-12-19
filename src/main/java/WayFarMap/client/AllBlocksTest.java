@@ -165,7 +165,7 @@ public final class AllBlocksTest {
         }
     }
 
-    static final int OX = 2000, OZ = 2000, G = 63, ROW = 120, PER_ITEM = 400;
+    static final int OX = 2000, OZ = 2000, G = 63, ROW = 120;
     /** Where the natural patch is placed from: far enough east that it is in no picture of the grid. */
     static final int LX = 2900, LZ = 2130;
 
@@ -3137,8 +3137,7 @@ public final class AllBlocksTest {
     private int mfMinX = OX, mfMinZ = MULTI_SOUTH, mfMaxX = OX, mfMaxZ = MULTI_SOUTH;
 
     /**
-     * The blocks with a tile entity among those chosen, every kind (not only the first {@link #PER_ITEM}: GregTech's
-     * machines are kinds of one block); every such block of the game if none is chosen.
+     * The blocks with a tile entity among those chosen; every such block of the game if none is chosen.
      */
     private static List<Entry> multiCandidates() {
         List<Entry> found = new ArrayList<>();
@@ -3146,7 +3145,7 @@ public final class AllBlocksTest {
             System.out.println("[wayfarmap allblocks] multiblocks: StructureLib is not there, none built");
             return found;
         }
-        for (Entry e : collectAll(Integer.MAX_VALUE)) {
+        for (Entry e : collectAll()) {
             if (e.stack == null || TestSettings.partial() && !TestSettings.selected(e.group(), e.label, shownName(e))) {
                 continue;
             }
@@ -3470,13 +3469,11 @@ public final class AllBlocksTest {
         return all;
     }
 
-    /** Every block item sub-type and every fluid block, grouped by mod (the settings screen lists them too). */
+    /**
+     * Every block item sub-type and every fluid block, grouped by mod (the settings screen lists them too): every kind
+     * of an item, GregTech's thousands of machines (kinds of one block) too.
+     */
     static List<Entry> collectAll() {
-        return collectAll(PER_ITEM);
-    }
-
-    /** As {@link #collectAll()}, with no more than perItem kinds of an item. */
-    static List<Entry> collectAll(int perItem) {
         Map<String, List<Entry>> byMod = new TreeMap<>();
         for (Object o : Item.itemRegistry) {
             if (!(o instanceof ItemBlock)) {
@@ -3504,7 +3501,6 @@ public final class AllBlocksTest {
                 subs.add(new ItemStack(item));
             }
             List<Entry> list = byMod.computeIfAbsent(mod, k -> new ArrayList<>());
-            int n = 0;
             for (ItemStack s : subs) {
                 if (s == null || s.getItem() != item) {
                     continue;
@@ -3512,11 +3508,6 @@ public final class AllBlocksTest {
                 if (isDebug(s)) {
                     System.out.println("[wayfarmap allblocks] skipped (a debug tool): " + id + "@" + s.getItemDamage());
                     continue;
-                }
-                if (++n > perItem) {
-                    System.out
-                        .println("[wayfarmap allblocks] " + id + ": only the first " + perItem + " of " + subs.size());
-                    break;
                 }
                 list.add(new Entry(mod, id + "@" + s.getItemDamage(), s, null));
             }
