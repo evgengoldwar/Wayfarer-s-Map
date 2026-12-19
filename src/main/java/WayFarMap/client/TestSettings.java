@@ -48,6 +48,20 @@ final class TestSettings {
     static Part scene = Part.AUTO, nature = Part.AUTO;
     static boolean lightOnly, quit;
 
+    /** The time of day of the shots: by day, by night, or by day with a few by night as well. */
+    enum Time {
+
+        DAY,
+        NIGHT,
+        BOTH;
+
+        Time next() {
+            return values()[(ordinal() + 1) % values().length];
+        }
+    }
+
+    static Time time = Time.BOTH;
+
     /** The group fluids are shown in, as if a mod. */
     static final String FLUIDS = "~fluids";
 
@@ -145,6 +159,14 @@ final class TestSettings {
         quit = Boolean.parseBoolean(
             p.getProperty("quit", "false")
                 .trim());
+        try {
+            time = Time.valueOf(
+                p.getProperty("time", "BOTH")
+                    .trim()
+                    .toUpperCase());
+        } catch (IllegalArgumentException e) {
+            time = Time.BOTH;
+        }
     }
 
     static void save(File dir) {
@@ -157,6 +179,7 @@ final class TestSettings {
         p.setProperty("nature", nature.name());
         p.setProperty("lightOnly", String.valueOf(lightOnly));
         p.setProperty("quit", String.valueOf(quit));
+        p.setProperty("time", time.name());
         File f = new File(dir, FILE);
         try (Writer w = new OutputStreamWriter(new FileOutputStream(f), "UTF-8")) {
             p.store(w, "Wayfarer's Map test: set on the test's screen (Test settings), no need to edit");

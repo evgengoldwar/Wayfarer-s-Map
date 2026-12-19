@@ -720,7 +720,8 @@ public final class AllBlocksTest {
         if (NATURE_ON) {
             planNature();
         }
-        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ")");
+        applyTime();
+        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ", time " + TestSettings.time + ")");
     }
 
     /**
@@ -808,6 +809,36 @@ public final class AllBlocksTest {
         log("planned grid shots over " + OX + ".." + maxX + " x " + OZ + ".." + maxZ);
     }
 
+    /**
+     * The time of day the settings ask for: by day only, the shots by night left out; by night only, every shot taken
+     * by night (named so) in place of the day's, those that were by night anyway left out; or both, as planned.
+     */
+    private void applyTime() {
+        if (TestSettings.time == TestSettings.Time.BOTH) {
+            return;
+        }
+        List<Shot> planned = new ArrayList<>(shots);
+        shots.clear();
+        for (Shot s : planned) {
+            if (s.night) {
+                continue;
+            }
+            if (TestSettings.time == TestSettings.Time.NIGHT) {
+                shots.add(
+                    new Shot(s.name + "-night", s.x, s.z, s.yaw, s.scale).pitch(s.pitch)
+                        .cut(s.cut)
+                        .night());
+            } else {
+                shots.add(s);
+            }
+        }
+    }
+
+    /** The time the test world is left at between shots: night if the settings ask for night only. */
+    private static boolean baseNight() {
+        return TestSettings.time == TestSettings.Time.NIGHT;
+    }
+
     /** Day or night for a shot, set on the server; the client hears of it within a second. */
     private void setNight(boolean night) {
         if (night == nightNow) {
@@ -865,7 +896,7 @@ public final class AllBlocksTest {
         rules.setOrCreateGameRule("mobGriefing", "false");
         rules.setOrCreateGameRule("doFireTick", "false");
         if (w.provider.dimensionId == 0) {
-            w.setWorldTime(6000);
+            w.setWorldTime(baseNight() ? 18000 : 6000);
         }
         clearWeather(w);
         MinecraftServer server = MinecraftServer.getServer();
@@ -1118,7 +1149,7 @@ public final class AllBlocksTest {
         if (shotIndex >= shots.size()) {
             mc.gameSettings.hideGUI = false;
             mc.gameSettings.fovSetting = 70;
-            setNight(false);
+            setNight(baseNight());
             mc.displayGuiScreen(new GuiWorldMap());
             state = State.OPEN_MAP;
             ticks = 0;
@@ -1334,7 +1365,7 @@ public final class AllBlocksTest {
         checkStage = 0;
         if (shotIndex >= shots.size()) {
             logWorstChecks();
-            setNight(false);
+            setNight(baseNight());
             if (LIGHT_ONLY) {
                 state = State.DONE;
                 ticks = 0;

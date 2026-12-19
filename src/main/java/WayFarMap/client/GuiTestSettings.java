@@ -23,12 +23,12 @@ import org.lwjgl.opengl.GL12;
 /**
  * The 3D map test's settings: which blocks it tests, chosen in three lists, mods, the blocks of the mod picked and the
  * kinds (metadata) of the block picked, each ticked as a whole or in part (none ticked: every block of every mod); a
- * search over all three; whether the lighting scene and the natural patch are built, the two alone, and what is done
- * at the end; an optional regular expression for what the lists can't say. Saved into {@link TestSettings}' file.
+ * search over all three; the rest (the lighting scene, the natural patch, the time of day, the end) on
+ * {@link GuiTestOptions}. Saved into {@link TestSettings}' file.
  */
 final class GuiTestSettings extends GuiScreen {
 
-    private static final int SAVE = 0, CANCEL = 1, CLEAR = 2, SCENE = 3, NATURE = 4, LIGHT_ONLY = 5, END = 6;
+    private static final int SAVE = 0, CANCEL = 1, CLEAR = 2, OPTIONS = 3;
     private static final int ROW = 18, BOX = 9;
 
     private final GuiScreen parent;
@@ -36,17 +36,17 @@ final class GuiTestSettings extends GuiScreen {
     /** What is ticked here, saved only with Save. */
     private final Set<String> mods = new TreeSet<>(TestSettings.mods), blocks = new TreeSet<>(TestSettings.blocks),
         kinds = new TreeSet<>(TestSettings.kinds);
-    private TestSettings.Part scene = TestSettings.scene, nature = TestSettings.nature;
-    private boolean lightOnly = TestSettings.lightOnly, quit = TestSettings.quit;
+    TestSettings.Part scene = TestSettings.scene, nature = TestSettings.nature;
+    boolean lightOnly = TestSettings.lightOnly, quit = TestSettings.quit;
+    TestSettings.Time time = TestSettings.time;
 
     /** Every kind, by group (mod, or the fluids) and block, in the order of the lists. */
     private static Map<String, Map<String, List<AllBlocksTest.Entry>>> catalog;
     private static final Map<String, String> shown = new java.util.HashMap<>();
 
-    private GuiTextField search, expression;
+    private GuiTextField search;
     private String modPicked, blockPicked;
     private final Column modList = new Column(), blockList = new Column(), kindList = new Column();
-    private String problem;
 
     GuiTestSettings(GuiScreen parent) {
         this.parent = parent;
@@ -199,8 +199,11 @@ final class GuiTestSettings extends GuiScreen {
     /** What the settings as saved will test, in a few words, for the test's screen. */
     static String summary() {
         String what;
+        String time = I18n.format(
+            "wayfarmap.test.time." + TestSettings.time.name()
+                .toLowerCase());
         if (TestSettings.lightOnly) {
-            return I18n.format("wayfarmap.test.will.light");
+            return I18n.format("wayfarmap.test.will.light") + ", " + time;
         }
         if (!TestSettings.partial()) {
             what = I18n.format("wayfarmap.test.will.all");
@@ -217,7 +220,7 @@ final class GuiTestSettings extends GuiScreen {
         if (TestSettings.natureOn()) {
             what += ", " + I18n.format("wayfarmap.test.will.nature");
         }
-        return what;
+        return what + ", " + time;
     }
 
     /** What is ticked, its parts that aren't none: "2 mods, 5 kinds, ^gregtech:". */
@@ -246,60 +249,21 @@ final class GuiTestSettings extends GuiScreen {
         Keyboard.enableRepeatEvents(true);
         catalog();
         String searchText = search == null ? "" : search.getText();
-        String expressionText = expression == null ? TestSettings.only : expression.getText();
         search = new GuiTextField(fontRendererObj, width / 2 - 100, 18, 200, 12);
         search.setMaxStringLength(100);
         search.setText(searchText);
         search.setFocused(true);
-        int bottom = height - 26, toggles = height - 50, w = (width - 20 - 12) / 4;
-        expression = new GuiTextField(fontRendererObj, 10, bottom + 4, width - 20 - 3 * 64 - 12, 12);
-        expression.setMaxStringLength(500);
-        expression.setText(expressionText);
-        int lists = 36, listsEnd = toggles - 6, cw = (width - 20 - 8) / 10;
+        int bottom = height - 26;
+        int lists = 36, listsEnd = bottom - 6, cw = (width - 20 - 8) / 10;
         modList.place(10, lists, cw * 3, listsEnd - lists);
         blockList.place(10 + cw * 3 + 4, lists, cw * 4, listsEnd - lists);
         kindList.place(10 + cw * 7 + 8, lists, width - 10 - (10 + cw * 7 + 8), listsEnd - lists);
         buttonList.clear();
-        buttonList.add(new GuiButton(SCENE, 10, toggles, w, 20, ""));
-        buttonList.add(new GuiButton(NATURE, 10 + (w + 4), toggles, w, 20, ""));
-        buttonList.add(new GuiButton(LIGHT_ONLY, 10 + 2 * (w + 4), toggles, w, 20, ""));
-        buttonList.add(new GuiButton(END, 10 + 3 * (w + 4), toggles, w, 20, ""));
+        buttonList.add(new GuiButton(OPTIONS, 10, bottom, 100, 20, I18n.format("wayfarmap.test.options")));
         int bx = width - 10 - 3 * 64 - 8;
         buttonList.add(new GuiButton(CLEAR, bx, bottom, 64, 20, I18n.format("wayfarmap.test.clear")));
         buttonList.add(new GuiButton(CANCEL, bx + 68, bottom, 64, 20, I18n.format("gui.cancel")));
         buttonList.add(new GuiButton(SAVE, bx + 136, bottom, 64, 20, I18n.format("wayfarmap.test.save")));
-        labels();
-    }
-
-    private static String partName(TestSettings.Part p) {
-        return I18n.format(
-            "wayfarmap.test.part." + p.name()
-                .toLowerCase());
-    }
-
-    private void labels() {
-        for (Object o : buttonList) {
-            GuiButton b = (GuiButton) o;
-            switch (b.id) {
-                case SCENE:
-                    b.displayString = I18n.format("wayfarmap.test.scene", partName(scene));
-                    b.enabled = !lightOnly;
-                    break;
-                case NATURE:
-                    b.displayString = I18n.format("wayfarmap.test.nature", partName(nature));
-                    b.enabled = !lightOnly;
-                    break;
-                case LIGHT_ONLY:
-                    b.displayString = I18n
-                        .format("wayfarmap.test.lightonly", I18n.format(lightOnly ? "options.on" : "options.off"));
-                    break;
-                case END:
-                    b.displayString = I18n.format(quit ? "wayfarmap.test.end.quit" : "wayfarmap.test.end.show");
-                    break;
-                default:
-                    break;
-            }
-        }
     }
 
     @Override
@@ -311,10 +275,7 @@ final class GuiTestSettings extends GuiScreen {
     protected void actionPerformed(GuiButton b) {
         switch (b.id) {
             case SAVE:
-                if (!TestSettings.setOnly(expression.getText())) {
-                    problem = I18n.format("wayfarmap.test.bad_expression");
-                    return;
-                }
+                TestSettings.setOnly(""); // the lists say it all: an old expression would filter unseen
                 TestSettings.mods.clear();
                 TestSettings.mods.addAll(mods);
                 TestSettings.blocks.clear();
@@ -325,6 +286,7 @@ final class GuiTestSettings extends GuiScreen {
                 TestSettings.nature = nature;
                 TestSettings.lightOnly = lightOnly;
                 TestSettings.quit = quit;
+                TestSettings.time = time;
                 TestSettings.save(AllBlocksTest.out());
                 mc.displayGuiScreen(parent);
                 break;
@@ -336,49 +298,39 @@ final class GuiTestSettings extends GuiScreen {
                 mods.clear();
                 blocks.clear();
                 kinds.clear();
-                expression.setText("");
                 break;
-            case SCENE:
-                scene = scene.next();
-                break;
-            case NATURE:
-                nature = nature.next();
-                break;
-            case LIGHT_ONLY:
-                lightOnly = !lightOnly;
-                break;
-            case END:
-                quit = !quit;
+            case OPTIONS:
+                mc.displayGuiScreen(new GuiTestOptions(this));
                 break;
             default:
                 break;
         }
-        labels();
     }
 
     @Override
     protected void keyTyped(char c, int key) {
         if (key == Keyboard.KEY_ESCAPE) {
-            actionPerformed((GuiButton) buttonList.get(5));
+            for (Object o : buttonList) {
+                if (((GuiButton) o).id == CANCEL) {
+                    actionPerformed((GuiButton) o);
+                }
+            }
             return;
         }
         if (search.textboxKeyTyped(c, key)) {
             modList.scroll = blockList.scroll = kindList.scroll = 0;
         }
-        expression.textboxKeyTyped(c, key);
     }
 
     @Override
     public void updateScreen() {
         search.updateCursorCounter();
-        expression.updateCursorCounter();
     }
 
     @Override
     protected void mouseClicked(int x, int y, int button) {
         super.mouseClicked(x, y, button);
         search.mouseClicked(x, y, button);
-        expression.mouseClicked(x, y, button);
         for (Column c : new Column[] { modList, blockList, kindList }) {
             if (button == 0 && c.onBar(x, y)) {
                 dragging = c;
@@ -617,18 +569,6 @@ final class GuiTestSettings extends GuiScreen {
             mouseY);
         String line = choice(mods.size(), blocks.size(), kinds.size(), "");
         fontRendererObj.drawString(line, width / 2 + 106, 20, 0xAAAAAA);
-        expression.drawTextBox();
-        if (expression.getText()
-            .isEmpty() && !expression.isFocused()) {
-            fontRendererObj.drawString(
-                I18n.format("wayfarmap.test.expression"),
-                expression.xPosition + 4,
-                expression.yPosition + 2,
-                0x808080);
-        }
-        if (problem != null) {
-            drawCenteredString(fontRendererObj, problem, width / 2, height - 62, 0xFF6060);
-        }
         super.drawScreen(mouseX, mouseY, partial);
     }
 
