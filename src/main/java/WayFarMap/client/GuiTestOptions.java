@@ -28,8 +28,8 @@ final class GuiTestOptions extends GuiScreen {
         buttonList.add(new GuiButton(BENCH, x, y, 200, 20, ""));
         buttonList.add(new GuiButton(NATURE, x, y + 24, 200, 20, ""));
         buttonList.add(new GuiButton(AUTO, x, y + 48, 200, 20, ""));
-        buttonList.add(new GuiButton(TIME, x, y + 80, 200, 20, ""));
-        buttonList.add(new GuiButton(DONE, x, y + 124, 200, 20, I18n.format("gui.done")));
+        buttonList.add(new GuiButton(TIME, x, y + 72, 200, 20, ""));
+        buttonList.add(new GuiButton(DONE, x, y + 104, 200, 20, I18n.format("gui.done")));
         labels();
     }
 
@@ -103,14 +103,6 @@ final class GuiTestOptions extends GuiScreen {
             width / 2,
             height / 6,
             0xFFFFFF);
-        drawCenteredString(
-            fontRendererObj,
-            I18n.format(
-                "wayfarmap.test.time.hint." + parent.time.name()
-                    .toLowerCase()),
-            width / 2,
-            height / 6 + 24 + 80 + 26,
-            0x909090);
         super.drawScreen(mouseX, mouseY, partial);
     }
 }
