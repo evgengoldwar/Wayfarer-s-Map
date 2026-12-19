@@ -44,7 +44,7 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
- * Dev-only test for a full modpack ({@code -Dwayfarmap.allBlocksTest=true}): makes a void creative world with a floor of
+ * Dev-only test for a full modpack ({@code -Dwayfarmap.3dMapTest=true}): makes a void creative world with a floor of
  * grass only under what it builds, places every block item of every mod, each tried first every way a player could
  * place it: a row of each way that gives a different block if it turns, a 3 x 3 patch if its look depends on its
  * neighbours (pipes, fences, panes, connected textures: corners, T joins, a crossing), else a pair; a block of every
@@ -55,14 +55,14 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what stands where, its log, the camera
  * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip}. Far from the grid stands a lighting
  * scene of one light material: a few plain forms and buildings of ArchitectureCraft's shapes ({@link #buildScene}),
- * photographed on its own by day, by night and cut open; {@code -Dwayfarmap.allBlocksTest.lightOnly=true} builds and
- * photographs only that. What mods' generation put there is cleared. Nothing grows: random block
+ * photographed on its own by day, by night and cut open; {@code lightOnly=true} in the custom run ({@link #CUSTOM})
+ * builds and photographs only that and the natural patch, no grid. What mods' generation put there is cleared. Nothing grows: random block
  * ticks are off and trees may not grow, so saplings stay saplings. The in-game camera looks along the map's own view
  * (heading, tilt, the same middle and about the same width of world), narrow, so both pictures line up.
  */
 public final class AllBlocksTest {
 
-    public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.allBlocksTest");
+    public static final boolean ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest");
 
     /** The one folder that holds every result of a run. */
     static File out() {
@@ -73,8 +73,6 @@ public final class AllBlocksTest {
 
     private long startedAt;
 
-    public static final boolean LIGHT_ONLY = Boolean.getBoolean("wayfarmap.allBlocksTest.lightOnly");
-
     /**
      * A custom run, set in {@code wayfarmap-test.properties} in the game directory, read as the game starts (so no
      * launcher setting changes; the launcher keeps those while it is open):
@@ -83,10 +81,14 @@ public final class AllBlocksTest {
      * shown name it finds go in the grid, and the grid is photographed close all over (case is ignored);</li>
      * <li>{@code scene}, {@code nature}: true or false, whether the lighting scene and the natural patch are built and
      * photographed (on in a full run, off with {@code only}).</li>
+     * <li>{@code lightOnly}: true leaves out the grid of blocks: only the lighting scene and the natural patch.</li>
      * </ul>
      * Example: {@code only=minecraft:stained_glass|chisel:.*glass} and {@code scene=true}.
      */
     static final java.util.Properties CUSTOM = loadCustom();
+    public static final boolean LIGHT_ONLY = Boolean.parseBoolean(
+        CUSTOM.getProperty("lightOnly", "false")
+            .trim());
     static final java.util.regex.Pattern ONLY = CUSTOM.getProperty("only", "")
         .trim()
         .isEmpty() ? null
