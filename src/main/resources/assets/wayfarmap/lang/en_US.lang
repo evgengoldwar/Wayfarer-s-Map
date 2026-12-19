@@ -1218,3 +1218,26 @@ wayfarmap.update.full=Full version: %s
 wayfarmap.update.release=Latest release: %s
 
 generator.wfm_allblocks=WayFarMap: All blocks
+
+# 3D map test (wayfarmap/Test/wayfarmap-test.properties)
+wayfarmap.test.stage.menu=Waiting in the main menu
+wayfarmap.test.stage.world=Making the test world
+wayfarmap.test.stage.trying=Trying blocks %d/%d
+wayfarmap.test.stage.placing=Placing blocks %d/%d
+wayfarmap.test.stage.rest=Building the scene and the natural patch
+wayfarmap.test.stage.settle=Waiting for the chunks
+wayfarmap.test.stage.ingame=In-game pictures %d/%d
+wayfarmap.test.stage.openmap=Opening the map
+wayfarmap.test.stage.map=Map pictures %d/%d
+wayfarmap.test.stage.bench=Camera bench
+wayfarmap.test.stage.motion=Camera moves %d/%d
+wayfarmap.test.stage.done=Collecting the results
+wayfarmap.test.progress=%s - %d%% done, %s so far
+wayfarmap.test.left=about %s left
+wayfarmap.test.starts=Wayfarer's Map test starts in %d s
+wayfarmap.test.resume=The last run stopped before the end: it goes on from there
+wayfarmap.test.off=To turn it off: test=false in %s
+wayfarmap.test.finished=Wayfarer's Map test finished at %s (took %s)
+wayfarmap.test.checked=%d map pictures checked: %d phantoms, %d holes
+wayfarmap.test.results=Results: %s
+wayfarmap.test.again=test=true is still set in %s: the test runs again at the next start

@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockLiquid;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
@@ -114,6 +115,10 @@ public final class AllBlocksTest {
                 java.util.regex.Pattern.CASE_INSENSITIVE);
     static final boolean SCENE = LIGHT_ONLY
         || Boolean.parseBoolean(CUSTOM.getProperty("scene", String.valueOf(ONLY == null)));
+    /** Whether the game closes when the test is done; else it goes back to the main menu, which shows the result. */
+    static final boolean QUIT = Boolean.parseBoolean(
+        CUSTOM.getProperty("quit", "false")
+            .trim());
     static final boolean NATURE_ON = LIGHT_ONLY
         || Boolean.parseBoolean(CUSTOM.getProperty("nature", String.valueOf(ONLY == null)));
 
@@ -181,17 +186,24 @@ public final class AllBlocksTest {
             "# =====================================================================================================",
             "#",
             "#  WHAT IT DOES",
-            "#    When the game starts with test=true, the test runs by itself and quits the game when done:",
+            "#    When the game starts with test=true, the test runs by itself:",
             "#      1. makes a creative void world \"wfall\" (deleted and made again every run);",
             "#      2. builds a grid of blocks, each placed every way a player could place it (turned, joined to",
             "#         its neighbours), a block of every fluid, a natural patch and a lighting scene;",
             "#      3. photographs the same places in game and on the 3D map;",
             "#      4. checks every map picture against the blocks (phantoms: drawn but not there; holes: there",
-            "#         but not drawn), runs the camera bench, then closes the game.",
+            "#         but not drawn), runs the camera bench;",
+            "#      5. goes back to the main menu, which shows the result (or closes the game with quit=true).",
+            "#",
+            "#  HOW FAR IT HAS GOT",
+            "#    - The main menu says when the test starts (5 s after it opens) and, at the end, when it finished,",
+            "#      how long it took, how many pictures had phantoms and holes, and where the results are.",
+            "#    - While it runs, the window's title shows what it does, how much is done and about how long is left.",
+            "#      While it builds, the same line is at the top left of the screen (it is in no picture).",
             "#",
             "#  QUICK START",
             "#    1. Below \"YOUR SETTINGS\" at the end of this file write:   test=true",
-            "#    2. Start the game and touch nothing. It quits by itself when the test is done.",
+            "#    2. Start the game and touch nothing. When the test is done, the main menu shows the result.",
             "#    3. Look at the results (see RESULTS). To play as usual again, remove the line or write test=false.",
             "#",
             "#  RULES OF THIS FILE",
@@ -228,6 +240,7 @@ public final class AllBlocksTest {
             "#    scene=true|false    the lighting scene (default: on in a full run, off with only)",
             "#    nature=true|false   the natural patch: hill, cave, waterfall, lake (default: as scene)",
             "#    lightOnly=true      no grid of blocks at all: only the lighting scene and the natural patch",
+            "#    quit=true           close the game when the test is done (default false: back to the main menu)",
             "#",
             "#  Regular expression in short:",
             "#    a|b   a or b          ^   start of the name     $   end of the name     .*   anything",
@@ -242,6 +255,7 @@ public final class AllBlocksTest {
             "# scene=false                                       ...without the lighting scene",
             "# nature=false                                      ...without the natural patch",
             "# lightOnly=true                                    only the lighting scene and the natural patch",
+            "# quit=true                                         close the game at the end (for a run nobody watches)",
             "#",
             "#  ---- Minecraft",
             "# only=^minecraft:                                  every vanilla block",
@@ -337,7 +351,9 @@ public final class AllBlocksTest {
         SHOTS,
         BENCH,
         MOTION,
-        DONE
+        DONE,
+        /** Back in the main menu, which shows the result; nothing more until the game starts again. */
+        FINISHED
     }
 
     private State state = State.MENU;
@@ -399,6 +415,224 @@ public final class AllBlocksTest {
             log.println(s);
             log.flush();
         }
+    }
+
+    // ---------------------------------------------------------------- how far it has got
+
+    /** When the run ended, and its check in all: pictures checked, phantoms, holes. */
+    private long finishedAt;
+    private int checkedShots, phantomsAll, holesAll;
+    /** The window's title before the run, given back after it. */
+    private String title;
+    /** The settings the run changes, given back after it. */
+    private boolean wasRecord3d, wasWholeChunks, wasLogView3d, wasIsometric, wasPause, wasClouds, wasBobbing;
+    private int wasDisplayMode, wasRenderDistance;
+    private float wasFov;
+
+    /** Ticks the main menu waits before the run starts. */
+    private static final int MENU_WAIT = 100;
+    /** Frames of the camera moves ({@link #motion}). */
+    private static final int MOTION_FRAMES = 4 * 240 + 400;
+
+    /** What the run is doing now, with how far into it, e.g. "placing blocks 1200/10600". */
+    private String stage() {
+        int n = shots.size();
+        switch (state) {
+            case MENU:
+                return I18n.format("wayfarmap.test.stage.menu");
+            case WAIT_WORLD:
+                return I18n.format("wayfarmap.test.stage.world");
+            case WAIT_BUILT: {
+                List<Entry> e = entries;
+                int all = e == null ? 0 : e.size();
+                if (e == null) {
+                    return I18n.format("wayfarmap.test.stage.world");
+                }
+                if (probed < all) {
+                    return I18n.format("wayfarmap.test.stage.trying", probed, all);
+                }
+                if (placed < all) {
+                    return I18n.format("wayfarmap.test.stage.placing", placed, all);
+                }
+                return I18n.format("wayfarmap.test.stage.rest");
+            }
+            case SETTLE:
+                return I18n.format("wayfarmap.test.stage.settle");
+            case INGAME:
+                return I18n.format("wayfarmap.test.stage.ingame", Math.max(0, shotIndex) + 1, n);
+            case OPEN_MAP:
+                return I18n.format("wayfarmap.test.stage.openmap");
+            case SHOTS:
+                return I18n.format("wayfarmap.test.stage.map", Math.max(0, shotIndex) + 1, n);
+            case BENCH:
+                return I18n.format("wayfarmap.test.stage.bench");
+            case MOTION:
+                return I18n.format("wayfarmap.test.stage.motion", motionFrame, MOTION_FRAMES);
+            default:
+                return I18n.format("wayfarmap.test.stage.done");
+        }
+    }
+
+    /** How much of the run is done, 0 to 1: each part weighed by about how long it takes. */
+    private double done() {
+        double n = Math.max(1, shots.size());
+        int i = Math.max(0, shotIndex);
+        switch (state) {
+            case MENU:
+            case WAIT_WORLD:
+                return 0;
+            case WAIT_BUILT: {
+                List<Entry> e = entries;
+                double all = e == null ? 0 : Math.max(1, e.size());
+                return e == null ? 0 : 0.10 * Math.min(1, probed / all) + 0.15 * Math.min(1, placed / all);
+            }
+            case SETTLE:
+                return 0.25 + 0.05 * Math.min(1, ticks / 600.0);
+            case INGAME:
+                return 0.30 + 0.25 * i / n;
+            case OPEN_MAP:
+                return 0.55;
+            case SHOTS:
+                return 0.55 + 0.30 * i / n;
+            case BENCH:
+                return 0.85;
+            case MOTION:
+                return 0.90 + 0.10 * motionFrame / MOTION_FRAMES;
+            default:
+                return 1;
+        }
+    }
+
+    private static String duration(long ms) {
+        long m = ms / 60000;
+        return m >= 60 ? String.format("%d h %02d min", m / 60, m % 60)
+            : m > 0 ? String.format("%d min", m) : String.format("%d s", ms / 1000);
+    }
+
+    /** One line: what it does, the share done, the time it has taken and about how long is left. */
+    private String progress() {
+        double d = done();
+        long took = System.currentTimeMillis() - startedAt;
+        String line = I18n.format("wayfarmap.test.progress", stage(), (int) (100 * d), duration(took));
+        if (d > 0.05 && d < 1) {
+            line += " - " + I18n.format("wayfarmap.test.left", duration((long) (took / d * (1 - d))));
+        }
+        return line;
+    }
+
+    /** The window's title follows the run: it is in no picture the test takes. */
+    private void showInTitle() {
+        if (ticks % 20 != 0 || state == State.MENU || state == State.FINISHED) {
+            return;
+        }
+        try {
+            if (title == null) {
+                title = org.lwjgl.opengl.Display.getTitle();
+            }
+            org.lwjgl.opengl.Display.setTitle("Wayfarer's Map test: " + progress());
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * On the screen too, while the world is made and built and the chunks come in: nothing is photographed then (the
+     * pictures in game hide this with the rest of the interface).
+     */
+    @SubscribeEvent
+    public void overlay(net.minecraftforge.client.event.RenderGameOverlayEvent.Post event) {
+        if (event.type != net.minecraftforge.client.event.RenderGameOverlayEvent.ElementType.ALL
+            || (state != State.WAIT_WORLD && state != State.WAIT_BUILT && state != State.SETTLE)) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        String line = progress();
+        int w = mc.fontRenderer.getStringWidth(line);
+        net.minecraft.client.gui.Gui.drawRect(2, 2, w + 8, 16, 0xA0000000);
+        mc.fontRenderer.drawStringWithShadow(line, 5, 5, 0xFFFFAA);
+    }
+
+    /** The main menu says that the test is about to start, or how the finished one went and where its results are. */
+    @SubscribeEvent
+    public void mainMenu(net.minecraftforge.client.event.GuiScreenEvent.DrawScreenEvent.Post event) {
+        if (!(event.gui instanceof net.minecraft.client.gui.GuiMainMenu)) {
+            return;
+        }
+        List<String> lines = new ArrayList<>();
+        int color;
+        if (state == State.FINISHED) {
+            color = 0x80FF80;
+            lines.add(
+                I18n.format(
+                    "wayfarmap.test.finished",
+                    new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(finishedAt)),
+                    duration(finishedAt - startedAt)));
+            if (checkedShots > 0) {
+                lines.add(I18n.format("wayfarmap.test.checked", checkedShots, phantomsAll, holesAll));
+            }
+            lines.add(I18n.format("wayfarmap.test.results", "wayfarmap/Test"));
+            lines.add(I18n.format("wayfarmap.test.again", SETTINGS));
+        } else if (state == State.MENU) {
+            color = 0xFFFFAA;
+            lines.add(I18n.format("wayfarmap.test.starts", Math.max(0, (MENU_WAIT - menuTicks + 19) / 20)));
+            if (new File(out(), "allblocks.log").isFile() && !new File(out(), "DONE").isFile()) {
+                lines.add(I18n.format("wayfarmap.test.resume"));
+            }
+            lines.add(I18n.format("wayfarmap.test.off", "wayfarmap/Test/" + SETTINGS));
+        } else {
+            return;
+        }
+        net.minecraft.client.gui.FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        int w = 0;
+        for (String l : lines) {
+            w = Math.max(w, font.getStringWidth(l));
+        }
+        int x = (event.gui.width - w) / 2, y = 4, h = lines.size() * 11;
+        net.minecraft.client.gui.Gui.drawRect(x - 6, y - 3, x + w + 6, y + h + 2, 0xC0000000);
+        for (int i = 0; i < lines.size(); i++) {
+            font.drawStringWithShadow(
+                lines.get(i),
+                x + (w - font.getStringWidth(lines.get(i))) / 2,
+                y + i * 11,
+                i == 0 ? color : 0xDDDDDD);
+        }
+    }
+
+    private void keepSettings(Minecraft mc) {
+        wasRecord3d = Config.record3d;
+        wasWholeChunks = Config.isoWholeChunks;
+        wasLogView3d = Config.logView3d;
+        wasIsometric = Config.isometric;
+        wasDisplayMode = Config.mapDisplayMode;
+        wasPause = mc.gameSettings.pauseOnLostFocus;
+        wasRenderDistance = mc.gameSettings.renderDistanceChunks;
+        wasClouds = mc.gameSettings.clouds;
+        wasBobbing = mc.gameSettings.viewBobbing;
+        wasFov = mc.gameSettings.fovSetting;
+    }
+
+    /** Back to the main menu, the settings the run changed as they were, the window's title too. */
+    private void finish(Minecraft mc) {
+        finishedAt = System.currentTimeMillis();
+        Config.record3d = wasRecord3d;
+        Config.isoWholeChunks = wasWholeChunks;
+        Config.logView3d = wasLogView3d;
+        Config.setMapMode(wasIsometric, wasDisplayMode);
+        mc.gameSettings.pauseOnLostFocus = wasPause;
+        mc.gameSettings.renderDistanceChunks = wasRenderDistance;
+        mc.gameSettings.clouds = wasClouds;
+        mc.gameSettings.viewBobbing = wasBobbing;
+        mc.gameSettings.fovSetting = wasFov;
+        mc.gameSettings.hideGUI = false;
+        try {
+            if (title != null) {
+                org.lwjgl.opengl.Display.setTitle(title);
+            }
+        } catch (Throwable ignored) {}
+        if (mc.theWorld != null) {
+            mc.theWorld.sendQuittingDisconnectingPacket();
+            mc.loadWorld((net.minecraft.client.multiplayer.WorldClient) null);
+        }
+        mc.displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu());
+        state = State.FINISHED;
     }
 
     /** Where each mod's blocks start in the grid, in placing order (filled by the server). */
@@ -554,13 +788,14 @@ public final class AllBlocksTest {
         }
         Minecraft mc = Minecraft.getMinecraft();
         ticks++;
+        showInTitle();
         try {
             switch (state) {
                 case MENU:
                     if (mc.theWorld == null && mc.currentScreen != null) {
                         menuTicks++;
                     }
-                    if (menuTicks > 100) {
+                    if (menuTicks > MENU_WAIT) {
                         // A finished run's results make way for a new run; a stopped one's stay, to go on from.
                         File outDir = out();
                         if (new File(outDir, "DONE").isFile()) {
@@ -575,6 +810,7 @@ public final class AllBlocksTest {
                         }
                         startedAt = System.currentTimeMillis();
                         log = new PrintWriter(new FileWriter(new File(out(), "allblocks.log"), true));
+                        keepSettings(mc);
                         Config.record3d = true;
                         Config.isoWholeChunks = true;
                         Config.logView3d = true;
@@ -695,7 +931,11 @@ public final class AllBlocksTest {
                         log("DONE");
                         log.close();
                         collect(mc);
-                        mc.shutdown();
+                        if (QUIT) {
+                            mc.shutdown();
+                        } else {
+                            finish(mc);
+                        }
                     }
                     break;
                 default:
@@ -917,6 +1157,9 @@ public final class AllBlocksTest {
             phantoms += (Integer) c[2];
             holes += (Integer) c[3];
         }
+        checkedShots = checks.size();
+        phantomsAll = phantoms;
+        holesAll = holes;
         log("CHECK " + checks.size() + " shots: " + phantoms + " phantoms, " + holes + " holes in all; worst:");
         for (int i = 0; i < Math.min(10, checks.size()); i++) {
             Object[] c = checks.get(i);

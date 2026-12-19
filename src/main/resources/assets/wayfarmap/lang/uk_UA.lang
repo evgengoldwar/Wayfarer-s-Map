@@ -1218,3 +1218,26 @@ wayfarmap.update.full=Повна версія: %s
 wayfarmap.update.release=Останній реліз: %s
 
 generator.wfm_allblocks=WayFarMap: усі блоки
+
+# Тест 3D-мапи (wayfarmap/Test/wayfarmap-test.properties)
+wayfarmap.test.stage.menu=Очікування в головному меню
+wayfarmap.test.stage.world=Створення тестового світу
+wayfarmap.test.stage.trying=Пробні встановлення блоків %d/%d
+wayfarmap.test.stage.placing=Встановлення блоків %d/%d
+wayfarmap.test.stage.rest=Будівництво сцени та природної ділянки
+wayfarmap.test.stage.settle=Очікування завантаження чанків
+wayfarmap.test.stage.ingame=Знімки в грі %d/%d
+wayfarmap.test.stage.openmap=Відкриття мапи
+wayfarmap.test.stage.map=Знімки мапи %d/%d
+wayfarmap.test.stage.bench=Бенчмарк камери
+wayfarmap.test.stage.motion=Рухи камери %d/%d
+wayfarmap.test.stage.done=Збір результатів
+wayfarmap.test.progress=%s - готово %d%%, минуло %s
+wayfarmap.test.left=залишилось близько %s
+wayfarmap.test.starts=Тест Wayfarer's Map почнеться через %d с
+wayfarmap.test.resume=Минулий прогін обірвався: тест продовжить з місця зупинки
+wayfarmap.test.off=Вимкнути: test=false у %s
+wayfarmap.test.finished=Тест Wayfarer's Map завершено о %s (тривав %s)
+wayfarmap.test.checked=Перевірено знімків мапи: %d, фантомів: %d, дірок: %d
+wayfarmap.test.results=Результати: %s
+wayfarmap.test.again=У %s досі test=true: при наступному запуску тест піде знову
