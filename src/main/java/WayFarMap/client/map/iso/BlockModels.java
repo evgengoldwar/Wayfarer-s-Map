@@ -98,7 +98,8 @@ final class BlockModels {
          */
         boolean nothing;
         /**
-         * Made before its tile entity was ready: the client had no tile entity there yet, or had one whose renderer drew
+         * Made before its tile entity was ready: the client had no tile entity there yet, or had one whose renderer
+         * drew
          * nothing (its data from the server not come yet: BiblioCraft's lamps, shelves, seats). Made again in the next
          * ticks, for {@link #TILE_WAIT_MS} at most, else a box of the block's icon or nothing was drawn there for good.
          */
@@ -139,7 +140,9 @@ final class BlockModels {
     /** Since when each such block (by chunk, then place in it) has waited. */
     private static final Map<Long, Map<Integer, Long>> WAITING = new HashMap<>();
 
-    /** Whether a block whose tile entity isn't ready is still to be made again: true until it has waited long enough. */
+    /**
+     * Whether a block whose tile entity isn't ready is still to be made again: true until it has waited long enough.
+     */
     private static boolean waiting(long chunk, int place) {
         long now = System.currentTimeMillis();
         Map<Integer, Long> places = WAITING.computeIfAbsent(chunk, k -> new HashMap<>());
@@ -157,6 +160,7 @@ final class BlockModels {
             WAITING.remove(chunk);
         }
     }
+
     private static World listened;
     /** Time for making models per chunk copy: the rest is made at the next copies. */
     private static final long BUDGET_NANOS = 6_000_000L;
@@ -191,6 +195,7 @@ final class BlockModels {
         MADE.clear();
         DIRTY.clear();
         ALIKE.clear();
+        WAITING.clear();
         listened = world;
         world.addWorldAccess(new net.minecraft.world.IWorldAccess() {
 
@@ -903,7 +908,8 @@ final class BlockModels {
             } catch (RuntimeException e) {
                 special = false;
             }
-            why.append(" special renderer ").append(special);
+            why.append(" special renderer ")
+                .append(special);
             if (special) {
                 for (int pass = 0; pass < 2; pass++) {
                     boolean inPass;
@@ -918,7 +924,8 @@ final class BlockModels {
                         drewNothing &= made == NOTHING;
                         why.append(", pass ")
                             .append(pass)
-                            .append(made == null ? " failed" : made == NOTHING ? " drew nothing" : made.length + " ints")
+                            .append(
+                                made == null ? " failed" : made == NOTHING ? " drew nothing" : made.length + " ints")
                             .append(" (")
                             .append(lastFeedback)
                             .append(')');
@@ -938,8 +945,16 @@ final class BlockModels {
             ViewLog.once(
                 "empty " + block + "@" + meta,
                 "MODEL_EMPTY",
-                ViewLog.block(block, meta) + " at " + x + " " + y + " " + z + ": tile entity "
-                    + (tileEntity == null ? "none" : tileEntity.getClass().getSimpleName())
+                ViewLog.block(block, meta) + " at "
+                    + x
+                    + " "
+                    + y
+                    + " "
+                    + z
+                    + ": tile entity "
+                    + (tileEntity == null ? "none"
+                        : tileEntity.getClass()
+                            .getSimpleName())
                     + (feedbackFailed ? ", feedback off" : "")
                     + why);
         }
