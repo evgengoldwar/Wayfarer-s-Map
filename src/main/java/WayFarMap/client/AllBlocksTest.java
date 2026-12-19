@@ -310,7 +310,8 @@ public final class AllBlocksTest {
     /** The window's title before the run, given back after it. */
     private String title;
     /** The settings the run changes, given back after it. */
-    private boolean wasRecord3d, wasWholeChunks, wasLogView3d, wasIsometric, wasPause, wasClouds, wasBobbing;
+    private boolean wasRecord3d, wasPlayerModel, wasWholeChunks, wasLogView3d, wasIsometric, wasPause, wasClouds,
+        wasBobbing;
     private int wasDisplayMode, wasRenderDistance;
     private float wasFov;
     private net.minecraft.world.EnumDifficulty wasDifficulty;
@@ -658,6 +659,7 @@ public final class AllBlocksTest {
         wasRecord3d = Config.record3d;
         wasWholeChunks = Config.isoWholeChunks;
         wasLogView3d = Config.logView3d;
+        wasPlayerModel = Config.isoPlayerModel;
         wasIsometric = Config.isometric;
         wasDisplayMode = Config.mapDisplayMode;
         wasPause = mc.gameSettings.pauseOnLostFocus;
@@ -685,6 +687,7 @@ public final class AllBlocksTest {
         restoreRandomTicks();
         Config.record3d = wasRecord3d;
         Config.isoWholeChunks = wasWholeChunks;
+        Config.isoPlayerModel = wasPlayerModel;
         Config.logView3d = wasLogView3d;
         Config.setMapMode(wasIsometric, wasDisplayMode);
         mc.gameSettings.pauseOnLostFocus = wasPause;
@@ -774,16 +777,18 @@ public final class AllBlocksTest {
     }
 
     private void planGrid() {
-        double step = 120;
-        for (double z = OZ + step / 2; z < maxZ + step / 2; z += step) {
-            for (double x = OX + step / 2; x < maxX + step / 2; x += step) {
+        // The shots' middles on what was built: a grid narrower than a shot (a few blocks: one row) in its middle.
+        double step = 120, gx = OX + Math.min(step / 2, (maxX - OX) / 2.0),
+            gz = OZ + Math.min(step / 2, (maxZ - OZ) / 2.0);
+        for (double z = gz; z < maxZ + step / 2; z += step) {
+            for (double x = gx; x < maxX + step / 2; x += step) {
                 shots.add(new Shot(String.format("overview-x%d-z%d", (int) x, (int) z), x, z, 45, 8));
             }
         }
         if (TestSettings.partial()) {
             // A custom run's few blocks: the whole grid close, from two sides.
-            for (int z = OZ + 8; z < maxZ + 8; z += 18) {
-                for (int x = OX + 15; x < maxX + 15; x += 30) {
+            for (int z = OZ + Math.min(8, (maxZ - OZ) / 2); z < maxZ + 8; z += 18) {
+                for (int x = OX + Math.min(15, (maxX - OX) / 2); x < maxX + 15; x += 30) {
                     shots.add(new Shot("close-x" + x + "-z" + z + "-yaw45", x, z, 45, 24));
                     shots.add(new Shot("close-x" + x + "-z" + z + "-yaw225", x, z, 225, 24));
                 }
@@ -799,15 +804,15 @@ public final class AllBlocksTest {
             for (int i = 0; i < n; i++) {
                 int[] p = spots.get(Math.min(spots.size() - 1, i * 300 + 5));
                 String name = mod.replaceAll("[^A-Za-z0-9~]", "_") + "-" + (i + 1);
-                shots.add(new Shot("close-" + name + "-yaw45", p[0] + 14, p[1] + 2, 45, 24));
-                shots.add(new Shot("close-" + name + "-yaw225", p[0] + 14, p[1] + 2, 225, 24));
+                shots.add(new Shot("close-" + name + "-yaw45", p[0] + 14, p[1] + 1, 45, 24));
+                shots.add(new Shot("close-" + name + "-yaw225", p[0] + 14, p[1] + 1, 225, 24));
             }
         }
         if (!far.isEmpty()) {
             // The blocks that draw far, apart south of the grid: their first ones close.
             int z0 = farZ0();
-            shots.add(new Shot("close-drawsfar-yaw45", OX + 24, z0 + 2, 45, 12));
-            shots.add(new Shot("close-drawsfar-yaw225", OX + 24, z0 + 2, 225, 12));
+            shots.add(new Shot("close-drawsfar-yaw45", OX + 24, z0 + 1, 45, 12));
+            shots.add(new Shot("close-drawsfar-yaw225", OX + 24, z0 + 1, 225, 12));
         }
         double cx = (OX + maxX) / 2.0, cz = (OZ + maxZ) / 2.0;
         shots.add(new Shot("far-scale2", cx, cz, 45, 2));
@@ -881,6 +886,52 @@ public final class AllBlocksTest {
     }
 
     // ---------------------------------------------------------------- the test world: nothing changes by itself
+
+    /**
+     * Mods' world generation, made to skip the test world: Natura's clouds (white blocks high over the grid, on the
+     * map), and whatever else mods put in a void world. Every other world is generated as before. FML's sorted list of
+     * generators is swapped for one of wrappers; FML makes it again from its registry when a generator is registered.
+     */
+    @SuppressWarnings("unchecked")
+    static void quietGenerators() {
+        try {
+            Class<?> reg = cpw.mods.fml.common.registry.GameRegistry.class;
+            Field list = reg.getDeclaredField("sortedGeneratorList");
+            list.setAccessible(true);
+            if (list.get(null) == null) {
+                java.lang.reflect.Method compute = reg.getDeclaredMethod("computeSortedGeneratorList");
+                compute.setAccessible(true);
+                compute.invoke(null);
+            }
+            List<cpw.mods.fml.common.IWorldGenerator> was = (List<cpw.mods.fml.common.IWorldGenerator>) list.get(null);
+            List<cpw.mods.fml.common.IWorldGenerator> quiet = new ArrayList<>();
+            for (cpw.mods.fml.common.IWorldGenerator g : was) {
+                quiet.add(g instanceof Quiet ? g : new Quiet(g));
+            }
+            list.set(null, quiet);
+            System.out.println(
+                "[wayfarmap allblocks] mods' world generation off in the test world: " + quiet.size() + " generators");
+        } catch (Throwable t) {
+            System.out.println("[wayfarmap allblocks] mods' world generation could not be turned off: " + t);
+        }
+    }
+
+    private static final class Quiet implements cpw.mods.fml.common.IWorldGenerator {
+
+        private final cpw.mods.fml.common.IWorldGenerator g;
+
+        Quiet(cpw.mods.fml.common.IWorldGenerator g) {
+            this.g = g;
+        }
+
+        @Override
+        public void generate(java.util.Random random, int cx, int cz, net.minecraft.world.World world,
+            net.minecraft.world.chunk.IChunkProvider generator, net.minecraft.world.chunk.IChunkProvider provider) {
+            if (!isTestWorld(world)) {
+                g.generate(random, cx, cz, world, generator, provider);
+            }
+        }
+    }
 
     /** The test's world, on the server: it is made as "wfall". */
     private static boolean isTestWorld(net.minecraft.world.World w) {
@@ -1004,6 +1055,9 @@ public final class AllBlocksTest {
                         keepSettings(mc);
                         Config.record3d = true;
                         Config.isoWholeChunks = true;
+                        // The player stands where the last shot in game was taken from: in the map's shots, over
+                        // the blocks.
+                        Config.isoPlayerModel = false;
                         Config.logView3d = true;
                         Config.setMapMode(true, Config.DISPLAY_BLOCKS);
                         mc.gameSettings.pauseOnLostFocus = false;
@@ -1037,6 +1091,7 @@ public final class AllBlocksTest {
                         log(
                             "launching world from " + mc.currentScreen.getClass()
                                 .getName());
+                        quietGenerators();
                         mc.launchIntegratedServer("wfall", "wfall", ws);
                         state = State.WAIT_WORLD;
                         ticks = 0;
@@ -1200,9 +1255,11 @@ public final class AllBlocksTest {
         // World blocks the map's screen holds from top to bottom, across the view (the map is a true orthographic
         // view).
         double high = mc.displayHeight / (double) ScaledScreen.factor(mc) / s.scale;
-        // From 56 blocks: the game draws tile entities (chests, most machines' models) only within 64 of the camera,
-        // and from the 110 it was a row of chests came out as bare ground.
-        double d = 56;
+        // Close shots from 56 blocks: the game draws tile entities (chests, most machines' models) only within 64 of
+        // the camera, and from the 110 it was a row of chests came out as bare ground. Wider ones from farther, so the
+        // nearer side is not much bigger than the farther (the map's view has no perspective), but no more than 110:
+        // from 270 the camera was in the clouds.
+        double d = s.scale >= 16 ? 56 : Math.min(110, Math.max(56, 2 * high));
         double fov = Math.toDegrees(2 * Math.atan(high / 2 / d));
         // Flying widens the view by a tenth.
         mc.gameSettings.fovSetting = (float) (fov / 1.1);
@@ -1610,9 +1667,10 @@ public final class AllBlocksTest {
     }
 
     /**
-     * Kinds of grid spot: a pair of a plain cube; a 3 x 3 patch of a block whose look depends on its neighbours (pipes,
-     * fences, panes, connected textures, tile entities: corners, T joins and a crossing); a row of a block that can be
-     * turned, once each way it can be placed that gives a different block; a fluid shut in by barriers.
+     * Kinds of grid spot, each a 3 x 3 patch on bedrock in the air (connected textures, pipes, fences, panes: corners,
+     * T joins and a crossing): a plain cube; a block whose look may depend on its neighbours; a row of patches of a
+     * block that can be turned, one each way it can be placed that gives a different block; a fluid shut in by
+     * barriers.
      */
     static final int PAIR = 0, PATCH = 1, TURNS = 2, FLUID = 3;
 
@@ -1700,37 +1758,34 @@ public final class AllBlocksTest {
                 }
                 try {
                     if (e.fluid != null) {
-                        // A block of it standing in the grid as the blocks round it do, on glass, shut in by barriers
+                        // A block of it standing in the grid as the blocks round it do, on bedrock, shut in by barriers
                         // on every side and over it: gases rise and spread (steam's cloud covered the blocks round
                         // it), liquids flow. Barriers are drawn neither in game nor on the map, so its sides show.
                         Block wall = block("etfuturum:barrier", Blocks.glass);
-                        for (int dx = -1; dx <= 2; dx++) {
-                            for (int dz = -1; dz <= 1; dz++) {
-                                if (dz != 0 || dx < 0 || dx > 1) {
+                        for (int dx = -1; dx <= 3; dx++) {
+                            for (int dz = -1; dz <= 3; dz++) {
+                                if (dx < 0 || dx > 2 || dz < 0 || dz > 2) {
                                     w.setBlock(x + dx, G + 1, z + dz, wall, 0, 2);
                                 }
                             }
                         }
-                        for (int dx = 0; dx < 2; dx++) {
-                            w.setBlock(x + dx, G, z, Blocks.glass, 0, 2);
-                            w.setBlock(x + dx, G + 2, z, wall, 0, 2);
-                            w.setBlock(x + dx, G + 1, z, e.fluid, 0, 2);
+                        for (int dz = 0; dz < 3; dz++) {
+                            for (int dx = 0; dx < 3; dx++) {
+                                w.setBlock(x + dx, G, z + dz, Blocks.bedrock, 0, 2);
+                                w.setBlock(x + dx, G + 2, z + dz, wall, 0, 2);
+                                w.setBlock(x + dx, G + 1, z + dz, e.fluid, 0, 2);
+                            }
                         }
                     } else {
-                        if (e.kind == TURNS) {
-                            for (int i = 0; i < e.variants.length; i++) {
-                                place(w, fake, e.stack, x + 2 * i, G + 1, z, e.variants[i]);
-                            }
-                        } else {
-                            for (int dz = 0; dz < e.d; dz++) {
-                                for (int dx = 0; dx < e.w; dx++) {
-                                    place(w, fake, e.stack, x + dx, G + 1, z + dz, 0);
-                                }
-                            }
+                        // Each way of placing it a 3 x 3 patch (connected textures, joins), standing in the air on
+                        // bedrock, a block of air from the next.
+                        for (int i = 0; i < (e.kind == TURNS ? e.variants.length : 1); i++) {
+                            patch(w, fake, e.stack, x + 4 * i, z, e.kind == TURNS ? e.variants[i] : 0);
                         }
                         if (drawsFar(w, x, z, e.w, e.d)) {
                             // Its picture would cover its neighbours': taken away, placed apart after the grid.
                             clearSpot(w, x, z, e.w, e.d);
+                            fill(w, x, G, z, x + e.w - 1, G, z + e.d - 1, Blocks.air, 0);
                             far.add(e);
                             layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tMOVED (draws far)");
                             placed++;
@@ -1938,8 +1993,8 @@ public final class AllBlocksTest {
                 System.out.println("[wayfarmap allblocks] trying " + e.label + " failed: " + t);
                 e.kind = PAIR;
                 e.variants = new int[] { 0 };
-                e.w = 2;
-                e.d = 1;
+                e.w = 3;
+                e.d = 3;
                 try {
                     clearSpot(w, px - 1, pz - 1, 3, 3);
                 } catch (Throwable ignored) {
@@ -2005,8 +2060,8 @@ public final class AllBlocksTest {
     private void probe(WorldServer w, FakePlayer fake, Entry e) {
         if (e.fluid != null) {
             e.kind = FLUID;
-            e.w = 2;
-            e.d = 1;
+            e.w = 3;
+            e.d = 3;
             return;
         }
         List<String> seen = new ArrayList<>();
@@ -2041,8 +2096,8 @@ public final class AllBlocksTest {
             for (int i = 0; i < ways.size(); i++) {
                 e.variants[i] = ways.get(i);
             }
-            e.w = 2 * ways.size() - 1;
-            e.d = 1;
+            e.w = 4 * ways.size() - 1;
+            e.d = 3;
             return;
         }
         Block b = Block.getBlockFromItem(e.stack.getItem());
@@ -2054,8 +2109,8 @@ public final class AllBlocksTest {
             plain = false;
         }
         e.kind = plain ? PAIR : PATCH;
-        e.w = plain ? 2 : 3;
-        e.d = plain ? 1 : 3;
+        e.w = 3;
+        e.d = 3;
     }
 
     /** Lays the grid out in rows {@link #ROW} * 3 wide, each spot a block from the next, each row from the next. */
@@ -2102,6 +2157,35 @@ public final class AllBlocksTest {
             }
         }
         System.out.println("[wayfarmap allblocks] stray blocks over the grid: " + found);
+    }
+
+    /**
+     * A 3 x 3 patch of a block, one way of placing it, at {@link #G} + 1 over bedrock. It is placed on grass (plants
+     * and the like want ground), then the grass is made bedrock without telling the blocks over it, so they stay.
+     */
+    private static void patch(WorldServer w, FakePlayer fake, ItemStack stack, int x, int z, int variant) {
+        fill(w, x, G, z, x + 2, G, z + 2, Blocks.grass, 0);
+        Block b = Block.getBlockFromItem(stack.getItem());
+        // Where a player could place it: chests go no more than two side by side (nine in a square were drawn by
+        // the game as one or two chests and by the map as nine). A block that would go on none of the spots (it
+        // wants some other ground) goes on all, as before.
+        boolean anywhere = !canPlace(b, w, x, z);
+        for (int dz = 0; dz < 3; dz++) {
+            for (int dx = 0; dx < 3; dx++) {
+                if (anywhere || canPlace(b, w, x + dx, z + dz)) {
+                    place(w, fake, stack, x + dx, G + 1, z + dz, variant);
+                }
+            }
+        }
+        fill(w, x, G, z, x + 2, G, z + 2, Blocks.bedrock, 0);
+    }
+
+    private static boolean canPlace(Block b, WorldServer w, int x, int z) {
+        try {
+            return b.canPlaceBlockAt(w, x, G + 1, z);
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     private static boolean place(WorldServer w, FakePlayer fake, ItemStack stack, int x, int y, int z, int variant) {
@@ -2233,16 +2317,16 @@ public final class AllBlocksTest {
         while (farPlaced < far.size() && System.nanoTime() < end) {
             Entry e = far.get(farPlaced);
             int x = OX + (farPlaced % perRow) * FAR_STEP, z = z0 + (farPlaced / perRow) * FAR_STEP;
-            maxX = Math.max(maxX, x + 2);
-            maxZ = Math.max(maxZ, z + 1);
-            for (int cx = (x >> 4); cx <= ((x + 1) >> 4); cx++) {
-                w.theChunkProviderServer.loadChunk(cx, z >> 4);
-                clearChunk(w, cx, z >> 4);
+            maxX = Math.max(maxX, x + 3);
+            maxZ = Math.max(maxZ, z + 3);
+            for (int cx = (x >> 4); cx <= ((x + 2) >> 4); cx++) {
+                for (int cz = (z >> 4); cz <= ((z + 2) >> 4); cz++) {
+                    w.theChunkProviderServer.loadChunk(cx, cz);
+                    clearChunk(w, cx, cz, false);
+                }
             }
             try {
-                for (int dx = 0; dx < 2; dx++) {
-                    place(w, fake, e.stack, x + dx, G + 1, z, 0);
-                }
+                patch(w, fake, e.stack, x, z, 0);
                 layout.println(x + "\t" + z + "\t" + e.mod + "\t" + e.label + "\tdraws far");
                 modSpots.computeIfAbsent(e.mod, k -> new ArrayList<>())
                     .add(new int[] { x, z });
@@ -2304,20 +2388,20 @@ public final class AllBlocksTest {
                 int gridX = gridMaxX, gridZ = gridMaxZ;
                 for (int cx = (OX >> 4) - pad; cx <= (gridX >> 4) + pad; cx++) {
                     for (int cz = (OZ >> 4) - pad; cz <= (gridZ >> 4) + pad; cz++) {
-                        toClear.add(new int[] { cx, cz });
+                        toClear.add(new int[] { cx, cz, 0 });
                     }
                 }
             }
             pad = 3;
             for (int cx = ((LX - 60) >> 4) - pad; SCENE && cx <= ((LX + 90) >> 4) + pad; cx++) {
                 for (int cz = ((LZ - 60) >> 4) - pad; cz <= ((LZ + 40) >> 4) + pad; cz++) {
-                    toClear.add(new int[] { cx, cz });
+                    toClear.add(new int[] { cx, cz, 1 });
                 }
             }
             // The natural patch: its chunks only (it is an island; its floor is built over by buildNature).
             for (int cx = NX >> 4; NATURE_ON && cx < (NX + NATURE) >> 4; cx++) {
                 for (int cz = NZ >> 4; cz < (NZ + NATURE) >> 4; cz++) {
-                    toClear.add(new int[] { cx, cz });
+                    toClear.add(new int[] { cx, cz, 1 });
                 }
             }
             // First every chunk and those round it, so the world has decorated them (trees come then), then clear.
@@ -2346,7 +2430,7 @@ public final class AllBlocksTest {
         while (!toClear.isEmpty() && System.nanoTime() < end) {
             int[] c = toClear.remove(toClear.size() - 1);
             w.theChunkProviderServer.loadChunk(c[0], c[1]);
-            clearChunk(w, c[0], c[1]);
+            clearChunk(w, c[0], c[1], c[2] == 1);
         }
         if (toClear.isEmpty() && !unloaded) {
             // The chunks round the floor, loaded so the world decorated those it clears: void again, as the world is
@@ -2482,11 +2566,17 @@ public final class AllBlocksTest {
     }
 
     /**
-     * Takes away what mods' generation put there (even a void world gets some), then lays the floor: grass at
-     * {@link #G} over dirt, written straight into the chunk (no one sees it yet), once a chunk.
+     * Takes away what generation put there, then, with {@code floor} (the scene, the natural patch), lays the floor:
+     * grass at {@link #G} over dirt, written straight into the chunk (no one sees it yet), once a chunk. The grid's
+     * chunks stay void.
      */
-    private void clearChunk(WorldServer w, int cx, int cz) {
+    private void clearChunk(WorldServer w, int cx, int cz, boolean floor) {
         if (!cleared.add(((long) cx << 32) ^ (cz & 0xffffffffL))) {
+            return;
+        }
+        if (!floor) {
+            // The grid's: nothing at all, its blocks stand in the air on their own bedrock.
+            voidChunk(w, cx, cz);
             return;
         }
         // Up to the chunk's highest part, not its height map: Natura's clouds let the light through, so the height
