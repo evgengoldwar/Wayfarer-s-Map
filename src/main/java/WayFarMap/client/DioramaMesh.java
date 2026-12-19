@@ -55,7 +55,8 @@ final class DioramaMesh {
                 if (levels[part.top] <= y) {
                     break;
                 }
-                if (end > y && levels[Math.max(cut, part.bottom)] < end && part.block != null
+                if (end > y && levels[Math.max(cut, part.bottom)] < end
+                    && part.block != null
                     && part.block.isOpaqueCube()) {
                     return true;
                 }
@@ -230,7 +231,8 @@ final class DioramaMesh {
                 return;
             }
             // The inventory icon cannot distinguish both halves. Use the paired sprites in the block atlas.
-            TextureMap atlas = Minecraft.getMinecraft().getTextureMapBlocks();
+            TextureMap atlas = Minecraft.getMinecraft()
+                .getTextureMapBlocks();
             String name = "double_plant_" + DOUBLE_PLANTS[plant.meta];
             crossed(atlas.getAtlasSprite(name + "_bottom"), color, x, bottom, z, shade);
             crossed(atlas.getAtlasSprite(name + "_top"), color, x, bottom + 1, z, shade);
@@ -335,7 +337,8 @@ final class DioramaMesh {
         if (neighbor != null && neighbor.isCut()) {
             neighbor = null;
         }
-        if (terrain.cave() && neighbor == null && !(x == x1 && (x == 0 || x == side))
+        if (terrain.cave() && neighbor == null
+            && !(x == x1 && (x == 0 || x == side))
             && !(z == z1 && (z == 0 || z == side))) {
             // A short bevel catches the light where a passage meets rock. Leave the map's cut edges open.
             float h = levels[part.top];
@@ -415,7 +418,9 @@ final class DioramaMesh {
                 GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL13.GL_OPERAND1_ALPHA, GL11.GL_SRC_ALPHA);
                 GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_ALPHA_SCALE, 1);
                 GL11.glAlphaFunc(GL11.GL_GEQUAL, 1f);
-                Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
+                Minecraft.getMinecraft()
+                    .getTextureManager()
+                    .bindTexture(TextureMap.locationBlocksTexture);
                 textured.draw();
             }
         } finally {
@@ -460,12 +465,16 @@ final class DioramaMesh {
 
         void vertex(float x, float y, float z, int shade, boolean right, boolean bottom) {
             if (withTexture) {
-                vertices.putFloat(right ? u1 : u0).putFloat(bottom ? v1 : v0);
+                vertices.putFloat(right ? u1 : u0)
+                    .putFloat(bottom ? v1 : v0);
             }
             vertices.put((byte) ((rgb >> 16 & 255) * shade >> 8));
             vertices.put((byte) ((rgb >> 8 & 255) * shade >> 8));
-            vertices.put((byte) ((rgb & 255) * shade >> 8)).put((byte) (withTexture ? 255 - CUTOUT_ALPHA : 255));
-            vertices.putFloat(x).putFloat(y).putFloat(z);
+            vertices.put((byte) ((rgb & 255) * shade >> 8))
+                .put((byte) (withTexture ? 255 - CUTOUT_ALPHA : 255));
+            vertices.putFloat(x)
+                .putFloat(y)
+                .putFloat(z);
         }
 
         void finish() {

@@ -62,12 +62,40 @@ final class IsoTracer {
     private static final int OPEN = 15 << 4;
 
     static {
+        // The player's brightness setting as the game started: tiles already made keep the light they were made with.
+        float gamma = gamma();
         for (int level = 0; level < 16; level++) {
-            float f = 1f - level / 15f;
-            float game = (1f - f) / (f * 3f + 1f);
-            LIGHT[level] = 0.28f + 0.72f * game;
-            NIGHT_LIGHT[level] = 0.28f + 0.72f * game;
+            LIGHT[level] = gameLight(level, 0, gamma);
+            NIGHT_LIGHT[level] = gameLight(level, 0, gamma);
         }
+    }
+
+    /** The game's brightness of one light level (its world's table, without ambient light). */
+    static float levelBrightness(int level) {
+        float f = 1f - level / 15f;
+        return (1f - f) / (f * 3f + 1f);
+    }
+
+    /**
+     * Brightness of a place by day as the game's lightmap has it (EntityRenderer.updateLightmap): the sky's and the
+     * block light's (half again as strong, its green, between the warm red and blue) added, lifted a little, raised by
+     * the player's brightness setting ({@code gamma}: 0 moody, 1 bright), lifted again. So shade under an overhang
+     * and in a cave is as dark on the map as in the game: a fixed floor kept it far lighter (an overhang's shade came
+     * out at 40% of the sunlit side's brightness, 25% in the game).
+     */
+    static float gameLight(int sky, int block, float gamma) {
+        float torch = levelBrightness(block) * 1.5f;
+        float v = Math.min(1f, levelBrightness(sky) + torch * ((torch * 0.6f + 0.4f) * 0.6f + 0.4f));
+        v = v * 0.96f + 0.03f;
+        float dark = 1f - v;
+        v = v * (1f - gamma) + (1f - dark * dark * dark * dark) * gamma;
+        return Math.max(0f, Math.min(1f, v * 0.96f + 0.03f));
+    }
+
+    /** The player's brightness setting (0 moody ... 1 bright). */
+    static float gamma() {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        return mc == null || mc.gameSettings == null ? 0f : mc.gameSettings.gammaSetting;
     }
 
     private final BlockStore store;
