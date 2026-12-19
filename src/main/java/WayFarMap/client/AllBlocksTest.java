@@ -21,7 +21,6 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.ScreenShotHelper;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
@@ -310,6 +309,9 @@ public final class AllBlocksTest {
     /** The window's title before the run, given back after it. */
     private String title;
     /** The settings the run changes, given back after it. */
+    /** The map's copying time a tick during a run (ms), and the player's own as it was before. */
+    static final int TEST_CAPTURE_MS = 40;
+    private int wasCaptureMs = Config.isoCaptureMs;
     private boolean wasRecord3d, wasPlayerModel, wasWholeChunks, wasLogView3d, wasIsometric, wasPause, wasClouds,
         wasBobbing;
     private int wasDisplayMode, wasRenderDistance;
@@ -682,6 +684,7 @@ public final class AllBlocksTest {
 
     private void keepSettings(Minecraft mc) {
         wasRecord3d = Config.record3d;
+        wasCaptureMs = Config.isoCaptureMs;
         wasWholeChunks = Config.isoWholeChunks;
         wasLogView3d = Config.logView3d;
         wasPlayerModel = Config.isoPlayerModel;
@@ -713,6 +716,7 @@ public final class AllBlocksTest {
         Config.record3d = wasRecord3d;
         Config.isoWholeChunks = wasWholeChunks;
         Config.isoPlayerModel = wasPlayerModel;
+        Config.isoCaptureMs = wasCaptureMs;
         TilesEverywhere.off();
         Config.logView3d = wasLogView3d;
         Config.setMapMode(wasIsometric, wasDisplayMode);
@@ -1180,6 +1184,8 @@ public final class AllBlocksTest {
                         // the blocks.
                         Config.isoPlayerModel = false;
                         TilesEverywhere.on();
+                        // The map's copying of chunks gets more of each tick: nothing else to keep smooth meanwhile.
+                        Config.isoCaptureMs = Math.max(wasCaptureMs, TEST_CAPTURE_MS);
                         Config.logView3d = true;
                         Config.setMapMode(true, Config.DISPLAY_BLOCKS);
                         mc.gameSettings.pauseOnLostFocus = false;
@@ -1245,10 +1251,10 @@ public final class AllBlocksTest {
                     if (mc.currentScreen != null) {
                         mc.displayGuiScreen(null);
                     }
-                    // Until the client has every chunk of what was built and the map has recorded them all, for a
-                    // second; the old fixed wait only if that can't be seen.
+                    // Until the client has every chunk of what was built and the map has recorded them all, for 5
+                    // ticks in a row; the old fixed wait only if that can't be seen.
                     settleReady = mc.theWorld != null && builtRecorded(mc) ? settleReady + 1 : 0;
-                    boolean settled = ticks >= 20 && settleReady >= 20;
+                    boolean settled = ticks >= 20 && settleReady >= 5;
                     if (settled || ticks > (NO_GRID ? 300 : 600)) {
                         log(
                             settled ? "settled: every chunk recorded after " + ticks + " ticks"
@@ -1337,11 +1343,15 @@ public final class AllBlocksTest {
      */
     private boolean builtRecorded(Minecraft mc) {
         WayFarMap.client.map.iso.IsoMap map = WayFarMap.client.map.iso.IsoMap.INSTANCE;
-        if (!NO_GRID && !map.recorded(mc.theWorld, OX >> 4, OZ >> 4, maxX >> 4, maxZ >> 4)) {
+        if (!NO_GRID && !map.recorded(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1)) {
             return false;
         }
-        return !NATURE_ON
-            || map.recorded(mc.theWorld, NX >> 4, NZ >> 4, (NX + NATURE - 1) >> 4, (NZ + NATURE - 1) >> 4);
+        return !NATURE_ON || map.recorded(
+            mc.theWorld,
+            (NX >> 4) - 1,
+            (NZ >> 4) - 1,
+            ((NX + NATURE - 1) >> 4) + 1,
+            ((NZ + NATURE - 1) >> 4) + 1);
     }
 
     /** Where the in-game camera of the shot stands (the player's feet). */
@@ -1472,7 +1482,7 @@ public final class AllBlocksTest {
                         + Block.blockRegistry.getNameForObject(mc.theWorld.getBlock(OX, G + 1, OZ))
                         + " te "
                         + mc.theWorld.getTileEntity(OX, G + 1, OZ));
-                ScreenShotHelper.saveScreenshot(
+                ShotSaver.save(
                     out(),
                     String.format("ab-%03d-game-%s.png", shotIndex + 1, s.name),
                     mc.displayWidth,
@@ -1509,13 +1519,13 @@ public final class AllBlocksTest {
             GuiWorldMap map = (GuiWorldMap) mc.currentScreen;
             if (snapPending) {
                 Shot s = shots.get(shotIndex);
-                ScreenShotHelper.saveScreenshot(
+                ShotSaver.save(
                     out(),
                     String.format("ab-%03d-map-%s.png", shotIndex + 1, s.name),
                     mc.displayWidth,
                     mc.displayHeight,
                     mc.getFramebuffer());
-                boolean settled = settledFrames >= (mapNewArea ? 40 : mapFarMove ? 30 : 15);
+                boolean settled = mapSettled();
                 log(String.format("map %s after %d frames (settled=%b)", s.name, shotFrames, settled));
                 snapPending = false;
                 nextMapShot(map);
@@ -1528,8 +1538,7 @@ public final class AllBlocksTest {
             boolean idle = FreeView.INSTANCE.backlog() == 0 && !FreeView.INSTANCE.stats.pending && timeRight;
             settledFrames = idle ? settledFrames + 1 : 0;
             if (checkStage == 0) {
-                if ((shotFrames > (mapNewArea ? 60 : mapFarMove ? 30 : 10)
-                    && settledFrames >= (mapNewArea ? 40 : mapFarMove ? 30 : 15))
+                if ((shotFrames > (mapNewArea ? 30 : mapFarMove ? 12 : 4) && mapSettled())
                     || shotFrames > (timeRight ? 600 : 1200)) {
                     // Settled: the drawing checked against the blocks recorded first (phantoms and holes).
                     FreeView.INSTANCE.lastCheck = null;
@@ -1553,6 +1562,11 @@ public final class AllBlocksTest {
             log("error: " + t);
             snapPending = false;
         }
+    }
+
+    /** Whether the 3D view has had nothing left to draw long enough for the shot: longer where new chunks come. */
+    private boolean mapSettled() {
+        return settledFrames >= (mapNewArea ? 15 : mapFarMove ? 8 : 4);
     }
 
     /** Whether the map shot is the first of its place (the natural patch, the grid). */
@@ -1727,17 +1741,13 @@ public final class AllBlocksTest {
             return;
         }
         if (name != null) {
-            ScreenShotHelper.saveScreenshot(
-                out(),
-                "ab-motion-" + name + ".png",
-                mc.displayWidth,
-                mc.displayHeight,
-                mc.getFramebuffer());
+            ShotSaver.save(out(), "ab-motion-" + name + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
         }
     }
 
     /** Copies the logs written elsewhere during the run into the results folder, marks it done and zips it. */
     private void collect(Minecraft mc) {
+        ShotSaver.flush();
         File dir = out();
         File logs = new File(dir, "logs");
         try {

@@ -423,13 +423,10 @@ public final class IsoMap implements BlockStore.Listener {
     }
 
     /**
-     * Whether every chunk from (cx0, cz0) to (cx1, cz1) that the client has with blocks in it is recorded and nothing
-     * is waiting to be (for the dev test: the map shows all of it). False if a chunk there isn't loaded yet.
+     * Whether every chunk from (cx0, cz0) to (cx1, cz1) that the client has with blocks in it is recorded and none of
+     * them is waiting to be again (for the dev test: the map shows all of it). False if a chunk there isn't loaded yet.
      */
     public boolean recorded(World world, int cx0, int cz0, int cx1, int cz1) {
-        if (!freshQueue.isEmpty() || !captureQueue.isEmpty() || inProgress != null) {
-            return false;
-        }
         for (int cx = cx0; cx <= cx1; cx++) {
             for (int cz = cz0; cz <= cz1; cz++) {
                 if (!world.getChunkProvider()
@@ -440,7 +437,19 @@ public final class IsoMap implements BlockStore.Listener {
                 if (chunk instanceof net.minecraft.world.chunk.EmptyChunk) {
                     return false;
                 }
-                if (!chunk.isEmpty() && !lastCapture.containsKey(((long) cx << 32) | (cz & 0xFFFFFFFFL))) {
+                long key = ((long) cx << 32) | (cz & 0xFFFFFFFFL);
+                // Waiting in a queue, being copied or copied before it settled: not yet as it is. Chunks elsewhere
+                // still coming in do not count.
+                if (freshQueue.contains(key) || captureQueue.contains(key)
+                    || Long.valueOf(key)
+                        .equals(inProgress)
+                    || unfinished.contains(key)
+                    || early.contains(key)
+                    || checking.contains(key)
+                    || loading.contains(key)) {
+                    return false;
+                }
+                if (!chunk.isEmpty() && !lastCapture.containsKey(key)) {
                     return false;
                 }
             }

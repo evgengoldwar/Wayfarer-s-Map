@@ -34,8 +34,8 @@ final class TestSettings {
     static String regex = "";
     /** Whether the natural patch is built and photographed; off as it starts. */
     static boolean nature;
-    /** Whether the camera bench and the camera moves run after the grid's shots; on as it starts. */
-    static boolean bench = true;
+    /** Whether the camera bench and the camera moves run after the grid's shots; off as it starts. */
+    static boolean bench;
     /** Whether a run starts by itself once the game is up, without pressing Start, and closes the game at the end. */
     static boolean auto;
 
@@ -145,7 +145,7 @@ final class TestSettings {
             System.out.println("[wayfarmap allblocks] not a regular expression, left out: " + re);
             setRegex("");
         }
-        bench = p.getProperty("bench") == null || on(p.getProperty("bench"));
+        bench = on(p.getProperty("bench"));
         auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
         try {
