@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
 /**
  * What the 3D map test is to do, as its settings screen ({@link GuiTestSettings}) sets it, kept in
  * {@value #FILE} in the test's folder: the blocks to test (whole mods, whole blocks with all their kinds, single
- * kinds; none for no grid of blocks), whether to build the lighting scene and the natural patch, the time of day
- * of the shots, and whether to close the game at the end.
+ * kinds; none for no grid of blocks), whether to build the natural patch, whether to run the camera bench, whether to start by itself and close the game
+ * at the end, and the time of day of the shots.
  */
 final class TestSettings {
 
@@ -30,10 +30,13 @@ final class TestSettings {
     /** Single kinds ({@code mod:name@meta}). */
     static final Set<String> kinds = new TreeSet<>();
     /** A regular expression over the block's id with its kind or its shown name, for what the lists can't say. */
-    static String only = "";
-    /** Whether the lighting scene and the natural patch are built and photographed; off as they start. */
-    static boolean scene, nature;
-    static boolean quit;
+    static String regex = "";
+    /** Whether the natural patch is built and photographed; off as it starts. */
+    static boolean nature;
+    /** Whether the camera bench and the camera moves run after the grid's shots; on as it starts. */
+    static boolean bench = true;
+    /** Whether a run starts by itself once the game is up, without pressing Start, and closes the game at the end. */
+    static boolean auto;
 
     /** The time of day of the shots: by day, by night, or by day with a few by night as well. */
     enum Time {
@@ -52,26 +55,22 @@ final class TestSettings {
     /** The group fluids are shown in, as if a mod. */
     static final String FLUIDS = "~fluids";
 
-    private static Pattern onlyPattern;
+    private static Pattern regexPattern;
 
     private TestSettings() {}
 
     /** Whether only some blocks are tested (else every block of every mod). */
     static boolean partial() {
-        return !mods.isEmpty() || !blocks.isEmpty() || !kinds.isEmpty() || onlyPattern != null;
-    }
-
-    static boolean sceneOn() {
-        return scene;
+        return !mods.isEmpty() || !blocks.isEmpty() || !kinds.isEmpty() || regexPattern != null;
     }
 
     static boolean natureOn() {
         return nature;
     }
 
-    /** Whether a run would test nothing: no block chosen, no scene, no natural patch. */
+    /** Whether a run would test nothing: no block chosen, no natural patch. */
     static boolean nothing() {
-        return !partial() && !scene && !nature;
+        return !partial() && !nature;
     }
 
     /** A block's id without its kind: {@code mod:name} for {@code mod:name@meta}, a fluid's label as it is. */
@@ -88,9 +87,9 @@ final class TestSettings {
         if (mods.contains(group) || blocks.contains(block(label)) || kinds.contains(label)) {
             return true;
         }
-        return onlyPattern != null && (onlyPattern.matcher(label)
+        return regexPattern != null && (regexPattern.matcher(label)
             .find()
-            || onlyPattern.matcher(shown)
+            || regexPattern.matcher(shown)
                 .find());
     }
 
@@ -104,11 +103,11 @@ final class TestSettings {
             + " blocks, "
             + kinds.size()
             + " kinds"
-            + (onlyPattern != null ? ", matching " + onlyPattern.pattern() : "");
+            + (regexPattern != null ? ", matching " + regexPattern.pattern() : "");
     }
 
-    /** Sets {@link #only}; false (and nothing changed) if it isn't a regular expression. */
-    static boolean setOnly(String text) {
+    /** Sets {@link #regex}; false (and nothing changed) if it isn't a regular expression. */
+    static boolean setRegex(String text) {
         String t = text == null ? "" : text.trim();
         Pattern p;
         try {
@@ -116,8 +115,8 @@ final class TestSettings {
         } catch (RuntimeException e) {
             return false;
         }
-        only = t;
-        onlyPattern = p;
+        regex = t;
+        regexPattern = p;
         return true;
     }
 
@@ -139,15 +138,15 @@ final class TestSettings {
         fill(mods, p.getProperty("mods", ""));
         fill(blocks, p.getProperty("blocks", ""));
         fill(kinds, p.getProperty("kinds", ""));
-        if (!setOnly(p.getProperty("only", ""))) {
-            System.out.println("[wayfarmap allblocks] not a regular expression, left out: " + p.getProperty("only"));
-            setOnly("");
+        // "only" is what it was called before.
+        String re = p.getProperty("regex", p.getProperty("only", ""));
+        if (!setRegex(re)) {
+            System.out.println("[wayfarmap allblocks] not a regular expression, left out: " + re);
+            setRegex("");
         }
-        scene = on(p.getProperty("scene"));
+        bench = p.getProperty("bench") == null || on(p.getProperty("bench"));
+        auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
-        quit = Boolean.parseBoolean(
-            p.getProperty("quit", "false")
-                .trim());
         try {
             time = Time.valueOf(
                 p.getProperty("time", "BOTH")
@@ -163,10 +162,10 @@ final class TestSettings {
         p.setProperty("mods", String.join(",", mods));
         p.setProperty("blocks", String.join(",", blocks));
         p.setProperty("kinds", String.join(",", kinds));
-        p.setProperty("only", only);
-        p.setProperty("scene", String.valueOf(scene));
+        p.setProperty("regex", regex);
+        p.setProperty("bench", String.valueOf(bench));
+        p.setProperty("auto", String.valueOf(auto));
         p.setProperty("nature", String.valueOf(nature));
-        p.setProperty("quit", String.valueOf(quit));
         p.setProperty("time", time.name());
         File f = new File(dir, FILE);
         try (Writer w = new OutputStreamWriter(new FileOutputStream(f), "UTF-8")) {

@@ -720,6 +720,18 @@ public final class FreeView {
                 drawn.add(key(tile.tx * chunks + i % chunks, tile.tz * chunks + i / chunks));
             }
         }
+        // The heights the drawn chunks have blocks between: a look through the empty sky (most of the points that
+        // draw nothing) is followed only there, not through the whole height of the world.
+        drawnBottom = 256;
+        drawnTop = -1;
+        for (long k : drawn) {
+            int cx = (int) (k >> 32), cz = (int) k;
+            int top = access.store.top(cx, cz);
+            if (top >= 0) {
+                drawnTop = Math.max(drawnTop, top);
+                drawnBottom = Math.min(drawnBottom, access.store.bottom(cx, cz));
+            }
+        }
         int v = level == 0 ? 1 : FreeLod.cube(level);
         int step = Math.max(2, (int) Math.sqrt((double) w * h / 40000));
         int samples = 0, phantoms = 0, holes = 0;
@@ -727,13 +739,17 @@ public final class FreeView {
         Map<Long, Integer> phantomChunks = new HashMap<>(), holeChunks = new HashMap<>();
         FloatBuffer near = BufferUtils.createFloatBuffer(3), far = BufferUtils.createFloatBuffer(3),
             at = BufferUtils.createFloatBuffer(3);
+        // One inversion for all the points (the library's unproject inverted the matrices again for each of them,
+        // three times a point: most of the check's time).
+        double[] inverse = inverse(projection, view);
+        int[] vp = { viewport.get(0), viewport.get(1), viewport.get(2), viewport.get(3) };
         for (int py = 0; py < h; py += step) {
             for (int px = 0; px < w; px += step) {
                 samples++;
                 float d = depth.get(py * w + px);
                 double wx = x0 + px + 0.5, wy = y0 + py + 0.5;
-                unproject(wx, wy, 0, view, projection, viewport, near);
-                unproject(wx, wy, 1, view, projection, viewport, far);
+                unproject(inverse, vp, wx, wy, 0, near);
+                unproject(inverse, vp, wx, wy, 1, far);
                 double ax = near.get(0) + centerX, ay = near.get(1) + IsoProjection.REFERENCE_Y,
                     az = near.get(2) + centerZ;
                 double bx = far.get(0) + centerX, by = far.get(1) + IsoProjection.REFERENCE_Y,
@@ -747,7 +763,7 @@ public final class FreeView {
                 dy /= length;
                 dz /= length;
                 if (d < 0.99999f) {
-                    unproject(wx, wy, d, view, projection, viewport, at);
+                    unproject(inverse, vp, wx, wy, d, at);
                     double sx = at.get(0) + centerX, sy = at.get(1) + IsoProjection.REFERENCE_Y,
                         sz = at.get(2) + centerZ;
                     if (!blockNear(sx, sy, sz, dx, dy, dz, v)) {
@@ -861,16 +877,74 @@ public final class FreeView {
         return r.toString();
     }
 
-    private static void unproject(double x, double y, double z, FloatBuffer view, FloatBuffer projection,
-        IntBuffer viewport, FloatBuffer out) {
-        view.rewind();
-        projection.rewind();
-        viewport.rewind();
+    /** The inverse of projection times view (both column-major, as GL keeps them), column-major. */
+    private static double[] inverse(FloatBuffer projection, FloatBuffer view) {
+        double[] p = new double[16], v = new double[16], m = new double[16];
+        for (int i = 0; i < 16; i++) {
+            p[i] = projection.get(i);
+            v[i] = view.get(i);
+        }
+        for (int c = 0; c < 4; c++) {
+            for (int r = 0; r < 4; r++) {
+                double s = 0;
+                for (int k = 0; k < 4; k++) {
+                    s += p[k * 4 + r] * v[c * 4 + k];
+                }
+                m[c * 4 + r] = s;
+            }
+        }
+        double[] inv = new double[16];
+        inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14]
+            + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+        inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14]
+            - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+        inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13]
+            + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+        inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13]
+            - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+        inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14]
+            - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+        inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14]
+            + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+        inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13]
+            - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+        inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13]
+            + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+        inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14]
+            + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+        inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14]
+            - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+        inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13]
+            + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+        inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13]
+            - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+        inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10]
+            - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+        inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10]
+            + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+        inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9]
+            - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+        inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9]
+            + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+        double det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+        double d = det == 0 ? 0 : 1 / det;
+        for (int i = 0; i < 16; i++) {
+            inv[i] *= d;
+        }
+        return inv;
+    }
+
+    /** Window x y and depth z back to the view's space, as gluUnProject does, with the inverse made once. */
+    private static void unproject(double[] inv, int[] vp, double x, double y, double z, FloatBuffer out) {
+        double nx = (x - vp[0]) / vp[2] * 2 - 1, ny = (y - vp[1]) / vp[3] * 2 - 1, nz = z * 2 - 1;
+        double ox = inv[0] * nx + inv[4] * ny + inv[8] * nz + inv[12];
+        double oy = inv[1] * nx + inv[5] * ny + inv[9] * nz + inv[13];
+        double oz = inv[2] * nx + inv[6] * ny + inv[10] * nz + inv[14];
+        double ow = inv[3] * nx + inv[7] * ny + inv[11] * nz + inv[15];
         out.clear();
-        org.lwjgl.util.glu.GLU.gluUnProject((float) x, (float) y, (float) z, view, projection, viewport, out);
-        view.rewind();
-        projection.rewind();
-        viewport.rewind();
+        out.put(0, (float) (ox / ow));
+        out.put(1, (float) (oy / ow));
+        out.put(2, (float) (oz / ow));
     }
 
     /** The blocks next to a place (whose drawing may reach out to it), for the log. */
@@ -933,12 +1007,18 @@ public final class FreeView {
      * The first whole opaque block (drawn as a cube, below the cut) the look passes, in a chunk drawn now: {x, y, z,
      * key}, or null.
      */
+    /** The lowest and highest block of the chunks drawn, for {@link #firstCube} (set by the check). */
+    private int drawnBottom, drawnTop = 255;
+
     private int[] firstCube(double ax, double ay, double az, double dx, double dy, double dz, double length,
         java.util.Set<Long> drawn) {
-        // Only from where the look enters the world's height.
+        // Only where the look is between the lowest and the highest block of the chunks drawn.
+        if (drawnTop < 0) {
+            return null;
+        }
         double t0 = 0, t1 = length;
         if (Math.abs(dy) > 1e-9) {
-            double ta = (256 - ay) / dy, tb = (0 - ay) / dy;
+            double ta = (drawnTop + 1 - ay) / dy, tb = (drawnBottom - ay) / dy;
             t0 = Math.max(t0, Math.min(ta, tb));
             t1 = Math.min(t1, Math.max(ta, tb));
         }

@@ -7,12 +7,12 @@ import net.minecraft.client.resources.I18n;
 import org.lwjgl.input.Keyboard;
 
 /**
- * The test's options beside the blocks: whether the lighting scene and the natural patch are built, the time of day of
- * the shots, and what is done at the end. Changes the settings screen's copy: saved with its Save.
+ * The test's options beside the blocks: whether the natural patch is built, whether the camera bench runs, whether a run starts by itself and closes the game
+ * at the end, the time of day of the shots. Changes the settings screen's copy: saved with its Save.
  */
 final class GuiTestOptions extends GuiScreen {
 
-    private static final int DONE = 0, SCENE = 1, NATURE = 2, TIME = 3, END = 4;
+    private static final int DONE = 0, BENCH = 1, NATURE = 2, TIME = 3, AUTO = 4;
 
     private final GuiTestSettings parent;
 
@@ -24,9 +24,9 @@ final class GuiTestOptions extends GuiScreen {
     public void initGui() {
         buttonList.clear();
         int x = width / 2 - 100, y = height / 6 + 24;
-        buttonList.add(new GuiButton(SCENE, x, y, 200, 20, ""));
+        buttonList.add(new GuiButton(BENCH, x, y, 200, 20, ""));
         buttonList.add(new GuiButton(NATURE, x, y + 24, 200, 20, ""));
-        buttonList.add(new GuiButton(END, x, y + 48, 200, 20, ""));
+        buttonList.add(new GuiButton(AUTO, x, y + 48, 200, 20, ""));
         buttonList.add(new GuiButton(TIME, x, y + 80, 200, 20, ""));
         buttonList.add(new GuiButton(DONE, x, y + 124, 200, 20, I18n.format("gui.done")));
         labels();
@@ -40,8 +40,8 @@ final class GuiTestOptions extends GuiScreen {
         for (Object o : buttonList) {
             GuiButton b = (GuiButton) o;
             switch (b.id) {
-                case SCENE:
-                    b.displayString = I18n.format("wayfarmap.test.scene", onOff(parent.scene));
+                case BENCH:
+                    b.displayString = I18n.format("wayfarmap.test.bench", onOff(parent.bench));
                     break;
                 case NATURE:
                     b.displayString = I18n.format("wayfarmap.test.nature", onOff(parent.nature));
@@ -53,8 +53,8 @@ final class GuiTestOptions extends GuiScreen {
                             "wayfarmap.test.time." + parent.time.name()
                                 .toLowerCase()));
                     break;
-                case END:
-                    b.displayString = I18n.format(parent.quit ? "wayfarmap.test.end.quit" : "wayfarmap.test.end.show");
+                case AUTO:
+                    b.displayString = I18n.format(parent.auto ? "wayfarmap.test.auto.on" : "wayfarmap.test.auto.off");
                     break;
                 default:
                     break;
@@ -68,8 +68,8 @@ final class GuiTestOptions extends GuiScreen {
             case DONE:
                 mc.displayGuiScreen(parent);
                 return;
-            case SCENE:
-                parent.scene = !parent.scene;
+            case BENCH:
+                parent.bench = !parent.bench;
                 break;
             case NATURE:
                 parent.nature = !parent.nature;
@@ -77,8 +77,8 @@ final class GuiTestOptions extends GuiScreen {
             case TIME:
                 parent.time = parent.time.next();
                 break;
-            case END:
-                parent.quit = !parent.quit;
+            case AUTO:
+                parent.auto = !parent.auto;
                 break;
             default:
                 break;

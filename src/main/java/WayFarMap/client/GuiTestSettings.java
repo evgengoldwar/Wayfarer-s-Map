@@ -23,7 +23,7 @@ import org.lwjgl.opengl.GL12;
 /**
  * The 3D map test's settings: which blocks it tests, chosen in three lists, mods, the blocks of the mod picked and the
  * kinds (metadata) of the block picked, each ticked as a whole or in part (none ticked: every block of every mod); a
- * search over all three; the rest (the lighting scene, the natural patch, the time of day, the end) on
+ * search over all three; the rest (the natural patch, the camera bench, auto start, the time of day) on
  * {@link GuiTestOptions}. Saved into {@link TestSettings}' file.
  */
 final class GuiTestSettings extends GuiScreen {
@@ -36,7 +36,7 @@ final class GuiTestSettings extends GuiScreen {
     /** What is ticked here, saved only with Save. */
     private final Set<String> mods = new TreeSet<>(TestSettings.mods), blocks = new TreeSet<>(TestSettings.blocks),
         kinds = new TreeSet<>(TestSettings.kinds);
-    boolean scene = TestSettings.scene, nature = TestSettings.nature, quit = TestSettings.quit;
+    boolean bench = TestSettings.bench, auto = TestSettings.auto, nature = TestSettings.nature;
     TestSettings.Time time = TestSettings.time;
 
     /** Every kind, by group (mod, or the fluids) and block, in the order of the lists. */
@@ -211,10 +211,7 @@ final class GuiTestSettings extends GuiScreen {
                 TestSettings.mods.size(),
                 TestSettings.blocks.size(),
                 TestSettings.kinds.size(),
-                TestSettings.only);
-        }
-        if (TestSettings.sceneOn()) {
-            what += ", " + I18n.format("wayfarmap.test.will.scene");
+                TestSettings.regex);
         }
         if (TestSettings.natureOn()) {
             what += ", " + I18n.format("wayfarmap.test.will.nature");
@@ -274,16 +271,16 @@ final class GuiTestSettings extends GuiScreen {
     protected void actionPerformed(GuiButton b) {
         switch (b.id) {
             case SAVE:
-                TestSettings.setOnly(""); // the lists say it all: an old expression would filter unseen
+                TestSettings.setRegex(""); // the lists say it all: an old expression would filter unseen
                 TestSettings.mods.clear();
                 TestSettings.mods.addAll(mods);
                 TestSettings.blocks.clear();
                 TestSettings.blocks.addAll(blocks);
                 TestSettings.kinds.clear();
                 TestSettings.kinds.addAll(kinds);
-                TestSettings.scene = scene;
+                TestSettings.bench = bench;
+                TestSettings.auto = auto;
                 TestSettings.nature = nature;
-                TestSettings.quit = quit;
                 TestSettings.time = time;
                 TestSettings.save(AllBlocksTest.out());
                 mc.displayGuiScreen(parent);
