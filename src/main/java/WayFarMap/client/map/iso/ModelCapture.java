@@ -166,23 +166,99 @@ public final class ModelCapture {
         if (face == null || face.vertexPositions == null || face.vertexPositions.length != 4) {
             return;
         }
+        float[] xyz = new float[12], uv = new float[8];
+        for (int c = 0; c < 4; c++) {
+            PositionTextureVertex v = face.vertexPositions[c];
+            xyz[c * 3] = (float) v.vector3D.xCoord * scale;
+            xyz[c * 3 + 1] = (float) v.vector3D.yCoord * scale;
+            xyz[c * 3 + 2] = (float) v.vector3D.zCoord * scale;
+            uv[c * 2] = v.texturePositionX;
+            uv[c * 2 + 1] = v.texturePositionY;
+        }
+        add(m, xyz, uv);
+    }
+
+    /** Whether a whole OBJ model is being taken (its groups not taken again one by one as it draws them). */
+    private static boolean wholeObj;
+
+    /**
+     * Called as a Forge OBJ model ({@code WavefrontObject}) starts {@code renderAll}: with Angelica it draws from a
+     * vertex buffer made once, which OpenGL's feedback gives nothing of (BiblioCraft's tables, lamps, shelves and
+     * paintings came out as boxes of their icon or as nothing), so its groups' faces are taken here.
+     */
+    public static void objAll(net.minecraftforge.client.model.obj.WavefrontObject model) {
+        if (!active || model.groupObjects == null) {
+            return;
+        }
+        for (net.minecraftforge.client.model.obj.GroupObject group : model.groupObjects) {
+            objGroup(group);
+        }
+        wholeObj = true;
+    }
+
+    /** Called as {@code renderAll} of an OBJ model ends. */
+    public static void objAllDone() {
+        wholeObj = false;
+    }
+
+    /**
+     * Called as a group of a Forge OBJ model starts to draw (through {@code renderPart}, {@code renderOnly} and the
+     * like): its faces, through the model-view matrix of the moment, with their texture coordinates.
+     */
+    public static void objGroup(net.minecraftforge.client.model.obj.GroupObject group) {
+        if (!active || wholeObj || group == null || group.faces == null) {
+            return;
+        }
+        try {
+            MATRIX.clear();
+            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MATRIX);
+            float[] m = new float[16];
+            MATRIX.get(m);
+            float[] xyz = new float[12], uv = new float[8];
+            for (net.minecraftforge.client.model.obj.Face face : group.faces) {
+                if (face == null || face.vertices == null || face.vertices.length < 3) {
+                    continue;
+                }
+                int n = face.vertices.length;
+                boolean textured = face.textureCoordinates != null && face.textureCoordinates.length == n;
+                // Triangles and quads as they are; a face of more corners as a fan of quads (a triangle's last
+                // corner given twice).
+                for (int start = 1; start + 1 < n; start += 2) {
+                    int[] corner = { 0, start, start + 1, Math.min(start + 2, n - 1) };
+                    for (int c = 0; c < 4; c++) {
+                        net.minecraftforge.client.model.obj.Vertex v = face.vertices[corner[c]];
+                        xyz[c * 3] = v.x;
+                        xyz[c * 3 + 1] = v.y;
+                        xyz[c * 3 + 2] = v.z;
+                        uv[c * 2] = textured ? face.textureCoordinates[corner[c]].u : 0;
+                        uv[c * 2 + 1] = textured ? face.textureCoordinates[corner[c]].v : 0;
+                    }
+                    add(m, xyz, uv);
+                }
+            }
+        } catch (Throwable t) {
+            broken = true;
+            active = false;
+        }
+    }
+
+    /** A quad from its corners in the model's own space (x y z each) and their texture coordinates (u v each). */
+    private static void add(float[] m, float[] xyz, float[] uv) {
         if (size + QUAD > quads.length) {
             quads = java.util.Arrays.copyOf(quads, quads.length * 2);
         }
         float[] p = new float[12];
         quads[size++] = texture;
         for (int c = 0; c < 4; c++) {
-            PositionTextureVertex v = face.vertexPositions[c];
-            float x = (float) v.vector3D.xCoord * scale, y = (float) v.vector3D.yCoord * scale,
-                z = (float) v.vector3D.zCoord * scale;
+            float x = xyz[c * 3], y = xyz[c * 3 + 1], z = xyz[c * 3 + 2];
             p[c * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
             p[c * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
             p[c * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
             quads[size++] = p[c * 3];
             quads[size++] = p[c * 3 + 1];
             quads[size++] = p[c * 3 + 2];
-            quads[size++] = v.texturePositionX;
-            quads[size++] = v.texturePositionY;
+            quads[size++] = uv[c * 2];
+            quads[size++] = uv[c * 2 + 1];
         }
         // Shaded as the game shades a block's faces by the way they face: top full, sides less, bottom half.
         float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];

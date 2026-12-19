@@ -6,8 +6,10 @@
   "target": "@env(DEFAULT)",
   "compatibilityLevel": "JAVA_8",
   "client": [
+    "MixinGroupObject",
     "MixinModelRenderer",
     "MixinTextureManager",
-    "MixinTileEntity"
+    "MixinTileEntity",
+    "MixinWavefrontObject"
   ]
 }

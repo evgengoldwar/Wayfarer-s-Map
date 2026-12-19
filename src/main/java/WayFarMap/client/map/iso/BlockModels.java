@@ -98,6 +98,12 @@ final class BlockModels {
          */
         boolean nothing;
         /**
+         * Made before its tile entity was ready: the client had no tile entity there yet, or had one whose renderer drew
+         * nothing (its data from the server not come yet: BiblioCraft's lamps, shelves, seats). Made again in the next
+         * ticks, for {@link #TILE_WAIT_MS} at most, else a box of the block's icon or nothing was drawn there for good.
+         */
+        boolean unready;
+        /**
          * Its copies lit no brighter than a light (sky << 4 | block), made when first needed: the blocks alike that
          * are as dark share one, not a copy each (a chunk of them took more than a gigabyte).
          */
@@ -127,6 +133,30 @@ final class BlockModels {
     };
     /** Places marked to be drawn again since their model was made, per chunk. */
     private static final Map<Long, java.util.BitSet> DIRTY = new HashMap<>();
+
+    /** How long a block whose tile entity isn't ready is made again before what was made is taken. */
+    private static final long TILE_WAIT_MS = 2000;
+    /** Since when each such block (by chunk, then place in it) has waited. */
+    private static final Map<Long, Map<Integer, Long>> WAITING = new HashMap<>();
+
+    /** Whether a block whose tile entity isn't ready is still to be made again: true until it has waited long enough. */
+    private static boolean waiting(long chunk, int place) {
+        long now = System.currentTimeMillis();
+        Map<Integer, Long> places = WAITING.computeIfAbsent(chunk, k -> new HashMap<>());
+        Long since = places.putIfAbsent(place, now);
+        if (since == null || now - since < TILE_WAIT_MS) {
+            return true;
+        }
+        forget(chunk, place);
+        return false;
+    }
+
+    private static void forget(long chunk, int place) {
+        Map<Integer, Long> places = WAITING.get(chunk);
+        if (places != null && places.remove(place) != null && places.isEmpty()) {
+            WAITING.remove(chunk);
+        }
+    }
     private static World listened;
     /** Time for making models per chunk copy: the rest is made at the next copies. */
     private static final long BUDGET_NANOS = 6_000_000L;
@@ -363,9 +393,20 @@ final class BlockModels {
                             model = make(world, chunk, tessellator, renderBlocks, sprites, look, ox + lx, y, oz + lz);
                             makeNanos += System.nanoTime() - m0;
                             madeNow++;
-                            model.context = context;
-                            if (context != 0) {
-                                ALIKE.put(context, model);
+                            if (model.unready && waiting(key, place)) {
+                                // Its tile entity not ready: made again at the next copies; meanwhile the one before.
+                                if (stillDirty == null) {
+                                    stillDirty = new java.util.BitSet();
+                                }
+                                stillDirty.set(place);
+                                Model before = made.get(place);
+                                model = before != null && before.lookKey == look ? before : null;
+                            } else {
+                                forget(key, place);
+                                model.context = context;
+                                if (context != 0 && !model.unready) {
+                                    ALIKE.put(context, model);
+                                }
                             }
                         }
                     } else {
@@ -773,14 +814,24 @@ final class BlockModels {
         SpriteIndex sprites, int look, int x, int y, int z) {
         Block block = chunk.getBlock(x & 15, y, z & 15);
         int meta = look >>> 16 & 15;
-        boolean byTileEntity;
+        boolean hasTileEntity, byTileEntity;
         try {
-            byTileEntity = block.hasTileEntity(meta) && world.getTileEntity(x, y, z) != null;
+            hasTileEntity = block.hasTileEntity(meta);
+            byTileEntity = hasTileEntity && world.getTileEntity(x, y, z) != null;
         } catch (RuntimeException e) {
-            byTileEntity = false;
+            hasTileEntity = byTileEntity = false;
         }
         if (!byTileEntity) {
-            return new Model(look, new int[0], new String[0]);
+            Model empty = new Model(look, new int[0], new String[0]);
+            // Its tile entity not come yet, for a block it draws (not one the block's own renderer draws whole).
+            int type;
+            try {
+                type = block.getRenderType();
+            } catch (RuntimeException e) {
+                type = 0;
+            }
+            empty.unready = hasTileEntity && (type == 22 || type < 0 || type > 41);
+            return empty;
         }
         List<String> names = new ArrayList<>();
         Map<String, Integer> nameIndex = new HashMap<>();
@@ -844,6 +895,7 @@ final class BlockModels {
         // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
         boolean triedSpecial = false, drewNothing = true;
         TileEntity tileEntity = world.getTileEntity(x, y, z);
+        StringBuilder why = new StringBuilder();
         if (tileEntity != null && !feedbackFailed) {
             boolean special;
             try {
@@ -851,6 +903,7 @@ final class BlockModels {
             } catch (RuntimeException e) {
                 special = false;
             }
+            why.append(" special renderer ").append(special);
             if (special) {
                 for (int pass = 0; pass < 2; pass++) {
                     boolean inPass;
@@ -863,6 +916,12 @@ final class BlockModels {
                         int[] made = feedback(tileEntity, pass, sprites, names, nameIndex);
                         triedSpecial = true;
                         drewNothing &= made == NOTHING;
+                        why.append(", pass ")
+                            .append(pass)
+                            .append(made == null ? " failed" : made == NOTHING ? " drew nothing" : made.length + " ints")
+                            .append(" (")
+                            .append(lastFeedback)
+                            .append(')');
                         if (made != null && made.length > 0) {
                             if (size + made.length > data.length) {
                                 data = Arrays.copyOf(data, Math.max(data.length * 2, size + made.length));
@@ -874,8 +933,20 @@ final class BlockModels {
                 }
             }
         }
+        if (size == 0) {
+            // Why a block drawn by its tile entity has no model (drawn as a box or as nothing), once a kind.
+            ViewLog.once(
+                "empty " + block + "@" + meta,
+                "MODEL_EMPTY",
+                ViewLog.block(block, meta) + " at " + x + " " + y + " " + z + ": tile entity "
+                    + (tileEntity == null ? "none" : tileEntity.getClass().getSimpleName())
+                    + (feedbackFailed ? ", feedback off" : "")
+                    + why);
+        }
         Model result = new Model(look, Arrays.copyOf(data, size), names.toArray(new String[0]));
         result.nothing = size == 0 && triedSpecial && drewNothing;
+        // Nothing drawn may be its data not come yet: tried again a while before it is taken as nothing.
+        result.unready = result.nothing;
         return result;
     }
 
@@ -889,6 +960,8 @@ final class BlockModels {
     private static final int VIEWPORT = 1024;
     private static java.nio.FloatBuffer feedbackBuffer;
     private static boolean feedbackFailed, feedbackLogged;
+    /** What the last feedback() got back, for the log. */
+    private static String lastFeedback = "";
 
     /** The texture manager while a model is taken: marks in the feedback which texture is bound from there on. */
     private static final class Recording extends net.minecraft.client.renderer.texture.TextureManager {
@@ -1014,6 +1087,7 @@ final class BlockModels {
                 rendered = org.lwjgl.opengl.GL11.glRenderMode(org.lwjgl.opengl.GL11.GL_RENDER);
             }
         } catch (Throwable t) {
+            lastFeedback = "error " + t;
             if (!feedbackLogged) {
                 feedbackLogged = true;
                 WayFarMap.LOG.debug(
@@ -1045,6 +1119,7 @@ final class BlockModels {
                 rendered,
                 recording.bound);
         }
+        lastFeedback = rendered + " floats, " + parts.length + " parts, textures " + recording.bound;
         if (rendered < 0) {
             // More than the buffer holds: a model that big is left out.
             return new int[0];
@@ -1053,6 +1128,8 @@ final class BlockModels {
             return NOTHING;
         }
         int[] out = new int[1024];
+        // The flat quads written so far, to put a later one in front of an earlier one it sits just before.
+        List<float[]> planes = new ArrayList<>();
         int size = 0;
         int texture = -1;
         float[] v = new float[11 * 64];
@@ -1095,7 +1172,7 @@ final class BlockModels {
                     for (int f = 1; f + 1 < n; f += 2) {
                         int c2 = Math.min(f + 2, n - 1);
                         int[] corners = { 0, f, f + 1, c2 };
-                        size = quad(out, size, v, corners, texture, recording, sprites, names, nameIndex, pass);
+                        size = quad(out, size, v, corners, texture, recording, sprites, names, nameIndex, pass, planes);
                         if (size < 0) {
                             return new int[0];
                         }
@@ -1126,7 +1203,7 @@ final class BlockModels {
                 v[b + 9] = 0;
                 v[b + 10] = 1;
             }
-            size = quad(out, size, v, corners, tex, recording, sprites, names, nameIndex, pass);
+            size = quad(out, size, v, corners, tex, recording, sprites, names, nameIndex, pass, planes);
             if (size < 0) {
                 return new int[0];
             }
@@ -1155,7 +1232,7 @@ final class BlockModels {
 
     /** One quad of a polygon given back by the feedback, appended; -1 if it can't be. */
     private static int quad(int[] out, int size, float[] v, int[] corners, int texture, Recording recording,
-        SpriteIndex sprites, List<String> names, Map<String, Integer> nameIndex, int pass) {
+        SpriteIndex sprites, List<String> names, Map<String, Integer> nameIndex, int pass, List<float[]> planes) {
         float[] us = new float[4], vs = new float[4];
         float cu = 0, cv = 0;
         for (int c = 0; c < 4; c++) {
@@ -1190,19 +1267,72 @@ final class BlockModels {
         }
         out[size++] = pass << 24 | index;
         float half = VIEWPORT / 2f;
+        float[][] p = new float[4][3];
         for (int c = 0; c < 4; c++) {
             int b = corners[c] * 11;
-            float px = (v[b] / half - 1) * BOX, py = (v[b + 1] / half - 1) * BOX, pz = BOX * (1 - 2 * v[b + 2]);
+            p[c][0] = (v[b] / half - 1) * BOX;
+            p[c][1] = (v[b + 1] / half - 1) * BOX;
+            p[c][2] = BOX * (1 - 2 * v[b + 2]);
+        }
+        int[] shift = inFront(p, planes);
+        for (int c = 0; c < 4; c++) {
+            int b = corners[c] * 11;
             int color = Math.round(clamp(v[b + 6]) * 255) << 24 | Math.round(clamp(v[b + 3]) * 255) << 16
                 | Math.round(clamp(v[b + 4]) * 255) << 8
                 | Math.round(clamp(v[b + 5]) * 255);
-            out[size++] = pos(px) << 16 | pos(py) & 0xFFFF;
-            out[size++] = pos(pz) << 16 | uv(du == 0 ? 0 : (us[c] - u0) / du);
+            out[size++] = pos(p[c][0]) + shift[0] << 16 | pos(p[c][1]) + shift[1] & 0xFFFF;
+            out[size++] = pos(p[c][2]) + shift[2] << 16 | uv(du == 0 ? 0 : (us[c] - u0) / du);
             // No light of its own: the light of the place, as the game lights tile entities.
             out[size++] = uv(dv == 0 ? 0 : (vs[c] - v0) / dv) << 16;
             out[size++] = color;
         }
         return size;
+    }
+
+    /**
+     * How far (in steps of {@link #pos}) to move a flat quad along its axis so that it stays in front of an earlier one
+     * it was drawn just before: the paper face of BiblioCraft's signs sits 0.0026 of a block before the board, less
+     * than a step, and once rounded was in the board's plane, which then hid it. A quad drawn later and truly in front
+     * of an earlier one facing the same way, rounded into its plane where they overlap, is put one step before it, as
+     * the game shows it. {x, y, z} steps; notes the quad's plane among those of the model.
+     */
+    private static int[] inFront(float[][] p, List<float[]> planes) {
+        int[] shift = new int[3];
+        int axis = -1;
+        for (int a = 0; a < 3 && axis < 0; a++) {
+            if (Math.abs(p[0][a] - p[1][a]) < 1e-4f && Math.abs(p[0][a] - p[2][a]) < 1e-4f
+                && Math.abs(p[0][a] - p[3][a]) < 1e-4f) {
+                axis = a;
+            }
+        }
+        if (axis < 0) {
+            return shift;
+        }
+        // Which way it faces along the axis, from its winding.
+        int u = (axis + 1) % 3, w = (axis + 2) % 3;
+        float cross = (p[1][u] - p[0][u]) * (p[2][w] - p[0][w]) - (p[1][w] - p[0][w]) * (p[2][u] - p[0][u]);
+        if (cross == 0) {
+            return shift;
+        }
+        float facing = Math.signum(cross);
+        float d = p[0][axis];
+        float minU = Math.min(Math.min(p[0][u], p[1][u]), Math.min(p[2][u], p[3][u]));
+        float maxU = Math.max(Math.max(p[0][u], p[1][u]), Math.max(p[2][u], p[3][u]));
+        float minW = Math.min(Math.min(p[0][w], p[1][w]), Math.min(p[2][w], p[3][w]));
+        float maxW = Math.max(Math.max(p[0][w], p[1][w]), Math.max(p[2][w], p[3][w]));
+        int steps = pos(d);
+        for (float[] e : planes) {
+            if (e[0] != axis || e[2] != facing || pos(e[1]) + (int) e[7] != steps) {
+                continue;
+            }
+            boolean overlap = minU < e[4] && e[3] < maxU && minW < e[6] && e[5] < maxW;
+            if (overlap && (d - e[1]) * facing > 1e-5f) {
+                steps += (int) facing;
+                shift[axis] = steps - pos(d);
+            }
+        }
+        planes.add(new float[] { axis, d, facing, minU, maxU, minW, maxW, steps - pos(d) });
+        return shift;
     }
 
     private static float clamp(float f) {
