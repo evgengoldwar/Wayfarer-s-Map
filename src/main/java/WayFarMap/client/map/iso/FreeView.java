@@ -99,6 +99,10 @@ public final class FreeView {
         int lastFrame;
         /** A newer drawing being finished (its blocks for the game's renderers), shown once done. */
         Build pending;
+        /** The see-through quads of {@link #translucent}, in the order they are drawn; null if none. */
+        int[] translucentData;
+        /** The direction toward the viewer they were sorted for (NaN: never). */
+        double sortedX = Double.NaN, sortedY, sortedZ;
 
         Near(int cx, int cz) {
             this.cx = cx;
@@ -118,6 +122,8 @@ public final class FreeView {
         int[] opaqueData, translucentData;
         int opaqueAt, translucentAt;
         int[] opaqueParts = new int[0], translucentParts = new int[0];
+        /** The see-through quads, kept to be sorted again as the view turns. */
+        int[] keptTranslucent;
         long compileNanos;
         String bigLog;
     }
@@ -250,6 +256,7 @@ public final class FreeView {
             near.pending = null;
         }
         near.opaque = near.translucent = -1;
+        near.translucentData = null;
     }
 
     private static void free(Tile tile) {
@@ -519,7 +526,12 @@ public final class FreeView {
                         callSpecial(near, 0, shaders);
                     }
                     if ((near.specialParts & 4) != 0 && shown(LAYER_GAME)) {
+                        // Blocks the game's renderers draw here, backs left out as the game draws its terrain (they
+                        // are made for it): through the clear pixels of mods' glass the insides of the far sides
+                        // showed. Not the recorded models: what tile entities draw has one-sided parts.
+                        GL11.glEnable(GL11.GL_CULL_FACE);
                         callSpecial(near, 2, shaders);
+                        GL11.glDisable(GL11.GL_CULL_FACE);
                     }
                     GL11.glPopMatrix();
                 }
@@ -548,17 +560,29 @@ public final class FreeView {
             }
             sortFarFirst(f, p);
             textured(shaders, true);
+            resortsLeft = RESORTS_PER_FRAME;
             for (Near near : f.near) {
+                if (near.translucent >= 0) {
+                    sortTranslucent(near, p);
+                }
                 if (near.translucent >= 0 || (near.specialParts & 10) != 0) {
                     at(near.cx << 4, near.cz << 4, centerX, centerZ);
                     if (near.translucent >= 0 && shown(LAYER_SEE_THROUGH)) {
+                        // The map's own faces of see-through cubes (glass, ice, water), backs left out as the game
+                        // does: through a glass top the insides of the far walls showed, every pane framed (a grid
+                        // in a patch of glass the game draws clear).
+                        GL11.glEnable(GL11.GL_CULL_FACE);
                         GL11.glCallList(near.translucent);
+                        GL11.glDisable(GL11.GL_CULL_FACE);
                     }
                     if ((near.specialParts & 2) != 0 && shown(LAYER_MODELS)) {
                         callSpecial(near, 1, shaders);
                     }
                     if ((near.specialParts & 8) != 0 && shown(LAYER_GAME)) {
+                        // The see-through ones the game's renderers draw (mods' stained glass) the same.
+                        GL11.glEnable(GL11.GL_CULL_FACE);
                         callSpecial(near, 3, shaders);
+                        GL11.glDisable(GL11.GL_CULL_FACE);
                     }
                     GL11.glPopMatrix();
                 }
@@ -1420,6 +1444,66 @@ public final class FreeView {
         }
     }
 
+    /** Chunks whose see-through quads may be sorted again in a frame (the rest wait for the next). */
+    private static final int RESORTS_PER_FRAME = 12;
+    /** Sorted again once the view has turned by more than this (cosine of 2 degrees). */
+    private static final double RESORT_COS = Math.cos(Math.toRadians(2));
+    private int resortsLeft;
+
+    /**
+     * Puts a chunk's see-through quads in the order the view needs, the farthest first. They are drawn blended and
+     * without depth, so in the order they were made (block by block) a patch of glass behind another was drawn over
+     * it. The view is parallel, so the order depends only on the direction it looks: sorted again when that turns.
+     */
+    private void sortTranslucent(Near near, IsoProjection p) {
+        int[] data = near.translucentData;
+        if (data == null) {
+            return;
+        }
+        // Toward the viewer: against the rays.
+        double dx = -p.rayX, dy = -p.rayY, dz = -p.rayZ;
+        if (!Double.isNaN(near.sortedX)
+            && near.sortedX * dx + near.sortedY * dy + near.sortedZ * dz >= RESORT_COS) {
+            return;
+        }
+        if (resortsLeft <= 0) {
+            return;
+        }
+        resortsLeft--;
+        int quadInts = FreeMesher.INTS * 4, quads = data.length / quadInts;
+        long[] order = new long[quads];
+        for (int q = 0; q < quads; q++) {
+            int b = q * quadInts;
+            float x = 0, y = 0, z = 0;
+            for (int c = 0; c < 4; c++) {
+                int v = b + c * FreeMesher.INTS;
+                x += Float.intBitsToFloat(data[v]);
+                y += Float.intBitsToFloat(data[v + 1]);
+                z += Float.intBitsToFloat(data[v + 2]);
+            }
+            float depth = (float) ((x * dx + y * dy + z * dz) / 4);
+            // Sortable as an int: the float's bits, flipped for negatives; the quad's index below.
+            int bits = Float.floatToIntBits(depth);
+            bits ^= bits >> 31 & 0x7FFFFFFF;
+            order[q] = (long) bits << 32 | q;
+        }
+        java.util.Arrays.sort(order);
+        int[] sorted = new int[quads * quadInts];
+        for (int i = 0; i < quads; i++) {
+            System.arraycopy(data, (int) order[i] * quadInts, sorted, i * quadInts, quadInts);
+        }
+        int list = compile(sorted, 0, sorted.length, FreeMesher.INTS, true);
+        if (list < 0) {
+            return;
+        }
+        deleteList(near.translucent);
+        near.translucent = list;
+        near.translucentData = sorted;
+        near.sortedX = dx;
+        near.sortedY = dy;
+        near.sortedZ = dz;
+    }
+
     private static void sortFarFirst(Frame f, IsoProjection p) {
         f.near.sort(
             (a, b) -> Double.compare(p.toward(a.cx * 16 + 8, a.cz * 16 + 8), p.toward(b.cx * 16 + 8, b.cz * 16 + 8)));
@@ -2162,6 +2246,9 @@ public final class FreeView {
         build.opaque = joined(build.opaqueParts);
         build.translucent = joined(build.translucentParts);
         build.opaqueParts = build.translucentParts = new int[0];
+        build.keptTranslucent = build.translucentData != null && build.translucentData.length > 0
+            ? build.translucentData
+            : null;
         build.opaqueData = build.translucentData = null;
         return true;
     }
@@ -2221,6 +2308,8 @@ public final class FreeView {
         nearBytes -= near.bytes;
         near.opaque = build.opaque;
         near.translucent = build.translucent;
+        near.translucentData = build.translucent >= 0 ? build.keptTranslucent : null;
+        near.sortedX = Double.NaN;
         near.special = special;
         near.specialParts = specialParts;
         near.time = build.time;
@@ -2326,6 +2415,8 @@ public final class FreeView {
                 own.preset(near.cx + i % 3 - 1, near.cz + i / 3 - 1, build.around3[i]);
             }
         }
+        net.minecraft.world.World game = Minecraft.getMinecraft().theWorld;
+        own.live = game != null && game.provider.dimensionId == dimension ? game : null;
         access = own;
         try {
             buildSpecials(near, build);
@@ -2385,11 +2476,20 @@ public final class FreeView {
         int[][] special = new int[SPECIAL_LISTS][];
         int parts = 0;
         long bytes = 0;
+        // The see-through ones of the block atlas go with the chunk's own see-through faces, sorted with them: drawn
+        // after them in a list of their own, a patch of mods' glass covered the glass in front of it.
+        FreeMesher.Ints seeThrough = new FreeMesher.Ints();
         for (int i = 0; i < SPECIAL_LISTS; i++) {
             int[] pieces = new int[0];
             for (Map.Entry<Integer, FreeMesher.Ints> e : taken[i].byTexture.entrySet()) {
                 FreeMesher.Ints ints = e.getValue();
                 int count = ints.size - ints.size % (FreeMesher.INTS * 4);
+                if ((i & 1) == 1 && e.getKey() == 0) {
+                    for (int k = 0; k < count; k++) {
+                        seeThrough.add(ints.data[k]);
+                    }
+                    continue;
+                }
                 int list = compile(ints.data, 0, count, FreeMesher.INTS, true);
                 if (list < 0) {
                     continue;
@@ -2402,6 +2502,18 @@ public final class FreeView {
             if (pieces.length > 0) {
                 special[i] = pieces;
                 parts |= 1 << i;
+            }
+        }
+        if (seeThrough.size > 0) {
+            int[] own = build.keptTranslucent == null ? new int[0] : build.keptTranslucent;
+            int[] all = Arrays.copyOf(own, own.length + seeThrough.size);
+            System.arraycopy(seeThrough.data, 0, all, own.length, seeThrough.size);
+            int list = compile(all, 0, all.length, FreeMesher.INTS, true);
+            if (list >= 0) {
+                deleteList(build.translucent);
+                build.translucent = list;
+                build.keptTranslucent = all;
+                bytes += seeThrough.size * 4L;
             }
         }
         finish(near, special, parts, bytes + 256);
@@ -3213,8 +3325,7 @@ public final class FreeView {
             GL20.glUniform2f(FreeShaders.lMaterialsSize, MATERIALS_WIDTH, MATERIALS_HEIGHT);
             GL20.glUniform1f(FreeShaders.lPass, pass);
             GL20.glUniform1f(FreeShaders.lLayer, cut - 1);
-            float b = brightness(CUT_LIGHT);
-            GL20.glUniform1f(FreeShaders.lLight, 0.38f + 0.62f * b);
+            GL20.glUniform1f(FreeShaders.lLight, IsoTracer.gameLight(CUT_LIGHT, 0, IsoTracer.gamma()));
             float y = (float) (cut - 0.005 - IsoProjection.REFERENCE_Y);
             GL13.glActiveTexture(GL13.GL_TEXTURE3);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, runsTexture);
@@ -3348,17 +3459,24 @@ public final class FreeView {
         GL11.glDisable(GL11.GL_BLEND);
     }
 
+    /** The brightness setting the lightmap was made for: made again when the player changes it. */
+    private float lightmapGamma = Float.NaN;
+
+    /** The game's lightmap by day ({@link IsoTracer#gameLight}), grey: sky light down, block light across. */
     private int lightmap() {
-        if (lightmap >= 0) {
+        float gamma = IsoTracer.gamma();
+        if (lightmap >= 0 && gamma == lightmapGamma) {
             return lightmap;
         }
-        lightmap = GL11.glGenTextures();
+        if (lightmap < 0) {
+            lightmap = GL11.glGenTextures();
+        }
+        lightmapGamma = gamma;
         ByteBuffer pixels = BufferUtils.createByteBuffer(16 * 16 * 4);
         for (int sky = 0; sky < 16; sky++) {
             for (int block = 0; block < 16; block++) {
-                float b = Math.max(brightness(sky), brightness(block) * 0.95f);
-                b = 0.38f + 0.62f * b;
-                int v = Math.min(255, (int) (b * 255));
+                float b = IsoTracer.gameLight(sky, block, gamma);
+                int v = Math.min(255, Math.round(b * 255));
                 pixels.put((byte) v)
                     .put((byte) v)
                     .put((byte) v)
@@ -3373,12 +3491,6 @@ public final class FreeView {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, 16, 16, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
         return lightmap;
-    }
-
-    /** The game's brightness of a light level. */
-    private static float brightness(int level) {
-        float f = 1f - level / 15f;
-        return (1f - f) / (f * 3f + 1f);
     }
 
     /**

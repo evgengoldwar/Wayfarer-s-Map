@@ -96,7 +96,8 @@ final class DioramaRenderer {
             tint = MapDrawer.lightTint(mc);
             night = MapDrawer.nightAmount(mc);
         }
-        boolean dirty = MESH.terrain().update(mc.theWorld, surface, layer, left, top, side, MathHelper.floor_double(py));
+        boolean dirty = MESH.terrain()
+            .update(mc.theWorld, surface, layer, left, top, side, MathHelper.floor_double(py));
         MESH.update(dirty, side, tint);
 
         // Reserve room for all corners at any rotation, even while crossing a block. Fit the full relief
@@ -139,7 +140,8 @@ final class DioramaRenderer {
             GL11.glPopMatrix();
         }
         collectModels();
-        if (MESH.terrain().cave() && !models.isEmpty()) {
+        if (MESH.terrain()
+            .cave() && !models.isEmpty()) {
             // A cave is an open cutaway. Show its selected passage's occupants above the cut edges.
             // Outdoors, keep terrain depth so walls, roofs and hills occlude models from this camera.
             GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
@@ -176,7 +178,8 @@ final class DioramaRenderer {
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glColor4f(1, 1, 1, 1);
         GL11.glEnable(GL11.GL_BLEND);
-        OpenGlHelper.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        OpenGlHelper
+            .glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
         if (Config.waypointsOnMinimap) {
             drawWaypoints();
         }
@@ -223,9 +226,14 @@ final class DioramaRenderer {
         double x = entity.prevPosX + (entity.posX - entity.prevPosX) * partial;
         double z = entity.prevPosZ + (entity.posZ - entity.prevPosZ) * partial;
         double y = entity.prevPosY + (entity.posY - entity.prevPosY) * partial - entity.yOffset;
-        if (x < left || x >= left + side || z < top || z >= top + side
+        if (x < left || x >= left + side
+            || z < top
+            || z >= top + side
             || Math.abs(y - py) > Config.entityVerticalRange
-            || entity.isDead || entity.isInvisible() || entity.getHealth() <= 0 || BROKEN.contains(entity.getClass())) {
+            || entity.isDead
+            || entity.isInvisible()
+            || entity.getHealth() <= 0
+            || BROKEN.contains(entity.getClass())) {
             return;
         }
         // Skip expensive classification and chunk checks for mobs that cannot displace the last model.
@@ -248,7 +256,8 @@ final class DioramaRenderer {
         }
         // The minimum pixel size can lift a distant model above a wall that hides its real body.
         // Check the head and feet at world scale before enlarging it. Depth handles partial cover.
-        if (!MESH.terrain().cave() && modelScale(entity) > scale) {
+        if (!MESH.terrain()
+            .cave() && modelScale(entity) > scale) {
             double h = MESH.height(y);
             if (MESH.occluded(x - left, h + entity.height * 0.95, z - top, sin, cos, SIN / COS)
                 && MESH.occluded(x - left, h + entity.height * 0.1, z - top, sin, cos, SIN / COS)) {

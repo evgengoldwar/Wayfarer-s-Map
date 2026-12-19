@@ -122,7 +122,9 @@ public final class DioramaTerrain {
         Layer surface = column(index);
         if (cave()) {
             CaveFloor floor = (CaveFloor) surface;
-            return floor != null && !floor.isCut() && feet >= layer * 16 && feet < floor.ceiling
+            return floor != null && !floor.isCut()
+                && feet >= layer * 16
+                && feet < floor.ceiling
                 && head >= floor.top - 0.25;
         }
         for (Layer current = surface; current != null; current = current.below) {
@@ -159,7 +161,9 @@ public final class DioramaTerrain {
     public boolean update(World world, MapDimension surface, int caveLayer, int x0, int z0, int width, int feetY) {
         long now = world.getTotalWorldTime();
         boolean moved = left != x0 || top != z0;
-        boolean reset = surface != source.get() || width != side || caveLayer != layer || now < tick
+        boolean reset = surface != source.get() || width != side
+            || caveLayer != layer
+            || now < tick
             || caveLayer >= 0 && solidMode != Config.caveSolid;
         if (reset) {
             source = new WeakReference<>(surface);
@@ -272,7 +276,9 @@ public final class DioramaTerrain {
         if (y < 0) {
             return null;
         }
-        boolean usable = ceiling - y >= 3 || chunk.getBlock(lx, y, lz).getMaterial().isLiquid()
+        boolean usable = ceiling - y >= 3 || chunk.getBlock(lx, y, lz)
+            .getMaterial()
+            .isLiquid()
             || ceiling == low + 16 && ceiling < 256 && !ChunkScanner.isSolid(chunk.getBlock(lx, ceiling, lz));
         int next = y - 1;
         while (next >= low && ChunkScanner.isVisible(chunk.getBlock(lx, next, lz))) {
@@ -295,8 +301,14 @@ public final class DioramaTerrain {
         }
         // Each passage has its own shallow base. No hanging walls down to the deepest shaft in the tile.
         int bottom = y > 0 && ChunkScanner.isVisible(chunk.getBlock(lx, y - 1, lz)) ? y - 1 : y;
-        if (old != null && old.bottom == bottom && old.top == y + 1 && old.ceiling == ceiling
-            && old.block == block && old.meta == meta && old.tint == tint && old.light == light && old.lower == lower) {
+        if (old != null && old.bottom == bottom
+            && old.top == y + 1
+            && old.ceiling == ceiling
+            && old.block == block
+            && old.meta == meta
+            && old.tint == tint
+            && old.light == light
+            && old.lower == lower) {
             return old;
         }
         int color = BlockColors.multiply(BlockColors.getMapColor(block, meta), tint);
@@ -332,7 +344,8 @@ public final class DioramaTerrain {
         int meta = chunk.getBlockMetadata(lx, y, lz);
         if (block == Blocks.double_plant) {
             // Only the lower half carries the species. Skip incomplete plants during block updates.
-            if ((meta & 8) != 0 || y == 255 || chunk.getBlock(lx, y + 1, lz) != block
+            if ((meta & 8) != 0 || y == 255
+                || chunk.getBlock(lx, y + 1, lz) != block
                 || (chunk.getBlockMetadata(lx, y + 1, lz) & 8) == 0) {
                 return null;
             }
@@ -379,7 +392,8 @@ public final class DioramaTerrain {
             // A canopy or island can cover the entire minimap. Keep its floor even then, without letting
             // a buried cave move the cut. A wide island may completely shadow the center of the gap.
             // The top may be leaves even when the trunk reaches solid ground above an underground cave.
-            if (below != null && (chunk.getBlock(lx, bottom, lz).getMaterial() == Material.leaves
+            if (below != null && (chunk.getBlock(lx, bottom, lz)
+                .getMaterial() == Material.leaves
                 || (!world.provider.hasNoSky && chunk.getSavedLightValue(EnumSkyBlock.Sky, lx, bottom - 1, lz) > 0)
                 || (top - bottom <= 8 && bottom - below.top >= 16))) {
                 ground = below.ground;
@@ -398,8 +412,14 @@ public final class DioramaTerrain {
 
     private static Layer span(Layer old, int bottom, int top, Block block, int meta, int tint, int light, int ground,
         Plant plant, Layer below) {
-        if (old != null && old.bottom == bottom && old.top == top && old.block == block && old.meta == meta
-            && old.tint == tint && old.light == light && old.ground == ground && old.plant == plant
+        if (old != null && old.bottom == bottom
+            && old.top == top
+            && old.block == block
+            && old.meta == meta
+            && old.tint == tint
+            && old.light == light
+            && old.ground == ground
+            && old.plant == plant
             && old.below == below) {
             return old;
         }

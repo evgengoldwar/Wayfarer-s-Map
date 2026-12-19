@@ -6,7 +6,11 @@ import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.IBlockAccess;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.EmptyChunk;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -186,9 +190,31 @@ final class FreeAccess implements IBlockAccess {
         return block == null ? Blocks.air : block;
     }
 
+    /**
+     * The game's world of the same dimension, set only where the game's renderers draw (render thread): their tile
+     * entities are read from it. Without them some blocks complain on every drawing (IC2's crops log a warning each
+     * time) or draw nothing.
+     */
+    World live;
+
     @Override
     public TileEntity getTileEntity(int x, int y, int z) {
-        return null;
+        World world = live;
+        if (world == null || y < 0 || y > 255) {
+            return null;
+        }
+        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+        if (chunk instanceof EmptyChunk || !chunk.isChunkLoaded) {
+            return null;
+        }
+        // Only where the game has the block recorded: a tile entity of another block would mislead its renderer.
+        if (chunk.getBlock(x & 15, y, z & 15) != getBlock(x, y, z)) {
+            return null;
+        }
+        // Read from the chunk's own map: the world's lookup would make a missing tile entity, not on this path.
+        Object tileEntity = chunk.chunkTileEntityMap.get(new ChunkPosition(x & 15, y, z & 15));
+        return tileEntity instanceof TileEntity && !((TileEntity) tileEntity).isInvalid() ? (TileEntity) tileEntity
+            : null;
     }
 
     @Override

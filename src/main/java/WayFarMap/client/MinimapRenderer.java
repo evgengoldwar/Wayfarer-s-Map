@@ -259,8 +259,8 @@ public class MinimapRenderer {
             lines.add(blockX + ", " + MathHelper.floor_double(player.boundingBox.minY) + ", " + blockZ);
         }
         int caveLayer = MapManager.INSTANCE.getActiveCaveLayer();
-        if (caveLayer >= 0 && (Config.minimapShape == Config.SHAPE_DIORAMA
-            || Config.displayMode(true) == Config.DISPLAY_BLOCKS)) {
+        if (caveLayer >= 0
+            && (Config.minimapShape == Config.SHAPE_DIORAMA || Config.displayMode(true) == Config.DISPLAY_BLOCKS)) {
             lines.add(Lang.format("wayfarmap.gui.cave_layer", caveLayer * 16, caveLayer * 16 + 15));
         }
         if (Config.minimapShowBiome) {
