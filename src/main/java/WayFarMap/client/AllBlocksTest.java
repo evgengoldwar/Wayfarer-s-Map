@@ -1322,7 +1322,11 @@ public final class AllBlocksTest {
                         } else if (NO_GRID) {
                             teleport(NX + NATURE / 2.0, G + 40, NZ + NATURE / 2.0, 0, 90);
                         } else {
-                            teleport((OX + maxX) / 2.0, G + 40, (OZ + maxZ) / 2.0, 0, 90);
+                            // A grid wider than the client keeps around the player: gone along in parts, each
+                            // waited for till the map has it, or the far ends were drawn from old copies.
+                            settleStops = spread(OX, maxX + 1, SETTLE_PART);
+                            settleStop = 0;
+                            teleportToStop();
                         }
                         state = State.SETTLE;
                         ticks = 0;
@@ -1336,6 +1340,26 @@ public final class AllBlocksTest {
                     // ticks in a row; the old fixed wait only if that can't be seen.
                     settleReady = mc.theWorld != null && builtRecorded(mc) ? settleReady + 1 : 0;
                     boolean settled = ticks >= 20 && settleReady >= 5;
+                    if (!NO_GRID && settleStops.length > 1 && settleStop < settleStops.length - 1
+                        && (settled || ticks > 600)) {
+                        // A part of a wide grid: on to the next.
+                        log(
+                            (settled ? "settled part " : "settle: part not all recorded, ") + (settleStop + 1)
+                                + " of "
+                                + settleStops.length
+                                + " (x "
+                                + stopFrom()
+                                + ".."
+                                + stopTo()
+                                + ") after "
+                                + ticks
+                                + " ticks");
+                        settleStop++;
+                        settleReady = 0;
+                        ticks = 0;
+                        teleportToStop();
+                        break;
+                    }
                     if (settled || ticks > (NO_GRID ? 300 : 600)) {
                         log(
                             settled ? "settled: every chunk recorded after " + ticks + " ticks"
@@ -1427,7 +1451,9 @@ public final class AllBlocksTest {
         if (!NO_GRID) {
             // The player is over the grid from the start: the map copied its chunks empty before the build. Every
             // chunk of the grid has platforms: the client has them all, and the copies are from after the build.
-            for (int cx = OX >> 4; cx <= maxX >> 4; cx++) {
+            // Of a wide grid, the part the player is over now (the client has no other).
+            int fromX = stopFrom(), toX = stopTo();
+            for (int cx = fromX >> 4; cx <= toX >> 4; cx++) {
                 for (int cz = OZ >> 4; cz <= maxZ >> 4; cz++) {
                     net.minecraft.world.chunk.storage.ExtendedBlockStorage floor = mc.theWorld
                         .getChunkFromChunkCoords(cx, cz)
@@ -1437,9 +1463,14 @@ public final class AllBlocksTest {
                     }
                 }
             }
-            map.copyAgain(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1, builtAt);
-            if (!map.recorded(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1, builtAt)) {
+            map.copyAgain(mc.theWorld, (fromX >> 4) - 1, (OZ >> 4) - 1, (toX >> 4) + 1, (maxZ >> 4) + 1, builtAt);
+            if (!map
+                .recorded(mc.theWorld, (fromX >> 4) - 1, (OZ >> 4) - 1, (toX >> 4) + 1, (maxZ >> 4) + 1, builtAt)) {
                 return false;
+            }
+            if (settleStop < settleStops.length - 1) {
+                // Not the last part: the multiblocks and the natural patch are waited for at the end.
+                return true;
             }
         }
         if (NATURE_ON) {
@@ -1466,6 +1497,38 @@ public final class AllBlocksTest {
             ((NX + NATURE - 1) >> 4) + 1,
             ((NZ + NATURE - 1) >> 4) + 1,
             builtAt);
+    }
+
+    /**
+     * The widest part of the grid waited for from one place, in blocks: the client keeps 16 chunks (256 blocks) round
+     * the player, and the part reaches half this to each side, well within.
+     */
+    private static final double SETTLE_PART = 192;
+    /** The middles (x) of the parts of the grid the settling goes along, and which one it is at. */
+    private double[] settleStops = new double[0];
+    private int settleStop;
+
+    /** Where the part of the grid being settled starts and ends (x, in blocks; the whole grid if not in parts). */
+    private int stopFrom() {
+        if (settleStops.length <= 1) {
+            return OX;
+        }
+        double half = (maxX + 1 - OX) / (2.0 * settleStops.length);
+        return Math.max(OX, (int) Math.floor(settleStops[settleStop] - half));
+    }
+
+    private int stopTo() {
+        if (settleStops.length <= 1) {
+            return maxX;
+        }
+        double half = (maxX + 1 - OX) / (2.0 * settleStops.length);
+        return Math.min(maxX, (int) Math.ceil(settleStops[settleStop] + half) - 1);
+    }
+
+    /** The player over the middle of the part of the grid being settled, looking down. */
+    private void teleportToStop() {
+        double x = settleStops.length <= 1 ? (OX + maxX) / 2.0 : settleStops[settleStop];
+        teleport(x, G + 40, (OZ + maxZ) / 2.0, 0, 90);
     }
 
     /** When the client saw the build done: copies of the map from before are of the empty place. */
