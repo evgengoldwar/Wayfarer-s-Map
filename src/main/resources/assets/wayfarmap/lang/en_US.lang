@@ -1243,6 +1243,7 @@ wayfarmap.test.results=Results: %s
 wayfarmap.test.title=Wayfarer's Map - 3D map test
 wayfarmap.test.folder=Open the results folder
 wayfarmap.test.off.button=Turn test mode off
+wayfarmap.test.visit=Go into the test world
 wayfarmap.test.quit=Close the game
 wayfarmap.test.start=Start the test
 wayfarmap.test.start.again=Start the test again

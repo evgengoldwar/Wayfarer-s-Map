@@ -1243,6 +1243,7 @@ wayfarmap.test.results=Результати: %s
 wayfarmap.test.title=Wayfarer's Map - тест 3D-мапи
 wayfarmap.test.folder=Відкрити теку результатів
 wayfarmap.test.off.button=Вимкнути режим тесту
+wayfarmap.test.visit=Зайти в тестовий світ
 wayfarmap.test.quit=Закрити гру
 wayfarmap.test.start=Запустити тест
 wayfarmap.test.start.again=Запустити тест знову

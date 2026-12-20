@@ -1243,6 +1243,7 @@ wayfarmap.test.results=Результаты: %s
 wayfarmap.test.title=Wayfarer's Map - тест 3D-карты
 wayfarmap.test.folder=Открыть папку результатов
 wayfarmap.test.off.button=Выключить режим теста
+wayfarmap.test.visit=Зайти в тестовый мир
 wayfarmap.test.quit=Закрыть игру
 wayfarmap.test.start=Запустить тест
 wayfarmap.test.start.again=Запустить тест снова

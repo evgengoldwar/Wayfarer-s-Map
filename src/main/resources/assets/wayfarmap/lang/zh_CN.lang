@@ -1243,6 +1243,7 @@ wayfarmap.test.results=结果：%s
 wayfarmap.test.title=Wayfarer's Map - 3D 地图测试
 wayfarmap.test.folder=打开结果文件夹
 wayfarmap.test.off.button=关闭测试模式
+wayfarmap.test.visit=进入测试世界
 wayfarmap.test.quit=关闭游戏
 wayfarmap.test.start=开始测试
 wayfarmap.test.start.again=再次开始测试

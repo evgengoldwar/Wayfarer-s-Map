@@ -206,6 +206,49 @@ public final class AllBlocksTest {
         current.startRequested = true;
     }
 
+    /** Whether the last run's world is there to go into. */
+    static boolean testWorldThere() {
+        return new File(Minecraft.getMinecraft().mcDataDir, "saves/wfall/level.dat").isFile();
+    }
+
+    /** Whether the player is in the test's world to look round it by hand, after a run. */
+    private static boolean visiting;
+    private boolean visitIn;
+
+    /**
+     * Into the last run's world as it was left, to walk and fly round it and look at the blocks and the map by hand.
+     * The world stays as calm as in the run (no random ticks, no time of day, no mobs, nothing ticking on the grid,
+     * no explosions) but nothing else is locked: the menus, the mouse and the keys are the game's own. Leaving it
+     * comes back to the test's screen.
+     */
+    static void visit() {
+        if (current == null || current.state != State.MENU && current.state != State.FINISHED) {
+            start(new AllBlocksTest());
+        }
+        // The world's handlers as after a build: the grid's ticks and new entities dropped, the weather cleared.
+        current.wasVisitBuild = current.buildRequested;
+        current.wasVisitBuilt = current.built;
+        current.buildRequested = true;
+        current.built = true;
+        current.visitIn = false;
+        visiting = true;
+        quietGenerators();
+        System.out.println("[wayfarmap allblocks] into the test world to look round it");
+        Minecraft.getMinecraft()
+            .launchIntegratedServer("wfall", "wfall", null);
+    }
+
+    private boolean wasVisitBuild, wasVisitBuilt;
+
+    /** Back from looking round the test world: the blocks tick again, a new run starts as from the menu. */
+    private void endVisit() {
+        visiting = false;
+        restoreRandomTicks();
+        buildRequested = wasVisitBuild;
+        built = wasVisitBuilt;
+        System.out.println("[wayfarmap allblocks] out of the test world");
+    }
+
     /**
      * Test mode off: test=false written in {@value #TOGGLE}, this run's handlers gone, the usual main menu. False if
      * it is on from the launcher ({@code -Dwayfarmap.3dMapTest=true}), which this can't change.
@@ -606,33 +649,42 @@ public final class AllBlocksTest {
      */
     static final class Screen extends net.minecraft.client.gui.GuiScreen {
 
-        private static final int START = 0, SETUP = 1, FOLDER = 2, OFF = 3, QUIT_GAME = 4;
+        private static final int START = 0, SETUP = 1, FOLDER = 2, OFF = 3, QUIT_GAME = 4, VISIT = 5;
         private String notice, error;
 
         @Override
         public void initGui() {
             buttonList.clear();
             error = null; // back from the settings, or the run's state changed
-            int x = width / 2 - 100, y = height / 2 + 6;
+            // Rows 22 apart from just above the middle: six buttons fit a 240 high screen (1280x720 at scale 3).
+            int x = width / 2 - 100, y = height / 2 - 10, row = 22;
             boolean stopped = new File(out(), "allblocks.log").isFile() && !new File(out(), "DONE").isFile();
             boolean finished = current != null && current.state == State.FINISHED;
             String start = I18n.format(
                 finished ? "wayfarmap.test.start.again"
                     : stopped ? "wayfarmap.test.start.go_on" : "wayfarmap.test.start");
             buttonList.add(new net.minecraft.client.gui.GuiButton(START, x, y, start));
-            buttonList
-                .add(new net.minecraft.client.gui.GuiButton(SETUP, x, y + 24, I18n.format("wayfarmap.test.setup")));
+            net.minecraft.client.gui.GuiButton visit = new net.minecraft.client.gui.GuiButton(
+                VISIT,
+                x,
+                y + row,
+                I18n.format("wayfarmap.test.visit"));
+            visit.enabled = testWorldThere()
+                && (current == null || current.state == State.MENU || current.state == State.FINISHED);
+            buttonList.add(visit);
+            buttonList.add(
+                new net.minecraft.client.gui.GuiButton(SETUP, x, y + 2 * row, I18n.format("wayfarmap.test.setup")));
             net.minecraft.client.gui.GuiButton folder = new net.minecraft.client.gui.GuiButton(
                 FOLDER,
                 x,
-                y + 48,
+                y + 3 * row,
                 I18n.format("wayfarmap.test.folder"));
             folder.enabled = new File(out(), "allblocks.log").isFile();
             buttonList.add(folder);
-            buttonList
-                .add(new net.minecraft.client.gui.GuiButton(OFF, x, y + 72, I18n.format("wayfarmap.test.off.button")));
-            buttonList
-                .add(new net.minecraft.client.gui.GuiButton(QUIT_GAME, x, y + 96, I18n.format("wayfarmap.test.quit")));
+            buttonList.add(
+                new net.minecraft.client.gui.GuiButton(OFF, x, y + 4 * row, I18n.format("wayfarmap.test.off.button")));
+            buttonList.add(
+                new net.minecraft.client.gui.GuiButton(QUIT_GAME, x, y + 5 * row, I18n.format("wayfarmap.test.quit")));
         }
 
         @Override
@@ -672,6 +724,10 @@ public final class AllBlocksTest {
                 case SETUP:
                     mc.displayGuiScreen(new GuiTestSettings(this));
                     break;
+                case VISIT:
+                    b.enabled = false;
+                    visit();
+                    break;
                 case OFF:
                     if (!turnOff()) {
                         WayFarMap.WayFarMap.LOG
@@ -705,7 +761,7 @@ public final class AllBlocksTest {
             drawDefaultBackground();
             AllBlocksTest run = current;
             boolean finished = run != null && run.state == State.FINISHED;
-            int cx = width / 2, y = height / 2 - 84;
+            int cx = width / 2, y = height / 2 - 90;
             drawCenteredString(fontRendererObj, I18n.format("wayfarmap.test.title"), cx, y, 0xFFFFFF);
             List<String> lines = new ArrayList<>();
             int color;
@@ -1221,6 +1277,14 @@ public final class AllBlocksTest {
         }
         Minecraft mc = Minecraft.getMinecraft();
         ticks++;
+        if (visiting) {
+            if (mc.theWorld != null) {
+                visitIn = true;
+            } else if (visitIn) {
+                endVisit();
+            }
+            return;
+        }
         showInTitle();
         lockPlayer(mc);
         if (inWorld(mc) && mc.gameSettings.renderDistanceChunks != 16) {
