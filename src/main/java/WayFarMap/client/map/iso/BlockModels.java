@@ -1293,6 +1293,86 @@ final class BlockModels {
     }
 
     /**
+     * As {@link #liftOverlays(int[], int, int)}, for what a block's renderer drew as the game draws it (vertices of
+     * {@code stride} ints from {@code from} to {@code to}, x y z as floats first): GregTech's casings, drawn so, carry
+     * overlays too (the rotor on the eight casings round an industrial centrifuge's controller), and those fought with
+     * their casing as the controllers' did, showing and gone in other places as the map moved. Blocks of many quads
+     * are left as they are.
+     */
+    static void liftOverlays(int[] data, int from, int to, int stride) {
+        int quad = stride * 4, n = (to - from) / quad;
+        if (n < 2 || n > 512) {
+            return;
+        }
+        final float same = 1f / 512, step = LIFT / 256f;
+        int[] axis = new int[n], facing = new int[n], lifted = new int[n];
+        float[] plane = new float[n], base = new float[n];
+        float[][] box = new float[n][4];
+        float[][] p = new float[4][3];
+        boolean any = false;
+        for (int i = 0; i < n; i++) {
+            int q = from + i * quad;
+            axis[i] = -1;
+            for (int c = 0; c < 4; c++) {
+                for (int k = 0; k < 3; k++) {
+                    p[c][k] = Float.intBitsToFloat(data[q + c * stride + k]);
+                }
+            }
+            int a = -1;
+            for (int k = 0; k < 3 && a < 0; k++) {
+                if (Math.abs(p[1][k] - p[0][k]) < 1e-5f && Math.abs(p[2][k] - p[0][k]) < 1e-5f
+                    && Math.abs(p[3][k] - p[0][k]) < 1e-5f) {
+                    a = k;
+                }
+            }
+            if (a < 0) {
+                continue;
+            }
+            int u = (a + 1) % 3, w = (a + 2) % 3;
+            float cross = (p[1][u] - p[0][u]) * (p[2][w] - p[0][w]) - (p[1][w] - p[0][w]) * (p[2][u] - p[0][u]);
+            if (Math.abs(cross) < 1e-8f) {
+                cross = (p[2][u] - p[0][u]) * (p[3][w] - p[0][w]) - (p[2][w] - p[0][w]) * (p[3][u] - p[0][u]);
+            }
+            if (Math.abs(cross) < 1e-8f) {
+                continue;
+            }
+            axis[i] = a;
+            plane[i] = base[i] = p[0][a];
+            facing[i] = cross > 0 ? 1 : -1;
+            box[i][0] = Math.min(Math.min(p[0][u], p[1][u]), Math.min(p[2][u], p[3][u]));
+            box[i][1] = Math.max(Math.max(p[0][u], p[1][u]), Math.max(p[2][u], p[3][u]));
+            box[i][2] = Math.min(Math.min(p[0][w], p[1][w]), Math.min(p[2][w], p[3][w]));
+            box[i][3] = Math.max(Math.max(p[0][w], p[1][w]), Math.max(p[2][w], p[3][w]));
+            for (int j = 0; j < i; j++) {
+                if (axis[j] == a && Math.abs(plane[j] - plane[i]) <= same
+                    && lifted[j] + 1 > lifted[i]
+                    && facing[j] == facing[i]
+                    && box[j][0] < box[i][1] - same
+                    && box[i][0] < box[j][1] - same
+                    && box[j][2] < box[i][3] - same
+                    && box[i][2] < box[j][3] - same) {
+                    lifted[i] = lifted[j] + 1;
+                    base[i] = base[j];
+                }
+            }
+            any |= lifted[i] > 0;
+        }
+        if (!any) {
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            if (lifted[i] == 0) {
+                continue;
+            }
+            int at = Float.floatToRawIntBits(base[i] + lifted[i] * step * facing[i]);
+            int q = from + i * quad;
+            for (int c = 0; c < 4; c++) {
+                data[q + c * stride + axis[i]] = at;
+            }
+        }
+    }
+
+    /**
      * Half the box a tile entity's model is taken in: what its render bounds reach from the block's corner, at least 4
      * blocks (a tighter box keeps small models fine), at most {@link #MAX_BOX}. The biggest energy core of Draconic
      * Evolution was cut to pieces in a box of 4.
@@ -1916,6 +1996,7 @@ final class BlockModels {
                     int[] raw = state.getRawBuffer();
                     int count = Math.min(state.getVertexCount(), raw.length / 8) & ~3;
                     boolean colored = state.getHasColor(), lit = state.getHasBrightness();
+                    int from = target.size;
                     for (int v = 0; v < count; v++) {
                         int b = v * 8;
                         target.add(raw[b]);
@@ -1926,6 +2007,7 @@ final class BlockModels {
                         target.add(colored ? raw[b + 5] : -1);
                         target.add(lit ? raw[b + 7] : FreeMesher.light(15, 15));
                     }
+                    liftOverlays(target.data, from, target.size, 7);
                 }
             }
             discard(tessellator);

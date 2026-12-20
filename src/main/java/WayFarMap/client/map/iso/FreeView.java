@@ -3771,6 +3771,47 @@ public final class FreeView {
      * world there, the chunk's recorded blocks that differ from the world's, and the models around it that reach past
      * their block. For finding blocks on the map that aren't in the world, or that are see-through.
      */
+    /**
+     * The quads of the recorded model at (x, y, z), one a line: the pass, the sprite, the four corners in 1/256 of a
+     * block from the block's corner (x y z) and the side it lies on (-1: inside the block). For seeing what another mod
+     * put into a model (MyCTMLib's quarters of a casing, an overlay over them) without its jar.
+     */
+    private static void logQuads(ChunkBlocks blocks, int x, int y, int z) {
+        if (y < blocks.yMin || y > blocks.yMax) {
+            return;
+        }
+        int model = blocks.model(ChunkBlocks.index(x & 15, y, z & 15, blocks.yMin));
+        if (model < 0) {
+            return;
+        }
+        int[] data = blocks.modelData;
+        int from = blocks.quadsFrom(model), to = blocks.quadsTo(model);
+        StringBuilder r = new StringBuilder("  model quads ").append((to - from) / BlockModels.QUAD);
+        int shown = 0;
+        for (int q = from; q + BlockModels.QUAD <= to && shown < 200; q += BlockModels.QUAD, shown++) {
+            int head = data[q], index = head & 0xFFFFFF;
+            r.append("\n    #")
+                .append(shown)
+                .append(" pass ")
+                .append(head >>> 24)
+                .append(' ')
+                .append(index < blocks.modelSprites.length ? blocks.modelSprites[index] : "?" + index)
+                .append(" side ")
+                .append(BlockModels.sideOf(data, q))
+                .append(':');
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                r.append(' ')
+                    .append((short) (data[b] >> 16))
+                    .append(',')
+                    .append((short) data[b])
+                    .append(',')
+                    .append((short) (data[b + 1] >> 16));
+            }
+        }
+        ViewLog.log("PICK", r.toString());
+    }
+
     public void inspect(int dimensionId, int x, int y, int z) {
         if (dimensionId != dimension || access == null || store == null) {
             ViewLog.log("PICK", x + " " + y + " " + z + ": not the dimension shown");
@@ -3820,6 +3861,7 @@ public final class FreeView {
         for (int dy = 1; dy >= -1; dy--) {
             describe(blocks, world, loaded, x, y + dy, z, dy == 0 ? "  here" : dy > 0 ? "  above" : "  below");
         }
+        logQuads(blocks, x, y, z);
         if (loaded) {
             // The recorded blocks of the chunk the world doesn't have there (or has others).
             net.minecraft.world.chunk.Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
