@@ -670,10 +670,10 @@ public final class FreeView {
     private final FloatBuffer guiMatrix = BufferUtils.createFloatBuffer(16);
 
     /**
-     * Checks the next frame's drawing against the recorded blocks (key 8, the log on): each few pixels of the map,
-     * where the drawing is (from the depth) must be at or next to a recorded block, else something is drawn where
-     * nothing is (a phantom); and where nothing is drawn, no whole block may be in the way of the look (a hole, a
-     * block seen through). Written to the 3D view log as CHECK.
+     * Checks the next frame's drawing against the recorded blocks (key 8, the log on): each few pixels of the map where
+     * nothing is drawn, no whole block may be in the way of the look (a hole, a block seen through). Written to the 3D
+     * view log as CHECK. Points drawn where no block is near are not counted: models reach out of their blocks (an
+     * enchanting table's book), so they were mostly false alarms.
      */
     public void askCheck() {
         checkAsked = true;
@@ -732,13 +732,11 @@ public final class FreeView {
                 drawnBottom = Math.min(drawnBottom, access.store.bottom(cx, cz));
             }
         }
-        int v = level == 0 ? 1 : FreeLod.cube(level);
         int step = Math.max(2, (int) Math.sqrt((double) w * h / 40000));
-        int samples = 0, phantoms = 0, holes = 0;
-        StringBuilder phantomList = new StringBuilder(), holeList = new StringBuilder();
-        Map<Long, Integer> phantomChunks = new HashMap<>(), holeChunks = new HashMap<>();
-        FloatBuffer near = BufferUtils.createFloatBuffer(3), far = BufferUtils.createFloatBuffer(3),
-            at = BufferUtils.createFloatBuffer(3);
+        int samples = 0, holes = 0;
+        StringBuilder holeList = new StringBuilder();
+        Map<Long, Integer> holeChunks = new HashMap<>();
+        FloatBuffer near = BufferUtils.createFloatBuffer(3), far = BufferUtils.createFloatBuffer(3);
         // One inversion for all the points (the library's unproject inverted the matrices again for each of them,
         // three times a point: most of the check's time).
         double[] inverse = inverse(projection, view);
@@ -762,29 +760,7 @@ public final class FreeView {
                 dx /= length;
                 dy /= length;
                 dz /= length;
-                if (d < 0.99999f) {
-                    unproject(inverse, vp, wx, wy, d, at);
-                    double sx = at.get(0) + centerX, sy = at.get(1) + IsoProjection.REFERENCE_Y,
-                        sz = at.get(2) + centerZ;
-                    if (!blockNear(sx, sy, sz, dx, dy, dz, v)) {
-                        phantoms++;
-                        long chunk = key((int) Math.floor(sx) >> 4, (int) Math.floor(sz) >> 4);
-                        phantomChunks.merge(chunk, 1, Integer::sum);
-                        if (phantoms <= 12) {
-                            phantomList
-                                .append(
-                                    String.format(
-                                        " %.1f %.1f %.1f (screen %d %d)",
-                                        sx,
-                                        sy,
-                                        sz,
-                                        x0 + px,
-                                        viewport.get(3) - (y0 + py)))
-                                .append(around((int) Math.floor(sx), (int) Math.floor(sy), (int) Math.floor(sz)))
-                                .append(';');
-                        }
-                    }
-                } else {
+                if (d >= 0.99999f) {
                     // Nothing drawn: the look must pass no whole block of a chunk drawn now.
                     int[] hit = firstCube(ax, ay, az, dx, dy, dz, length, drawn);
                     if (hit != null) {
@@ -820,22 +796,17 @@ public final class FreeView {
                 + ": "
                 + samples
                 + " points, "
-                + phantoms
-                + " drawn where no block is (phantoms), "
                 + holes
                 + " holes (a whole block seen through) in "
                 + (System.nanoTime() - t0) / 1_000_000
                 + " ms");
-        if (phantoms > 0) {
-            ViewLog.log("CHECK", "  phantoms at" + phantomList + " by chunk " + chunks(phantomChunks));
-        }
         if (holes > 0) {
             ViewLog.log("CHECK", "  holes, the block seen through:" + holeList + " by chunk " + chunks(holeChunks));
         }
-        lastCheck = new int[] { samples, phantoms, holes };
+        lastCheck = new int[] { samples, holes };
     }
 
-    /** The last check: points, phantoms, holes (for the dev tests). */
+    /** The last check: points, holes (for the dev tests). */
     public int[] lastCheck;
 
     /** For a hole: each side's neighbor (o = opaque: the side left out) and the side's icon (- = none). */
@@ -993,62 +964,6 @@ public final class FreeView {
         out.put(0, (float) (ox / ow));
         out.put(1, (float) (oy / ow));
         out.put(2, (float) (oz / ow));
-    }
-
-    /** The blocks next to a place (whose drawing may reach out to it), for the log. */
-    private String around(int x, int y, int z) {
-        StringBuilder r = new StringBuilder(" next to");
-        int found = 0;
-        for (int k = 0; k < 27 && found < 4; k++) {
-            int ax = x + k % 3 - 1, ay = y + k / 3 % 3 - 1, az = z + k / 9 - 1;
-            if (ay >= 0 && ay <= 255 && recorded(ax, ay, az)) {
-                r.append(' ')
-                    .append(ViewLog.block(access.getBlock(ax, ay, az), access.getBlockMetadata(ax, ay, az)))
-                    .append(" at ")
-                    .append(ax)
-                    .append(' ')
-                    .append(ay)
-                    .append(' ')
-                    .append(az);
-                found++;
-            }
-        }
-        return found == 0 ? " next to nothing" : r.toString();
-    }
-
-    /** Whether a drawn point is at a recorded block (any, at or just behind or before the surface). */
-    private boolean blockNear(double x, double y, double z, double dx, double dy, double dz, int v) {
-        final double e = 0.06;
-        for (int i = -1; i <= 1; i++) {
-            double px = x + dx * e * 2 * i, py = y + dy * e * 2 * i, pz = z + dz * e * 2 * i;
-            for (int c = 0; c < 8; c++) {
-                int bx = (int) Math.floor(px + ((c & 1) == 0 ? -e : e));
-                int by = (int) Math.floor(py + ((c & 2) == 0 ? -e : e));
-                int bz = (int) Math.floor(pz + ((c & 4) == 0 ? -e : e));
-                if (v == 1) {
-                    if (recorded(bx, by, bz)) {
-                        return true;
-                    }
-                } else {
-                    // From afar: a cube of v blocks stands for any block in it.
-                    int cx = Math.floorDiv(bx, v) * v, cy = Math.floorDiv(by, v) * v, cz = Math.floorDiv(bz, v) * v;
-                    for (int k = 0; k < v * v * v; k++) {
-                        if (recorded(cx + k % v, cy + k / v % v, cz + k / (v * v))) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean recorded(int x, int y, int z) {
-        if (y < 0 || y > 255) {
-            return y < 0;
-        }
-        Block block = access.getBlock(x, y, z);
-        return block != Blocks.air && block.getMaterial() != net.minecraft.block.material.Material.air;
     }
 
     /**

@@ -55,7 +55,7 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * fluid (shut in by barriers, so gases don't spread nor liquids flow), every one in the same grid, a block of air
  * between any two; a natural patch of terrain ({@link #buildNature}); multiblocks built whole, each on its own, in a
  * field north of the grid ({@link #tryMultis}). It photographs the same regions in game
- * and on the 3D map, checks each map picture against the blocks recorded (phantoms and holes, in {@code checks.tsv},
+ * and on the 3D map, checks each map picture against the blocks recorded (holes, in {@code checks.tsv},
  * the worst in its log), and quits. Everything it makes goes into one folder, {@code wayfarmap/Test} in the game
  * directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what stands where, its log, the camera
  * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip} there, with the settings
@@ -308,9 +308,9 @@ public final class AllBlocksTest {
 
     // ---------------------------------------------------------------- how far it has got
 
-    /** When the run ended, and its check in all: pictures checked, phantoms, holes. */
+    /** When the run ended, and its check in all: pictures checked, holes. */
     private long finishedAt;
-    private int checkedShots, phantomsAll, holesAll;
+    private int checkedShots, holesAll;
     /** The window's title before the run, given back after it. */
     private String title;
     /** The settings the run changes, given back after it. */
@@ -717,7 +717,7 @@ public final class AllBlocksTest {
                         new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(run.finishedAt)),
                         duration(run.finishedAt - run.startedAt)));
                 if (run.checkedShots > 0) {
-                    lines.add(I18n.format("wayfarmap.test.checked", run.checkedShots, run.phantomsAll, run.holesAll));
+                    lines.add(I18n.format("wayfarmap.test.checked", run.checkedShots, run.holesAll));
                 }
                 lines.add(I18n.format("wayfarmap.test.results", "wayfarmap/Test"));
                 int bw = 240, bx = cx - bw / 2, by = y + 14;
@@ -1731,7 +1731,7 @@ public final class AllBlocksTest {
             if (checkStage == 0) {
                 if ((shotFrames > (mapNewArea ? 30 : mapFarMove ? 12 : 4) && mapSettled())
                     || shotFrames > (timeRight ? 600 : 1200)) {
-                    // Settled: the drawing checked against the blocks recorded first (phantoms and holes).
+                    // Settled: the drawing checked against the blocks recorded first (holes).
                     FreeView.INSTANCE.lastCheck = null;
                     FreeView.INSTANCE.askCheck();
                     checkStage = 1;
@@ -1771,7 +1771,7 @@ public final class AllBlocksTest {
 
     /** 0 settling, 1 the check asked, 2 checked: the picture next. */
     private int checkStage, checkWait;
-    /** Each map shot's check: name, points, phantoms, holes. */
+    /** Each map shot's check: name, points, holes. */
     private final List<Object[]> checks = new ArrayList<>();
 
     /** Writes a shot's check to {@code checks.tsv} and the log. */
@@ -1780,49 +1780,46 @@ public final class AllBlocksTest {
             log("check " + s.name + ": none (the 3D view did not draw it)");
             return;
         }
-        checks.add(new Object[] { s.name, c[0], c[1], c[2] });
-        log(String.format("check %s: %d points, %d phantoms, %d holes", s.name, c[0], c[1], c[2]));
+        checks.add(new Object[] { s.name, c[0], c[1] });
+        log(String.format("check %s: %d points, %d holes", s.name, c[0], c[1]));
         File f = new File(out(), "checks.tsv");
         boolean fresh = !f.isFile();
         try (PrintWriter p = new PrintWriter(new FileWriter(f, true))) {
             if (fresh) {
-                p.println("shot\tpoints\tphantoms\tholes\tbad per 1000");
+                p.println("shot\tpoints\tholes\tholes per 1000");
             }
-            p.println(s.name + "\t" + c[0] + "\t" + c[1] + "\t" + c[2] + "\t" + badPerMille(c[0], c[1], c[2]));
+            p.println(s.name + "\t" + c[0] + "\t" + c[1] + "\t" + perMille(c[0], c[1]));
         } catch (java.io.IOException e) {
             log("could not write " + f + ": " + e);
         }
     }
 
-    private static long badPerMille(int points, int phantoms, int holes) {
-        return points == 0 ? 0 : Math.round(1000.0 * (phantoms + holes) / points);
+    private static long perMille(int points, int holes) {
+        return points == 0 ? 0 : Math.round(1000.0 * holes / points);
     }
 
-    /** The shots the check liked least, worst first, to the log. */
+    /** The shots with the most holes, worst first, to the log. */
     private void logWorstChecks() {
         checks.sort(
             (a, b) -> Long.compare(
-                badPerMille((Integer) b[1], (Integer) b[2], (Integer) b[3]),
-                badPerMille((Integer) a[1], (Integer) a[2], (Integer) a[3])));
-        int phantoms = 0, holes = 0;
+                perMille((Integer) b[1], (Integer) b[2]),
+                perMille((Integer) a[1], (Integer) a[2])));
+        int holes = 0;
         for (Object[] c : checks) {
-            phantoms += (Integer) c[2];
-            holes += (Integer) c[3];
+            holes += (Integer) c[2];
         }
         checkedShots = checks.size();
-        phantomsAll = phantoms;
         holesAll = holes;
-        log("CHECK " + checks.size() + " shots: " + phantoms + " phantoms, " + holes + " holes in all; worst:");
-        for (int i = 0; i < Math.min(10, checks.size()); i++) {
+        log("CHECK " + checks.size() + " shots: " + holes + " holes in all" + (holes > 0 ? "; worst:" : ""));
+        for (int i = 0; i < Math.min(10, checks.size()) && (Integer) checks.get(i)[2] > 0; i++) {
             Object[] c = checks.get(i);
             log(
                 String.format(
-                    "  %s: %d phantoms, %d holes of %d points (%d per 1000)",
+                    "  %s: %d holes of %d points (%d per 1000)",
                     c[0],
                     c[2],
-                    c[3],
                     c[1],
-                    badPerMille((Integer) c[1], (Integer) c[2], (Integer) c[3])));
+                    perMille((Integer) c[1], (Integer) c[2])));
         }
     }
 
