@@ -1032,6 +1032,7 @@ final class BlockModels {
             }
         }
         size = dropUndersides(data, 0, size);
+        liftOverlays(data, 0, size);
         // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
         boolean triedSpecial = false, drewNothing = true;
         // Whether the tile entity has no renderer of its own: what the block's renderer left empty stays empty.
@@ -1185,6 +1186,100 @@ final class BlockModels {
             }
         }
         return size;
+    }
+
+    /**
+     * Puts a quad drawn over an earlier one of the model, in its plane and facing the same way, one step of
+     * {@link #pos}
+     * in front of it: an overlay (GregTech's on a controller or hatch) over its casing. The game draws the later one on
+     * top; the map, its quads made into triangles otherwise (a casing joined by MyCTMLib comes in four quarters, the
+     * overlay whole), had the two fight over each pixel, the overlay speckled with the casing or cut along a diagonal.
+     * One step, 1/256 of a block, can't be seen. The quads from {@code from} to {@code to}.
+     */
+    private static void liftOverlays(int[] data, int from, int to) {
+        int n = (to - from) / QUAD;
+        if (n < 2) {
+            return;
+        }
+        // Per quad flat on an axis: the axis (-1 if none), its place on it, which way it faces, its extent on the
+        // other two axes, and the steps it was moved.
+        int[] axis = new int[n], plane = new int[n], facing = new int[n], lifted = new int[n];
+        int[][] box = new int[n][4];
+        int[][] p = new int[4][3];
+        boolean any = false;
+        for (int i = 0; i < n; i++) {
+            int q = from + i * QUAD;
+            axis[i] = -1;
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                p[c][0] = (short) (data[b] >> 16);
+                p[c][1] = (short) data[b];
+                p[c][2] = (short) (data[b + 1] >> 16);
+            }
+            int a = -1;
+            for (int k = 0; k < 3 && a < 0; k++) {
+                if (p[0][k] == p[1][k] && p[0][k] == p[2][k] && p[0][k] == p[3][k]) {
+                    a = k;
+                }
+            }
+            if (a < 0) {
+                continue;
+            }
+            int u = (a + 1) % 3, w = (a + 2) % 3;
+            long cross = (long) (p[1][u] - p[0][u]) * (p[2][w] - p[0][w])
+                - (long) (p[1][w] - p[0][w]) * (p[2][u] - p[0][u]);
+            if (cross == 0) {
+                cross = (long) (p[2][u] - p[0][u]) * (p[3][w] - p[0][w])
+                    - (long) (p[2][w] - p[0][w]) * (p[3][u] - p[0][u]);
+            }
+            if (cross == 0) {
+                continue;
+            }
+            axis[i] = a;
+            plane[i] = p[0][a];
+            facing[i] = cross > 0 ? 1 : -1;
+            box[i][0] = Math.min(Math.min(p[0][u], p[1][u]), Math.min(p[2][u], p[3][u]));
+            box[i][1] = Math.max(Math.max(p[0][u], p[1][u]), Math.max(p[2][u], p[3][u]));
+            box[i][2] = Math.min(Math.min(p[0][w], p[1][w]), Math.min(p[2][w], p[3][w]));
+            box[i][3] = Math.max(Math.max(p[0][w], p[1][w]), Math.max(p[2][w], p[3][w]));
+            for (int j = 0; j < i; j++) {
+                if (axis[j] == a && plane[j] == plane[i]
+                    && facing[j] == facing[i]
+                    && box[j][0] < box[i][1]
+                    && box[i][0] < box[j][1]
+                    && box[j][2] < box[i][3]
+                    && box[i][2] < box[j][3]) {
+                    lifted[i] = Math.max(lifted[i], lifted[j] + 1);
+                }
+            }
+            any |= lifted[i] > 0;
+        }
+        if (!any) {
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            if (lifted[i] == 0) {
+                continue;
+            }
+            int q = from + i * QUAD, shift = lifted[i] * facing[i];
+            for (int c = 0; c < 4; c++) {
+                int b = q + 1 + c * 4;
+                int x = (short) (data[b] >> 16), y = (short) data[b], z = (short) (data[b + 1] >> 16);
+                if (axis[i] == 0) {
+                    x += shift;
+                } else if (axis[i] == 1) {
+                    y += shift;
+                } else {
+                    z += shift;
+                }
+                data[b] = clampPos(x) << 16 | clampPos(y) & 0xFFFF;
+                data[b + 1] = clampPos(z) << 16 | data[b + 1] & 0xFFFF;
+            }
+        }
+    }
+
+    private static int clampPos(int v) {
+        return Math.max(-32768, Math.min(32767, v));
     }
 
     /**
