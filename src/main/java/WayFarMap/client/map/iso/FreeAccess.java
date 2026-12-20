@@ -240,7 +240,7 @@ final class FreeAccess implements IBlockAccess {
             return -1;
         }
         Block block = Block.getBlockById(ChunkBlocks.blockId(cell));
-        if (block == null || !block.getUseNeighborBrightness()) {
+        if (block == null || !neighbourLight(block)) {
             return ChunkBlocks.skyLight(cell) << 4 | ChunkBlocks.blockLight(cell);
         }
         int sky = 0, blockLight = 0;
@@ -252,6 +252,23 @@ final class FreeAccess implements IBlockAccess {
             }
         }
         return sky << 4 | blockLight;
+    }
+
+    /**
+     * Whether a block has its neighbours' light. The game marks only its own stairs and slabs so (it marks the blocks
+     * there are when it starts, not mods'): mods' stairs and slabs, solid to light but not whole blocks, have no light
+     * of their own and were drawn black (Thaumic Tinkerer's, Thaumic Bases'). The game draws them lit, its smooth
+     * lighting taking the light around them.
+     */
+    private static boolean neighbourLight(Block block) {
+        if (block.getUseNeighborBrightness()) {
+            return true;
+        }
+        try {
+            return !block.isOpaqueCube() && block.getLightOpacity() >= 15;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     @Override
