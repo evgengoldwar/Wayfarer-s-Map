@@ -579,9 +579,29 @@ final class FreeMesher {
      * up or down (v), both and the one diagonal, or both without it. The quarters are of the quad as it lies in the
      * world, so their tiles follow the texture whatever way the side turns it.
      */
+    /**
+     * The corner a quad is drawn from: the least by x, then y, then z (its winding kept). Quads with the same corners
+     * then make the same two triangles: a GregTech overlay, drawn over its casing in the same place but from another
+     * corner, was cut in two along the other diagonal, and half of it lost to the casing, the two sides' depths a hair
+     * apart; drawn alike, the later one is on top, as in the game.
+     */
+    private int firstCorner() {
+        int first = 0;
+        for (int c = 1; c < 4; c++) {
+            float x = qPos[c * 3], y = qPos[c * 3 + 1], z = qPos[c * 3 + 2];
+            float fx = qPos[first * 3], fy = qPos[first * 3 + 1], fz = qPos[first * 3 + 2];
+            if (x < fx || x == fx && (y < fy || y == fy && z < fz)) {
+                first = c;
+            }
+        }
+        return first;
+    }
+
     private void quad(Ints target, IIcon icon, int side, int x, int y, int z) {
         if (tiles == null) {
-            for (int c = 0; c < 4; c++) {
+            int first = firstCorner();
+            for (int k = 0; k < 4; k++) {
+                int c = (first + k) & 3;
                 emit(
                     target,
                     icon,
