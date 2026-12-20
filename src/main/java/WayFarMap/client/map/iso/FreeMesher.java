@@ -218,6 +218,7 @@ final class FreeMesher {
         int[] data = blocks.modelData;
         float[] p = new float[12];
         long[] covers = BlockModels.covers(blocks, icons);
+        quartered = 0;
         for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
             int head = data[q];
             int index = head & 0xFFFFFF;
@@ -412,6 +413,7 @@ final class FreeMesher {
     }
 
     private void cube(int key, int x, int y, int z) {
+        quartered = 0;
         Block block = Block.getBlockById(key & 0xFFFF);
         if (block == null) {
             return;
@@ -560,6 +562,13 @@ final class FreeMesher {
     private final int[] qColor = new int[4], qLight = new int[4];
     /** The compact connected-texture tiles of the side being drawn (see {@link ConnectedTextures}); null if none. */
     private IIcon[] tiles;
+    /**
+     * The sides of the block being drawn whose face was drawn in compact quarters: the quads after it on that side
+     * (GregTech's overlays on a joined casing) are drawn in the same quarters, the same triangles.
+     */
+    private int quartered;
+    private final float[] fPos = new float[12], fUv = new float[8];
+    private final int[] fColor = new int[4], fLight = new int[4];
     private final IIcon[][] compactOut = new IIcon[1][];
 
     private void corner(int c, float x, float y, float z, float u, float v, int color, int light) {
@@ -573,23 +582,16 @@ final class FreeMesher {
     }
 
     /**
-     * The quad made by {@link #corner} on {@code side} of the block at x y z: whole on {@code icon}, or with compact
-     * tiles in four quarters as the game draws it (Angelica's {@code CompactCtmQuadProcessor}). Each quarter is a
-     * quarter of one tile, chosen by the same glass beside that corner of the side: none, the one across (u), the one
-     * up or down (v), both and the one diagonal, or both without it. The quarters are of the quad as it lies in the
-     * world, so their tiles follow the texture whatever way the side turns it.
-     */
-    /**
      * The corner a quad is drawn from: the least by x, then y, then z (its winding kept). Quads with the same corners
      * then make the same two triangles: a GregTech overlay, drawn over its casing in the same place but from another
      * corner, was cut in two along the other diagonal, and half of it lost to the casing, the two sides' depths a hair
      * apart; drawn alike, the later one is on top, as in the game.
      */
-    private int firstCorner() {
+    private static int firstCorner(float[] pos) {
         int first = 0;
         for (int c = 1; c < 4; c++) {
-            float x = qPos[c * 3], y = qPos[c * 3 + 1], z = qPos[c * 3 + 2];
-            float fx = qPos[first * 3], fy = qPos[first * 3 + 1], fz = qPos[first * 3 + 2];
+            float x = pos[c * 3], y = pos[c * 3 + 1], z = pos[c * 3 + 2];
+            float fx = pos[first * 3], fy = pos[first * 3 + 1], fz = pos[first * 3 + 2];
             if (x < fx || x == fx && (y < fy || y == fy && z < fz)) {
                 first = c;
             }
@@ -597,9 +599,17 @@ final class FreeMesher {
         return first;
     }
 
+    /**
+     * The quad made by {@link #corner} on {@code side} of the block at x y z: whole on {@code icon}, or with compact
+     * tiles in four quarters as the game draws it (Angelica's {@code CompactCtmQuadProcessor}). Each quarter is a
+     * quarter of one tile, chosen by the same glass beside that corner of the side: none, the one across (u), the one
+     * up or down (v), both and the one diagonal, or both without it. The quarters are of the quad as it lies in the
+     * world, so their tiles follow the texture whatever way the side turns it.
+     */
     private void quad(Ints target, IIcon icon, int side, int x, int y, int z) {
-        if (tiles == null) {
-            int first = firstCorner();
+        boolean overQuarters = tiles == null && side >= 0 && (quartered & 1 << side) != 0;
+        if (tiles == null && !overQuarters) {
+            int first = firstCorner(qPos);
             for (int k = 0; k < 4; k++) {
                 int c = (first + k) & 3;
                 emit(
@@ -615,6 +625,16 @@ final class FreeMesher {
             }
             return;
         }
+        if (overQuarters) {
+            // Over a face drawn in quarters: in the same quarters, whole on its icon.
+            for (int i = 0; i < 2; i++) {
+                for (int j = 0; j < 2; j++) {
+                    quarter(target, icon, i * 0.5f, j * 0.5f);
+                }
+            }
+            return;
+        }
+        quartered |= 1 << side;
         int[] n = NEXT[side];
         int normal = n[0] != 0 ? 0 : n[1] != 0 ? 1 : 2;
         int a = normal == 0 ? 1 : 0, b = normal == 2 ? 1 : 2;
@@ -650,20 +670,7 @@ final class FreeMesher {
                 } else {
                     tile = h ? 3 : v ? 2 : 0;
                 }
-                IIcon quarter = tiles[tile] != null ? tiles[tile] : icon;
-                float[][] st = { { s0, t0 }, { s1, t0 }, { s1, t1 }, { s0, t1 } };
-                for (float[] p : st) {
-                    emit(
-                        target,
-                        quarter,
-                        lerp(qPos, 3, 0, p[0], p[1]),
-                        lerp(qPos, 3, 1, p[0], p[1]),
-                        lerp(qPos, 3, 2, p[0], p[1]),
-                        lerp(qUv, 2, 0, p[0], p[1]),
-                        lerp(qUv, 2, 1, p[0], p[1]),
-                        lerpPacked(qColor, p[0], p[1], 8),
-                        lerpPacked(qLight, p[0], p[1], 16));
-                }
+                quarter(target, tiles[tile] != null ? tiles[tile] : icon, s0, t0);
             }
         }
     }
@@ -682,6 +689,35 @@ final class FreeMesher {
     }
 
     /** Component {@code k} of corners {@code stride} apart, at s (corner 0 to 1) and t (corner 0 to 3). */
+    /** The quarter of the quad made by {@link #corner} from s0 t0 (each 0 or 0.5), from its least corner. */
+    private void quarter(Ints target, IIcon icon, float s0, float t0) {
+        float s1 = s0 + 0.5f, t1 = t0 + 0.5f;
+        float[] ss = { s0, s1, s1, s0 }, ts = { t0, t0, t1, t1 };
+        for (int c = 0; c < 4; c++) {
+            for (int k = 0; k < 3; k++) {
+                fPos[c * 3 + k] = lerp(qPos, 3, k, ss[c], ts[c]);
+            }
+            fUv[c * 2] = lerp(qUv, 2, 0, ss[c], ts[c]);
+            fUv[c * 2 + 1] = lerp(qUv, 2, 1, ss[c], ts[c]);
+            fColor[c] = lerpPacked(qColor, ss[c], ts[c], 8);
+            fLight[c] = lerpPacked(qLight, ss[c], ts[c], 16);
+        }
+        int first = firstCorner(fPos);
+        for (int k = 0; k < 4; k++) {
+            int c = (first + k) & 3;
+            emit(
+                target,
+                icon,
+                fPos[c * 3],
+                fPos[c * 3 + 1],
+                fPos[c * 3 + 2],
+                fUv[c * 2],
+                fUv[c * 2 + 1],
+                fColor[c],
+                fLight[c]);
+        }
+    }
+
     private static float lerp(float[] v, int stride, int k, float s, float t) {
         return (1 - s) * (1 - t) * v[k] + s * (1 - t) * v[stride + k]
             + s * t * v[2 * stride + k]
@@ -723,6 +759,7 @@ final class FreeMesher {
     // ---------------------------------------------------------------- snow layers
 
     private void snow(int key, int x, int y, int z) {
+        quartered = 0;
         Block block = Block.getBlockById(key & 0xFFFF);
         if (block == null) {
             return;
@@ -775,6 +812,7 @@ final class FreeMesher {
     }
 
     private void liquid(int key, int x, int y, int z) {
+        quartered = 0;
         Block block = Block.getBlockById(key & 0xFFFF);
         if (!(block instanceof BlockLiquid)) {
             return;
