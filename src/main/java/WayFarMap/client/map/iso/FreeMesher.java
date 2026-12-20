@@ -99,6 +99,26 @@ final class FreeMesher {
         return LITTLE ? (s & 0xFFFF) | t << 16 : s << 16 | (t & 0xFFFF);
     }
 
+    /**
+     * A vertex's light (as {@link #light} or the game's tessellator gives it) with the layer of what it lies on
+     * ({@link BlockModels#layerOverlays}) in the block light's coordinate, from 256 up: the map's shader takes it out
+     * and draws the vertex that many hairs nearer.
+     */
+    static int layered(int light, int layer) {
+        if (layer <= 0) {
+            return light;
+        }
+        if (LITTLE) {
+            return light & 0xFFFF0000 | Math.min(light & 0xFFFF, 255) | layer << 8;
+        }
+        return Math.min(light >>> 16, 255) << 16 | layer << 24 | light & 0xFFFF;
+    }
+
+    /** The light without its layer ({@link #layered}), for drawing without the map's shader. */
+    static int unlayered(int light) {
+        return LITTLE ? light & 0xFFFF00FF : light & 0x00FFFFFF;
+    }
+
     /** Times of the chunks next to it, as the access reads them (strict: all known). */
     static long around(FreeAccess access, int cx, int cz) {
         long h = 17;
@@ -269,6 +289,7 @@ final class FreeMesher {
                 int recorded = data[b + 2];
                 int sky = Math.max(recorded >> 4 & 15, skyAround), blockLight = Math.max(recorded & 15, blockAround);
                 int color = data[b + 3];
+                int layer = BlockModels.layer(recorded);
                 corner(
                     c,
                     x - ox + p[c * 3],
@@ -277,7 +298,7 @@ final class FreeMesher {
                     BlockModels.unuv(data[b + 1]),
                     BlockModels.unuv(data[b + 2] >>> 16),
                     rgba(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24),
-                    light(blockLight, sky));
+                    layered(light(blockLight, sky), layer));
             }
             quad(target, icon, BlockModels.sideOf(data, q), x, y, z);
             tiles = null;

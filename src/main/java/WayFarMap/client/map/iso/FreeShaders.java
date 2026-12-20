@@ -17,6 +17,8 @@ final class FreeShaders {
     private FreeShaders() {}
 
     private static final String TERRAIN_VERTEX = "#version 120\n" //
+        // A layer's hair: 16 steps of a 24-bit depth (in its -1..1), far under a block at any zoom.
+        + "const float LAYER_DEPTH = 0.0000019;\n"
         + "varying vec4 vColor;\n"
         + "varying vec2 vUv;\n"
         + "varying vec2 vLight;\n"
@@ -29,7 +31,13 @@ final class FreeShaders {
         + "  gl_Position = ftransform();\n"
         + "  vColor = gl_Color;\n"
         + "  vUv = gl_MultiTexCoord0.xy;\n"
-        + "  vLight = (gl_MultiTexCoord1.xy + 8.0) / 256.0;\n"
+        // The layer of an overlay over its casing (FreeMesher.layered), in the block light from 256 up: drawn that
+        // many hairs nearer, in its plane.
+        + "  vec2 light = gl_MultiTexCoord1.xy;\n"
+        + "  float layer = floor(light.x / 256.0);\n"
+        + "  light.x -= layer * 256.0;\n"
+        + "  gl_Position.z -= layer * LAYER_DEPTH * gl_Position.w;\n"
+        + "  vLight = (light + 8.0) / 256.0;\n"
         + "  vec3 at = gl_Vertex.xyz * place.w + place.xyz;\n"
         + "  vY = at.y;\n"
         + "  vXZ = at.xz;\n"

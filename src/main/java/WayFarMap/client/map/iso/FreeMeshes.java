@@ -74,6 +74,13 @@ final class FreeMeshes {
         if (to <= from) {
             return -1;
         }
+        if (!FreeShaders.ready()) {
+            // Drawn without the map's shader: the layers of overlays (in the light, FreeMesher.layered) taken out,
+            // or they read as light past the lightmap.
+            for (int i = from + ints - 1; i < to; i += ints) {
+                data[i] = FreeMesher.unlayered(data[i]);
+            }
+        }
         Mesh mesh = new Mesh();
         mesh.vertices = (to - from) / ints;
         mesh.textured = textured;

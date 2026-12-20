@@ -207,6 +207,40 @@ final class BlockModels {
         VERSIONS.merge(placeKey(x, y, z), 1, Integer::sum);
     }
 
+    /** Whether GregTech is taking the overlays of a chunk being let go ({@link #overlayChanged} does nothing then). */
+    private static boolean unloadingOverlays;
+
+    /** GregTech starts or ends taking the overlays of a chunk let go: not a change of how its casings look. */
+    static void unloadingOverlays(boolean on) {
+        unloadingOverlays = on;
+    }
+
+    /**
+     * GregTech put an overlay on the block, or took it off (a turbine's rotor on the casings round its controller,
+     * set at the controller's first tick, after the casings' models may have been made, and again as it turns): it is
+     * made again, its chunk copied again soon. Nothing about it or around it changed otherwise, so its first model,
+     * without the rotor, was kept: the rotor shows on some turbines and not on others. Render thread.
+     */
+    static void overlayChanged(World world, int x, int y, int z) {
+        if (unloadingOverlays || world == null || y < 0 || y > 255) {
+            return;
+        }
+        // Kept until its chunk is copied (it may come before the map listens to the world, or before the chunk's
+        // models stored earlier are taken): those made without the rotor are made again then.
+        if (OVERLAID.size() > 4096) {
+            OVERLAID.clear();
+        }
+        OVERLAID.computeIfAbsent(chunkKey(x >> 4, z >> 4), k -> new java.util.BitSet())
+            .set(y << 8 | (z & 15) << 4 | (x & 15));
+        if (world.getChunkProvider()
+            .chunkExists(x >> 4, z >> 4)) {
+            world.getChunkFromChunkCoords(x >> 4, z >> 4).isModified = true;
+        }
+    }
+
+    /** Places given an overlay or rid of one by GregTech since their chunk was last copied, per chunk. */
+    private static final Map<Long, java.util.BitSet> OVERLAID = new HashMap<>();
+
     private static void markDirty(int x, int y, int z) {
         if (y < 0 || y > 255) {
             return;
@@ -363,6 +397,18 @@ final class BlockModels {
             MADE.put(key, made = new HashMap<>());
         }
         java.util.BitSet dirty = DIRTY.remove(key);
+        java.util.BitSet overlaid = OVERLAID.remove(key);
+        if (overlaid != null) {
+            // Given an overlay since: made again, and not like what it was made from before.
+            for (int place = overlaid.nextSetBit(0); place >= 0; place = overlaid.nextSetBit(place + 1)) {
+                bump(chunk.xPosition << 4 | place & 15, place >> 8, chunk.zPosition << 4 | place >> 4 & 15);
+            }
+            if (dirty == null) {
+                dirty = overlaid;
+            } else {
+                dirty.or(overlaid);
+            }
+        }
         java.util.BitSet stillDirty = null;
         // Models of the places in this copy; the others are forgotten after.
         java.util.BitSet kept = new java.util.BitSet();
@@ -803,10 +849,11 @@ final class BlockModels {
                         Block block = Block.getBlockById(id);
                         if (block != null && block.hasTileEntity(meta)) {
                             h = (h ^ around.dataHash(nx, ny, nz)) * 0x100000001B3L;
-                            Integer version = VERSIONS.get(placeKey(nx, ny, nz));
-                            if (version != null) {
-                                h = (h ^ version) * 0x100000001B3L;
-                            }
+                        }
+                        // Told changed by the game, or given an overlay by GregTech (a casing: no tile entity).
+                        Integer version = VERSIONS.get(placeKey(nx, ny, nz));
+                        if (version != null) {
+                            h = (h ^ version) * 0x100000001B3L;
                         }
                     }
                 }
@@ -1032,7 +1079,7 @@ final class BlockModels {
             }
         }
         size = dropUndersides(data, 0, size);
-        liftOverlays(data, 0, size);
+        layerOverlays(data, 0, size);
         // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
         boolean triedSpecial = false, drewNothing = true;
         // Whether the tile entity has no renderer of its own: what the block's renderer left empty stays empty.
@@ -1188,31 +1235,48 @@ final class BlockModels {
         return size;
     }
 
-    /** How far an overlay is put in front of what it covers, in steps of {@link #pos}: 1/128 of a block. */
-    static final int LIFT = 2;
+    /** Where a corner's layer is kept in its light ({@code v << 16 | layer << 8 | sky << 4 | block}). */
+    static final int LAYER_SHIFT = 8;
+    /** The most layers told apart; more are drawn in the last. */
+    static final int LAYERS = 15;
+
+    /** A model corner's layer ({@link #layerOverlays}): 0 for what lies on nothing. */
+    static int layer(int lightInt) {
+        return lightInt >> LAYER_SHIFT & 15;
+    }
 
     /**
-     * Puts the quads of a model lying over others in their plane, facing the same way, in front of them by
-     * {@link #LIFT} steps of {@link #pos} a layer: an overlay (GregTech's on a controller or hatch) over its casing.
-     * The game draws the later one on top; the map, its quads made into triangles otherwise (a casing joined by
-     * MyCTMLib or MCPatcher's compact method comes in four quarters, the overlay whole), had the two fight over each
-     * pixel, the overlay speckled with the casing or cut along a diagonal. The step is that of the chunk's vertices on
-     * the graphics card (1/128 of a block, {@code FreeMeshes}); one of 1/256 was rounded away on the sides facing down
-     * the axes.
+     * Tells which quads of a model lie over others in their plane, facing the same way: an overlay (GregTech's on a
+     * controller or hatch, the rotor on a turbine's casings) over its casing, its glow over it. The game draws the
+     * later one on top; the map, its quads made into triangles otherwise (a casing joined by MyCTMLib or MCPatcher's
+     * compact method comes in four quarters, the overlay whole), had the two fight over each pixel, the overlay
+     * speckled with the casing or cut along a diagonal. Each corner keeps its quad's layer ({@link #LAYER_SHIFT}), and
+     * the map's shader draws a layer a hair nearer than the one under it: the quads stay where the game drew them
+     * (one put in front of its casing by a step the vertices keep, 1/128 of a block, stood out of the block's side
+     * and showed a seam at its edge close up).
      * <p>
      * The layers go by sprite, not by order: a sprite is a layer of the plane from its first quad there, over the
      * layers it covers, and all its quads in that plane are in that layer. MyCTMLib draws two quarters of the casing,
      * the overlay, then the other two: taken in order, those two came over the overlay and hid half of it.
      * <p>
-     * Quads up to {@code same} steps apart count as in one plane, so models lifted wrong before are put right
-     * (their first quad of a plane, the casing, lies where it was drawn). The quads from {@code from} to {@code to}.
+     * Quads up to {@code same} steps of {@link #pos} apart count as in one plane, and are put in it (where its first
+     * quad, the casing, lies): models of earlier versions, their overlays moved out of the plane, are put back. The
+     * quads from {@code from} to {@code to}.
      */
-    static void liftOverlays(int[] data, int from, int to) {
-        liftOverlays(data, from, to, 1);
+    static void layerOverlays(int[] data, int from, int to) {
+        layerOverlays(data, from, to, 1);
     }
 
-    static void liftOverlays(int[] data, int from, int to, int same) {
+    static void layerOverlays(int[] data, int from, int to, int same) {
         int n = (to - from) / QUAD;
+        if (n < 1) {
+            return;
+        }
+        for (int q = from; q + QUAD <= to; q += QUAD) {
+            for (int c = 0; c < 4; c++) {
+                data[q + 1 + c * 4 + 2] &= ~(15 << LAYER_SHIFT);
+            }
+        }
         if (n < 2) {
             return;
         }
@@ -1241,13 +1305,14 @@ final class BlockModels {
             if (axis[i] < 0) {
                 continue;
             }
-            int at = clampPos(Math.round(base[i]) + layer[i] * LIFT * facing[i]);
-            if (at == (int) plane[i]) {
-                continue;
-            }
             int q = from + i * QUAD;
+            int at = clampPos(Math.round(base[i])), l = Math.min(layer[i], LAYERS);
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
+                data[b + 2] |= l << LAYER_SHIFT;
+                if (at == (int) plane[i]) {
+                    continue;
+                }
                 int x = (short) (data[b] >> 16), y = (short) data[b], z = (short) (data[b + 1] >> 16);
                 if (axis[i] == 0) {
                     x = at;
@@ -1303,7 +1368,7 @@ final class BlockModels {
     }
 
     /**
-     * The layer of each flat quad over the plane it lies in ({@link #liftOverlays(int[], int, int, int)}), and that
+     * The layer of each flat quad over the plane it lies in ({@link #layerOverlays(int[], int, int, int)}), and that
      * plane's place ({@code base}): its sprite's layer if the sprite is already in the plane, else one over the
      * layers of the quads before it that it covers. False if every quad is in layer 0.
      */
@@ -1348,13 +1413,14 @@ final class BlockModels {
     }
 
     /**
-     * As {@link #liftOverlays(int[], int, int)}, for what a block's renderer drew as the game draws it (vertices of
-     * {@code stride} ints from {@code from} to {@code to}: x y z, u v as floats first): GregTech's casings, drawn so,
+     * As {@link #layerOverlays(int[], int, int)}, for what a block's renderer drew as the game draws it (vertices of
+     * {@code stride} ints from {@code from} to {@code to}: x y z, u v as floats first, the light last, its layer put
+     * in with {@link FreeMesher#layered}): GregTech's casings, drawn so,
      * carry overlays too (the rotor on the eight casings round an industrial centrifuge's controller), and those
      * fought with their casing as the controllers' did, showing and gone in other places as the map moved. Sprites are
      * told by where their texture coordinates fall in the block atlas. Blocks of many quads are left as they are.
      */
-    static void liftOverlays(int[] data, int from, int to, int stride, boolean floats) {
+    static void layerOverlays(int[] data, int from, int to, int stride, boolean floats) {
         int quad = stride * 4, n = (to - from) / quad;
         if (n < 2 || n > 512) {
             return;
@@ -1393,15 +1459,16 @@ final class BlockModels {
         if (!layers(n, axis, plane, facing, box, sprite, 1f / 512, layer, base)) {
             return;
         }
-        final float step = LIFT / 256f;
         for (int i = 0; i < n; i++) {
             if (axis[i] < 0 || layer[i] == 0 && base[i] == plane[i]) {
                 continue;
             }
-            int at = Float.floatToRawIntBits(base[i] + layer[i] * step * facing[i]);
+            int at = Float.floatToRawIntBits(base[i]), l = Math.min(layer[i], LAYERS);
             int q = from + i * quad;
             for (int c = 0; c < 4; c++) {
-                data[q + c * stride + axis[i]] = at;
+                int v = q + c * stride;
+                data[v + axis[i]] = at;
+                data[v + stride - 1] = FreeMesher.layered(data[v + stride - 1], l);
             }
         }
     }
@@ -2041,7 +2108,7 @@ final class BlockModels {
                         target.add(colored ? raw[b + 5] : -1);
                         target.add(lit ? raw[b + 7] : FreeMesher.light(15, 15));
                     }
-                    liftOverlays(target.data, from, target.size, 7, true);
+                    layerOverlays(target.data, from, target.size, 7, true);
                 }
             }
             discard(tessellator);

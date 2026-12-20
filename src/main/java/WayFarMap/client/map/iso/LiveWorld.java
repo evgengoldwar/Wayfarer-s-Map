@@ -18,4 +18,14 @@ public final class LiveWorld {
         }
         return access;
     }
+
+    /** GregTech put an overlay on the block at x y z of the client's world (see {@link BlockModels#overlayChanged}). */
+    public static void overlayChanged(int x, int y, int z) {
+        BlockModels.overlayChanged(net.minecraft.client.Minecraft.getMinecraft().theWorld, x, y, z);
+    }
+
+    /** GregTech starts or ends taking the overlays of a chunk let go (see {@link BlockModels#unloadingOverlays}). */
+    public static void unloadingOverlays(boolean on) {
+        BlockModels.unloadingOverlays(on);
+    }
 }
