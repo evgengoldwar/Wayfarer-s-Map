@@ -80,6 +80,13 @@ final class TestSettings {
     static final String FLUIDS = "~fluids";
 
     private static Pattern regexPattern;
+    /**
+     * A regular expression over a multiblock's controller (its id with its kind, or its shown name): only those it
+     * finds are built, whatever else chooses them. Empty for all; set in the file only.
+     */
+    static String multiRegex = "";
+
+    private static Pattern multiPattern;
 
     private TestSettings() {}
 
@@ -99,6 +106,12 @@ final class TestSettings {
 
     /** Whether the multiblock a block of this mod controls is built (its controller already among the candidates). */
     static boolean multiOf(String group, String label, String shown) {
+        if (multiPattern != null && !multiPattern.matcher(label)
+            .find()
+            && !multiPattern.matcher(shown)
+                .find()) {
+            return false;
+        }
         switch (multiblocks) {
             case CHOSEN:
                 return !partial() || selected(group, label, shown);
@@ -141,6 +154,9 @@ final class TestSettings {
         String multi = !multiOn() ? ""
             : multiblocks == Multi.MODS ? ", the multiblocks of " + String.join(" ", multiMods)
                 : multiblocks == Multi.ALL || !partial() ? ", every multiblock" : ", their multiblocks";
+        if (multiPattern != null && multiOn()) {
+            multi += " matching " + multiPattern.pattern();
+        }
         if (!partial()) {
             return "no blocks" + multi;
         }
@@ -195,6 +211,15 @@ final class TestSettings {
         auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
         multiblocks = multi(p.getProperty("multiblocks"));
+        String mre = p.getProperty("multiRegex", "").trim();
+        try {
+            multiPattern = mre.isEmpty() ? null : Pattern.compile(mre, Pattern.CASE_INSENSITIVE);
+            multiRegex = mre;
+        } catch (RuntimeException e) {
+            System.out.println("[wayfarmap allblocks] not a regular expression, left out: " + mre);
+            multiPattern = null;
+            multiRegex = "";
+        }
         fill(multiMods, p.getProperty("multiMods", ""));
         try {
             time = Time.valueOf(
@@ -217,6 +242,7 @@ final class TestSettings {
         p.setProperty("nature", String.valueOf(nature));
         p.setProperty("multiblocks", multiblocks.name());
         p.setProperty("multiMods", String.join(",", multiMods));
+        p.setProperty("multiRegex", multiRegex);
         p.setProperty("time", time.name());
         File f = new File(dir, FILE);
         try (Writer w = new OutputStreamWriter(new FileOutputStream(f), "UTF-8")) {

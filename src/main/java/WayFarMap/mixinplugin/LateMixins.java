@@ -26,6 +26,11 @@ public class LateMixins implements ILateMixinLoader {
             // The player's grave going away takes its death waypoint with it (the client's own world only).
             mixins.add("openblocks.MixinTileEntityGrave");
         }
+        if (loadedMods.contains("gregtech") && FMLLaunchHandler.side()
+            .isClient()) {
+            // The overlays GregTech puts on casings (a turbine's or centrifuge's rotor) found for the 3D map too.
+            mixins.add("gregtech.MixinRenderOverlay");
+        }
         return mixins;
     }
 }

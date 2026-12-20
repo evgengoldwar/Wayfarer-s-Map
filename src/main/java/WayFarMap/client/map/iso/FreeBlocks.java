@@ -58,7 +58,10 @@ final class FreeBlocks {
     static final int LOOK_WATER = 3;
 
     private static final int IDS = 1 << 16;
-    /** Per block key (id | meta << 16), 0 until worked out, else 1 + draw | look << 4 | opaque << 8. */
+    /**
+     * Per block key (id | meta << 16), 0 until worked out, else 1 + draw | look << 4 | opaque << 8 | tile entity
+     * << 9.
+     */
     private static final ConcurrentHashMap<Integer, Integer> KINDS = new ConcurrentHashMap<>();
     /** Fast path for the usual ids: same, by id * 16 + meta. */
     private static final byte[] FAST_DRAW = new byte[4096 * 16];
@@ -83,6 +86,27 @@ final class FreeBlocks {
         return (kind(key) >> 8 & 1) != 0;
     }
 
+    /**
+     * Whether a block of this kind has a tile entity: says so and makes one. Thaumcraft's stone devices say so for
+     * every kind, but the top of an infusion pillar gets none: waited for, it held its chunk unfinished, a cube.
+     */
+    static boolean makesTileEntity(Block block, int meta) {
+        try {
+            if (!block.hasTileEntity(meta)) {
+                return false;
+            }
+            net.minecraft.world.World world = net.minecraft.client.Minecraft.getMinecraft().theWorld;
+            return world == null || block.createTileEntity(world, meta) != null;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** Whether the block has a tile entity of this kind: what may be drawn from a recorded model of it. */
+    static boolean tileEntity(int key) {
+        return (kind(key) >> 9 & 1) != 0;
+    }
+
     private static int kind(int key) {
         int id = key & 0xFFFF, meta = key >>> 16 & 15;
         if (id < 4096) {
@@ -93,7 +117,7 @@ final class FreeBlocks {
             }
             int k = work(id, meta);
             FAST_LOOK[i] = (byte) (k >> 4 & 15);
-            FAST_OPAQUE[i] = (byte) (k >> 8 & 1);
+            FAST_OPAQUE[i] = (byte) (k >> 8 & 3);
             FAST_DRAW[i] = (byte) ((k & 15) + 1);
             return k;
         }
@@ -114,10 +138,12 @@ final class FreeBlocks {
         }
         int draw, look;
         boolean opaque = false;
+        boolean tile = false;
         try {
             Material material = block.getMaterial();
             int type = block.getRenderType();
             opaque = block.isOpaqueCube();
+            tile = makesTileEntity(block, meta);
             boolean full = block.getBlockBoundsMinX() == 0 && block.getBlockBoundsMinY() == 0
                 && block.getBlockBoundsMinZ() == 0
                 && block.getBlockBoundsMaxX() == 1
@@ -132,7 +158,10 @@ final class FreeBlocks {
             } else if (block == Blocks.snow_layer || block instanceof BlockSnow) {
                 draw = block == Blocks.snow_layer ? DRAW_SNOW : DRAW_SPECIAL;
                 look = LOOK_OPAQUE;
-            } else if ((type == 0 || type == 31 || type == 39) && (opaque || full && block.renderAsNormalBlock())) {
+            } else if (!tile && (type == 0 || type == 31 || type == 39)
+                && (opaque || full && block.renderAsNormalBlock())) {
+                // Not one with a tile entity: its sides are often its state's (a formed Railcraft oven has one window,
+                // not one on each block, as the icon of its kind has), made as the game draws it.
                 // Not by its bounds alone: those of the block as made, whatever its state (trapdoors and buttons
                 // are whole blocks until placed, and were drawn as cubes); one that isn't drawn as a normal block is
                 // made as the game draws it.
@@ -140,7 +169,9 @@ final class FreeBlocks {
                 // Drawn in the see-through pass (tinted glass): from afar what is behind shows, as up close, not a
                 // cube of its color (dark glass turned into stone).
                 look = opaque ? LOOK_OPAQUE : block.getRenderBlockPass() == 1 ? LOOK_NONE : LOOK_CUTOUT;
-            } else if (type < 0 && !block.hasTileEntity(meta)) {
+            } else if (type < 0 && !tile) {
+                // Drawn by no renderer, its tile entity none (one it says it has, but never makes: the hidden parts of
+                // Thaumcraft's advanced alchemical furnace): nothing.
                 draw = DRAW_NONE;
                 look = LOOK_NONE;
             } else {
@@ -157,7 +188,7 @@ final class FreeBlocks {
             draw = DRAW_SPECIAL;
             look = LOOK_OPAQUE;
         }
-        return draw | look << 4 | (opaque ? 1 : 0) << 8;
+        return draw | look << 4 | (opaque ? 1 : 0) << 8 | (tile ? 1 : 0) << 9;
     }
 
     /** Forgets what was worked out (blocks may change with resource packs, not usually). */

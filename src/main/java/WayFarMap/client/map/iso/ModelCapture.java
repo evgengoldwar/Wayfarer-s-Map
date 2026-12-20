@@ -34,8 +34,9 @@ public final class ModelCapture {
     private static boolean active;
     /** The texture bound now (its index in the recording), or -1 for the block atlas. */
     private static int texture = -1;
-    /** Floats per quad: the texture, then per corner x, y, z, u, v, then the shade. */
-    static final int QUAD = 22;
+    /** Floats per quad: the texture, then per corner x, y, z, u, v, then the shade, then the color r, g, b, a. */
+    static final int QUAD = 26;
+    private static final FloatBuffer COLOR = BufferUtils.createFloatBuffer(16);
     /** The quads taken, {@link #QUAD} floats each. */
     private static float[] quads = new float[1024];
     private static int size;
@@ -127,7 +128,8 @@ public final class ModelCapture {
      * Called as a part starts {@code render} ({@code rotated}: {@code renderWithRotation}, its other order of turns).
      */
     public static void part(ModelRenderer part, float scale, boolean rotated) {
-        if (!active || part.isHidden || !part.showModel || part.cubeList == null || part.cubeList.isEmpty()) {
+        // With the hook in Angelica's feedback, the part comes from there whole, its texture with it: not twice.
+        if (!active || AngelicaFeedback.patched() || part.isHidden || !part.showModel || part.cubeList == null || part.cubeList.isEmpty()) {
             return;
         }
         try {
@@ -242,8 +244,70 @@ public final class ModelCapture {
         }
     }
 
+    private static Field tessDrawMode, tessRaw, tessCount, tessHasTexture, tessHasColor;
+
+    /**
+     * Called as the tessellator is about to draw: its quads (with their texture coordinates and colors), through the
+     * model-view matrix of the moment. The offsets it was given are already in its vertices.
+     */
+    public static void tessellator(net.minecraft.client.renderer.Tessellator t) {
+        if (!active) {
+            return;
+        }
+        try {
+            if (tessRaw == null) {
+                Class<?> c = net.minecraft.client.renderer.Tessellator.class;
+                tessDrawMode = ReflectionHelper.findField(c, "drawMode", "field_78409_u");
+                tessRaw = ReflectionHelper.findField(c, "rawBuffer", "field_78405_h");
+                tessCount = ReflectionHelper.findField(c, "vertexCount", "field_78406_i");
+                tessHasTexture = ReflectionHelper.findField(c, "hasTexture", "field_78400_o");
+                tessHasColor = ReflectionHelper.findField(c, "hasColor", "field_78414_p");
+            }
+            int mode = tessDrawMode.getInt(t);
+            int perPrimitive = mode == GL11.GL_QUADS ? 4 : mode == GL11.GL_TRIANGLES ? 3 : 0;
+            int count = tessCount.getInt(t);
+            int[] raw = (int[]) tessRaw.get(t);
+            if (perPrimitive == 0 || count < perPrimitive || raw == null || !tessHasTexture.getBoolean(t)) {
+                return;
+            }
+            boolean colored = tessHasColor.getBoolean(t);
+            MATRIX.clear();
+            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MATRIX);
+            float[] m = new float[16];
+            MATRIX.get(m);
+            float[] xyz = new float[12], uv = new float[8], rgba = new float[4];
+            for (int first = 0; first + perPrimitive <= count && (first + perPrimitive) * 8 <= raw.length;
+                first += perPrimitive) {
+                java.util.Arrays.fill(rgba, 0);
+                for (int c = 0; c < 4; c++) {
+                    int b = (first + Math.min(c, perPrimitive - 1)) * 8;
+                    xyz[c * 3] = Float.intBitsToFloat(raw[b]);
+                    xyz[c * 3 + 1] = Float.intBitsToFloat(raw[b + 1]);
+                    xyz[c * 3 + 2] = Float.intBitsToFloat(raw[b + 2]);
+                    uv[c * 2] = Float.intBitsToFloat(raw[b + 3]);
+                    uv[c * 2 + 1] = Float.intBitsToFloat(raw[b + 4]);
+                    int color = colored ? raw[b + 5] : -1;
+                    // Bytes in memory order R, G, B, A.
+                    rgba[0] += (color & 255) / 1020f;
+                    rgba[1] += (color >> 8 & 255) / 1020f;
+                    rgba[2] += (color >> 16 & 255) / 1020f;
+                    rgba[3] += (color >>> 24) / 1020f;
+                }
+                add(m, xyz, uv, colored ? rgba : null);
+            }
+        } catch (Throwable e) {
+            broken = true;
+            active = false;
+        }
+    }
+
     /** A quad from its corners in the model's own space (x y z each) and their texture coordinates (u v each). */
     private static void add(float[] m, float[] xyz, float[] uv) {
+        add(m, xyz, uv, null);
+    }
+
+    /** The same, of this color (r g b a), or of the color set as it draws if null. */
+    private static void add(float[] m, float[] xyz, float[] uv, float[] color) {
         if (size + QUAD > quads.length) {
             quads = java.util.Arrays.copyOf(quads, quads.length * 2);
         }
@@ -273,6 +337,21 @@ public final class ModelCapture {
             shade = Math.min(1, ny * ny * (ny > 0 ? 1F : 0.5F) + nz * nz * 0.8F + nx * nx * 0.6F);
         }
         quads[size++] = shade;
+        // The color set as it draws (a see-through shell's alpha, a tint).
+        float[] rgba = color;
+        if (rgba == null) {
+            rgba = new float[] { 1, 1, 1, 1 };
+            try {
+                COLOR.clear();
+                GL11.glGetFloat(GL11.GL_CURRENT_COLOR, COLOR);
+                COLOR.get(rgba, 0, 4);
+            } catch (Throwable t) {
+                rgba = new float[] { 1, 1, 1, 1 };
+            }
+        }
+        for (int c = 0; c < 4; c++) {
+            quads[size++] = Math.max(0, Math.min(1, rgba[c]));
+        }
     }
 
     private static void translate(float[] m, float x, float y, float z) {

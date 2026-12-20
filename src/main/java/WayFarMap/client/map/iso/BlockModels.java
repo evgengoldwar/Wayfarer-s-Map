@@ -83,6 +83,8 @@ final class BlockModels {
     private static boolean reflected, reflectionFailed;
     private static final boolean LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
     private static boolean failedLogged;
+    /** Whether a {@link #draw} of the block being made failed (threw), not drew nothing. */
+    private static boolean drawFailed;
 
     /** One block's model as made: its quads, with sprite indices into its own names. */
     private static final class Model {
@@ -187,6 +189,24 @@ final class BlockModels {
         return (long) cx << 32 | (cz & 0xFFFFFFFFL);
     }
 
+    /**
+     * How many times the game said each block (by place) changed or got its data: a tile entity whose state comes
+     * after it is made (a Railcraft oven formed, a Thaumcraft furnace's parts) keeps the same saved data and blocks
+     * round it, and its first model, made before, was kept for good (an oven's window on all nine blocks).
+     */
+    private static final Map<Long, Integer> VERSIONS = new HashMap<>();
+
+    private static long placeKey(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | y & 0xFFF;
+    }
+
+    private static void bump(int x, int y, int z) {
+        if (VERSIONS.size() > 200_000) {
+            VERSIONS.clear();
+        }
+        VERSIONS.merge(placeKey(x, y, z), 1, Integer::sum);
+    }
+
     private static void markDirty(int x, int y, int z) {
         if (y < 0 || y > 255) {
             return;
@@ -213,6 +233,7 @@ final class BlockModels {
         MADE.clear();
         DIRTY.clear();
         ALIKE.clear();
+        VERSIONS.clear();
         WAITING.clear();
         WAITED.clear();
         listened = world;
@@ -223,6 +244,8 @@ final class BlockModels {
                 if (listened != world) {
                     return;
                 }
+                // Told by the game (its data came, it changed): whatever it was made from, made again.
+                bump(x, y, z);
                 for (int dy = -1; dy <= 1; dy++) {
                     for (int dz = -1; dz <= 1; dz++) {
                         for (int dx = -1; dx <= 1; dx++) {
@@ -234,7 +257,17 @@ final class BlockModels {
 
             @Override
             public void markBlockForRenderUpdate(int x, int y, int z) {
-                markBlockForUpdate(x, y, z);
+                // Light changing comes this way too: marked, not made again if nothing it is made from changed.
+                if (listened != world) {
+                    return;
+                }
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        for (int dx = -1; dx <= 1; dx++) {
+                            markDirty(x + dx, y + dy, z + dz);
+                        }
+                    }
+                }
             }
 
             @Override
@@ -428,7 +461,7 @@ final class BlockModels {
                             } else {
                                 forget(key, place);
                                 model.context = context;
-                                if (context != 0 && !model.unready) {
+                                if (context != 0 && !model.unready && !reachesOut(model)) {
                                     ALIKE.put(context, model);
                                 }
                             }
@@ -748,6 +781,10 @@ final class BlockModels {
                         Block block = Block.getBlockById(id);
                         if (block != null && block.hasTileEntity(meta)) {
                             h = (h ^ around.dataHash(nx, ny, nz)) * 0x100000001B3L;
+                            Integer version = VERSIONS.get(placeKey(nx, ny, nz));
+                            if (version != null) {
+                                h = (h ^ version) * 0x100000001B3L;
+                            }
                         }
                     }
                 }
@@ -820,6 +857,56 @@ final class BlockModels {
         return lit;
     }
 
+    /**
+     * Whether a model reaches more than a block out of its own: drawn toward something elsewhere (the beam of Draconic
+     * Evolution's stabilizer to its core), not to be given to a block that only looks alike, whose beam then pointed
+     * the wrong way.
+     */
+    private static boolean reachesOut(Model model) {
+        int[] q = model.quads;
+        for (int i = 0; i + QUAD <= q.length; i += QUAD) {
+            for (int c = 0; c < 4; c++) {
+                int b = i + 1 + c * 4;
+                float x = unpos(q[b] >> 16), y = unpos(q[b]), z = unpos(q[b + 1] >> 16);
+                if (x < -1 || x > 2 || y < -1 || y > 2 || z < -1 || z > 2) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** A hash of the packet the tile entity describes itself with, but where it is; 0 if none. */
+    private static long descriptionHash(TileEntity te) {
+        try {
+            net.minecraft.network.Packet packet = te.getDescriptionPacket();
+            if (packet == null) {
+                return 0;
+            }
+            if (packet instanceof net.minecraft.network.play.server.S35PacketUpdateTileEntity) {
+                net.minecraft.nbt.NBTTagCompound tag = ((net.minecraft.network.play.server.S35PacketUpdateTileEntity) packet)
+                    .func_148857_g();
+                if (tag == null) {
+                    return 0;
+                }
+                tag = (net.minecraft.nbt.NBTTagCompound) tag.copy();
+                tag.removeTag("x");
+                tag.removeTag("y");
+                tag.removeTag("z");
+                return tag.hashCode();
+            }
+            io.netty.buffer.ByteBuf buffer = io.netty.buffer.Unpooled.buffer();
+            packet.writePacketData(new net.minecraft.network.PacketBuffer(buffer));
+            byte[] bytes = new byte[buffer.readableBytes()];
+            buffer.readBytes(bytes);
+            return Arrays.hashCode(bytes) * 31L + packet.getClass()
+                .getName()
+                .hashCode();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     /** A hash of what a tile entity keeps, but where it is. */
     private static long dataHash(TileEntity te) {
         net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
@@ -830,6 +917,9 @@ final class BlockModels {
         long hash = (long) tag.hashCode() * 31 + te.getClass()
             .getName()
             .hashCode();
+        // What the client was sent of it: the state a renderer draws from, which its saved data may not hold (a
+        // Railcraft oven's place in its formed structure came after its first model, which was kept).
+        hash = hash * 31 + descriptionHash(te);
         return hash == 0 ? 1 : hash;
     }
 
@@ -854,9 +944,11 @@ final class BlockModels {
             } catch (RuntimeException e) {
                 type = 0;
             }
-            empty.unready = hasTileEntity && (type == 22 || type < 0 || type > 41);
+            empty.unready = hasTileEntity && (type == 22 || type < 0 || type > 41)
+                && FreeBlocks.makesTileEntity(block, meta);
             return empty;
         }
+        drawFailed = false;
         List<String> names = new ArrayList<>();
         Map<String, Integer> nameIndex = new HashMap<>();
         int[] data = new int[QUAD * 8];
@@ -918,6 +1010,8 @@ final class BlockModels {
         }
         // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
         boolean triedSpecial = false, drewNothing = true;
+        // Whether the tile entity has no renderer of its own: what the block's renderer left empty stays empty.
+        boolean noRenderer = false;
         TileEntity tileEntity = world.getTileEntity(x, y, z);
         StringBuilder why = new StringBuilder();
         if (tileEntity != null && !feedbackFailed) {
@@ -927,6 +1021,7 @@ final class BlockModels {
             } catch (RuntimeException e) {
                 special = false;
             }
+            noRenderer = !special;
             why.append(" special renderer ")
                 .append(special);
             if (special) {
@@ -978,10 +1073,37 @@ final class BlockModels {
                     + why);
         }
         Model result = new Model(look, Arrays.copyOf(data, size), names.toArray(new String[0]));
-        result.nothing = size == 0 && triedSpecial && drewNothing;
+        // Nothing on purpose: its renderer drew nothing, or it has none and the block's own drew nothing (the hidden
+        // blocks of a formed multiblock: a stargate's ring, an energy core's, Galacticraft's pads), not a box.
+        result.nothing = size == 0 && (triedSpecial ? drewNothing : noRenderer && !drawFailed);
         // Nothing drawn may be its data not come yet: tried again a while before it is taken as nothing.
-        result.unready = result.nothing;
+        result.unready = result.nothing && triedSpecial;
         return result;
+    }
+
+    /**
+     * Half the box a tile entity's model is taken in: what its render bounds reach from the block's corner, at least 4
+     * blocks (a tighter box keeps small models fine), at most {@link #MAX_BOX}. The biggest energy core of Draconic
+     * Evolution was cut to pieces in a box of 4.
+     */
+    private static float boxFor(TileEntity te) {
+        try {
+            net.minecraft.util.AxisAlignedBB bb = te.getRenderBoundingBox();
+            if (bb == null) {
+                return 4;
+            }
+            double reach = Math.max(
+                Math.max(Math.abs(bb.minX - te.xCoord), Math.abs(bb.maxX - te.xCoord)),
+                Math.max(
+                    Math.max(Math.abs(bb.minY - te.yCoord), Math.abs(bb.maxY - te.yCoord)),
+                    Math.max(Math.abs(bb.minZ - te.zCoord), Math.abs(bb.maxZ - te.zCoord))));
+            if (Double.isNaN(reach) || reach > MAX_BOX) {
+                return MAX_BOX;
+            }
+            return (float) Math.max(4, Math.ceil(reach));
+        } catch (Throwable t) {
+            return 4;
+        }
     }
 
     /** What {@link #feedback} gives back when the renderer drew nothing at all and bound no texture. */
@@ -989,8 +1111,12 @@ final class BlockModels {
 
     /** Sprite names of textures not in the block atlas: this, then the texture's resource location. */
     static final String TEXTURE = "#tex:";
-    /** Half the size of the box a tile entity's model is taken in, in blocks, around the block's corner. */
-    private static final float BOX = 4;
+    /**
+     * Half the size of the box a tile entity's model is taken in, in blocks, around the block's corner: as its renderer
+     * says it reaches ({@link #boxFor}), from 4 to {@link #MAX_BOX}. Render thread only.
+     */
+    private static float BOX = 4;
+    static final float MAX_BOX = 16;
     private static final int VIEWPORT = 1024;
     private static java.nio.FloatBuffer feedbackBuffer;
     private static boolean feedbackFailed, feedbackLogged;
@@ -1090,6 +1216,7 @@ final class BlockModels {
         org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_PROJECTION);
         org.lwjgl.opengl.GL11.glPushMatrix();
         org.lwjgl.opengl.GL11.glLoadIdentity();
+        BOX = boxFor(tileEntity);
         org.lwjgl.opengl.GL11.glOrtho(-BOX, BOX, -BOX, BOX, -BOX, BOX);
         org.lwjgl.opengl.GL11.glMatrixMode(org.lwjgl.opengl.GL11.GL_MODELVIEW);
         org.lwjgl.opengl.GL11.glPushMatrix();
@@ -1164,6 +1291,10 @@ final class BlockModels {
         int[] out = new int[1024];
         // The flat quads written so far, to put a later one in front of an earlier one it sits just before.
         List<float[]> planes = new ArrayList<>();
+        // The corners the feedback gave, to leave out a part taken again of what it gave already (with the hook in
+        // Angelica's feedback, an OBJ model comes both ways).
+        java.util.Set<Long> given = new java.util.HashSet<>();
+        java.util.Set<String> seenParts = new java.util.HashSet<>();
         int size = 0;
         int texture = -1;
         float[] v = new float[11 * 64];
@@ -1198,9 +1329,16 @@ final class BlockModels {
                         // Angelica's: no texture coordinates came (a part taken below, or nothing to tell).
                         break;
                     }
+                    if (ModelCapture.NEEDED) {
+                        // Angelica's feedback is not lit: shaded by the way the polygon faces, as the parts are.
+                        shadeFeedback(v, n);
+                    }
                     if (DEBUG && size == 0) {
                         WayFarMap.LOG
                             .info("3D map models: first polygon {}", Arrays.toString(Arrays.copyOf(v, n * 11)));
+                    }
+                    for (int c = 0; c < n; c++) {
+                        given.add(corner(v, c));
                     }
                     // The polygon as a fan of quads (a triangle: a quad with its last corner twice).
                     for (int f = 1; f + 1 < n; f += 2) {
@@ -1224,18 +1362,30 @@ final class BlockModels {
         int[] corners = { 0, 1, 2, 3 };
         for (int q = 0; q + ModelCapture.QUAD <= parts.length; q += ModelCapture.QUAD) {
             int tex = Math.round(parts[q]);
-            float shade = parts[q + ModelCapture.QUAD - 1];
+            float shade = parts[q + 21];
             for (int c = 0; c < 4; c++) {
                 int from = q + 1 + c * 5, b = c * 11;
                 v[b] = (parts[from] / BOX + 1) * half;
                 v[b + 1] = (parts[from + 1] / BOX + 1) * half;
                 v[b + 2] = (1 - parts[from + 2] / BOX) / 2;
-                v[b + 3] = v[b + 4] = v[b + 5] = shade;
-                v[b + 6] = 1;
+                v[b + 3] = shade * parts[q + 22];
+                v[b + 4] = shade * parts[q + 23];
+                v[b + 5] = shade * parts[q + 24];
+                v[b + 6] = parts[q + 25];
                 v[b + 7] = parts[from + 3];
                 v[b + 8] = parts[from + 4];
                 v[b + 9] = 0;
                 v[b + 10] = 1;
+            }
+            if (given.contains(corner(v, 0)) && given.contains(corner(v, 1)) && given.contains(corner(v, 2))
+                && given.contains(corner(v, 3))) {
+                continue;
+            }
+            // The same quad taken twice (an OBJ model's group, then as the tessellator draws it): once.
+            long[] four = { corner(v, 0), corner(v, 1), corner(v, 2), corner(v, 3) };
+            Arrays.sort(four);
+            if (!seenParts.add(Arrays.toString(four))) {
+                continue;
             }
             size = quad(out, size, v, corners, tex, recording, sprites, names, nameIndex, pass, planes);
             if (size < 0) {
@@ -1248,6 +1398,44 @@ final class BlockModels {
                 .info("3D map models: {} parts' quads taken from the model itself", parts.length / ModelCapture.QUAD);
         }
         return Arrays.copyOf(out, size);
+    }
+
+    /**
+     * A polygon of the feedback shaded as the game shades a block's faces by the way they face (up and down full,
+     * the sides less): its corners' colors multiplied. Which way is up can't be told from the winding here, so down
+     * is as light as up; the map looks from above.
+     */
+    private static void shadeFeedback(float[] v, int n) {
+        float half = VIEWPORT / 2f;
+        float[] p = new float[9];
+        for (int c = 0; c < 3; c++) {
+            p[c * 3] = (v[c * 11] / half - 1) * BOX;
+            p[c * 3 + 1] = (v[c * 11 + 1] / half - 1) * BOX;
+            p[c * 3 + 2] = BOX * (1 - 2 * v[c * 11 + 2]);
+        }
+        float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
+        float bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (len == 0) {
+            return;
+        }
+        nx /= len;
+        ny /= len;
+        nz /= len;
+        float shade = Math.min(1, ny * ny + nz * nz * 0.8F + nx * nx * 0.6F);
+        for (int c = 0; c < n; c++) {
+            v[c * 11 + 3] *= shade;
+            v[c * 11 + 4] *= shade;
+            v[c * 11 + 5] *= shade;
+        }
+    }
+
+    /** A corner of a polygon as the feedback lays it out (window x, y, depth), to a 1/128 of a block. */
+    private static long corner(float[] v, int c) {
+        int b = c * 11;
+        return (Math.round(v[b]) & 0xFFFFFL) << 40 | (Math.round(v[b + 1]) & 0xFFFFFL) << 20
+            | Math.round(v[b + 2] * VIEWPORT) & 0xFFFFFL;
     }
 
     /** Whether no corner of the polygon has a texture coordinate (Angelica's feedback). */
@@ -1299,7 +1487,13 @@ final class BlockModels {
             names.add(name);
             nameIndex.put(name, index);
         }
-        out[size++] = pass << 24 | index;
+        // Drawn faded (a see-through shell, as Draconic Evolution's energy core's): with the see-through quads, even
+        // when the renderer drew it in the solid pass with blending on.
+        boolean faded = false;
+        for (int c = 0; c < 4; c++) {
+            faded |= v[corners[c] * 11 + 6] < 0.99f;
+        }
+        out[size++] = (faded ? 1 : pass) << 24 | index;
         float half = VIEWPORT / 2f;
         float[][] p = new float[4][3];
         for (int c = 0; c < 4; c++) {
@@ -1418,6 +1612,7 @@ final class BlockModels {
             }
             return tessellator.getVertexState(0, 0, 0);
         } catch (Throwable t) {
+            drawFailed = true;
             if (!failedLogged) {
                 failedLogged = true;
                 WayFarMap.LOG.debug("3D map: the model of {} could not be recorded", block.getUnlocalizedName(), t);

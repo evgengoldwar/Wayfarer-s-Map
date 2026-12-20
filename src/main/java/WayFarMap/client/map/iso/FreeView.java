@@ -2797,7 +2797,17 @@ public final class FreeView {
                 }
                 // Nothing drawn: on purpose, or the block is drawn by its tile entity, which the map doesn't have.
                 boolean byTileEntity = type == 22 || type < 0 || type > 41;
-                boolean box = pass == 0 && byTileEntity && block.hasTileEntity(access.getBlockMetadata(x, y, z));
+                boolean box = pass == 0 && byTileEntity
+                    && FreeBlocks.makesTileEntity(block, access.getBlockMetadata(x, y, z));
+                if (box) {
+                    // Its tile entity there and drawing nothing of its own (a formed multiblock's hidden part, as
+                    // Thaumcraft's alchemical furnace's, whose box hid the model): nothing, as the game draws it.
+                    net.minecraft.tileentity.TileEntity te = access.getTileEntity(x, y, z);
+                    if (te != null && !net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher.instance
+                        .hasSpecialRenderer(te)) {
+                        box = false;
+                    }
+                }
                 if (box) {
                     ViewLog.once(
                         "box " + block,
