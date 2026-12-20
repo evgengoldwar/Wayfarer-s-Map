@@ -171,9 +171,11 @@ final class FreeMesher {
                                     if (BlockModels.hasTextures(blocks, model)) {
                                         specials.add(x | z << 4 | y << 8 | SPECIAL_TEXTURES_ONLY);
                                     }
-                                } else if (model < 0 && blocks.modelsPending) {
+                                } else if (model < 0 && blocks.modelsPending && FreeBlocks.tileEntity(key)) {
                                     // Its model is still to be made: a cube meanwhile, not the game's renderer on
-                                    // the render thread (a chunk of thousands of them stalled the game).
+                                    // the render thread (a chunk of thousands of them stalled the game). Not one
+                                    // without a tile entity, which never has a model: the top of Thaumcraft's
+                                    // infusion pillar, drawn as nothing, stood there as a cube.
                                     cube(key, ox + x, y, oz + z);
                                 } else {
                                     specials.add(x | z << 4 | y << 8);

@@ -21,6 +21,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
@@ -52,8 +53,9 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  * place it: a row of each way that gives a different block if it turns, a 3 x 3 patch if its look depends on its
  * neighbours (pipes, fences, panes, connected textures: corners, T joins, a crossing), else a pair; a block of every
  * fluid (shut in by barriers, so gases don't spread nor liquids flow), every one in the same grid, a block of air
- * between any two; a natural patch of terrain ({@link #buildNature}). It photographs the same regions in game
- * and on the 3D map, checks each map picture against the blocks recorded (phantoms and holes, in {@code checks.tsv},
+ * between any two; a natural patch of terrain ({@link #buildNature}); multiblocks built whole, each on its own, in a
+ * field north of the grid ({@link #tryMultis}). It photographs the same regions in game
+ * and on the 3D map, checks each map picture against the blocks recorded (holes, in {@code checks.tsv},
  * the worst in its log), and quits. Everything it makes goes into one folder, {@code wayfarmap/Test} in the game
  * directory (pictures in {@code screenshots}, {@code allblocks-layout.tsv} for what stands where, its log, the camera
  * bench, the 3D map's logs), which is also packed into {@code wayfarmap-test.zip} there, with the settings
@@ -85,6 +87,8 @@ public final class AllBlocksTest {
     public static final boolean ENABLED;
     public static boolean NO_GRID;
     static boolean NATURE_ON;
+    /** Whether multiblocks are built and photographed ({@link TestSettings#multiOn}). */
+    static boolean MULTI_ON;
     /** Whether the game closes when the test is done; else it shows the result ({@link Screen}). */
     static boolean QUIT;
 
@@ -98,6 +102,7 @@ public final class AllBlocksTest {
         TestSettings.load(out());
         NO_GRID = !TestSettings.partial();
         NATURE_ON = TestSettings.natureOn();
+        MULTI_ON = TestSettings.multiOn();
         QUIT = TestSettings.auto;
     }
 
@@ -161,7 +166,7 @@ public final class AllBlocksTest {
         }
     }
 
-    static final int OX = 2000, OZ = 2000, G = 63, ROW = 120, PER_ITEM = 400;
+    static final int OX = 2000, OZ = 2000, G = 63, ROW = 120;
     /** Where the natural patch is placed from: far enough east that it is in no picture of the grid. */
     static final int LX = 2900, LZ = 2130;
 
@@ -277,11 +282,11 @@ public final class AllBlocksTest {
         }
 
         /**
-         * The natural patch's shots are of another place: the client needs a while there to
+         * The natural patch's shots and the multiblocks' are of other places: the client needs a while there to
          * get its chunks.
          */
         String area() {
-            return name.startsWith("nature-") ? "nature" : "grid";
+            return name.startsWith("nature-") ? "nature" : name.startsWith("multi-") ? "multi" : "grid";
         }
     }
 
@@ -303,9 +308,9 @@ public final class AllBlocksTest {
 
     // ---------------------------------------------------------------- how far it has got
 
-    /** When the run ended, and its check in all: pictures checked, phantoms, holes. */
+    /** When the run ended, and its check in all: pictures checked, holes. */
     private long finishedAt;
-    private int checkedShots, phantomsAll, holesAll;
+    private int checkedShots, holesAll;
     /** The window's title before the run, given back after it. */
     private String title;
     /** The settings the run changes, given back after it. */
@@ -338,8 +343,15 @@ public final class AllBlocksTest {
                 if (probed < all) {
                     return I18n.format("wayfarmap.test.stage.trying", probed, all);
                 }
+                List<Entry> mc = multiCandidates;
+                if (mc != null && multiTried < mc.size()) {
+                    return I18n.format("wayfarmap.test.stage.multi.trying", multiTried, mc.size());
+                }
                 if (placed < all) {
                     return I18n.format("wayfarmap.test.stage.placing", placed, all);
+                }
+                if (multiBuilt < multis.size()) {
+                    return I18n.format("wayfarmap.test.stage.multi.building", multiBuilt, multis.size());
                 }
                 return I18n.format("wayfarmap.test.stage.rest");
             }
@@ -370,8 +382,17 @@ public final class AllBlocksTest {
                 return 0;
             case WAIT_BUILT: {
                 List<Entry> e = entries;
-                double all = e == null ? 0 : Math.max(1, e.size());
-                return e == null ? 0 : 0.10 * Math.min(1, probed / all) + 0.15 * Math.min(1, placed / all);
+                if (e == null) {
+                    return 0;
+                }
+                // The multiblocks weighed as much as the grid when both are there, all of it when alone.
+                double all = Math.max(1, e.size()), grid = !MULTI_ON ? 1 : e.isEmpty() ? 0 : 0.5;
+                List<Entry> mc = multiCandidates;
+                double tried = mc == null || mc.isEmpty() ? 1 : multiTried / (double) mc.size(),
+                    builtM = multis.isEmpty() ? multiTried > 0 && tried >= 1 ? 1 : 0
+                        : multiBuilt / (double) multis.size();
+                return grid * (0.10 * Math.min(1, probed / all) + 0.15 * Math.min(1, placed / all))
+                    + (1 - grid) * (0.10 * tried + 0.15 * builtM);
             }
             case SETTLE:
                 return 0.25 + 0.05 * Math.min(1, ticks / 600.0);
@@ -696,7 +717,7 @@ public final class AllBlocksTest {
                         new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date(run.finishedAt)),
                         duration(run.finishedAt - run.startedAt)));
                 if (run.checkedShots > 0) {
-                    lines.add(I18n.format("wayfarmap.test.checked", run.checkedShots, run.phantomsAll, run.holesAll));
+                    lines.add(I18n.format("wayfarmap.test.checked", run.checkedShots, run.holesAll));
                 }
                 lines.add(I18n.format("wayfarmap.test.results", "wayfarmap/Test"));
                 int bw = 240, bx = cx - bw / 2, by = y + 14;
@@ -799,8 +820,12 @@ public final class AllBlocksTest {
         if (NATURE_ON) {
             planNature();
         }
+        if (MULTI_ON) {
+            planMultis();
+        }
         applyTime();
-        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ", time " + TestSettings.time + ")");
+        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ", time " + TestSettings.time
+            + (TestSettings.game ? "" : ", no game shots") + ")");
     }
 
     /**
@@ -1292,10 +1317,16 @@ public final class AllBlocksTest {
                     if (built) {
                         log("built; area " + OX + ".." + maxX + " x " + OZ + ".." + maxZ);
                         builtAt = System.currentTimeMillis();
-                        if (NO_GRID) {
+                        if (NO_GRID && !multis.isEmpty()) {
+                            teleport((mfMinX + mfMaxX) / 2.0, G + 40, (mfMinZ + mfMaxZ) / 2.0, 0, 90);
+                        } else if (NO_GRID) {
                             teleport(NX + NATURE / 2.0, G + 40, NZ + NATURE / 2.0, 0, 90);
                         } else {
-                            teleport((OX + maxX) / 2.0, G + 40, (OZ + maxZ) / 2.0, 0, 90);
+                            // A grid wider than the client keeps around the player: gone along in parts, each
+                            // waited for till the map has it, or the far ends were drawn from old copies.
+                            settleStops = spread(OX, maxX + 1, SETTLE_PART);
+                            settleStop = 0;
+                            teleportToStop();
                         }
                         state = State.SETTLE;
                         ticks = 0;
@@ -1309,6 +1340,26 @@ public final class AllBlocksTest {
                     // ticks in a row; the old fixed wait only if that can't be seen.
                     settleReady = mc.theWorld != null && builtRecorded(mc) ? settleReady + 1 : 0;
                     boolean settled = ticks >= 20 && settleReady >= 5;
+                    if (!NO_GRID && settleStops.length > 1 && settleStop < settleStops.length - 1
+                        && (settled || ticks > 600)) {
+                        // A part of a wide grid: on to the next.
+                        log(
+                            (settled ? "settled part " : "settle: part not all recorded, ") + (settleStop + 1)
+                                + " of "
+                                + settleStops.length
+                                + " (x "
+                                + stopFrom()
+                                + ".."
+                                + stopTo()
+                                + ") after "
+                                + ticks
+                                + " ticks");
+                        settleStop++;
+                        settleReady = 0;
+                        ticks = 0;
+                        teleportToStop();
+                        break;
+                    }
                     if (settled || ticks > (NO_GRID ? 300 : 600)) {
                         log(
                             settled ? "settled: every chunk recorded after " + ticks + " ticks"
@@ -1400,7 +1451,9 @@ public final class AllBlocksTest {
         if (!NO_GRID) {
             // The player is over the grid from the start: the map copied its chunks empty before the build. Every
             // chunk of the grid has platforms: the client has them all, and the copies are from after the build.
-            for (int cx = OX >> 4; cx <= maxX >> 4; cx++) {
+            // Of a wide grid, the part the player is over now (the client has no other).
+            int fromX = stopFrom(), toX = stopTo();
+            for (int cx = fromX >> 4; cx <= toX >> 4; cx++) {
                 for (int cz = OZ >> 4; cz <= maxZ >> 4; cz++) {
                     net.minecraft.world.chunk.storage.ExtendedBlockStorage floor = mc.theWorld
                         .getChunkFromChunkCoords(cx, cz)
@@ -1410,9 +1463,14 @@ public final class AllBlocksTest {
                     }
                 }
             }
-            map.copyAgain(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1, builtAt);
-            if (!map.recorded(mc.theWorld, (OX >> 4) - 1, (OZ >> 4) - 1, (maxX >> 4) + 1, (maxZ >> 4) + 1, builtAt)) {
+            map.copyAgain(mc.theWorld, (fromX >> 4) - 1, (OZ >> 4) - 1, (toX >> 4) + 1, (maxZ >> 4) + 1, builtAt);
+            if (!map
+                .recorded(mc.theWorld, (fromX >> 4) - 1, (OZ >> 4) - 1, (toX >> 4) + 1, (maxZ >> 4) + 1, builtAt)) {
                 return false;
+            }
+            if (settleStop < settleStops.length - 1) {
+                // Not the last part: the multiblocks and the natural patch are waited for at the end.
+                return true;
             }
         }
         if (NATURE_ON) {
@@ -1424,6 +1482,14 @@ public final class AllBlocksTest {
                 ((NZ + NATURE - 1) >> 4) + 1,
                 builtAt);
         }
+        if (!multis.isEmpty() && !map.recorded(
+            mc.theWorld,
+            (mfMinX >> 4) - 1,
+            (mfMinZ >> 4) - 1,
+            (mfMaxX >> 4) + 1,
+            (mfMaxZ >> 4) + 1)) {
+            return false;
+        }
         return !NATURE_ON || map.recorded(
             mc.theWorld,
             (NX >> 4) - 1,
@@ -1431,6 +1497,38 @@ public final class AllBlocksTest {
             ((NX + NATURE - 1) >> 4) + 1,
             ((NZ + NATURE - 1) >> 4) + 1,
             builtAt);
+    }
+
+    /**
+     * The widest part of the grid waited for from one place, in blocks: the client keeps 16 chunks (256 blocks) round
+     * the player, and the part reaches half this to each side, well within.
+     */
+    private static final double SETTLE_PART = 192;
+    /** The middles (x) of the parts of the grid the settling goes along, and which one it is at. */
+    private double[] settleStops = new double[0];
+    private int settleStop;
+
+    /** Where the part of the grid being settled starts and ends (x, in blocks; the whole grid if not in parts). */
+    private int stopFrom() {
+        if (settleStops.length <= 1) {
+            return OX;
+        }
+        double half = (maxX + 1 - OX) / (2.0 * settleStops.length);
+        return Math.max(OX, (int) Math.floor(settleStops[settleStop] - half));
+    }
+
+    private int stopTo() {
+        if (settleStops.length <= 1) {
+            return maxX;
+        }
+        double half = (maxX + 1 - OX) / (2.0 * settleStops.length);
+        return Math.min(maxX, (int) Math.ceil(settleStops[settleStop] + half) - 1);
+    }
+
+    /** The player over the middle of the part of the grid being settled, looking down. */
+    private void teleportToStop() {
+        double x = settleStops.length <= 1 ? (OX + maxX) / 2.0 : settleStops[settleStop];
+        teleport(x, G + 40, (OZ + maxZ) / 2.0, 0, 90);
     }
 
     /** When the client saw the build done: copies of the map from before are of the empty place. */
@@ -1454,6 +1552,10 @@ public final class AllBlocksTest {
      */
     private void nextIngame(Minecraft mc) {
         shotIndex++;
+        if (!TestSettings.game) {
+            // No pictures of the game: straight to the map's.
+            shotIndex = shots.size();
+        }
         ingameWait = 0;
         if (shotIndex >= shots.size()) {
             mc.gameSettings.hideGUI = false;
@@ -1524,13 +1626,19 @@ public final class AllBlocksTest {
             EntityPlayerMP p = (EntityPlayerMP) o;
             b.append(
                 String.format(
-                    "; server player in dim %d at %.1f %.1f %.1f, watching the grid %s",
+                    "; server player in dim %d at %.1f %.1f %.1f, watching the grid %s, in the world's entities %s,"
+                        + " added to chunk %s, chunks to send %d, own chunk loaded %s",
                     p.dimension,
                     p.posX,
                     p.posY,
                     p.posZ,
                     w != null && w.getPlayerManager()
-                        .isPlayerWatchingChunk(p, OX >> 4, OZ >> 4)));
+                        .isPlayerWatchingChunk(p, OX >> 4, OZ >> 4),
+                    w != null && w.loadedEntityList.contains(p),
+                    p.addedToChunk,
+                    p.loadedChunks.size(),
+                    w != null && w.theChunkProviderServer
+                        .chunkExists((int) Math.floor(p.posX) >> 4, (int) Math.floor(p.posZ) >> 4)));
         }
         return b.toString();
     }
@@ -1549,8 +1657,42 @@ public final class AllBlocksTest {
                 p.capabilities.disableDamage = true;
                 p.sendPlayerAbilities();
                 p.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, pitch);
+                // Into the chunk it is sent to at once: else it stays in the chunk it left until its next update,
+                // and that chunk, let go as the player left it, unloaded it with it (out of the world: no more
+                // chunks sent to it, every picture empty).
+                WorldServer w = p.getServerForPlayer();
+                w.theChunkProviderServer.loadChunk((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4);
+                w.updateEntityWithOptionalForce(p, false);
             }
         });
+    }
+
+    /**
+     * A player the world let go of (unloaded with a chunk) put back: in no list of the world's entities it is never
+     * updated, and the server sends no chunks to it.
+     */
+    private void keepPlayersInWorld() {
+        for (Object o : MinecraftServer.getServer()
+            .getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            WorldServer w = p.getServerForPlayer();
+            if (p.isDead || w.loadedEntityList.contains(p)) {
+                continue;
+            }
+            int cx = (int) Math.floor(p.posX) >> 4, cz = (int) Math.floor(p.posZ) >> 4;
+            w.theChunkProviderServer.loadChunk(cx, cz);
+            if (p.addedToChunk && w.theChunkProviderServer.chunkExists(p.chunkCoordX, p.chunkCoordZ)) {
+                w.getChunkFromChunkCoords(p.chunkCoordX, p.chunkCoordZ)
+                    .removeEntity(p);
+            }
+            w.getChunkFromChunkCoords(cx, cz)
+                .addEntity(p);
+            w.loadedEntityList.add(p);
+            if (!w.playerEntities.contains(p)) {
+                w.playerEntities.add(p);
+            }
+            log(String.format("player was out of the world at %.1f %.1f %.1f: put back", p.posX, p.posY, p.posZ));
+        }
     }
 
     @SubscribeEvent
@@ -1652,7 +1794,7 @@ public final class AllBlocksTest {
             if (checkStage == 0) {
                 if ((shotFrames > (mapNewArea ? 30 : mapFarMove ? 12 : 4) && mapSettled())
                     || shotFrames > (timeRight ? 600 : 1200)) {
-                    // Settled: the drawing checked against the blocks recorded first (phantoms and holes).
+                    // Settled: the drawing checked against the blocks recorded first (holes).
                     FreeView.INSTANCE.lastCheck = null;
                     FreeView.INSTANCE.askCheck();
                     checkStage = 1;
@@ -1692,7 +1834,7 @@ public final class AllBlocksTest {
 
     /** 0 settling, 1 the check asked, 2 checked: the picture next. */
     private int checkStage, checkWait;
-    /** Each map shot's check: name, points, phantoms, holes. */
+    /** Each map shot's check: name, points, holes. */
     private final List<Object[]> checks = new ArrayList<>();
 
     /** Writes a shot's check to {@code checks.tsv} and the log. */
@@ -1701,49 +1843,46 @@ public final class AllBlocksTest {
             log("check " + s.name + ": none (the 3D view did not draw it)");
             return;
         }
-        checks.add(new Object[] { s.name, c[0], c[1], c[2] });
-        log(String.format("check %s: %d points, %d phantoms, %d holes", s.name, c[0], c[1], c[2]));
+        checks.add(new Object[] { s.name, c[0], c[1] });
+        log(String.format("check %s: %d points, %d holes", s.name, c[0], c[1]));
         File f = new File(out(), "checks.tsv");
         boolean fresh = !f.isFile();
         try (PrintWriter p = new PrintWriter(new FileWriter(f, true))) {
             if (fresh) {
-                p.println("shot\tpoints\tphantoms\tholes\tbad per 1000");
+                p.println("shot\tpoints\tholes\tholes per 1000");
             }
-            p.println(s.name + "\t" + c[0] + "\t" + c[1] + "\t" + c[2] + "\t" + badPerMille(c[0], c[1], c[2]));
+            p.println(s.name + "\t" + c[0] + "\t" + c[1] + "\t" + perMille(c[0], c[1]));
         } catch (java.io.IOException e) {
             log("could not write " + f + ": " + e);
         }
     }
 
-    private static long badPerMille(int points, int phantoms, int holes) {
-        return points == 0 ? 0 : Math.round(1000.0 * (phantoms + holes) / points);
+    private static long perMille(int points, int holes) {
+        return points == 0 ? 0 : Math.round(1000.0 * holes / points);
     }
 
-    /** The shots the check liked least, worst first, to the log. */
+    /** The shots with the most holes, worst first, to the log. */
     private void logWorstChecks() {
         checks.sort(
             (a, b) -> Long.compare(
-                badPerMille((Integer) b[1], (Integer) b[2], (Integer) b[3]),
-                badPerMille((Integer) a[1], (Integer) a[2], (Integer) a[3])));
-        int phantoms = 0, holes = 0;
+                perMille((Integer) b[1], (Integer) b[2]),
+                perMille((Integer) a[1], (Integer) a[2])));
+        int holes = 0;
         for (Object[] c : checks) {
-            phantoms += (Integer) c[2];
-            holes += (Integer) c[3];
+            holes += (Integer) c[2];
         }
         checkedShots = checks.size();
-        phantomsAll = phantoms;
         holesAll = holes;
-        log("CHECK " + checks.size() + " shots: " + phantoms + " phantoms, " + holes + " holes in all; worst:");
-        for (int i = 0; i < Math.min(10, checks.size()); i++) {
+        log("CHECK " + checks.size() + " shots: " + holes + " holes in all" + (holes > 0 ? "; worst:" : ""));
+        for (int i = 0; i < Math.min(10, checks.size()) && (Integer) checks.get(i)[2] > 0; i++) {
             Object[] c = checks.get(i);
             log(
                 String.format(
-                    "  %s: %d phantoms, %d holes of %d points (%d per 1000)",
+                    "  %s: %d holes of %d points (%d per 1000)",
                     c[0],
                     c[2],
-                    c[3],
                     c[1],
-                    badPerMille((Integer) c[1], (Integer) c[2], (Integer) c[3])));
+                    perMille((Integer) c[1], (Integer) c[2])));
         }
     }
 
@@ -1936,6 +2075,8 @@ public final class AllBlocksTest {
         int[] variants = { 0 };
         /** Its place in the grid: the north-west corner of its first platform. */
         int x, z;
+        /** For a multiblock StructureLib knows nothing of: how it is built ({@link ModMultiblocks}). */
+        ModMultiblocks.Recipe recipe;
 
         Entry(String mod, String label, ItemStack stack, Block fluid) {
             this.mod = mod;
@@ -1992,6 +2133,11 @@ public final class AllBlocksTest {
                 t.printStackTrace();
             }
         }
+        try {
+            keepPlayersInWorld();
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
         if (built && ++sweepTicks % 20 == 0) {
             sweepBlockEntities();
         }
@@ -2017,6 +2163,7 @@ public final class AllBlocksTest {
                 calm(w);
                 w.loadedTileEntityList = new TickedTiles(w.loadedTileEntityList);
                 entries = NO_GRID ? new ArrayList<>() : collect();
+                multiCandidates = MULTI_ON ? multiCandidates() : new ArrayList<>();
                 layout = new PrintWriter(new FileWriter(new File(out(), "allblocks-layout.tsv")));
                 layout.println("x\tz\tmod\tname\tnote");
                 System.out.println("[wayfarmap allblocks] entries: " + entries.size());
@@ -2027,8 +2174,12 @@ public final class AllBlocksTest {
             if (!probeAll(w, fake)) {
                 return;
             }
+            if (!tryMultis(w, fake)) {
+                return;
+            }
             if (!laidOut) {
                 layOut();
+                layOutMultis();
                 laidOut = true;
             }
             if (!clearClean(w, fake)) {
@@ -2074,6 +2225,10 @@ public final class AllBlocksTest {
             }
             layout.flush();
             if (placed >= entries.size()) {
+                if (!buildMultis(w, fake)) {
+                    layout.flush();
+                    return;
+                }
                 if (NATURE_ON) {
                     buildNature(w, fake);
                 }
@@ -2493,7 +2648,7 @@ public final class AllBlocksTest {
         }
     }
 
-    private static boolean place(WorldServer w, FakePlayer fake, ItemStack stack, int x, int y, int z, int variant) {
+    static boolean place(WorldServer w, FakePlayer fake, ItemStack stack, int x, int y, int z, int variant) {
         int[] p = VARIANTS[variant];
         double r = Math.toRadians(p[0]);
         if (p[3] == 1) {
@@ -2614,6 +2769,14 @@ public final class AllBlocksTest {
                 int gridX = gridMaxX, gridZ = gridMaxZ;
                 for (int cx = (OX >> 4) - pad; cx <= (gridX >> 4) + pad; cx++) {
                     for (int cz = (OZ >> 4) - pad; cz <= (gridZ >> 4) + pad; cz++) {
+                        toClear.add(new int[] { cx, cz, 0 });
+                    }
+                }
+            }
+            // The multiblocks' field, void as the grid's.
+            if (!multis.isEmpty()) {
+                for (int cx = (mfMinX >> 4) - 1; cx <= (mfMaxX >> 4) + 1; cx++) {
+                    for (int cz = (mfMinZ >> 4) - 1; cz <= (mfMaxZ >> 4) + 1; cz++) {
                         toClear.add(new int[] { cx, cz, 0 });
                     }
                 }
@@ -3037,10 +3200,539 @@ public final class AllBlocksTest {
         }
     }
 
+    // ---------------------------------------------------------------- multiblocks
+
+    /**
+     * A multiblock built whole: its controller's block, the box it fills (its corner from the controller, its size)
+     * and how many blocks it is, as found on the trying pad; its place in the field.
+     */
+    static final class Multi {
+
+        final Entry e;
+        final int dx, dy, dz, w, h, d, blocks;
+        /** The projector's stack size it was built with: its tier, for those with tiers. */
+        int size = 1;
+        /** Whether its controller builds more than one tier (each a multiblock of its own, named with its size). */
+        boolean tiers;
+        /** What its builder found of it on the pad (formed or not), for those {@link ModMultiblocks} builds. */
+        String note = "";
+        /** The north-west corner of its box in the field, on the floor. */
+        int x, z;
+
+        Multi(Entry e, int[] box, int cx, int cy, int cz, int blocks) {
+            this.e = e;
+            dx = box[0] - cx;
+            dy = box[1] - cy;
+            dz = box[2] - cz;
+            w = box[3] - box[0] + 1;
+            h = box[4] - box[1] + 1;
+            d = box[5] - box[2] + 1;
+            this.blocks = blocks;
+        }
+    }
+
+    /**
+     * Where a controller is tried and its multiblock built to be measured: high in the air, far from the grid, the
+     * field and the blocks' trying pad, beyond what the game draws from any of them.
+     */
+    static final int MPX = OX - 640, MPY = 128, MPZ = OZ - 640;
+    /** The farthest a multiblock may reach from its controller, every way; a bigger one is left out. */
+    static final int MULTI_R = 48;
+    /** How far past the box found so far another of its blocks is looked for: parts a gap apart are still found. */
+    private static final int MULTI_LOOK = 3;
+    /**
+     * The multiblocks' field: rows westward to eastward from {@link #OX}, no wider than {@link #MULTI_ROW}, the first
+     * row's south side {@link #MULTI_SOUTH}, the next rows north of it, at least {@link #MULTI_GAP} of air between any
+     * two (more round tall ones: {@link #multiGap}).
+     * North of the grid, out of the grid's pictures.
+     */
+    static final int MULTI_ROW = 384, MULTI_SOUTH = OZ - 160, MULTI_GAP = 4;
+
+    /** The blocks that may control a multiblock (those with a tile entity), tried one by one. */
+    private List<Entry> multiCandidates;
+    private int multiTried, multiBuilt;
+    private boolean multiPadReady;
+    private final List<Multi> multis = new ArrayList<>();
+    /** The field's corners once laid out. */
+    private int mfMinX = OX, mfMinZ = MULTI_SOUTH, mfMaxX = OX, mfMaxZ = MULTI_SOUTH;
+
+    /**
+     * The blocks with a tile entity whose multiblock is to be built ({@link TestSettings#multiOf}): among those chosen
+     * (every such block of the game if none is), of every mod, or of the mods ticked for it; then the multiblocks
+     * StructureLib knows nothing of ({@link ModMultiblocks}), chosen the same way by their controller and mod.
+     */
+    private static List<Entry> multiCandidates() {
+        List<Entry> found = new ArrayList<>();
+        if (!Multiblocks.AVAILABLE) {
+            System.out.println("[wayfarmap allblocks] multiblocks: StructureLib is not there, only the mods' own built");
+        } else {
+            for (Entry e : collectAll()) {
+                if (e.stack != null && TestSettings.multiOf(e.group(), e.label, shownName(e)) && hasTile(e)) {
+                    found.add(e);
+                }
+            }
+        }
+        int tiles = found.size();
+        for (ModMultiblocks.Recipe r : ModMultiblocks.all()) {
+            if (TestSettings.multiOf(r.mod, r.controller, r.name)) {
+                Entry e = new Entry(r.mod, r.controller, r.stack(), null);
+                e.recipe = r;
+                found.add(e);
+            }
+        }
+        System.out.println(
+            "[wayfarmap allblocks] multiblocks (" + TestSettings.describe()
+                + "): "
+                + tiles
+                + " blocks with a tile entity to try, "
+                + (found.size() - tiles)
+                + " multiblocks StructureLib doesn't know of");
+        return found;
+    }
+
+    /** Whether the kind is a block with a tile entity: what may control a multiblock. */
+    static boolean hasTile(Entry e) {
+        if (e.stack == null) {
+            return false;
+        }
+        try {
+            Block b = Block.getBlockFromItem(e.stack.getItem());
+            return b.hasTileEntity(((ItemBlock) e.stack.getItem()).getMetadata(e.stack.getItemDamage()));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * The mods with blocks that have a tile entity, each with how many kinds: the mods whose multiblocks can be built,
+     * for the list to tick them in (none if StructureLib is not there); and those with multiblocks StructureLib
+     * doesn't know of, each counted once more for each.
+     */
+    static Map<String, Integer> multiMods() {
+        Map<String, Integer> mods = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (Multiblocks.AVAILABLE) {
+            for (Entry e : collectAll()) {
+                if (hasTile(e)) {
+                    mods.merge(e.group(), 1, Integer::sum);
+                }
+            }
+        }
+        for (ModMultiblocks.Recipe r : ModMultiblocks.all()) {
+            mods.merge(r.mod, 1, Integer::sum);
+        }
+        return mods;
+    }
+
+    /**
+     * Tries each candidate on the pad, a share each tick: placed as every block of the grid is, its multiblock (if it
+     * controls one) built, measured and taken away again. True once done.
+     */
+    private boolean tryMultis(WorldServer w, FakePlayer fake) {
+        if (multiTried >= multiCandidates.size()) {
+            return true;
+        }
+        if (!multiPadReady) {
+            // The pad's chunks, those round them decorated first, then made void: nothing of the world's in the boxes.
+            int r = (MULTI_R + MULTI_LOOK + 16) >> 4;
+            for (int cx = (MPX >> 4) - r - 2; cx <= (MPX >> 4) + r + 2; cx++) {
+                for (int cz = (MPZ >> 4) - r - 2; cz <= (MPZ >> 4) + r + 2; cz++) {
+                    w.theChunkProviderServer.loadChunk(cx, cz);
+                }
+            }
+            for (int cx = (MPX >> 4) - r; cx <= (MPX >> 4) + r; cx++) {
+                for (int cz = (MPZ >> 4) - r; cz <= (MPZ >> 4) + r; cz++) {
+                    voidChunk(w, cx, cz);
+                }
+            }
+            multiPadReady = true;
+        }
+        long end = System.nanoTime() + 40_000_000L;
+        while (multiTried < multiCandidates.size() && System.nanoTime() < end) {
+            Entry e = multiCandidates.get(multiTried++);
+            try {
+                multis.addAll(tryMulti(w, fake, e));
+            } catch (Throwable t) {
+                System.out.println("[wayfarmap allblocks] multiblock of " + e.label + " failed: " + t);
+                clearBox(w, new int[] { MPX, MPY, MPZ, MPX, MPY, MPZ }, MULTI_R + RECIPE_LOOK);
+            }
+        }
+        if (multiTried < multiCandidates.size()) {
+            return false;
+        }
+        System.out.println(
+            "[wayfarmap allblocks] multiblocks: " + multis.size()
+                + " of "
+                + multiCandidates.size()
+                + " blocks tried control one");
+        // How many each mod has: built of tried.
+        Map<String, int[]> byMod = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Entry e : multiCandidates) {
+            byMod.computeIfAbsent(e.group(), k -> new int[2])[1]++;
+        }
+        for (Multi m : multis) {
+            byMod.get(m.e.group())[0]++;
+        }
+        for (Map.Entry<String, int[]> b : byMod.entrySet()) {
+            if (b.getValue()[0] > 0) {
+                log(
+                    "multiblocks of " + b.getKey()
+                        + ": "
+                        + b.getValue()[0]
+                        + " of "
+                        + b.getValue()[1]
+                        + " blocks with a tile entity");
+            }
+        }
+        return true;
+    }
+
+    /** How far apart the parts of a multiblock {@link ModMultiblocks} builds may stand: stabilizers, pedestals. */
+    private static final int RECIPE_LOOK = 12;
+    /** The most tiers of a multiblock built: sizes past the last that adds blocks are not tried. */
+    private static final int MAX_TIERS = 12;
+
+    /**
+     * One candidate on the pad: its multiblock, measured; for a multiblock with tiers ({@link Multiblocks#tiered}),
+     * one for each size that builds more than the size before. None if it controls none or it could not be built.
+     */
+    private List<Multi> tryMulti(WorldServer w, FakePlayer fake, Entry e) throws Exception {
+        List<Multi> out = new ArrayList<>();
+        int x = MPX, y = MPY, z = MPZ;
+        if (e.recipe != null) {
+            String note = e.recipe.builder.build(w, fake, x, y, z);
+            int[] box = grow(w, x, y, z, RECIPE_LOOK);
+            int n = box == null ? 0 : count(w, box);
+            clearBox(w, box == null ? new int[] { x, y, z, x, y, z } : box, box == null ? MULTI_R + RECIPE_LOOK : 1);
+            String why = box == null ? "bigger than " + (2 * MULTI_R + 1) + " blocks" : n <= 1 ? "nothing built" : null;
+            if (why != null) {
+                System.out.println("[wayfarmap allblocks] multiblock " + e.recipe.name + " left out: " + why);
+                return out;
+            }
+            Multi m = new Multi(e, box, x, y, z, n);
+            m.note = note == null ? "" : note;
+            log("multiblock " + e.recipe.name + ": " + m.w + "x" + m.h + "x" + m.d + " " + n + " blocks " + m.note);
+            out.add(m);
+            return out;
+        }
+        int last = -1;
+        boolean tiered = false;
+        for (int size = 1; size <= MAX_TIERS; size++) {
+            // Nothing left round the pad by the one before (a block dropped, a part outside its box): it would be
+            // measured with this one, and make a tier of its own.
+            clearBox(w, new int[] { x, y, z, x, y, z }, 4);
+            place(w, fake, e.stack, x, y, z, 0);
+            TileEntity te = w.getTileEntity(x, y, z);
+            Object c = Multiblocks.constructable(te);
+            if (c == null) {
+                clearBox(w, new int[] { x, y, z, x, y, z }, 2);
+                break;
+            }
+            tiered = Multiblocks.tiered(te);
+            String why = null;
+            try {
+                Multiblocks.build(c, size);
+            } catch (Throwable t) {
+                why = "building it threw " + t;
+            }
+            int[] box = grow(w, x, y, z);
+            int n = box == null ? 0 : count(w, box);
+            clearBox(w, box == null ? new int[] { x, y, z, x, y, z } : box, box == null ? MULTI_R + MULTI_LOOK : 1);
+            if (box == null) {
+                why = "bigger than " + (2 * MULTI_R + 1) + " blocks";
+            } else if (why == null && n <= 1) {
+                why = "nothing built";
+            }
+            if (why != null) {
+                if (tiered && box != null && n <= 1) {
+                    continue; // a tier that is the controller alone (Blood Magic's first altar): on to the next
+                }
+                System.out.println(
+                    "[wayfarmap allblocks] multiblock of " + e.label + (size > 1 ? " size " + size : "") + " left out: "
+                        + why);
+                break;
+            }
+            if (n == last) {
+                break; // this size builds what the one before did: no more tiers
+            }
+            last = n;
+            Multi m = new Multi(e, box, x, y, z, n);
+            m.size = size;
+            out.add(m);
+            if (!tiered) {
+                break;
+            }
+        }
+        if (out.size() > 1) {
+            for (Multi m : out) {
+                m.tiers = true;
+            }
+            log("multiblock of " + e.label + " (" + shownName(e) + "): " + out.size() + " tiers");
+        }
+        return out;
+    }
+
+    /** A multiblock's name: its controller's (or its builder's), and its size if it has tiers. */
+    private static String multiName(Multi m) {
+        return shownName(m.e) + (m.tiers ? " size " + m.size : "");
+    }
+
+    /**
+     * The box of what stands round x y z, every block of it within {@link #MULTI_LOOK} of another: grown from the
+     * block itself by what is found round the box so far, until nothing more is. Null if it reaches farther than
+     * {@link #MULTI_R} from x y z.
+     */
+    private static int[] grow(WorldServer w, int x, int y, int z) {
+        return grow(w, x, y, z, MULTI_LOOK);
+    }
+
+    /** As {@link #grow(WorldServer, int, int, int)}, its parts found as far as look apart. */
+    private static int[] grow(WorldServer w, int x, int y, int z, int look) {
+        int[] b = { x, y, z, x, y, z };
+        while (true) {
+            int x0 = b[0] - look, y0 = Math.max(0, b[1] - look), z0 = b[2] - look, x1 = b[3] + look,
+                y1 = Math.min(255, b[4] + look), z1 = b[5] + look;
+            int[] f = null;
+            for (int i = x0; i <= x1; i++) {
+                for (int k = z0; k <= z1; k++) {
+                    boolean inside = i >= b[0] && i <= b[3] && k >= b[2] && k <= b[5];
+                    for (int j = y0; j <= y1; j++) {
+                        if (inside && j == b[1]) {
+                            j = b[4]; // the box's own blocks are known: on to those over it
+                            continue;
+                        }
+                        if (!w.isAirBlock(i, j, k)) {
+                            if (f == null) {
+                                f = new int[] { i, j, k, i, j, k };
+                            } else {
+                                f[0] = Math.min(f[0], i);
+                                f[1] = Math.min(f[1], j);
+                                f[2] = Math.min(f[2], k);
+                                f[3] = Math.max(f[3], i);
+                                f[4] = Math.max(f[4], j);
+                                f[5] = Math.max(f[5], k);
+                            }
+                        }
+                    }
+                }
+            }
+            if (f == null) {
+                return b;
+            }
+            for (int a = 0; a < 3; a++) {
+                b[a] = Math.min(b[a], f[a]);
+                b[a + 3] = Math.max(b[a + 3], f[a + 3]);
+            }
+            if (x - b[0] > MULTI_R || b[3] - x > MULTI_R
+                || y - b[1] > MULTI_R
+                || b[4] - y > MULTI_R
+                || z - b[2] > MULTI_R
+                || b[5] - z > MULTI_R) {
+                return null;
+            }
+        }
+    }
+
+    /** The blocks in a box that aren't air. */
+    private static int count(WorldServer w, int[] b) {
+        int n = 0;
+        for (int i = b[0]; i <= b[3]; i++) {
+            for (int k = b[2]; k <= b[5]; k++) {
+                for (int j = b[1]; j <= b[4]; j++) {
+                    if (!w.isAirBlock(i, j, k)) {
+                        n++;
+                    }
+                }
+            }
+        }
+        return n;
+    }
+
+    /** Air in a box and as far round it, the tile entities taken first so that nothing they hold is dropped. */
+    private static void clearBox(WorldServer w, int[] b, int margin) {
+        for (int i = b[0] - margin; i <= b[3] + margin; i++) {
+            for (int k = b[2] - margin; k <= b[5] + margin; k++) {
+                for (int j = Math.max(0, b[1] - margin); j <= Math.min(255, b[4] + margin); j++) {
+                    if (!w.isAirBlock(i, j, k)) {
+                        try {
+                            w.removeTileEntity(i, j, k);
+                            w.setBlock(i, j, k, Blocks.air, 0, 2);
+                        } catch (Throwable t) {
+                            w.setBlockToAir(i, j, k);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The air between two multiblocks so that neither hides the other from the shots: looked at from 30 degrees up,
+     * a box h high (on its floor of bedrock) hides the ground for h / tan 30 behind it, from either side.
+     */
+    private static int multiGap(int h1, int h2) {
+        return Math.max(MULTI_GAP, (int) Math.ceil((Math.max(h1, h2) + 1) / Math.tan(Math.toRadians(30))));
+    }
+
+    /**
+     * Lays the field out: the multiblocks from the lowest to the tallest (rows of alike heights, the field no bigger
+     * than it must be), each box in the next place of its row, a new row north once one is full; between any two
+     * the air {@link #multiGap} asks for, so that a tall one hides none behind it.
+     */
+    private void layOutMultis() {
+        if (multis.isEmpty()) {
+            return;
+        }
+        List<Multi> byHeight = new ArrayList<>(multis);
+        byHeight.sort(java.util.Comparator.comparingInt(m -> m.h));
+        // Rows first: each as many as fit in its width, the gaps after each one's taller neighbour.
+        List<List<Multi>> rows = new ArrayList<>();
+        List<Multi> inRow = new ArrayList<>();
+        int x = OX;
+        for (Multi m : byHeight) {
+            Multi prev = inRow.isEmpty() ? null : inRow.get(inRow.size() - 1);
+            int at = prev == null ? OX : x + multiGap(prev.h, m.h);
+            if (prev != null && at + m.w > OX + MULTI_ROW) {
+                rows.add(inRow);
+                inRow = new ArrayList<>();
+                at = OX;
+            }
+            m.x = at;
+            x = at + m.w;
+            inRow.add(m);
+        }
+        rows.add(inRow);
+        // Then northward: each row along its south side, the next north of its deepest, as far as the taller of the
+        // two rows asks.
+        mfMinX = OX;
+        mfMaxX = OX;
+        mfMaxZ = MULTI_SOUTH - 1;
+        int south = MULTI_SOUTH, north = south;
+        for (int i = 0; i < rows.size(); i++) {
+            int deep = 0, high = 0;
+            for (Multi r : rows.get(i)) {
+                deep = Math.max(deep, r.d);
+                high = Math.max(high, r.h);
+                r.z = south - r.d;
+                mfMaxX = Math.max(mfMaxX, r.x + r.w - 1);
+            }
+            north = south - deep;
+            if (i + 1 < rows.size()) {
+                int nextHigh = 0;
+                for (Multi r : rows.get(i + 1)) {
+                    nextHigh = Math.max(nextHigh, r.h);
+                }
+                south = north - multiGap(high, nextHigh);
+            }
+        }
+        int row = rows.size();
+        mfMinZ = north;
+        System.out.println(
+            "[wayfarmap allblocks] multiblocks: " + multis
+                .size() + " in " + row + " rows over " + mfMinX + ".." + mfMaxX + " x " + mfMinZ + ".." + mfMaxZ);
+    }
+
+    /**
+     * Builds the multiblocks in the field, a share each tick: each on bedrock under its box, its controller placed as
+     * on the pad and its multiblock built again; what came out unlike the pad's is noted. True once done.
+     */
+    private boolean buildMultis(WorldServer w, FakePlayer fake) {
+        long end = System.nanoTime() + 40_000_000L;
+        while (multiBuilt < multis.size() && System.nanoTime() < end) {
+            Multi m = multis.get(multiBuilt++);
+            for (int cx = (m.x - 1) >> 4; cx <= (m.x + m.w) >> 4; cx++) {
+                for (int cz = (m.z - 1) >> 4; cz <= (m.z + m.d) >> 4; cz++) {
+                    w.theChunkProviderServer.loadChunk(cx, cz);
+                }
+            }
+            int[] box = { m.x, G + 1, m.z, m.x + m.w - 1, G + m.h, m.z + m.d - 1 };
+            String note = "multiblock " + multiName(m)
+                + " "
+                + m.w
+                + "x"
+                + m.h
+                + "x"
+                + m.d
+                + " "
+                + m.blocks
+                + " blocks"
+                + (m.note.isEmpty() ? "" : ", " + m.note);
+            try {
+                fill(w, m.x, G, m.z, m.x + m.w - 1, G, m.z + m.d - 1, Blocks.bedrock, 0);
+                int cx = m.x - m.dx, cy = G + 1 - m.dy, cz = m.z - m.dz;
+                if (m.e.recipe != null) {
+                    String again = m.e.recipe.builder.build(w, fake, cx, cy, cz);
+                    int n = count(w, box);
+                    if (n != m.blocks || again != null && !again.equals(m.note)) {
+                        note += ", in the field " + n + " blocks " + again;
+                    }
+                } else {
+                    place(w, fake, m.e.stack, cx, cy, cz, 0);
+                    Object c = Multiblocks.constructable(w.getTileEntity(cx, cy, cz));
+                    if (c == null) {
+                        note += ", NO CONTROLLER in the field";
+                    } else {
+                        Multiblocks.build(c, m.size);
+                        int n = count(w, box);
+                        if (n != m.blocks) {
+                            note += ", built " + n + " in the field";
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                note += ", FAILED " + t;
+            }
+            layout.println(m.x + "\t" + m.z + "\t" + m.e.mod + "\t" + m.e.label + "\t" + note);
+        }
+        return multiBuilt >= multis.size();
+    }
+
+    /**
+     * The multiblocks' shots: the field from above as the grid's overviews, then each multiblock from two sides at
+     * the scale that fits it on the screen, its middle (half its height up) in the middle of the picture.
+     */
+    private void planMultis() {
+        if (multis.isEmpty()) {
+            log("no multiblocks built");
+            return;
+        }
+        for (double z : spread(mfMinZ, mfMaxZ + 1, 120)) {
+            for (double x : spread(mfMinX, mfMaxX + 1, 120)) {
+                shots.add(new Shot(String.format("multi-overview-x%d-z%d", (int) x, (int) z), x, z, 45, 8));
+            }
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        int factor = ScaledScreen.factor(mc);
+        double sw = mc.displayWidth / (double) factor, sh = mc.displayHeight / (double) factor;
+        double e = Math.toRadians(30);
+        for (Multi m : multis) {
+            // Looking down at 30 degrees from a corner: (w + d) / sqrt 2 across; the footprint half that times
+            // sin 30 from top to bottom, and the height cos 30 more. A block of room all round.
+            double across = (m.w + m.d) / Math.sqrt(2) + 2,
+                high = (m.w + m.d) / Math.sqrt(2) * Math.sin(e) + m.h * Math.cos(e) + 2;
+            double scale = Math.min(40, Math.min(sw / across, sh / high));
+            // The map is centred on the floor: the point under the middle moved away from the camera so that the
+            // middle half its height up comes into the middle of the picture.
+            double lift = m.h / 2.0 * Math.cos(e) / Math.sin(e);
+            String name = "multi-" + (m.e.label + "-" + multiName(m)).replaceAll("[^A-Za-z0-9@.]+", "_");
+            for (int yaw : new int[] { 45, 225 }) {
+                double a = Math.toRadians(yaw);
+                double x = m.x + m.w / 2.0 - Math.sin(a) * lift, z = m.z + m.d / 2.0 - Math.cos(a) * lift;
+                shots.add(new Shot(name + "-yaw" + yaw, x, z, yaw, scale));
+            }
+        }
+        log("planned multiblock shots of " + multis.size() + " multiblocks");
+    }
+
     /** Blocks that act on the world by themselves: blow up, spread, eat blocks, open portals, spawn mobs. */
     private static final java.util.regex.Pattern UNSAFE = java.util.regex.Pattern.compile(
         "(?i)hole|tnt|nuke|nuclear_bomb|explos|bomb|charge|fire|portal|taint|flux|spawner|rift|eldritch|void_?gate|"
             + "teleport|anchor|meteor|blackhole|singularity_?bomb|mine$|landmine|hungry|creative_?dimension|vortex|golden_?egg");
+
+    /**
+     * What UNSAFE names but is safe: Botania's Alfheim portal opens only when a player's wand wakes it with mana,
+     * and it controls a multiblock.
+     */
+    private static final java.util.regex.Pattern SAFE = java.util.regex.Pattern.compile("(?i)alfheimportal");
 
     /**
      * Debug tools, by their own name (one block item holds many machines): GregTech's structure writer draws over
@@ -3071,7 +3763,10 @@ public final class AllBlocksTest {
         return all;
     }
 
-    /** Every block item sub-type and every fluid block, grouped by mod (the settings screen lists them too). */
+    /**
+     * Every block item sub-type and every fluid block, grouped by mod (the settings screen lists them too): every kind
+     * of an item, GregTech's thousands of machines (kinds of one block) too.
+     */
     static List<Entry> collectAll() {
         Map<String, List<Entry>> byMod = new TreeMap<>();
         for (Object o : Item.itemRegistry) {
@@ -3085,7 +3780,9 @@ public final class AllBlocksTest {
             }
             String id = Item.itemRegistry.getNameForObject(item);
             if (id != null && UNSAFE.matcher(id + " " + block.getUnlocalizedName())
-                .find()) {
+                .find()
+                && !SAFE.matcher(id)
+                    .find()) {
                 System.out.println("[wayfarmap allblocks] skipped (acts by itself): " + id);
                 continue;
             }
@@ -3100,7 +3797,6 @@ public final class AllBlocksTest {
                 subs.add(new ItemStack(item));
             }
             List<Entry> list = byMod.computeIfAbsent(mod, k -> new ArrayList<>());
-            int n = 0;
             for (ItemStack s : subs) {
                 if (s == null || s.getItem() != item) {
                     continue;
@@ -3108,11 +3804,6 @@ public final class AllBlocksTest {
                 if (isDebug(s)) {
                     System.out.println("[wayfarmap allblocks] skipped (a debug tool): " + id + "@" + s.getItemDamage());
                     continue;
-                }
-                if (++n > PER_ITEM) {
-                    System.out
-                        .println("[wayfarmap allblocks] " + id + ": only the first " + PER_ITEM + " of " + subs.size());
-                    break;
                 }
                 list.add(new Entry(mod, id + "@" + s.getItemDamage(), s, null));
             }
@@ -3137,6 +3828,9 @@ public final class AllBlocksTest {
 
     /** What the game shows as a block's name. */
     static String shownName(Entry e) {
+        if (e.recipe != null) {
+            return e.recipe.name;
+        }
         try {
             return e.stack == null ? e.label : e.stack.getDisplayName();
         } catch (Throwable t) {

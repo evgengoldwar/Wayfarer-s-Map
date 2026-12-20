@@ -19,6 +19,11 @@ final class TessGuard {
 
     /** How far from its block a block's drawing may reach, in blocks (as a tile entity's model is taken). */
     static final float REACH = 4;
+    /**
+     * How far a recorded model's quad may reach from its block: as far as the box tile entities' models are taken in
+     * ({@link BlockModels#MAX_BOX}); the biggest Draconic Evolution energy core is 15 blocks wide.
+     */
+    static final float MODEL_REACH = 16;
     /** Ints per vertex in the tessellator's buffer. */
     private static final int VERTEX = 8;
 
@@ -151,17 +156,21 @@ final class TessGuard {
         }
     }
 
+    private static boolean withinModel(float v) {
+        return v >= -MODEL_REACH && v <= 1 + MODEL_REACH;
+    }
+
     private static boolean within(float v, float corner) {
         return v >= corner - REACH && v <= corner + 1 + REACH;
     }
 
-    /** Whether a recorded model's quad reaches farther than {@link #REACH} from its block (a wrong drawing). */
+    /** Whether a recorded model's quad reaches farther than {@link #MODEL_REACH} from its block (a wrong drawing). */
     static boolean wild(int[] data, int q) {
         for (int c = 0; c < 4; c++) {
             int b = q + 1 + c * 4;
             float x = BlockModels.unpos(data[b] >> 16), y = BlockModels.unpos(data[b]),
                 z = BlockModels.unpos(data[b + 1] >> 16);
-            if (!within(x, 0) || !within(y, 0) || !within(z, 0)) {
+            if (!withinModel(x) || !withinModel(y) || !withinModel(z)) {
                 return true;
             }
         }

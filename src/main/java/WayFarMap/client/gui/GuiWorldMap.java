@@ -4616,7 +4616,7 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (isoShown() && isoDrawnLive() && Config.logView3d && keyCode == Keyboard.KEY_8) {
-            // The next frame checked against the recorded blocks: phantoms and holes, to the log.
+            // The next frame checked against the recorded blocks: holes, to the log.
             FreeView.INSTANCE.askCheck();
             mc.ingameGUI.getChatGUI()
                 .printChatMessage(

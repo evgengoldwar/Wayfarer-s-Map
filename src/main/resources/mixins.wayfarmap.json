@@ -3,11 +3,14 @@
   "minVersion": "0.8.5-GTNH",
   "package": "WayFarMap.mixins.early",
   "refmap": "mixins.wayfarmap.refmap.json",
+  "plugin": "WayFarMap.mixinplugin.EarlyMixins",
   "target": "@env(DEFAULT)",
   "compatibilityLevel": "JAVA_8",
   "client": [
+    "MixinAngelicaFeedback",
     "MixinGroupObject",
     "MixinModelRenderer",
+    "MixinTessellatorCapture",
     "MixinTextureManager",
     "MixinTileEntity",
     "MixinWavefrontObject"

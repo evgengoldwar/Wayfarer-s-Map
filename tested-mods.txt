@@ -1,0 +1,19 @@
+Mods tested with the 3D map test
+================================
+- Thaumcraft
+- Applied Energistics 2
+- AE2 Fluid Crafting
+- AE2 Stuff
+- NEE
+- Thaumic Energistics
+- Automagy
+- Forbidden Magic
+- Gadomancy
+- Thaumic Bases
+- Thaumic Exploration
+- Thaumic Horizons
+- Thaumic Insurgence
+- Thaumic Machina
+- Thaumic Tinkerer
+- WarpTheory
+- Witching Gadgets
