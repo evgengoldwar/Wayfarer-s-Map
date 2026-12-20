@@ -2149,11 +2149,27 @@ public class Config {
         }
     }
 
+    /**
+     * Set while something holds settings of its own for a while (the 3D map test): runs the writing with the player's
+     * own values in place. Without it, a save during a test run kept the test's (the player drawn as an arrow on the 3D
+     * map for good, the view log on).
+     */
+    public static java.util.function.Consumer<Runnable> savingAs;
+
     /** Writes all current values to the settings files. */
     public static void save() {
         if (clientConfiguration == null && serverConfiguration == null) {
             return;
         }
+        java.util.function.Consumer<Runnable> as = savingAs;
+        if (as != null) {
+            as.accept(Config::write);
+            return;
+        }
+        write();
+    }
+
+    private static void write() {
         for (Option option : OPTIONS) {
             Configuration target = configurationOf(option);
             if (target != null) {

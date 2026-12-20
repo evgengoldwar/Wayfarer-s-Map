@@ -835,6 +835,30 @@ public final class AllBlocksTest {
         wasBobbing = mc.gameSettings.viewBobbing;
         wasFov = mc.gameSettings.fovSetting;
         wasDifficulty = mc.gameSettings.difficulty;
+        // Saved as the player has them, not as the run sets them.
+        Config.savingAs = write -> {
+            boolean record3d = Config.record3d, whole = Config.isoWholeChunks, model = Config.isoPlayerModel,
+                log = Config.logView3d, iso = Config.isometric;
+            int captureMs = Config.isoCaptureMs, mode = Config.mapDisplayMode;
+            Config.record3d = wasRecord3d;
+            Config.isoWholeChunks = wasWholeChunks;
+            Config.isoPlayerModel = wasPlayerModel;
+            Config.logView3d = wasLogView3d;
+            Config.isometric = wasIsometric;
+            Config.isoCaptureMs = wasCaptureMs;
+            Config.mapDisplayMode = wasDisplayMode;
+            try {
+                write.run();
+            } finally {
+                Config.record3d = record3d;
+                Config.isoWholeChunks = whole;
+                Config.isoPlayerModel = model;
+                Config.logView3d = log;
+                Config.isometric = iso;
+                Config.isoCaptureMs = captureMs;
+                Config.mapDisplayMode = mode;
+            }
+        };
     }
 
     /** Random ticks as they were before the run. */
@@ -859,6 +883,8 @@ public final class AllBlocksTest {
         TilesEverywhere.off();
         Config.logView3d = wasLogView3d;
         Config.setMapMode(wasIsometric, wasDisplayMode);
+        Config.savingAs = null;
+        Config.save();
         mc.gameSettings.pauseOnLostFocus = wasPause;
         mc.gameSettings.renderDistanceChunks = wasRenderDistance;
         mc.gameSettings.clouds = wasClouds;
