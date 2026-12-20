@@ -1211,6 +1211,8 @@ final class BlockModels {
 
         final net.minecraft.client.renderer.texture.TextureManager real;
         final List<net.minecraft.util.ResourceLocation> bound = new ArrayList<>();
+        /** The textures of {@link #bound} bound with blending on: their see-through pixels are drawn see-through. */
+        final java.util.BitSet blended = new java.util.BitSet();
 
         Recording(net.minecraft.client.renderer.texture.TextureManager real) {
             super(
@@ -1225,6 +1227,9 @@ final class BlockModels {
             if (index < 0) {
                 index = bound.size();
                 bound.add(location);
+            }
+            if (org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_BLEND)) {
+                blended.set(index);
             }
             org.lwjgl.opengl.GL11.glPassThrough(index);
             ModelCapture.bound(TextureMap.locationBlocksTexture.equals(location) ? -1 : index);
@@ -1576,6 +1581,11 @@ final class BlockModels {
         for (int c = 0; c < 4; c++) {
             faded |= v[corners[c] * 11 + 6] < 0.99f;
         }
+        // See-through by its texture, drawn with blending on (Thaumic Tinkerer's restorer's glass, in the solid
+        // pass): with the see-through quads too, or the map drew the glass solid.
+        if (!faded && pass == 0 && name.startsWith(TEXTURE) && recording.blended.get(texture)) {
+            faded = seeThrough(recording.bound.get(texture), us, vs);
+        }
         out[size++] = (faded ? 1 : pass) << 24 | index;
         float half = VIEWPORT / 2f;
         float[][] p = new float[4][3];
@@ -1598,6 +1608,53 @@ final class BlockModels {
             out[size++] = color;
         }
         return size;
+    }
+
+    /** The alpha of textures not in the block atlas, by location (a 0 x 0 image if it can't be read). */
+    private static final Map<net.minecraft.util.ResourceLocation, java.awt.image.BufferedImage> ALPHAS = new HashMap<>();
+
+    /**
+     * Whether the part of a texture a quad shows (its texture coordinates' box) is partly see-through: a tenth of its
+     * pixels at least neither clear nor solid. Render thread only.
+     */
+    private static boolean seeThrough(net.minecraft.util.ResourceLocation location, float[] us, float[] vs) {
+        java.awt.image.BufferedImage image = ALPHAS.get(location);
+        if (image == null) {
+            try (java.io.InputStream in = Minecraft.getMinecraft()
+                .getResourceManager()
+                .getResource(location)
+                .getInputStream()) {
+                image = javax.imageio.ImageIO.read(in);
+            } catch (Exception e) {
+                image = null;
+            }
+            if (image == null) {
+                image = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            }
+            ALPHAS.put(location, image);
+        }
+        if (!image.getColorModel()
+            .hasAlpha()) {
+            return false;
+        }
+        int w = image.getWidth(), h = image.getHeight();
+        float uMin = Math.min(Math.min(us[0], us[1]), Math.min(us[2], us[3]));
+        float uMax = Math.max(Math.max(us[0], us[1]), Math.max(us[2], us[3]));
+        float vMin = Math.min(Math.min(vs[0], vs[1]), Math.min(vs[2], vs[3]));
+        float vMax = Math.max(Math.max(vs[0], vs[1]), Math.max(vs[2], vs[3]));
+        int x0 = Math.max(0, (int) Math.floor(uMin * w)), x1 = Math.min(w, (int) Math.ceil(uMax * w));
+        int y0 = Math.max(0, (int) Math.floor(vMin * h)), y1 = Math.min(h, (int) Math.ceil(vMax * h));
+        int all = 0, partly = 0;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                int alpha = image.getRGB(x, y) >>> 24;
+                all++;
+                if (alpha > 12 && alpha < 243) {
+                    partly++;
+                }
+            }
+        }
+        return all > 0 && partly * 10 >= all;
     }
 
     /**
