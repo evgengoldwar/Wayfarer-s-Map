@@ -22,7 +22,7 @@ public class EarlyMixins implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith("MixinAngelicaFeedback")) {
+        if (mixinClassName.endsWith("MixinAngelicaFeedback") || mixinClassName.endsWith("MixinCTMUtils")) {
             return present(targetClassName);
         }
         return true;

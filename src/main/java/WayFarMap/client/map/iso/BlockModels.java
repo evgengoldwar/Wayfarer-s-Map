@@ -447,7 +447,21 @@ final class BlockModels {
                                 renderBlocks = new RenderBlocks(world);
                             }
                             long m0 = System.nanoTime();
-                            model = make(world, chunk, tessellator, renderBlocks, sprites, look, ox + lx, y, oz + lz);
+                            ModelCapture.makingStarts();
+                            try {
+                                model = make(
+                                    world,
+                                    chunk,
+                                    tessellator,
+                                    renderBlocks,
+                                    sprites,
+                                    look,
+                                    ox + lx,
+                                    y,
+                                    oz + lz);
+                            } finally {
+                                ModelCapture.makingEnds();
+                            }
                             makeNanos += System.nanoTime() - m0;
                             madeNow++;
                             if (model.unready && waiting(key, place, look)) {
@@ -935,7 +949,8 @@ final class BlockModels {
     private static Model make(World world, Chunk chunk, Tessellator tessellator, RenderBlocks renderBlocks,
         SpriteIndex sprites, int look, int x, int y, int z) {
         Block block = chunk.getBlock(x & 15, y, z & 15);
-        int meta = look >>> 16 & 15;
+        // Whole: over 15 with EndlessIDs.
+        int meta = chunk.getBlockMetadata(x & 15, y, z & 15);
         boolean hasTileEntity, byTileEntity;
         try {
             hasTileEntity = block.hasTileEntity(meta);

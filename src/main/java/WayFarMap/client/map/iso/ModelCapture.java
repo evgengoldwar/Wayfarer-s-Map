@@ -120,6 +120,27 @@ public final class ModelCapture {
         return active;
     }
 
+    /** How deep the 3D map is in making block models ({@link BlockModels}). */
+    private static int making;
+
+    static void makingStarts() {
+        making++;
+    }
+
+    static void makingEnds() {
+        making = Math.max(0, making - 1);
+    }
+
+    /**
+     * Whether the 3D map is making a block's model: connected textures are left out of it (the block's own icons).
+     * The map joins them itself as it draws ({@link ConnectedTextures}), from the icon a quad has; a connected tile
+     * taken into the model was swapped for the icon of the block it is in, not the one it was copied from: the side of
+     * the Vending Machine's controller, its casing's tile, came out as GregTech's machine hull.
+     */
+    public static boolean making() {
+        return making > 0;
+    }
+
     static void bound(int index) {
         texture = index;
     }
