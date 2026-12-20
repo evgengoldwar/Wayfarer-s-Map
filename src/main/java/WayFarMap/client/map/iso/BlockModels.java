@@ -1008,6 +1008,7 @@ final class BlockModels {
                 }
             }
         }
+        size = dropUndersides(data, 0, size);
         // What its tile entity's own renderer draws (chests, signs, modded models), taken from the graphics card.
         boolean triedSpecial = false, drewNothing = true;
         // Whether the tile entity has no renderer of its own: what the block's renderer left empty stays empty.
@@ -1079,6 +1080,88 @@ final class BlockModels {
         // Nothing drawn may be its data not come yet: tried again a while before it is taken as nothing.
         result.unready = result.nothing && triedSpecial;
         return result;
+    }
+
+    /**
+     * A block's model without the undersides that lie back to back with a face looking up in the same plane: the
+     * game leaves out the backs, so from above it shows only the face looking up; the map draws models with both sides
+     * (mods draw parts one-sided), and the two fought: a hopper's inner floor and the dark underside of its rim, both
+     * 0.625 up, came out as a striped dark patch in its bowl. The map always looks down (15 degrees at least), so such
+     * an underside is never seen from its front. Which way a quad faces is told from its winding, the game's
+     * (counter-clockwise seen from the front). The quads from {@code from} to {@code to}; gives where they end now.
+     */
+    private static int dropUndersides(int[] data, int from, int to) {
+        int n = (to - from) / QUAD;
+        if (n < 2) {
+            return to;
+        }
+        // Per quad lying flat: its height (-1 if not flat), whether it looks up, and its extent in x and z.
+        int[] height = new int[n];
+        boolean[] up = new boolean[n], drop = new boolean[n];
+        int[][] box = new int[n][4];
+        Map<Long, List<Integer>> planes = new HashMap<>();
+        boolean undersides = false;
+        for (int i = 0; i < n; i++) {
+            int q = from + i * QUAD;
+            height[i] = -1;
+            int[] x = new int[4], y = new int[4], z = new int[4];
+            for (int k = 0; k < 4; k++) {
+                int b = q + 1 + k * 4;
+                x[k] = (short) (data[b] >> 16);
+                y[k] = (short) data[b];
+                z[k] = (short) (data[b + 1] >> 16);
+            }
+            if (y[0] != y[1] || y[0] != y[2] || y[0] != y[3]) {
+                continue;
+            }
+            // The normal's y: (p1 - p0) x (p2 - p0), or of the other three corners if those are in a line.
+            long ny = (long) (z[1] - z[0]) * (x[2] - x[0]) - (long) (x[1] - x[0]) * (z[2] - z[0]);
+            if (ny == 0) {
+                ny = (long) (z[2] - z[0]) * (x[3] - x[0]) - (long) (x[2] - x[0]) * (z[3] - z[0]);
+            }
+            if (ny == 0) {
+                continue;
+            }
+            height[i] = y[0];
+            up[i] = ny > 0;
+            undersides |= !up[i];
+            box[i][0] = Math.min(Math.min(x[0], x[1]), Math.min(x[2], x[3]));
+            box[i][1] = Math.max(Math.max(x[0], x[1]), Math.max(x[2], x[3]));
+            box[i][2] = Math.min(Math.min(z[0], z[1]), Math.min(z[2], z[3]));
+            box[i][3] = Math.max(Math.max(z[0], z[1]), Math.max(z[2], z[3]));
+            // Per pass: a see-through face over a solid one is not the same thing.
+            planes.computeIfAbsent((long) (data[q] >>> 24) << 32 | (y[0] & 0xFFFFL), k -> new ArrayList<>())
+                .add(i);
+        }
+        if (!undersides) {
+            return to;
+        }
+        boolean any = false;
+        for (List<Integer> group : planes.values()) {
+            for (int a = 0; a < group.size(); a++) {
+                for (int b = a + 1; b < group.size(); b++) {
+                    int i = group.get(a), j = group.get(b);
+                    if (up[i] != up[j] && box[i][0] < box[j][1]
+                        && box[j][0] < box[i][1]
+                        && box[i][2] < box[j][3]
+                        && box[j][2] < box[i][3]) {
+                        drop[up[i] ? j : i] = true;
+                        any = true;
+                    }
+                }
+            }
+        }
+        if (!any) {
+            return to;
+        }
+        int size = from;
+        for (int i = 0; i < n; i++) {
+            if (!drop[i]) {
+                System.arraycopy(data, from + i * QUAD, data, size, QUAD);
+                size += QUAD;
+            }
+        }
+        return size;
     }
 
     /**
