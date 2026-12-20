@@ -525,7 +525,7 @@ public final class ChunkBlocks {
         return true;
     }
 
-    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 5;
+    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 6;
 
     private byte[] encodeModels() {
         if (modelCells.length == 0 && !modelsPending && metas == null) {
@@ -638,15 +638,16 @@ public final class ChunkBlocks {
                     data[i] = in.readInt();
                 }
             }
-            if (version < 5) {
-                // Before version 5 overlays lay in their casing's plane or a step of 1/256 in front of it, lost to
-                // the casing on the map: put in front by the step that holds (models of a few quads; big ones
-                // drawn by tile entities are left as they were).
+            if (version < 6) {
+                // Before version 6 overlays lay in their casing's plane, a step of 1/256 in front of it, or were
+                // lifted in the order drawn (MyCTMLib's last quarters of a casing over its overlay): layered again,
+                // quads up to 1/32 of a block apart taken as one plane (models of a few quads; big ones drawn by
+                // tile entities are left as they were).
                 for (int i = 0; i < shapeCount; i++) {
                     if (offsets[i] >= 0 && offsets[i] <= offsets[i + 1]
                         && offsets[i + 1] <= length
                         && offsets[i + 1] - offsets[i] <= 256 * BlockModels.QUAD) {
-                        BlockModels.liftOverlays(data, offsets[i], offsets[i + 1]);
+                        BlockModels.liftOverlays(data, offsets[i], offsets[i + 1], 8);
                     }
                 }
             }

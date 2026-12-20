@@ -1192,86 +1192,60 @@ final class BlockModels {
     static final int LIFT = 2;
 
     /**
-     * Puts a quad drawn over an earlier one of the model, in its plane and facing the same way, {@link #LIFT} steps of
-     * {@link #pos} in front of it: an overlay (GregTech's on a controller or hatch) over its casing. The game draws the
-     * later one on top; the map, its quads made into triangles otherwise (a casing joined by MyCTMLib comes in four
-     * quarters, the overlay whole), had the two fight over each pixel, the overlay speckled with the casing or cut
-     * along
-     * a diagonal. The step is that of the chunk's vertices on the graphics card (1/128 of a block, {@code FreeMeshes}):
-     * one of 1/256 was rounded away on the sides facing down the axes, and those overlays still lost half to the
-     * casing. Quads at most a step of {@link #pos} apart count as in one plane, so models lifted by the old step are
-     * put
-     * right too; run again, it changes nothing. The quads from {@code from} to {@code to}.
+     * Puts the quads of a model lying over others in their plane, facing the same way, in front of them by
+     * {@link #LIFT} steps of {@link #pos} a layer: an overlay (GregTech's on a controller or hatch) over its casing.
+     * The game draws the later one on top; the map, its quads made into triangles otherwise (a casing joined by
+     * MyCTMLib or MCPatcher's compact method comes in four quarters, the overlay whole), had the two fight over each
+     * pixel, the overlay speckled with the casing or cut along a diagonal. The step is that of the chunk's vertices on
+     * the graphics card (1/128 of a block, {@code FreeMeshes}); one of 1/256 was rounded away on the sides facing down
+     * the axes.
+     * <p>
+     * The layers go by sprite, not by order: a sprite is a layer of the plane from its first quad there, over the
+     * layers it covers, and all its quads in that plane are in that layer. MyCTMLib draws two quarters of the casing,
+     * the overlay, then the other two: taken in order, those two came over the overlay and hid half of it.
+     * <p>
+     * Quads up to {@code same} steps apart count as in one plane, so models lifted wrong before are put right
+     * (their first quad of a plane, the casing, lies where it was drawn). The quads from {@code from} to {@code to}.
      */
     static void liftOverlays(int[] data, int from, int to) {
+        liftOverlays(data, from, to, 1);
+    }
+
+    static void liftOverlays(int[] data, int from, int to, int same) {
         int n = (to - from) / QUAD;
         if (n < 2) {
             return;
         }
-        // Per quad flat on an axis: the axis (-1 if none), its place on it, which way it faces, its extent on the
-        // other two axes, and the steps it was moved.
-        int[] axis = new int[n], plane = new int[n], facing = new int[n], lifted = new int[n], base = new int[n];
-        int[][] box = new int[n][4];
-        int[][] p = new int[4][3];
-        boolean any = false;
+        int[] axis = new int[n], sprite = new int[n];
+        float[] plane = new float[n];
+        int[] facing = new int[n];
+        float[][] box = new float[n][4];
+        float[][] p = new float[4][3];
         for (int i = 0; i < n; i++) {
             int q = from + i * QUAD;
-            axis[i] = -1;
+            sprite[i] = data[q] & 0xFFFFFF;
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
                 p[c][0] = (short) (data[b] >> 16);
                 p[c][1] = (short) data[b];
                 p[c][2] = (short) (data[b + 1] >> 16);
             }
-            int a = -1;
-            for (int k = 0; k < 3 && a < 0; k++) {
-                if (p[0][k] == p[1][k] && p[0][k] == p[2][k] && p[0][k] == p[3][k]) {
-                    a = k;
-                }
-            }
-            if (a < 0) {
-                continue;
-            }
-            int u = (a + 1) % 3, w = (a + 2) % 3;
-            long cross = (long) (p[1][u] - p[0][u]) * (p[2][w] - p[0][w])
-                - (long) (p[1][w] - p[0][w]) * (p[2][u] - p[0][u]);
-            if (cross == 0) {
-                cross = (long) (p[2][u] - p[0][u]) * (p[3][w] - p[0][w])
-                    - (long) (p[2][w] - p[0][w]) * (p[3][u] - p[0][u]);
-            }
-            if (cross == 0) {
-                continue;
-            }
-            axis[i] = a;
-            plane[i] = p[0][a];
-            facing[i] = cross > 0 ? 1 : -1;
-            base[i] = plane[i];
-            box[i][0] = Math.min(Math.min(p[0][u], p[1][u]), Math.min(p[2][u], p[3][u]));
-            box[i][1] = Math.max(Math.max(p[0][u], p[1][u]), Math.max(p[2][u], p[3][u]));
-            box[i][2] = Math.min(Math.min(p[0][w], p[1][w]), Math.min(p[2][w], p[3][w]));
-            box[i][3] = Math.max(Math.max(p[0][w], p[1][w]), Math.max(p[2][w], p[3][w]));
-            for (int j = 0; j < i; j++) {
-                if (axis[j] == a && Math.abs(plane[j] - plane[i]) <= 1
-                    && lifted[j] + 1 > lifted[i]
-                    && facing[j] == facing[i]
-                    && box[j][0] < box[i][1]
-                    && box[i][0] < box[j][1]
-                    && box[j][2] < box[i][3]
-                    && box[i][2] < box[j][3]) {
-                    lifted[i] = lifted[j] + 1;
-                    base[i] = base[j];
-                }
-            }
-            any |= lifted[i] > 0;
+            flat(p, i, axis, plane, facing, box, 0);
         }
-        if (!any) {
+        int[] layer = new int[n];
+        float[] base = new float[n];
+        if (!layers(n, axis, plane, facing, box, sprite, same, layer, base)) {
             return;
         }
         for (int i = 0; i < n; i++) {
-            if (lifted[i] == 0) {
+            if (axis[i] < 0) {
                 continue;
             }
-            int q = from + i * QUAD, at = base[i] + lifted[i] * LIFT * facing[i];
+            int at = clampPos(Math.round(base[i]) + layer[i] * LIFT * facing[i]);
+            if (at == (int) plane[i]) {
+                continue;
+            }
+            int q = from + i * QUAD;
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
                 int x = (short) (data[b] >> 16), y = (short) data[b], z = (short) (data[b + 1] >> 16);
@@ -1282,8 +1256,8 @@ final class BlockModels {
                 } else {
                     z = at;
                 }
-                data[b] = clampPos(x) << 16 | clampPos(y) & 0xFFFF;
-                data[b + 1] = clampPos(z) << 16 | data[b + 1] & 0xFFFF;
+                data[b] = x << 16 | y & 0xFFFF;
+                data[b + 1] = z << 16 | data[b + 1] & 0xFFFF;
             }
         }
     }
@@ -1293,78 +1267,138 @@ final class BlockModels {
     }
 
     /**
-     * As {@link #liftOverlays(int[], int, int)}, for what a block's renderer drew as the game draws it (vertices of
-     * {@code stride} ints from {@code from} to {@code to}, x y z as floats first): GregTech's casings, drawn so, carry
-     * overlays too (the rotor on the eight casings round an industrial centrifuge's controller), and those fought with
-     * their casing as the controllers' did, showing and gone in other places as the map moved. Blocks of many quads
-     * are left as they are.
+     * Quad {@code i} of corners {@code p}: if flat on an axis, that axis, its place on it, which way it faces (by its
+     * winding, the game's counter-clockwise from the front) and its extent on the other two axes; else axis -1.
+     * Corners within {@code eps} on the axis count as level.
      */
-    static void liftOverlays(int[] data, int from, int to, int stride) {
+    private static void flat(float[][] p, int i, int[] axis, float[] plane, int[] facing, float[][] box, float eps) {
+        axis[i] = -1;
+        int a = -1;
+        for (int k = 0; k < 3 && a < 0; k++) {
+            if (Math.abs(p[1][k] - p[0][k]) <= eps && Math.abs(p[2][k] - p[0][k]) <= eps
+                && Math.abs(p[3][k] - p[0][k]) <= eps) {
+                a = k;
+            }
+        }
+        if (a < 0) {
+            return;
+        }
+        int u = (a + 1) % 3, w = (a + 2) % 3;
+        double cross = (double) (p[1][u] - p[0][u]) * (p[2][w] - p[0][w])
+            - (double) (p[1][w] - p[0][w]) * (p[2][u] - p[0][u]);
+        if (cross == 0) {
+            cross = (double) (p[2][u] - p[0][u]) * (p[3][w] - p[0][w])
+                - (double) (p[2][w] - p[0][w]) * (p[3][u] - p[0][u]);
+        }
+        if (cross == 0) {
+            return;
+        }
+        axis[i] = a;
+        plane[i] = p[0][a];
+        facing[i] = cross > 0 ? 1 : -1;
+        box[i][0] = Math.min(Math.min(p[0][u], p[1][u]), Math.min(p[2][u], p[3][u]));
+        box[i][1] = Math.max(Math.max(p[0][u], p[1][u]), Math.max(p[2][u], p[3][u]));
+        box[i][2] = Math.min(Math.min(p[0][w], p[1][w]), Math.min(p[2][w], p[3][w]));
+        box[i][3] = Math.max(Math.max(p[0][w], p[1][w]), Math.max(p[2][w], p[3][w]));
+    }
+
+    /**
+     * The layer of each flat quad over the plane it lies in ({@link #liftOverlays(int[], int, int, int)}), and that
+     * plane's place ({@code base}): its sprite's layer if the sprite is already in the plane, else one over the
+     * layers of the quads before it that it covers. False if every quad is in layer 0.
+     */
+    private static boolean layers(int n, int[] axis, float[] plane, int[] facing, float[][] box, int[] sprite,
+        float same, int[] layer, float[] base) {
+        boolean any = false;
+        // Overlapping, not only touching: the quarters of a face are side by side, not over each other.
+        float touch = same / 4;
+        for (int i = 0; i < n; i++) {
+            base[i] = plane[i];
+            int a = axis[i];
+            if (a < 0) {
+                continue;
+            }
+            boolean known = false;
+            for (int j = 0; j < i && !known; j++) {
+                if (axis[j] == a && facing[j] == facing[i]
+                    && Math.abs(plane[j] - plane[i]) <= same
+                    && sprite[j] == sprite[i]) {
+                    layer[i] = layer[j];
+                    base[i] = base[j];
+                    known = true;
+                }
+            }
+            if (!known) {
+                for (int j = 0; j < i; j++) {
+                    if (axis[j] == a && facing[j] == facing[i]
+                        && Math.abs(plane[j] - plane[i]) <= same
+                        && layer[j] + 1 > layer[i]
+                        && box[j][0] < box[i][1] - touch
+                        && box[i][0] < box[j][1] - touch
+                        && box[j][2] < box[i][3] - touch
+                        && box[i][2] < box[j][3] - touch) {
+                        layer[i] = layer[j] + 1;
+                        base[i] = base[j];
+                    }
+                }
+            }
+            any |= layer[i] > 0 || base[i] != plane[i];
+        }
+        return any;
+    }
+
+    /**
+     * As {@link #liftOverlays(int[], int, int)}, for what a block's renderer drew as the game draws it (vertices of
+     * {@code stride} ints from {@code from} to {@code to}: x y z, u v as floats first): GregTech's casings, drawn so,
+     * carry overlays too (the rotor on the eight casings round an industrial centrifuge's controller), and those
+     * fought with their casing as the controllers' did, showing and gone in other places as the map moved. Sprites are
+     * told by where their texture coordinates fall in the block atlas. Blocks of many quads are left as they are.
+     */
+    static void liftOverlays(int[] data, int from, int to, int stride, boolean floats) {
         int quad = stride * 4, n = (to - from) / quad;
         if (n < 2 || n > 512) {
             return;
         }
-        final float same = 1f / 512, step = LIFT / 256f;
-        int[] axis = new int[n], facing = new int[n], lifted = new int[n];
-        float[] plane = new float[n], base = new float[n];
+        SpriteIndex sprites = SpriteIndex.get();
+        int[] axis = new int[n], facing = new int[n], sprite = new int[n];
+        float[] plane = new float[n];
         float[][] box = new float[n][4];
         float[][] p = new float[4][3];
-        boolean any = false;
+        Map<TextureAtlasSprite, Integer> ids = new HashMap<>();
         for (int i = 0; i < n; i++) {
             int q = from + i * quad;
-            axis[i] = -1;
+            float cu = 0, cv = 0;
             for (int c = 0; c < 4; c++) {
                 for (int k = 0; k < 3; k++) {
                     p[c][k] = Float.intBitsToFloat(data[q + c * stride + k]);
                 }
+                cu += Float.intBitsToFloat(data[q + c * stride + 3]);
+                cv += Float.intBitsToFloat(data[q + c * stride + 4]);
             }
-            int a = -1;
-            for (int k = 0; k < 3 && a < 0; k++) {
-                if (Math.abs(p[1][k] - p[0][k]) < 1e-5f && Math.abs(p[2][k] - p[0][k]) < 1e-5f
-                    && Math.abs(p[3][k] - p[0][k]) < 1e-5f) {
-                    a = k;
+            TextureAtlasSprite found = sprites == null ? null : sprites.find(cu / 4, cv / 4);
+            if (found == null) {
+                sprite[i] = -1 - i;
+            } else {
+                Integer id = ids.get(found);
+                if (id == null) {
+                    id = ids.size();
+                    ids.put(found, id);
                 }
+                sprite[i] = id;
             }
-            if (a < 0) {
-                continue;
-            }
-            int u = (a + 1) % 3, w = (a + 2) % 3;
-            float cross = (p[1][u] - p[0][u]) * (p[2][w] - p[0][w]) - (p[1][w] - p[0][w]) * (p[2][u] - p[0][u]);
-            if (Math.abs(cross) < 1e-8f) {
-                cross = (p[2][u] - p[0][u]) * (p[3][w] - p[0][w]) - (p[2][w] - p[0][w]) * (p[3][u] - p[0][u]);
-            }
-            if (Math.abs(cross) < 1e-8f) {
-                continue;
-            }
-            axis[i] = a;
-            plane[i] = base[i] = p[0][a];
-            facing[i] = cross > 0 ? 1 : -1;
-            box[i][0] = Math.min(Math.min(p[0][u], p[1][u]), Math.min(p[2][u], p[3][u]));
-            box[i][1] = Math.max(Math.max(p[0][u], p[1][u]), Math.max(p[2][u], p[3][u]));
-            box[i][2] = Math.min(Math.min(p[0][w], p[1][w]), Math.min(p[2][w], p[3][w]));
-            box[i][3] = Math.max(Math.max(p[0][w], p[1][w]), Math.max(p[2][w], p[3][w]));
-            for (int j = 0; j < i; j++) {
-                if (axis[j] == a && Math.abs(plane[j] - plane[i]) <= same
-                    && lifted[j] + 1 > lifted[i]
-                    && facing[j] == facing[i]
-                    && box[j][0] < box[i][1] - same
-                    && box[i][0] < box[j][1] - same
-                    && box[j][2] < box[i][3] - same
-                    && box[i][2] < box[j][3] - same) {
-                    lifted[i] = lifted[j] + 1;
-                    base[i] = base[j];
-                }
-            }
-            any |= lifted[i] > 0;
+            flat(p, i, axis, plane, facing, box, 1e-5f);
         }
-        if (!any) {
+        int[] layer = new int[n];
+        float[] base = new float[n];
+        if (!layers(n, axis, plane, facing, box, sprite, 1f / 512, layer, base)) {
             return;
         }
+        final float step = LIFT / 256f;
         for (int i = 0; i < n; i++) {
-            if (lifted[i] == 0) {
+            if (axis[i] < 0 || layer[i] == 0 && base[i] == plane[i]) {
                 continue;
             }
-            int at = Float.floatToRawIntBits(base[i] + lifted[i] * step * facing[i]);
+            int at = Float.floatToRawIntBits(base[i] + layer[i] * step * facing[i]);
             int q = from + i * quad;
             for (int c = 0; c < 4; c++) {
                 data[q + c * stride + axis[i]] = at;
@@ -2007,7 +2041,7 @@ final class BlockModels {
                         target.add(colored ? raw[b + 5] : -1);
                         target.add(lit ? raw[b + 7] : FreeMesher.light(15, 15));
                     }
-                    liftOverlays(target.data, from, target.size, 7);
+                    liftOverlays(target.data, from, target.size, 7, true);
                 }
             }
             discard(tessellator);
