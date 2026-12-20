@@ -669,8 +669,7 @@ public final class AllBlocksTest {
                 x,
                 y + row,
                 I18n.format("wayfarmap.test.visit"));
-            visit.enabled = testWorldThere()
-                && (current == null || current.state == State.MENU || current.state == State.FINISHED);
+            visit.enabled = canVisit();
             buttonList.add(visit);
             buttonList.add(
                 new net.minecraft.client.gui.GuiButton(SETUP, x, y + 2 * row, I18n.format("wayfarmap.test.setup")));
@@ -699,6 +698,12 @@ public final class AllBlocksTest {
                     }
                 }
             }
+            for (Object o : buttonList) {
+                net.minecraft.client.gui.GuiButton b = (net.minecraft.client.gui.GuiButton) o;
+                if (b.id == VISIT && !visitClicked) {
+                    b.enabled = canVisit();
+                }
+            }
             // The run's state changes the Start button's name.
             boolean finished = current != null && current.state == State.FINISHED;
             if (finished != wasFinished) {
@@ -708,7 +713,22 @@ public final class AllBlocksTest {
         }
 
         private boolean wasFinished;
+
+        /**
+         * Whether the last run's world can be gone into: none running, its server stopped, and its world there. Asked
+         * again every tick: the server writes the world's level.dat as it stops, after this screen is up (a short run
+         * is never saved before), and the button stayed off.
+         */
+        private static boolean canVisit() {
+            net.minecraft.server.integrated.IntegratedServer server = Minecraft.getMinecraft()
+                .getIntegratedServer();
+            return (current == null || current.state == State.MENU || current.state == State.FINISHED)
+                && (server == null || !server.isServerRunning())
+                && testWorldThere();
+        }
+
         private static boolean autoStarted;
+        private boolean visitClicked;
 
         @Override
         protected void actionPerformed(net.minecraft.client.gui.GuiButton b) {
@@ -726,6 +746,7 @@ public final class AllBlocksTest {
                     break;
                 case VISIT:
                     b.enabled = false;
+                    visitClicked = true;
                     visit();
                     break;
                 case OFF:
