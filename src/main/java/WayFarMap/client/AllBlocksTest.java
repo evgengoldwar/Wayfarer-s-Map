@@ -824,8 +824,14 @@ public final class AllBlocksTest {
             planMultis();
         }
         applyTime();
-        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ", time " + TestSettings.time
-            + (TestSettings.game ? "" : ", no game shots") + ")");
+        log(
+            "planned " + shots.size()
+                + " shots ("
+                + TestSettings.describe()
+                + ", time "
+                + TestSettings.time
+                + (TestSettings.game ? "" : ", no game shots")
+                + ")");
     }
 
     /**
@@ -1340,7 +1346,8 @@ public final class AllBlocksTest {
                     // ticks in a row; the old fixed wait only if that can't be seen.
                     settleReady = mc.theWorld != null && builtRecorded(mc) ? settleReady + 1 : 0;
                     boolean settled = ticks >= 20 && settleReady >= 5;
-                    if (!NO_GRID && settleStops.length > 1 && settleStop < settleStops.length - 1
+                    if (!NO_GRID && settleStops.length > 1
+                        && settleStop < settleStops.length - 1
                         && (settled || ticks > 600)) {
                         // A part of a wide grid: on to the next.
                         log(
@@ -1464,8 +1471,7 @@ public final class AllBlocksTest {
                 }
             }
             map.copyAgain(mc.theWorld, (fromX >> 4) - 1, (OZ >> 4) - 1, (toX >> 4) + 1, (maxZ >> 4) + 1, builtAt);
-            if (!map
-                .recorded(mc.theWorld, (fromX >> 4) - 1, (OZ >> 4) - 1, (toX >> 4) + 1, (maxZ >> 4) + 1, builtAt)) {
+            if (!map.recorded(mc.theWorld, (fromX >> 4) - 1, (OZ >> 4) - 1, (toX >> 4) + 1, (maxZ >> 4) + 1, builtAt)) {
                 return false;
             }
             if (settleStop < settleStops.length - 1) {
@@ -1482,12 +1488,8 @@ public final class AllBlocksTest {
                 ((NZ + NATURE - 1) >> 4) + 1,
                 builtAt);
         }
-        if (!multis.isEmpty() && !map.recorded(
-            mc.theWorld,
-            (mfMinX >> 4) - 1,
-            (mfMinZ >> 4) - 1,
-            (mfMaxX >> 4) + 1,
-            (mfMaxZ >> 4) + 1)) {
+        if (!multis.isEmpty()
+            && !map.recorded(mc.theWorld, (mfMinX >> 4) - 1, (mfMinZ >> 4) - 1, (mfMaxX >> 4) + 1, (mfMaxZ >> 4) + 1)) {
             return false;
         }
         return !NATURE_ON || map.recorded(
@@ -1864,9 +1866,7 @@ public final class AllBlocksTest {
     /** The shots with the most holes, worst first, to the log. */
     private void logWorstChecks() {
         checks.sort(
-            (a, b) -> Long.compare(
-                perMille((Integer) b[1], (Integer) b[2]),
-                perMille((Integer) a[1], (Integer) a[2])));
+            (a, b) -> Long.compare(perMille((Integer) b[1], (Integer) b[2]), perMille((Integer) a[1], (Integer) a[2])));
         int holes = 0;
         for (Object[] c : checks) {
             holes += (Integer) c[2];
@@ -3264,7 +3264,8 @@ public final class AllBlocksTest {
     private static List<Entry> multiCandidates() {
         List<Entry> found = new ArrayList<>();
         if (!Multiblocks.AVAILABLE) {
-            System.out.println("[wayfarmap allblocks] multiblocks: StructureLib is not there, only the mods' own built");
+            System.out
+                .println("[wayfarmap allblocks] multiblocks: StructureLib is not there, only the mods' own built");
         } else {
             for (Entry e : collectAll()) {
                 if (e.stack != null && TestSettings.multiOf(e.group(), e.label, shownName(e)) && hasTile(e)) {
@@ -3375,12 +3376,8 @@ public final class AllBlocksTest {
         for (Map.Entry<String, int[]> b : byMod.entrySet()) {
             if (b.getValue()[0] > 0) {
                 log(
-                    "multiblocks of " + b.getKey()
-                        + ": "
-                        + b.getValue()[0]
-                        + " of "
-                        + b.getValue()[1]
-                        + " blocks with a tile entity");
+                    "multiblocks of " + b
+                        .getKey() + ": " + b.getValue()[0] + " of " + b.getValue()[1] + " blocks with a tile entity");
             }
         }
         return true;
@@ -3447,7 +3444,9 @@ public final class AllBlocksTest {
                     continue; // a tier that is the controller alone (Blood Magic's first altar): on to the next
                 }
                 System.out.println(
-                    "[wayfarmap allblocks] multiblock of " + e.label + (size > 1 ? " size " + size : "") + " left out: "
+                    "[wayfarmap allblocks] multiblock of " + e.label
+                        + (size > 1 ? " size " + size : "")
+                        + " left out: "
                         + why);
                 break;
             }

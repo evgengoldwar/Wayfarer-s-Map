@@ -129,7 +129,11 @@ public final class ModelCapture {
      */
     public static void part(ModelRenderer part, float scale, boolean rotated) {
         // With the hook in Angelica's feedback, the part comes from there whole, its texture with it: not twice.
-        if (!active || AngelicaFeedback.patched() || part.isHidden || !part.showModel || part.cubeList == null || part.cubeList.isEmpty()) {
+        if (!active || AngelicaFeedback.patched()
+            || part.isHidden
+            || !part.showModel
+            || part.cubeList == null
+            || part.cubeList.isEmpty()) {
             return;
         }
         try {
@@ -276,8 +280,8 @@ public final class ModelCapture {
             float[] m = new float[16];
             MATRIX.get(m);
             float[] xyz = new float[12], uv = new float[8], rgba = new float[4];
-            for (int first = 0; first + perPrimitive <= count && (first + perPrimitive) * 8 <= raw.length;
-                first += perPrimitive) {
+            for (int first = 0; first + perPrimitive <= count
+                && (first + perPrimitive) * 8 <= raw.length; first += perPrimitive) {
                 java.util.Arrays.fill(rgba, 0);
                 for (int c = 0; c < 4; c++) {
                     int b = (first + Math.min(c, perPrimitive - 1)) * 8;

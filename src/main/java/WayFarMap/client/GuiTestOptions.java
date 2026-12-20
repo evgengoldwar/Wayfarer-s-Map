@@ -8,8 +8,10 @@ import org.lwjgl.input.Keyboard;
 
 /**
  * The test's options beside the blocks: whether the natural patch is built, which multiblocks are built (of the
- * blocks chosen, of every mod, of the mods ticked on {@link GuiMultiMods}), whether the game itself is photographed, whether the
- * camera bench runs, whether a run starts by itself and closes the game at the end, the time of day of the shots. Changes the settings screen's
+ * blocks chosen, of every mod, of the mods ticked on {@link GuiMultiMods}), whether the game itself is photographed,
+ * whether the
+ * camera bench runs, whether a run starts by itself and closes the game at the end, the time of day of the shots.
+ * Changes the settings screen's
  * copy: saved with its Save.
  */
 final class GuiTestOptions extends GuiScreen {

@@ -36,6 +36,7 @@ final class TestSettings {
     static String regex = "";
     /** Whether the natural patch is built and photographed; off as it starts. */
     static boolean nature;
+
     /** Which multiblocks are built whole and photographed, each on its own. */
     enum Multi {
 
@@ -57,7 +58,10 @@ final class TestSettings {
     static Multi multiblocks = Multi.OFF;
     /** The mods whose every multiblock is built, for {@link Multi#MODS}. */
     static final Set<String> multiMods = new TreeSet<>();
-    /** Whether the game itself is photographed from the map's every close view, to compare with the map's; on as it starts. */
+    /**
+     * Whether the game itself is photographed from the map's every close view, to compare with the map's; on as it
+     * starts.
+     */
     static boolean game = true;
     /** Whether the camera bench and the camera moves run after the grid's shots; off as it starts. */
     static boolean bench;
@@ -212,9 +216,12 @@ final class TestSettings {
         bench = on(p.getProperty("bench"));
         auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
-        game = !"false".equalsIgnoreCase(p.getProperty("game", "true").trim());
+        game = !"false".equalsIgnoreCase(
+            p.getProperty("game", "true")
+                .trim());
         multiblocks = multi(p.getProperty("multiblocks"));
-        String mre = p.getProperty("multiRegex", "").trim();
+        String mre = p.getProperty("multiRegex", "")
+            .trim();
         try {
             multiPattern = mre.isEmpty() ? null : Pattern.compile(mre, Pattern.CASE_INSENSITIVE);
             multiRegex = mre;
@@ -272,7 +279,10 @@ final class TestSettings {
             return Multi.CHOSEN;
         }
         try {
-            return v == null ? Multi.OFF : Multi.valueOf(v.trim().toUpperCase());
+            return v == null ? Multi.OFF
+                : Multi.valueOf(
+                    v.trim()
+                        .toUpperCase());
         } catch (IllegalArgumentException e) {
             return Multi.OFF;
         }

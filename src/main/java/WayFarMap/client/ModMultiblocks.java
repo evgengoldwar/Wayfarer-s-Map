@@ -100,21 +100,16 @@ final class ModMultiblocks {
                         "TConstruct",
                         "Nether Smeltery",
                         "TConstruct:SmelteryNether@0",
-                        (w, f, x, y, z) -> smeltery(
-                            w,
-                            f,
-                            x,
-                            y,
-                            z,
-                            "TConstruct:SmelteryNether",
-                            "TConstruct:LavaTankNether")));
+                        (w, f, x, y,
+                            z) -> smeltery(w, f, x, y, z, "TConstruct:SmelteryNether", "TConstruct:LavaTankNether")));
             }
         }
         if (Loader.isModLoaded("IC2")) {
             r.add(new Recipe("IC2", "Nuclear Reactor", "IC2:blockGenerator@5", ModMultiblocks::reactor));
         }
         if (Loader.isModLoaded("Forestry")) {
-            r.add(new Recipe("Forestry", "Alveary", "Forestry:alveary@0", (w, f, x, y, z) -> alveary(w, x, y, z, false)));
+            r.add(
+                new Recipe("Forestry", "Alveary", "Forestry:alveary@0", (w, f, x, y, z) -> alveary(w, x, y, z, false)));
             r.add(new Recipe("Forestry", "Multifarm", "Forestry:ffarm@0", ModMultiblocks::farm));
             if (block("ExtraBees:alveary") != null) {
                 r.add(
@@ -160,7 +155,11 @@ final class ModMultiblocks {
             r.add(
                 new Recipe("Thaumcraft", "Infusion Altar", "Thaumcraft:blockStoneDevice@2", ModMultiblocks::infusion));
             r.add(
-                new Recipe("Thaumcraft", "Thaumatorium", "Thaumcraft:blockMetalDevice@10", ModMultiblocks::thaumatorium));
+                new Recipe(
+                    "Thaumcraft",
+                    "Thaumatorium",
+                    "Thaumcraft:blockMetalDevice@10",
+                    ModMultiblocks::thaumatorium));
             r.add(
                 new Recipe(
                     "Thaumcraft",
@@ -302,7 +301,8 @@ final class ModMultiblocks {
         if (eb != null) {
             // Extra Bees' parts (mutator, frame housing, rain shield, lighting, stimulator, hatchery, transmission)
             // on the sides and back, below the top.
-            int[][] at = { { -1, 0, 1 }, { -1, 1, 1 }, { 1, 0, 1 }, { 1, 1, 1 }, { 0, 0, 2 }, { 0, 1, 2 }, { 0, 1, 0 } };
+            int[][] at = { { -1, 0, 1 }, { -1, 1, 1 }, { 1, 0, 1 }, { 1, 1, 1 }, { 0, 0, 2 }, { 0, 1, 2 },
+                { 0, 1, 0 } };
             for (int m = 0; m < at.length; m++) {
                 w.setBlock(x + at[m][0], y + at[m][1], z + at[m][2], eb, m, 3);
             }
@@ -472,7 +472,9 @@ final class ModMultiblocks {
             return "no core";
         }
         set(te, "tier", tier);
-        Class<?> action = Class.forName(te.getClass().getName() + "$IBlockAction");
+        Class<?> action = Class.forName(
+            te.getClass()
+                .getName() + "$IBlockAction");
         Object inner = blockAction(action, te, "setInnerBlock"), outer = blockAction(action, te, "setOuterBlock");
         call(te, "scanStructure", inner, outer);
         // The stabilizers two blocks past the structure on each side; the core finds them up to 11 away.
@@ -491,21 +493,18 @@ final class ModMultiblocks {
     /** One of the core's IBlockAction calls: process(x, y, z) as the named private method of the core. */
     private static Object blockAction(Class<?> action, TileEntity te, String method) throws Exception {
         Method m = find(te.getClass(), method, 3);
-        return Proxy.newProxyInstance(
-            action.getClassLoader(),
-            new Class<?>[] { action },
-            (proxy, called, args) -> {
-                switch (called.getName()) {
-                    case "process":
-                        return m.invoke(te, args);
-                    case "hashCode":
-                        return System.identityHashCode(proxy);
-                    case "equals":
-                        return proxy == args[0];
-                    default:
-                        return method;
-                }
-            });
+        return Proxy.newProxyInstance(action.getClassLoader(), new Class<?>[] { action }, (proxy, called, args) -> {
+            switch (called.getName()) {
+                case "process":
+                    return m.invoke(te, args);
+                case "hashCode":
+                    return System.identityHashCode(proxy);
+                case "equals":
+                    return proxy == args[0];
+                default:
+                    return method;
+            }
+        });
     }
 
     /**

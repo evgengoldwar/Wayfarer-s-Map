@@ -160,30 +160,33 @@ final class FreeBlocks {
                 look = LOOK_OPAQUE;
             } else if (!tile && (type == 0 || type == 31 || type == 39)
                 && (opaque || full && block.renderAsNormalBlock())) {
-                // Not one with a tile entity: its sides are often its state's (a formed Railcraft oven has one window,
-                // not one on each block, as the icon of its kind has), made as the game draws it.
-                // Not by its bounds alone: those of the block as made, whatever its state (trapdoors and buttons
-                // are whole blocks until placed, and were drawn as cubes); one that isn't drawn as a normal block is
-                // made as the game draws it.
-                draw = DRAW_CUBE;
-                // Drawn in the see-through pass (tinted glass): from afar what is behind shows, as up close, not a
-                // cube of its color (dark glass turned into stone).
-                look = opaque ? LOOK_OPAQUE : block.getRenderBlockPass() == 1 ? LOOK_NONE : LOOK_CUTOUT;
-            } else if (type < 0 && !tile) {
-                // Drawn by no renderer, its tile entity none (one it says it has, but never makes: the hidden parts of
-                // Thaumcraft's advanced alchemical furnace): nothing.
-                draw = DRAW_NONE;
-                look = LOOK_NONE;
-            } else {
-                draw = DRAW_SPECIAL;
-                if (block instanceof BlockSlab || material == Material.craftedSnow) {
-                    look = LOOK_OPAQUE;
-                } else if (!material.isSolid() || type == 1 || type == 6 || type == 8 || type == 9 || type == 20) {
+                    // Not one with a tile entity: its sides are often its state's (a formed Railcraft oven has one
+                    // window,
+                    // not one on each block, as the icon of its kind has), made as the game draws it.
+                    // Not by its bounds alone: those of the block as made, whatever its state (trapdoors and buttons
+                    // are whole blocks until placed, and were drawn as cubes); one that isn't drawn as a normal block
+                    // is
+                    // made as the game draws it.
+                    draw = DRAW_CUBE;
+                    // Drawn in the see-through pass (tinted glass): from afar what is behind shows, as up close, not a
+                    // cube of its color (dark glass turned into stone).
+                    look = opaque ? LOOK_OPAQUE : block.getRenderBlockPass() == 1 ? LOOK_NONE : LOOK_CUTOUT;
+                } else if (type < 0 && !tile) {
+                    // Drawn by no renderer, its tile entity none (one it says it has, but never makes: the hidden parts
+                    // of
+                    // Thaumcraft's advanced alchemical furnace): nothing.
+                    draw = DRAW_NONE;
                     look = LOOK_NONE;
                 } else {
-                    look = LOOK_OPAQUE;
+                    draw = DRAW_SPECIAL;
+                    if (block instanceof BlockSlab || material == Material.craftedSnow) {
+                        look = LOOK_OPAQUE;
+                    } else if (!material.isSolid() || type == 1 || type == 6 || type == 8 || type == 9 || type == 20) {
+                        look = LOOK_NONE;
+                    } else {
+                        look = LOOK_OPAQUE;
+                    }
                 }
-            }
         } catch (Throwable t) {
             draw = DRAW_SPECIAL;
             look = LOOK_OPAQUE;

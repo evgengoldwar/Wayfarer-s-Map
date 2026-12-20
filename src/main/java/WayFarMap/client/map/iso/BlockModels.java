@@ -1465,7 +1465,8 @@ final class BlockModels {
                 v[b + 9] = 0;
                 v[b + 10] = 1;
             }
-            if (given.contains(corner(v, 0)) && given.contains(corner(v, 1)) && given.contains(corner(v, 2))
+            if (given.contains(corner(v, 0)) && given.contains(corner(v, 1))
+                && given.contains(corner(v, 2))
                 && given.contains(corner(v, 3))) {
                 continue;
             }

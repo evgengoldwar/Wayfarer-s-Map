@@ -76,10 +76,14 @@ public final class AngelicaFeedback {
                 attribClass
                     .getMethod("readComponent", int.class, boolean.class, ByteBuffer.class, int.class, int.class));
             Method location = manager.getMethod("conventionalLocation", int.class);
-            texLocation = (Integer) location.invoke(null, manager.getField("CONV_TEX0")
-                .getInt(null));
-            colorLocation = (Integer) location.invoke(null, manager.getField("CONV_COLOR")
-                .getInt(null));
+            texLocation = (Integer) location.invoke(
+                null,
+                manager.getField("CONV_TEX0")
+                    .getInt(null));
+            colorLocation = (Integer) location.invoke(
+                null,
+                manager.getField("CONV_COLOR")
+                    .getInt(null));
             aOffset = attribClass.getField("offset");
             aVbo = attribClass.getField("vboId");
             aClient = attribClass.getField("clientPointer");
@@ -131,7 +135,8 @@ public final class AngelicaFeedback {
             }
             if (!logged && given + missed >= 4096) {
                 logged = true;
-                WayFarMap.LOG.info("3D map: Angelica's feedback given textures, {} vertices of {}", given, given + missed);
+                WayFarMap.LOG
+                    .info("3D map: Angelica's feedback given textures, {} vertices of {}", given, given + missed);
             }
         } catch (Throwable t) {
             broken = true;
@@ -168,8 +173,9 @@ public final class AngelicaFeedback {
         }
         int at = index * stride + (int) relative;
         int type = aType.getInt(a);
-        int bytes = type == GL11.GL_DOUBLE ? 8 : type == GL11.GL_FLOAT || type == GL11.GL_INT || type == GL11.GL_UNSIGNED_INT ? 4
-            : type == GL11.GL_SHORT || type == GL11.GL_UNSIGNED_SHORT ? 2 : 1;
+        int bytes = type == GL11.GL_DOUBLE ? 8
+            : type == GL11.GL_FLOAT || type == GL11.GL_INT || type == GL11.GL_UNSIGNED_INT ? 4
+                : type == GL11.GL_SHORT || type == GL11.GL_UNSIGNED_SHORT ? 2 : 1;
         if (at < 0 || at + components * bytes > readback.limit()) {
             return false;
         }

@@ -23,7 +23,8 @@ import org.lwjgl.opengl.GL12;
 /**
  * The 3D map test's settings: which blocks it tests, chosen in three lists, mods, the blocks of the mod picked and the
  * kinds (metadata) of the block picked, each ticked as a whole or in part (none ticked: every block of every mod); a
- * search over all three; the rest (the natural patch, the multiblocks, the camera bench, auto start, the time of day) on
+ * search over all three; the rest (the natural patch, the multiblocks, the camera bench, auto start, the time of day)
+ * on
  * {@link GuiTestOptions}. Saved into {@link TestSettings}' file.
  */
 final class GuiTestSettings extends GuiScreen {
