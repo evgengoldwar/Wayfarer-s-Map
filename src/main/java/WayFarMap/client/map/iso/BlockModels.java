@@ -693,6 +693,7 @@ final class BlockModels {
     private static final class Around {
 
         final World world;
+        final ChunkBlocks blocks;
         final int[] cells;
         final int yMin, layers, ox, oz;
         /** Hashes of what the tile entities keep, by cell (0: not yet), each written once per copy. */
@@ -701,6 +702,7 @@ final class BlockModels {
 
         Around(World world, ChunkBlocks blocks, int ox, int oz) {
             this.world = world;
+            this.blocks = blocks;
             cells = blocks.cells;
             yMin = blocks.yMin;
             layers = cells.length >> 8;
@@ -732,6 +734,12 @@ final class BlockModels {
             return Block.getIdFromBlock(block) & 0xFFFF | (world.getBlockMetadata(x, y, z) & 15) << 16
                 | (light >> 4 & 15) << 20
                 | (light >> 20 & 15) << 24;
+        }
+
+        /** A cell's metadata whole (over 15 with EndlessIDs: a GregTech frame box's material). */
+        int meta(int x, int y, int z) {
+            int i = index(x, y, z);
+            return i >= 0 ? blocks.wholeMeta(i) : world.getBlockMetadata(x, y, z);
         }
 
         long dataHash(int x, int y, int z) {
@@ -776,7 +784,7 @@ final class BlockModels {
                             continue;
                         }
                         int cell = around.cell(nx, ny, nz);
-                        int id = ChunkBlocks.blockId(cell), meta = ChunkBlocks.meta(cell);
+                        int id = ChunkBlocks.blockId(cell), meta = around.meta(nx, ny, nz);
                         h = (h ^ (id | (long) meta << 16)) * 0x100000001B3L;
                         Block block = Block.getBlockById(id);
                         if (block != null && block.hasTileEntity(meta)) {

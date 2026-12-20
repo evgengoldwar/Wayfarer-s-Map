@@ -17,7 +17,8 @@ import net.minecraft.block.Block;
  * leaves and glass) up to the highest block, with their light, and the biome colors of each column. What is below
  * {@link #yMin} counts as solid ground ({@link #filler}); what is above {@link #yMax} is open sky.
  * <p>
- * A cell is an int: block id (bits 0-15), metadata (16-19), block light (20-23), sky light (24-27).
+ * A cell is an int: block id (bits 0-15), metadata (16-19), block light (20-23), sky light (24-27). Metadata over
+ * 15 (EndlessIDs: GregTech's frame boxes keep their material in it) is kept whole in {@link #metas}.
  */
 public final class ChunkBlocks {
 
@@ -32,6 +33,11 @@ public final class ChunkBlocks {
 
     public final int yMin, yMax;
     public final int[] cells;
+    /**
+     * Each cell's metadata whole, where any is over 15 (EndlessIDs lets blocks keep 16 bits: a GregTech frame box's
+     * material), else null: the cells keep only its low 4 bits.
+     */
+    short[] metas;
     /** Biome colors of each column (index {@code z * 16 + x}), RGB. */
     public final int[] grass, foliage, water;
     /**
@@ -304,6 +310,11 @@ public final class ChunkBlocks {
         return cell & 0xFFFF;
     }
 
+    /** The metadata of the cell at this index, whole (over 15 with EndlessIDs). */
+    int wholeMeta(int index) {
+        return metas != null ? metas[index] & 0xFFFF : meta(cells[index]);
+    }
+
     public static int meta(int cell) {
         return (cell >>> 16) & 15;
     }
@@ -437,6 +448,7 @@ public final class ChunkBlocks {
         return old != null && old.yMin == yMin
             && old.yMax == yMax
             && Arrays.equals(old.cells, cells)
+            && Arrays.equals(old.metas, metas)
             && Arrays.equals(old.grass, grass)
             && Arrays.equals(old.foliage, foliage)
             && Arrays.equals(old.water, water)
@@ -456,7 +468,7 @@ public final class ChunkBlocks {
                 return true;
             }
         }
-        return false;
+        return !Arrays.equals(old.metas, metas);
     }
 
     public byte[] encode() {
@@ -513,10 +525,10 @@ public final class ChunkBlocks {
         return true;
     }
 
-    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 3;
+    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 4;
 
     private byte[] encodeModels() {
-        if (modelCells.length == 0 && !modelsPending) {
+        if (modelCells.length == 0 && !modelsPending && metas == null) {
             return new byte[0];
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(modelData.length * 4 + 64);
@@ -544,6 +556,16 @@ public final class ChunkBlocks {
             for (int field = 0; field < BlockModels.QUAD; field++) {
                 for (int i = field; i < modelData.length; i += BlockModels.QUAD) {
                     out.writeInt(modelData[i]);
+                }
+            }
+            // Version 4: the whole metadata, if any is over 15, high bytes then low bytes.
+            out.writeByte(metas == null ? 0 : 1);
+            if (metas != null) {
+                for (short meta : metas) {
+                    out.writeByte(meta >> 8);
+                }
+                for (short meta : metas) {
+                    out.writeByte(meta);
                 }
             }
         } catch (IOException e) {
@@ -617,6 +639,16 @@ public final class ChunkBlocks {
                 }
             }
             setModels(modelCellsRead, shapes, offsets, data, names);
+            if (version >= 4 && in.readUnsignedByte() == 1) {
+                byte[] high = new byte[cells.length], low = new byte[cells.length];
+                in.readFully(high);
+                in.readFully(low);
+                short[] read = new short[cells.length];
+                for (int i = 0; i < read.length; i++) {
+                    read[i] = (short) ((high[i] & 0xFF) << 8 | low[i] & 0xFF);
+                }
+                metas = read;
+            }
         } catch (EOFException e) {
             // Cut short: without models.
         }

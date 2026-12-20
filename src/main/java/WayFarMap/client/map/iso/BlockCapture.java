@@ -211,6 +211,8 @@ final class BlockCapture {
             yMin = 0;
         }
         int[] cells = new int[(yMax - yMin + 1) << 8];
+        // Metadata over 15 (EndlessIDs), whole: made at the first such block.
+        short[] metas = null;
         ExtendedBlockStorage[] storages = chunk.getBlockStorageArray();
         int i = 0;
         for (int y = yMin; y <= yMax; y++) {
@@ -242,6 +244,15 @@ final class BlockCapture {
                         meta = 8 | chunk.getBlockMetadata(x, y - 1, z) & 7;
                     }
                     cells[i] = (id & 0xFFFF) | (meta & 15) << 16 | (light & 15) << 20 | (sky & 15) << 24;
+                    if (meta > 15 || metas != null) {
+                        if (metas == null) {
+                            metas = new short[cells.length];
+                            for (int k = 0; k < i; k++) {
+                                metas[k] = (short) ChunkBlocks.meta(cells[k]);
+                            }
+                        }
+                        metas[i] = (short) meta;
+                    }
                 }
             }
         }
@@ -258,6 +269,7 @@ final class BlockCapture {
             }
         }
         ChunkBlocks blocks = new ChunkBlocks(yMin, yMax, cells, grass, foliage, water);
+        blocks.metas = metas;
         // The blocks drawn from their tile entities, as the game draws them: the map can't once the chunk is gone.
         BlockModels.capture(world, chunk, blocks);
         return blocks;

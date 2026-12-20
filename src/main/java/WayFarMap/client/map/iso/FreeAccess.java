@@ -273,6 +273,13 @@ final class FreeAccess implements IBlockAccess {
 
     @Override
     public int getBlockMetadata(int x, int y, int z) {
+        if (y >= 0 && y <= 255) {
+            ChunkBlocks blocks = chunk(x >> 4, z >> 4);
+            if (blocks != null && blocks.metas != null && y >= blocks.yMin && y <= blocks.yMax) {
+                // Over 15 (EndlessIDs): kept whole apart from the cells.
+                return blocks.wholeMeta(ChunkBlocks.index(x & 15, y, z & 15, blocks.yMin));
+            }
+        }
         int cell = cell(x, y, z);
         return cell == BELOW ? 0 : ChunkBlocks.meta(cell);
     }
