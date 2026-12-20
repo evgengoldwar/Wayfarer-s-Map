@@ -57,6 +57,8 @@ final class TestSettings {
     static Multi multiblocks = Multi.OFF;
     /** The mods whose every multiblock is built, for {@link Multi#MODS}. */
     static final Set<String> multiMods = new TreeSet<>();
+    /** Whether the game itself is photographed from the map's every close view, to compare with the map's; on as it starts. */
+    static boolean game = true;
     /** Whether the camera bench and the camera moves run after the grid's shots; off as it starts. */
     static boolean bench;
     /** Whether a run starts by itself once the game is up, without pressing Start, and closes the game at the end. */
@@ -210,6 +212,7 @@ final class TestSettings {
         bench = on(p.getProperty("bench"));
         auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
+        game = !"false".equalsIgnoreCase(p.getProperty("game", "true").trim());
         multiblocks = multi(p.getProperty("multiblocks"));
         String mre = p.getProperty("multiRegex", "").trim();
         try {
@@ -240,6 +243,7 @@ final class TestSettings {
         p.setProperty("bench", String.valueOf(bench));
         p.setProperty("auto", String.valueOf(auto));
         p.setProperty("nature", String.valueOf(nature));
+        p.setProperty("game", String.valueOf(game));
         p.setProperty("multiblocks", multiblocks.name());
         p.setProperty("multiMods", String.join(",", multiMods));
         p.setProperty("multiRegex", multiRegex);

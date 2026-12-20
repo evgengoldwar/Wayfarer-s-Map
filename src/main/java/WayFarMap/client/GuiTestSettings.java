@@ -36,7 +36,8 @@ final class GuiTestSettings extends GuiScreen {
     /** What is ticked here, saved only with Save. */
     private final Set<String> mods = new TreeSet<>(TestSettings.mods), blocks = new TreeSet<>(TestSettings.blocks),
         kinds = new TreeSet<>(TestSettings.kinds);
-    boolean bench = TestSettings.bench, auto = TestSettings.auto, nature = TestSettings.nature;
+    boolean bench = TestSettings.bench, auto = TestSettings.auto, nature = TestSettings.nature,
+        game = TestSettings.game;
     TestSettings.Multi multiblocks = TestSettings.multiblocks;
     final Set<String> multiMods = new TreeSet<>(TestSettings.multiMods);
     TestSettings.Time time = TestSettings.time;
@@ -234,6 +235,9 @@ final class GuiTestSettings extends GuiScreen {
                     break;
             }
         }
+        if (!TestSettings.game) {
+            what += ", " + I18n.format("wayfarmap.test.will.nogame");
+        }
         return what + ", " + time;
     }
 
@@ -299,6 +303,7 @@ final class GuiTestSettings extends GuiScreen {
                 TestSettings.bench = bench;
                 TestSettings.auto = auto;
                 TestSettings.nature = nature;
+                TestSettings.game = game;
                 TestSettings.multiblocks = multiblocks;
                 TestSettings.multiMods.clear();
                 TestSettings.multiMods.addAll(multiMods);

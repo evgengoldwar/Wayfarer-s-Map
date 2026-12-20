@@ -824,7 +824,8 @@ public final class AllBlocksTest {
             planMultis();
         }
         applyTime();
-        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ", time " + TestSettings.time + ")");
+        log("planned " + shots.size() + " shots (" + TestSettings.describe() + ", time " + TestSettings.time
+            + (TestSettings.game ? "" : ", no game shots") + ")");
     }
 
     /**
@@ -1488,6 +1489,10 @@ public final class AllBlocksTest {
      */
     private void nextIngame(Minecraft mc) {
         shotIndex++;
+        if (!TestSettings.game) {
+            // No pictures of the game: straight to the map's.
+            shotIndex = shots.size();
+        }
         ingameWait = 0;
         if (shotIndex >= shots.size()) {
             mc.gameSettings.hideGUI = false;
