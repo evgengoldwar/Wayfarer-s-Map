@@ -525,7 +525,7 @@ public final class ChunkBlocks {
         return true;
     }
 
-    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 4;
+    private static final int MODELS_MAGIC = 0x4D4F444C, MODELS_VERSION = 5;
 
     private byte[] encodeModels() {
         if (modelCells.length == 0 && !modelsPending && metas == null) {
@@ -636,6 +636,18 @@ public final class ChunkBlocks {
             for (int field = 0; field < BlockModels.QUAD; field++) {
                 for (int i = field; i < length; i += BlockModels.QUAD) {
                     data[i] = in.readInt();
+                }
+            }
+            if (version < 5) {
+                // Before version 5 overlays lay in their casing's plane or a step of 1/256 in front of it, lost to
+                // the casing on the map: put in front by the step that holds (models of a few quads; big ones
+                // drawn by tile entities are left as they were).
+                for (int i = 0; i < shapeCount; i++) {
+                    if (offsets[i] >= 0 && offsets[i] <= offsets[i + 1]
+                        && offsets[i + 1] <= length
+                        && offsets[i + 1] - offsets[i] <= 256 * BlockModels.QUAD) {
+                        BlockModels.liftOverlays(data, offsets[i], offsets[i + 1]);
+                    }
                 }
             }
             setModels(modelCellsRead, shapes, offsets, data, names);
