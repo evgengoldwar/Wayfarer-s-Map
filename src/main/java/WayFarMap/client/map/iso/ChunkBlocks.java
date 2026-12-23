@@ -59,6 +59,8 @@ public final class ChunkBlocks {
     boolean modelsPending;
     /** Hashes of what its tile entities keep, by cell, while its models are made (render thread; not stored). */
     long[] modelDataHashes;
+    /** The cells to make models of, in their order, worked out at the first making of models from this copy. */
+    int[] modelOrder;
     String[] modelSprites = new String[0];
     /** Worked out from the models when first needed (any thread; the same each time): their atlas icons. */
     volatile Object modelIcons;

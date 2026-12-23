@@ -268,6 +268,7 @@ final class BlockModels {
         DIRTY.clear();
         ALIKE.clear();
         VERSIONS.clear();
+        DATA_HASHES.clear();
         WAITING.clear();
         WAITED.clear();
         listened = world;
@@ -435,24 +436,31 @@ final class BlockModels {
             // Blocks seen from outside first, then the ones closed in on every side (seen only in a cut): when a
             // chunk has more models than are kept, the closed-in ones are left out (drawn as cubes), and a chunk of
             // such blocks no longer waits for models that can't be kept.
-            int[] order = new int[cells.length];
-            int total = 0;
-            for (int pass = 0; pass < 2; pass++) {
-                for (int i = 0; i < cells.length; i++) {
-                    int cell = cells[i];
-                    if (ChunkBlocks.blockId(cell) == 0
-                        || FreeBlocks.draw(FreeBlocks.key(cell)) != FreeBlocks.DRAW_SPECIAL) {
-                        continue;
-                    }
-                    if (ChunkBlocks.deep(cells, i)) {
-                        // Can't be seen: left out of the map, not made.
-                        continue;
-                    }
-                    if (ChunkBlocks.closedIn(cells, i) == (pass == 1)) {
-                        order[total++] = i;
+            // Worked out once per copy: a chunk whose models are made over many ticks goes through the same copy.
+            int[] order = blocks.modelOrder;
+            if (order == null) {
+                order = new int[cells.length];
+                int total = 0;
+                for (int pass = 0; pass < 2; pass++) {
+                    for (int i = 0; i < cells.length; i++) {
+                        int cell = cells[i];
+                        if (ChunkBlocks.blockId(cell) == 0
+                            || FreeBlocks.draw(FreeBlocks.key(cell)) != FreeBlocks.DRAW_SPECIAL) {
+                            continue;
+                        }
+                        if (ChunkBlocks.deep(cells, i)) {
+                            // Can't be seen: left out of the map, not made.
+                            continue;
+                        }
+                        if (ChunkBlocks.closedIn(cells, i) == (pass == 1)) {
+                            order[total++] = i;
+                        }
                     }
                 }
+                order = Arrays.copyOf(order, total);
+                blocks.modelOrder = order;
             }
+            int total = order.length;
             Model[] chosen = new Model[cells.length];
             java.util.IdentityHashMap<Model, Boolean> counted = new java.util.IdentityHashMap<>();
             long ints = 0;
@@ -817,10 +825,10 @@ final class BlockModels {
                 if (known != null) {
                     return known;
                 }
-                hash = BlockModels.dataHash(te);
+                hash = BlockModels.dataHash(te, x, y, z);
                 outside.put(te, hash);
             } else {
-                hash = BlockModels.dataHash(te);
+                hash = BlockModels.dataHash(te, x, y, z);
                 dataHashes[i] = hash;
             }
             return hash;
@@ -977,6 +985,33 @@ final class BlockModels {
     }
 
     /** A hash of what a tile entity keeps, but where it is. */
+    /**
+     * What a tile entity keeps hashed, the hash taken again only after {@link #DATA_HASH_MS} or once the game says the
+     * block changed ({@link #VERSIONS}). Writing a GregTech machine's data and its description packet takes tens of
+     * microseconds; each was taken again at every copy of its chunk and of the three round it (the blocks at their
+     * edges), and the models of a big base waited seconds behind it.
+     */
+    private static long dataHash(TileEntity te, int x, int y, int z) {
+        long now = System.currentTimeMillis();
+        Integer v = VERSIONS.get(placeKey(x, y, z));
+        int version = v == null ? 0 : v;
+        long[] known = DATA_HASHES.get(te);
+        if (known != null && known[1] == version && now - known[2] < DATA_HASH_MS) {
+            return known[0];
+        }
+        long hash = dataHash(te);
+        if (DATA_HASHES.size() > 200_000) {
+            DATA_HASHES.clear();
+        }
+        DATA_HASHES.put(te, new long[] { hash, version, now });
+        return hash;
+    }
+
+    /** How long a tile entity's data hash is taken as it is ({@link #dataHash(TileEntity, int, int, int)}). */
+    private static final long DATA_HASH_MS = 3000;
+    /** The hashes of tile entities' data: the hash, the block's version then, when (render thread). */
+    private static final Map<TileEntity, long[]> DATA_HASHES = new java.util.WeakHashMap<>();
+
     private static long dataHash(TileEntity te) {
         net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
         te.writeToNBT(tag);
