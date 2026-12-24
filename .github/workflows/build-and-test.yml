@@ -9,5 +9,6 @@ on:
 
 jobs:
   build-and-test:
-    uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/build-and-test.yml@master
+    # Pinned: the newer version has a job that asks for write permissions, and GitHub refuses to start it without them.
+    uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/build-and-test.yml@472d881c9190d4357d81219b37328c8b7327274b
     secrets: inherit
