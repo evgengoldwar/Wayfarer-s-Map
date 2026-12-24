@@ -166,6 +166,17 @@ public final class IsoMap implements BlockStore.Listener {
      * hundred such chunks in turn finished none of them for minutes.
      */
     private Long inProgress;
+    /**
+     * Chunks with nothing left to make but blocks whose tile entities aren't ready, and when they are tried again
+     * (ms): being finished, one of them held all the others up for seconds.
+     */
+    private final Map<Long, Long> parked = new HashMap<>();
+    private static final long PARKED_MS = 500;
+    /**
+     * With new chunks waiting to be on the map at all: time for the models of one at its first copy (the rest is
+     * made once the others are on the map, cubes meanwhile).
+     */
+    private static final long FIRST_MODELS_NANOS = 4_000_000L;
     /** For the log: when the chunk being finished was started, and its tries since. */
     private long inProgressSince;
     private int inProgressTries;
@@ -226,6 +237,7 @@ public final class IsoMap implements BlockStore.Listener {
         unfinished.clear();
         earlyStored.clear();
         modelsCopy.clear();
+        parked.clear();
         signatures.clear();
         quietSignatures.clear();
         storedAt.clear();
@@ -305,13 +317,11 @@ public final class IsoMap implements BlockStore.Listener {
         long tickStart = System.nanoTime();
         Long done;
         while ((done = checked.poll()) != null) {
-            // Its stored copy was looked at: its turn again (first, as a chunk new this session), now with the
-            // signature at hand.
-            if (checking.remove(done) && !loading.contains(done)) {
-                freshQueue.add(done);
-            }
+            // Its stored copy was looked at: copied when its turn comes (it kept its place in the queue).
+            checking.remove(done);
         }
-        if (world == null || writer == null || captureQueue.isEmpty() && freshQueue.isEmpty() && inProgress == null) {
+        if (world == null || writer == null
+            || captureQueue.isEmpty() && freshQueue.isEmpty() && inProgress == null && parked.isEmpty()) {
             return false;
         }
         if (world.provider.dimensionId != lastCaptureDimension) {
@@ -324,19 +334,77 @@ public final class IsoMap implements BlockStore.Listener {
             unfinished.clear();
             earlyStored.clear();
             modelsCopy.clear();
+            parked.clear();
             refreshing.clear();
             inProgress = null;
             return false;
         }
         // A chunk takes a fraction of a millisecond, more with models.
         long start = tickStart, budget = Config.isoCaptureMs * 1_000_000L;
-        // The chunk being finished first, with most of the time; the rest for the others (most take a fraction of
-        // a millisecond), so new land keeps coming while a big base is taken.
-        continueInProgress(world, start + budget * 3 / 4);
+        unpark();
+        // New land on the map first: while chunks that aren't on it yet wait, the one being finished gets a part of
+        // the time; else most of it.
+        boolean newLand = next(freshQueue, true) != null;
+        continueInProgress(world, start + (newLand ? budget / 3 : budget * 3 / 4));
         long end = start + budget;
         captureFrom(world, freshQueue, end);
         captureFrom(world, captureQueue, end);
         return !freshQueue.isEmpty() || !captureQueue.isEmpty() || inProgress != null;
+    }
+
+    /** The chunks whose tile entities may be ready by now have their turn again. */
+    private void unpark() {
+        if (parked.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Iterator<Map.Entry<Long, Long>> it = parked.entrySet()
+            .iterator();
+        while (it.hasNext()) {
+            Map.Entry<Long, Long> entry = it.next();
+            if (now >= entry.getValue()) {
+                it.remove();
+                freshQueue.add(entry.getKey());
+            }
+        }
+    }
+
+    /**
+     * The chunk of the queue whose turn it is, null if none can be copied now. The others keep their places: those
+     * whose stored copy the writer is looking at, and those with models still to make while another is finished.
+     *
+     * @param newOnly only chunks not stored with their blocks yet
+     */
+    private Long next(LinkedHashSet<Long> queue, boolean newOnly) {
+        Long unfinishedOne = null;
+        for (Long key : queue) {
+            if (checking.contains(key)) {
+                continue;
+            }
+            if (!unfinished.contains(key)) {
+                return key;
+            }
+            if (unfinishedOne == null && inProgress == null) {
+                unfinishedOne = key;
+            }
+        }
+        return newOnly ? null : unfinishedOne;
+    }
+
+    /**
+     * Whether the chunk's stored copy (maybe from an earlier game) is to be looked at before it is copied: done by
+     * the writer while it waits for its turn, so it is copied once and doesn't wait in the queue twice.
+     */
+    private boolean checkFirst(Dimension dimension, long key) {
+        if (signatures.containsKey(key) || refreshing.contains(key)
+            || unfinished.contains(key)
+            || storedSignatures.containsKey(key)) {
+            return false;
+        }
+        if (dimension != null && checking.add(key)) {
+            checkStored(dimension, key);
+        }
+        return dimension != null;
     }
 
     private void drainWriterResults() {
@@ -386,13 +454,30 @@ public final class IsoMap implements BlockStore.Listener {
             && BlockModels.pending(cx, cz)
             && System.currentTimeMillis() - stored < EARLY_STORE_MS) {
             // More of its models made; the chunk is copied again (and stored) every few seconds and when all are.
-            BlockModels.advance(world, world.getChunkFromChunkCoords(cx, cz), copy);
-            return;
+            BlockModels.advance(world, world.getChunkFromChunkCoords(cx, cz), copy, deadline);
+            if (BlockModels.pending(cx, cz)) {
+                if (BlockModels.onlyWaiting(cx, cz)) {
+                    park(key);
+                    inProgress = null;
+                }
+                return;
+            }
+            // All made: copied with them at once.
         }
         if (capture(world, world.getChunkFromChunkCoords(cx, cz), false, false, deadline)) {
             inProgress = null;
             logInProgressDone(key);
+        } else if (BlockModels.onlyWaiting(cx, cz)) {
+            park(key);
+            inProgress = null;
         }
+    }
+
+    /** Nothing to make for the chunk until its tile entities are ready: the others go on meanwhile. */
+    private void park(long key) {
+        parked.put(key, System.currentTimeMillis() + PARKED_MS);
+        IsoLog.log(
+            "PARKED " + (int) (key >> 32) + "," + (int) key + " only blocks whose tile entities aren't ready left");
     }
 
     private void logInProgressDone(long key) {
@@ -413,12 +498,56 @@ public final class IsoMap implements BlockStore.Listener {
      * put chunks in the queues.
      */
     private void captureFrom(World world, LinkedHashSet<Long> queue, long end) {
-        List<Long> later = null;
-        try {
-            captureFrom(world, queue, end, later = new ArrayList<>());
-        } finally {
-            // Back at the end, in their order.
-            queue.addAll(later);
+        Dimension dimension = dimension(world.provider.dimensionId);
+        while (System.nanoTime() < end) {
+            Long key = next(queue, false);
+            if (key == null) {
+                return;
+            }
+            if (checkFirst(dimension, key)) {
+                // Keeps its place.
+                continue;
+            }
+            queue.remove(key);
+            int cx = (int) (key >> 32), cz = (int) (long) key;
+            if (!world.getChunkProvider()
+                .chunkExists(cx, cz)) {
+                IsoLog.dropped(cx, cz, "no longer loaded when its turn came");
+                continue;
+            }
+            Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
+            if (chunk == null || chunk.isEmpty()) {
+                IsoLog.dropped(cx, cz, "chunk empty when its turn came");
+                continue;
+            }
+            // The chunks behind it that aren't on the map yet come before all of its models.
+            boolean othersWait = queue == freshQueue && !unfinished.contains(key) && next(freshQueue, true) != null;
+            // Its own time, not what is left of the tick: most chunks are done with it at their first copy.
+            long until = System.nanoTime() + (othersWait ? FIRST_MODELS_NANOS : BlockModels.BUDGET_NANOS);
+            if (capture(world, chunk, false, false, until)) {
+                continue;
+            }
+            if (BlockModels.onlyWaiting(cx, cz)) {
+                park(key);
+            } else if (inProgress == null) {
+                // Its other models are made in the next ticks, before any other chunk starts on its own.
+                inProgress = key;
+                inProgressSince = System.currentTimeMillis();
+                inProgressTries = 0;
+                IsoLog.log("IN_PROGRESS " + cx + "," + cz + " models to make; finished first in the next ticks");
+            } else {
+                // Another one is being finished: this one waits its turn.
+                queue.add(key);
+                IsoLog.log(
+                    "REQUEUED " + cx
+                        + ","
+                        + cz
+                        + " models to make, another chunk is being finished; back at the end of "
+                        + (queue == freshQueue ? "fresh" : "again")
+                        + " queue (position "
+                        + queue.size()
+                        + ")");
+            }
         }
     }
 
@@ -494,53 +623,6 @@ public final class IsoMap implements BlockStore.Listener {
         return true;
     }
 
-    private void captureFrom(World world, LinkedHashSet<Long> queue, long end, List<Long> later) {
-        while (!queue.isEmpty() && System.nanoTime() < end) {
-            Iterator<Long> it = queue.iterator();
-            long key = it.next();
-            it.remove();
-            int cx = (int) (key >> 32), cz = (int) key;
-            if (inProgress != null && unfinished.contains(key)) {
-                // A chunk with models still to make, while another one is being finished: not tried now, its turn
-                // comes when that one is done.
-                later.add(key);
-                continue;
-            }
-            if (!world.getChunkProvider()
-                .chunkExists(cx, cz)) {
-                IsoLog.dropped(cx, cz, "no longer loaded when its turn came");
-                continue;
-            }
-            Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
-            if (chunk != null && !chunk.isEmpty()) {
-                if (!capture(world, chunk, false, false, end)) {
-                    if (inProgress == null) {
-                        // Its other models are made in the next ticks, before any other chunk starts on its own.
-                        inProgress = key;
-                        inProgressSince = System.currentTimeMillis();
-                        inProgressTries = 0;
-                        IsoLog
-                            .log("IN_PROGRESS " + cx + "," + cz + " models to make; finished first in the next ticks");
-                        return;
-                    }
-                    // Another one is being finished: this one waits its turn.
-                    queue.add(key);
-                    IsoLog.log(
-                        "REQUEUED " + cx
-                            + ","
-                            + cz
-                            + " models to make, another chunk is being finished; back at the end of "
-                            + (queue == freshQueue ? "fresh" : "again")
-                            + " queue (position "
-                            + queue.size()
-                            + ")");
-                }
-            } else {
-                IsoLog.dropped(cx, cz, "chunk empty when its turn came");
-            }
-        }
-    }
-
     /**
      * A chunk is let go by the game (render thread). If it stays at the edge of the explored map (a chunk next to it
      * has no blocks), it is copied whole, down to the bottom of the world: the edge of the 3D map then shows the real
@@ -564,6 +646,7 @@ public final class IsoMap implements BlockStore.Listener {
             inProgress = null;
             waiting = true;
         }
+        waiting |= parked.remove(key) != null;
         // Copied again as a new chunk when it comes back.
         partial.remove(key);
         early.remove(key);
@@ -637,6 +720,7 @@ public final class IsoMap implements BlockStore.Listener {
             unfinished.clear();
             earlyStored.clear();
             modelsCopy.clear();
+            parked.clear();
             signatures.clear();
             quietSignatures.clear();
             storedAt.clear();
@@ -657,6 +741,7 @@ public final class IsoMap implements BlockStore.Listener {
             // Copied once settled anyway: no second copy for having been ready early.
             early.remove(key);
             freshQueue.add(key);
+            checkFirst(dimension(dimensionId), key);
             IsoLog.queued(cx, cz, "fresh", "fresh", freshQueue.size(), captureQueue.size());
             return;
         }
@@ -721,6 +806,7 @@ public final class IsoMap implements BlockStore.Listener {
         }
         early.add(key);
         freshQueue.add(key);
+        checkFirst(dimension(lastCaptureDimension), key);
         IsoLog.queued(chunk.xPosition, chunk.zPosition, "fresh", "fresh-early", freshQueue.size(), captureQueue.size());
     }
 
@@ -807,6 +893,7 @@ public final class IsoMap implements BlockStore.Listener {
         freshQueue.remove(key);
         captureQueue.remove(key);
         partsWait.remove(key);
+        parked.remove(key);
         if (inProgress != null && inProgress == key) {
             inProgress = null;
         }
@@ -841,7 +928,9 @@ public final class IsoMap implements BlockStore.Listener {
         boolean refresh = refreshing.contains(key);
         boolean modelsToMake = false;
         try {
-            blocks = BlockCapture.capture(world, chunk, whole || Config.isoWholeChunks);
+            // A chunk let go, or loaded for the map, isn't in anyone's way: its models get their whole time.
+            long modelsUntil = unloading || forLoad ? t0 + BlockModels.BUDGET_NANOS : deadline;
+            blocks = BlockCapture.capture(world, chunk, whole || Config.isoWholeChunks, modelsUntil);
             t1 = System.nanoTime();
             DevStress.step("copied", cx, cz, "(copy " + (t1 - t0) / 1_000_000 + " ms)");
             if (blocks != null) {
@@ -873,6 +962,9 @@ public final class IsoMap implements BlockStore.Listener {
                     if (onDisk == null) {
                         if (checking.add(key)) {
                             checkStored(dimension, key);
+                        }
+                        if (!forLoad) {
+                            freshQueue.add(key);
                         }
                         return !forLoad;
                     }
@@ -1149,6 +1241,9 @@ public final class IsoMap implements BlockStore.Listener {
         writer.submit(() -> {
             int removed = 0;
             for (long key : list) {
+                // Looked at just before it was deleted: that copy is gone.
+                storedSignatures.remove(key);
+                storedQuietSignatures.remove(key);
                 try {
                     if (dimension.store.remove((int) (key >> 32), (int) (long) key)) {
                         removed++;
@@ -1188,6 +1283,6 @@ public final class IsoMap implements BlockStore.Listener {
 
     /** Chunks waiting to be copied for the 3D map (render thread). */
     public int chunksQueued() {
-        return freshQueue.size() + captureQueue.size() + checking.size() + (inProgress != null ? 1 : 0);
+        return freshQueue.size() + captureQueue.size() + parked.size() + (inProgress != null ? 1 : 0);
     }
 }

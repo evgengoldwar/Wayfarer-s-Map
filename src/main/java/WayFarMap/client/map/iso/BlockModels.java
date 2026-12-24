@@ -182,8 +182,10 @@ final class BlockModels {
     }
 
     private static World listened;
-    /** Time for making models per chunk copy: the rest is made at the next copies. */
-    private static final long BUDGET_NANOS = 6_000_000L;
+    /** Time for making models per chunk copy, at most: the rest is made at the next copies. */
+    static final long BUDGET_NANOS = 6_000_000L;
+    /** Models are made for this long whatever the time left, so a chunk whose copy took it all gets on. */
+    private static final long LEAST_NANOS = 1_000_000L;
 
     private static long chunkKey(int cx, int cz) {
         return (long) cx << 32 | (cz & 0xFFFFFFFFL);
@@ -364,20 +366,22 @@ final class BlockModels {
     /**
      * Records the models of the chunk's blocks drawn from their tile entities into {@code blocks} (render thread,
      * the chunk loaded).
+     *
+     * @param until {@link System#nanoTime()} after which no more are made
      */
-    static void capture(World world, Chunk chunk, ChunkBlocks blocks) {
-        capture(world, chunk, blocks, true);
+    static void capture(World world, Chunk chunk, ChunkBlocks blocks, long until) {
+        capture(world, chunk, blocks, true, until);
     }
 
     /**
      * Makes more of the models of a chunk whose models are still being made, within the time for it, from its last
      * copy, without putting them in a copy (that is done when it is copied next).
      */
-    static void advance(World world, Chunk chunk, ChunkBlocks blocks) {
-        capture(world, chunk, blocks, false);
+    static void advance(World world, Chunk chunk, ChunkBlocks blocks, long until) {
+        capture(world, chunk, blocks, false, until);
     }
 
-    private static void capture(World world, Chunk chunk, ChunkBlocks blocks, boolean build) {
+    private static void capture(World world, Chunk chunk, ChunkBlocks blocks, boolean build, long until) {
         if (OFF || world == null || blocks == null || blocks.cells.length == 0) {
             return;
         }
@@ -392,6 +396,7 @@ final class BlockModels {
         listen(world);
         takeSeeds();
         long started = System.nanoTime();
+        long time = Math.max(LEAST_NANOS, until - started);
         long key = chunkKey(chunk.xPosition, chunk.zPosition);
         Map<Integer, Model> made = MADE.get(key);
         if (made == null) {
@@ -477,7 +482,7 @@ final class BlockModels {
                         capped = true;
                         continue;
                     }
-                    boolean inTime = System.nanoTime() - started < BUDGET_NANOS;
+                    boolean inTime = System.nanoTime() - started < time;
                     long context = 0;
                     if (inTime) {
                         long c0 = System.nanoTime();
@@ -755,6 +760,25 @@ final class BlockModels {
     static boolean pending(int chunkX, int chunkZ) {
         java.util.BitSet dirty = DIRTY.get(chunkKey(chunkX, chunkZ));
         return dirty != null && !dirty.isEmpty();
+    }
+
+    /**
+     * Whether all that is left of a chunk's models is blocks whose tile entities aren't ready ({@link #waiting}):
+     * nothing to do for them until some time passed.
+     */
+    static boolean onlyWaiting(int chunkX, int chunkZ) {
+        long key = chunkKey(chunkX, chunkZ);
+        java.util.BitSet dirty = DIRTY.get(key);
+        Map<Integer, Long> places = WAITING.get(key);
+        if (dirty == null || dirty.isEmpty() || places == null) {
+            return false;
+        }
+        for (int place = dirty.nextSetBit(0); place >= 0; place = dirty.nextSetBit(place + 1)) {
+            if (!places.containsKey(place)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** What a block's model is worked out from: the chunk's copy, and the world past its edges. */

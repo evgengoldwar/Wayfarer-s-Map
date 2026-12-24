@@ -136,10 +136,11 @@ final class BlockCapture {
     }
 
     /**
-     * @param whole down to the bottom of the world (a chunk left at the edge of the map, whose side shows)
+     * @param whole       down to the bottom of the world (a chunk left at the edge of the map, whose side shows)
+     * @param modelsUntil {@link System#nanoTime()} after which no more models are made (some always are)
      * @return the chunk's blocks, or null if it has nothing to show
      */
-    static ChunkBlocks capture(World world, Chunk chunk, boolean whole) {
+    static ChunkBlocks capture(World world, Chunk chunk, boolean whole, long modelsUntil) {
         boolean noSky = world.provider.hasNoSky;
         int top = chunk.getTopFilledSegment() + 15;
         if (top < 0) {
@@ -271,7 +272,7 @@ final class BlockCapture {
         ChunkBlocks blocks = new ChunkBlocks(yMin, yMax, cells, grass, foliage, water);
         blocks.metas = metas;
         // The blocks drawn from their tile entities, as the game draws them: the map can't once the chunk is gone.
-        BlockModels.capture(world, chunk, blocks);
+        BlockModels.capture(world, chunk, blocks, modelsUntil);
         return blocks;
     }
 
