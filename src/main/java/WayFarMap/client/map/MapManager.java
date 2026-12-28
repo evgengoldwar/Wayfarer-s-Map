@@ -1228,6 +1228,7 @@ public class MapManager implements IResourceManagerReloadListener {
         // The maps of this world must not be faded from into the next world's.
         MapDrawer.forgetShownMaps();
         BiomeHighlight.clear();
+        BiomePalette.clear();
         Topography.clear();
         viewed = null;
         others.clear();
@@ -1327,6 +1328,7 @@ public class MapManager implements IResourceManagerReloadListener {
                     WayFarMap.LOG.warn("The map in {} is of another world but could not be moved", directory);
                     return;
                 }
+                BiomePalette.clear();
                 WayFarMap.LOG.info("The map in {} is of another world (seed {}), moved to {}", directory, saved, aside);
             } else if (seed.equals(saved)) {
                 return;

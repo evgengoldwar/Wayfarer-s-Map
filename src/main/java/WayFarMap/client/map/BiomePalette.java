@@ -40,6 +40,13 @@ public final class BiomePalette {
         this.file = new File(directory, FILE);
     }
 
+    /** The next map can reuse the same folder after its files were deleted or moved. */
+    static void clear() {
+        synchronized (PALETTES) {
+            PALETTES.clear();
+        }
+    }
+
     /** The palette of the biome map in the folder. */
     public static BiomePalette of(File directory) {
         String key = directory.getAbsolutePath();
