@@ -125,6 +125,8 @@ public class MapRegion implements PixelSource {
     /** For the log: when the region last went from saved to changed (0 while saved). */
     private volatile long unsavedSince;
     private volatile boolean saving;
+    private int saveFailures;
+    private volatile long retrySaveAt;
     /** Incremented on every change, so derived images (e.g. search highlights) know when to rebuild. */
     private int changes;
     /** {@link #changes} when last saved, for the log. */
@@ -647,16 +649,22 @@ public class MapRegion implements PixelSource {
         return saveDirty;
     }
 
+    /** Manual saves and closing the map get a final attempt even during the autosave cooldown. */
+    boolean readyToSave(boolean force) {
+        return saveDirty && (force || System.currentTimeMillis() >= retrySaveAt);
+    }
+
     /** Copies the data for saving on another thread and clears the dirty flag. */
-    public Snapshot snapshotForSave() {
-        saveDirty = false;
-        saving = true;
-        return new Snapshot(
+    public synchronized Snapshot snapshotForSave() {
+        Snapshot snapshot = new Snapshot(
             pixels.clone(),
             extra != null ? extra.clone() : null,
             chunkTimes.clone(),
             fromTeam.clone(),
             light != null ? light.clone() : null);
+        saveDirty = false;
+        saving = true;
+        return snapshot;
     }
 
     public static final class Snapshot {
@@ -681,7 +689,18 @@ public class MapRegion implements PixelSource {
         return saving;
     }
 
-    public void onSaved() {
+    public synchronized void onSaved(boolean ok) {
+        if (ok) {
+            saveFailures = 0;
+            retrySaveAt = 0;
+        } else {
+            // Retry once at the next save, then back off to at most five minutes on a persistently failing disk.
+            saveFailures = Math.min(7, saveFailures + 1);
+            if (saveFailures > 1) {
+                retrySaveAt = System.currentTimeMillis() + Math.min(300000L, 10000L << (saveFailures - 2));
+            }
+            markDirty();
+        }
         saving = false;
     }
 

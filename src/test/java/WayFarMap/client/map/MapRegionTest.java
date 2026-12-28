@@ -148,4 +148,45 @@ class MapRegionTest {
             loader.shutdownNow();
         }
     }
+
+    @Test
+    void failedSaveCannotEvictAndRetriesWithoutNewEdits() throws Exception {
+        write();
+        MapDimension dimension = map();
+        MapRegion region = dimension.getRegion(-1, 2, true);
+        byte[] original = Files.readAllBytes(part("png"));
+        region.setPixel(4, 6, 0xFFABCDEF);
+        Path blocked = Files.createDirectory(part("png.tmp"));
+        Path child = Files.createFile(blocked.resolve("in-use")); // ImageIO can remove an empty directory.
+        ExecutorService writer = Executors.newSingleThreadExecutor();
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                dimension.save(writer)
+                    .get(0)
+                    .get();
+                assertArrayEquals(original, Files.readAllBytes(part("png")));
+                assertFalse(region.isSaving());
+                assertTrue(region.isSaveDirty());
+                dimension.retain((x, z) -> false);
+                assertTrue(dimension.isInMemory(-1, 2));
+            }
+            assertTrue(
+                dimension.save(writer)
+                    .isEmpty());
+            Files.delete(child);
+            Files.delete(blocked);
+            dimension.save(writer, true)
+                .get(0)
+                .get();
+            assertFalse(region.isSaveDirty());
+            dimension.retain((x, z) -> false);
+            assertFalse(dimension.isInMemory(-1, 2));
+            assertEquals(
+                0xFFABCDEF,
+                map().getRegion(-1, 2, false)
+                    .getPixel(4, 6));
+        } finally {
+            writer.shutdownNow();
+        }
+    }
 }

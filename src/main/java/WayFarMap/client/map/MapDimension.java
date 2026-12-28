@@ -504,11 +504,15 @@ public class MapDimension {
 
     /** Queues all modified regions for writing on the given executor. */
     public List<Future<?>> save(ExecutorService executor) {
+        return save(executor, false);
+    }
+
+    List<Future<?>> save(ExecutorService executor, boolean force) {
         List<Future<?>> futures = new ArrayList<>();
         long copyTotal = 0;
         final String name = label;
         for (MapRegion region : regions.values()) {
-            if (!region.isSaveDirty()) {
+            if (!region.readyToSave(force)) {
                 continue;
             }
             final int changed = region.getChanges() - region.changesAtSave;
@@ -525,17 +529,19 @@ public class MapDimension {
             final File file = MapRegion.getFile(directory, region.rx, region.rz);
             final long queued = System.nanoTime();
             final int backlog = SAVES_QUEUED.incrementAndGet();
-            futures.add(executor.submit(() -> {
+            Runnable write = () -> {
                 long start = System.nanoTime();
                 String result = "OK";
+                boolean ok = false;
                 MapRegion.IoTrace trace = new MapRegion.IoTrace();
                 try {
                     MapRegion.write(file, data, trace);
+                    ok = true;
                 } catch (Exception e) {
                     WayFarMap.LOG.warn("Could not save map region " + file, e);
                     result = "FAILED " + e;
                 } finally {
-                    region.onSaved();
+                    region.onSaved(ok);
                     SAVES_QUEUED.decrementAndGet();
                 }
                 if (FlatLog.on()) {
@@ -573,7 +579,14 @@ public class MapDimension {
                             trace.warnings() + "x, first: " + trace.firstWarning());
                     }
                 }
-            }));
+            };
+            try {
+                futures.add(executor.submit(write));
+            } catch (RuntimeException e) {
+                region.onSaved(false);
+                SAVES_QUEUED.decrementAndGet();
+                throw e;
+            }
         }
         FlatLog.saveRound(label, futures.size(), copyTotal);
         return futures;
@@ -647,7 +660,8 @@ public class MapDimension {
                 textures++;
             }
             region.deleteTexture();
-            if (!region.isSaveDirty() && !region.isSaving()) {
+            // The writer publishes a failed save's dirty flag before releasing the saving flag.
+            if (!region.isSaving() && !region.isSaveDirty()) {
                 it.remove();
                 freed++;
             } else {

@@ -393,8 +393,10 @@ public class MapManager implements IResourceManagerReloadListener {
     public List<Future<?>> saveAll() {
         List<Future<?>> pending = new ArrayList<>();
         for (MapDimension map : allMaps()) {
-            pending.addAll(map.save(saveExecutor));
+            pending.addAll(map.save(saveExecutor, true));
         }
+        // Include pending autosaves even when every dirty region already has a queued snapshot.
+        pending.add(saveExecutor.submit(() -> {}));
         Future<?> blocks = IsoMap.INSTANCE.save();
         if (blocks != null) {
             pending.add(blocks);
@@ -1189,10 +1191,21 @@ public class MapManager implements IResourceManagerReloadListener {
 
     private void close() {
         long start = System.nanoTime();
+        // Drain the single writer before collecting dirty regions. An earlier autosave may still fail.
+        try {
+            saveExecutor.submit(() -> {})
+                .get();
+        } catch (InterruptedException e) {
+            Thread.currentThread()
+                .interrupt();
+            WayFarMap.LOG.warn("Interrupted while draining map saves", e);
+        } catch (Exception e) {
+            WayFarMap.LOG.warn("Could not drain pending map saves", e);
+        }
         List<Future<?>> pending = new ArrayList<>();
         int maps = 0;
         for (MapDimension map : allMaps()) {
-            pending.addAll(map.save(saveExecutor));
+            pending.addAll(map.save(saveExecutor, true));
             maps++;
         }
         // Wait so the data is on disk even if the game exits right after leaving the world.
