@@ -1,10 +1,6 @@
 package WayFarMap.client.integration;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -29,11 +25,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
 import WayFarMap.Config;
-import WayFarMap.WayFarMap;
+import WayFarMap.client.ClientJson;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Icons;
 import WayFarMap.client.map.MapManager;
-import WayFarMap.io.SafeFile;
 import WayFarMap.share.Chargers;
 import WayFarMap.share.GtMeta;
 import WayFarMap.share.MachinePoint;
@@ -100,10 +95,11 @@ public final class GuardsLayer implements MachineScanner.Layer {
     private String asked;
     private final Map<Integer, Map<Long, Seen>> seen = new HashMap<>();
     private File worldDirectory;
+    private ClientJson store;
     private boolean inWorld, dirty;
     private long dirtySince;
 
-    /** From the network thread. */
+    /** Queued on the client thread and applied on the next client tick. */
     public void receive(ShareNetwork.MachineList message) {
         inbox.add(message);
     }
@@ -124,6 +120,7 @@ public final class GuardsLayer implements MachineScanner.Layer {
                 serverAnswers = false;
                 asked = null;
                 worldDirectory = null;
+                store = null;
                 inbox.clear();
             }
             return;
@@ -133,8 +130,12 @@ public final class GuardsLayer implements MachineScanner.Layer {
         if (directory != null && !directory.equals(worldDirectory)) {
             saveNow();
             worldDirectory = directory;
+            store = new ClientJson(new File(directory, FILE_NAME));
+        }
+        if (store != null && store.shouldRead()) {
             load();
         }
+        if (store != null && store.writeFailed()) markDirty();
         try {
             ShareNetwork.MachineList message;
             while ((message = inbox.poll()) != null) {
@@ -159,7 +160,7 @@ public final class GuardsLayer implements MachineScanner.Layer {
 
     @Override
     public boolean scans() {
-        return inWorld && Mods.isGuardsAvailable();
+        return inWorld && store != null && store.writable() && Mods.isGuardsAvailable();
     }
 
     @Override
@@ -347,37 +348,29 @@ public final class GuardsLayer implements MachineScanner.Layer {
 
     private void load() {
         seen.clear();
-        File file = new File(worldDirectory, FILE_NAME);
-        if (file.isFile()) {
-            try (Reader in = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
-                Saved saved = GSON.fromJson(in, Saved.class);
-                if (saved != null && saved.guards != null) {
-                    for (Saved.Entry e : saved.guards) {
-                        if (e == null) {
-                            continue;
-                        }
-                        int kind = "magnum_torch".equals(e.kind) ? MobGuards.KIND_MAGNUM_TORCH
-                            : "chandelier".equals(e.kind) ? MobGuards.KIND_CHANDELIER : MobGuards.KIND_REPELLATOR;
-                        Seen point = seenAt(e.dimension, kind, e.x, e.y, e.z);
-                        point.tier = e.tier;
-                        point.powered = e.powered == 0 || e.powered == 1 ? e.powered : -1;
-                        point.active = e.active;
-                        point.horizontal = Math.max(0, e.horizontal);
-                        point.vertical = Math.max(0, e.vertical);
-                    }
+        Saved saved = store.load(Saved.class);
+        if (saved != null && saved.guards != null) {
+            for (Saved.Entry e : saved.guards) {
+                if (e == null) {
+                    continue;
                 }
-            } catch (IOException | RuntimeException e) {
-                WayFarMap.LOG.warn("Could not read " + file, e);
+                int kind = "magnum_torch".equals(e.kind) ? MobGuards.KIND_MAGNUM_TORCH
+                    : "chandelier".equals(e.kind) ? MobGuards.KIND_CHANDELIER : MobGuards.KIND_REPELLATOR;
+                Seen point = seenAt(e.dimension, kind, e.x, e.y, e.z);
+                point.tier = e.tier;
+                point.powered = e.powered == 0 || e.powered == 1 ? e.powered : -1;
+                point.active = e.active;
+                point.horizontal = Math.max(0, e.horizontal);
+                point.vertical = Math.max(0, e.vertical);
             }
         }
         dirty = false;
     }
 
     private void saveNow() {
-        if (!dirty || worldDirectory == null) {
+        if (!dirty || store == null || !store.writable()) {
             return;
         }
-        dirty = false;
         Saved saved = new Saved();
         for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
             for (Seen p : dimension.getValue()
@@ -396,15 +389,8 @@ public final class GuardsLayer implements MachineScanner.Layer {
                 saved.guards.add(e);
             }
         }
-        File file = new File(worldDirectory, FILE_NAME);
-        String content = GSON.toJson(saved);
-        WRITER.execute(() -> {
-            try {
-                SafeFile.replace(file, out -> out.write(content.getBytes(StandardCharsets.UTF_8)));
-            } catch (IOException e) {
-                WayFarMap.LOG.warn("Could not write " + file, e);
-            }
-        });
+        store.saveAsync(WRITER, GSON.toJson(saved));
+        dirty = false;
     }
 
     // ---------------------------------------------------------------- what is shown

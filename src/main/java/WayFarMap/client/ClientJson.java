@@ -2,6 +2,8 @@ package WayFarMap.client;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executor;
 
 import net.minecraft.client.Minecraft;
 
@@ -14,6 +16,7 @@ public final class ClientJson {
 
     private final JsonFile store;
     private long retryAt;
+    private volatile boolean writeFailed;
 
     public ClientJson(File file) {
         store = new JsonFile(file);
@@ -43,6 +46,26 @@ public final class ClientJson {
                 .printChatMessage(Lang.chat("wayfarmap.save.damaged", store.file.getName()));
         }
         return result.value;
+    }
+
+    /** The next layer tick schedules another snapshot after the normal save delay. */
+    public boolean writeFailed() {
+        return writeFailed;
+    }
+
+    /** Only the completed JSON snapshot crosses to the layer's writer. An old world cannot dirty a new one. */
+    public void saveAsync(Executor writer, String content) {
+        if (!writable()) return;
+        writeFailed = false;
+        writer.execute(() -> {
+            try {
+                SafeFile.replace(store.file, out -> out.write(content.getBytes(StandardCharsets.UTF_8)));
+                writeFailed = false;
+            } catch (IOException | RuntimeException e) {
+                writeFailed = true;
+                WayFarMap.LOG.warn("Could not save " + store.file, e);
+            }
+        });
     }
 
     public boolean saveWithBackup(Object value) {
