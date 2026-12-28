@@ -2,7 +2,6 @@ package WayFarMap.client.waypoint;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
@@ -22,6 +21,7 @@ import com.google.gson.GsonBuilder;
 
 import WayFarMap.Config;
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
 
 /**
  * Waypoints and groups of the current world or server, saved to {@code waypoints.json}. Teammates' shared waypoints
@@ -95,20 +95,11 @@ public class WaypointManager {
             return;
         }
         try {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
-                GSON.toJson(data, writer);
-            }
-            if (file.exists() && !file.delete()) {
-                WayFarMap.LOG.warn("Could not replace " + file);
-            }
-            if (!tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not rename " + tmp + " to " + file);
-            }
+            SafeFile.replace(file, out -> {
+                try (Writer writer = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
+                    GSON.toJson(data, writer);
+                }
+            });
         } catch (Exception e) {
             WayFarMap.LOG.warn("Could not save waypoints to " + file, e);
         }
@@ -217,13 +208,11 @@ public class WaypointManager {
             }
         }
         try {
-            File parent = target.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            try (Writer writer = new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8)) {
-                GSON.toJson(out, writer);
-            }
+            SafeFile.replace(target, stream -> {
+                try (Writer writer = new OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
+                    GSON.toJson(out, writer);
+                }
+            });
             return out.waypoints.size();
         } catch (Exception e) {
             WayFarMap.LOG.warn("Could not export waypoints to " + target, e);

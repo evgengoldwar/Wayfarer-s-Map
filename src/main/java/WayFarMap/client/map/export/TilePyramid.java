@@ -24,6 +24,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import javax.imageio.ImageIO;
 
+import WayFarMap.io.SafeFile;
+
 /**
  * Writes a map as a pyramid of PNG tiles with a page that shows it in a browser, zooming from the whole map down to
  * single blocks (like Dynmap's web map, without a server): {@code tiles/<level>/<x>_<y>.png}, where level 0 is the
@@ -77,7 +79,7 @@ public final class TilePyramid {
         void progress(long done, long total);
     }
 
-    public static final class CancelledException extends Exception {
+    public static final class CancelledException extends IOException {
 
         private static final long serialVersionUID = 1L;
     }
@@ -371,40 +373,35 @@ public final class TilePyramid {
         int width = (int) wide, height = (int) high;
         int bandRows = (int) Math.max(1, Math.min(size, BAND_BYTES / (4L * width)));
         int[] band = new int[bandRows * width];
-        File tmp = new File(file.getPath() + ".tmp");
-        try (PngStream png = new PngStream(Files.newOutputStream(tmp.toPath()), width, height)) {
-            for (int ty = b[1]; ty <= b[3]; ty++) {
-                for (int r0 = 0; r0 < size; r0 += bandRows) {
-                    if (progress.cancelled()) {
-                        throw new CancelledException();
-                    }
-                    int rows = Math.min(bandRows, size - r0);
-                    Arrays.fill(band, 0, rows * width, 0);
-                    for (int tx = b[0]; tx <= b[2]; tx++) {
-                        if (!keys.contains(key(tx, ty))) {
-                            continue;
+        SafeFile.replace(file, out -> {
+            try (PngStream png = new PngStream(out, width, height)) {
+                for (int ty = b[1]; ty <= b[3]; ty++) {
+                    for (int r0 = 0; r0 < size; r0 += bandRows) {
+                        if (progress.cancelled()) {
+                            throw new CancelledException();
                         }
-                        int[] pixels = readPng(new File(dir, tx + "_" + ty + ".png"), size);
-                        if (pixels == null) {
-                            continue;
+                        int rows = Math.min(bandRows, size - r0);
+                        Arrays.fill(band, 0, rows * width, 0);
+                        for (int tx = b[0]; tx <= b[2]; tx++) {
+                            if (!keys.contains(key(tx, ty))) {
+                                continue;
+                            }
+                            int[] pixels = readPng(new File(dir, tx + "_" + ty + ".png"), size);
+                            if (pixels == null) {
+                                continue;
+                            }
+                            for (int r = 0; r < rows; r++) {
+                                System.arraycopy(pixels, (r0 + r) * size, band, r * width + (tx - b[0]) * size, size);
+                            }
                         }
                         for (int r = 0; r < rows; r++) {
-                            System.arraycopy(pixels, (r0 + r) * size, band, r * width + (tx - b[0]) * size, size);
+                            png.row(band, r * width);
                         }
                     }
-                    for (int r = 0; r < rows; r++) {
-                        png.row(band, r * width);
-                    }
+                    tileRowDone.run();
                 }
-                tileRowDone.run();
             }
-        } catch (IOException | CancelledException | RuntimeException e) {
-            tmp.delete();
-            throw e;
-        }
-        if ((file.exists() && !file.delete()) || !tmp.renameTo(file)) {
-            throw new IOException("Could not write " + file);
-        }
+        });
     }
 
     /** {@code map.js}: the tiles of every level and how to show them (a script, so the page works from a file). */

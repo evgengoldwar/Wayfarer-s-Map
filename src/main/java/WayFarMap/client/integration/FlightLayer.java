@@ -3,7 +3,6 @@ package WayFarMap.client.integration;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -34,6 +33,7 @@ import WayFarMap.WayFarMap;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Icons;
 import WayFarMap.client.map.MapManager;
+import WayFarMap.io.SafeFile;
 import WayFarMap.share.Chargers;
 import WayFarMap.share.FlightZones;
 import WayFarMap.share.GtMeta;
@@ -426,15 +426,10 @@ public final class FlightLayer implements MachineScanner.Layer {
         File file = new File(worldDirectory, FILE_NAME);
         String content = GSON.toJson(saved);
         WRITER.execute(() -> {
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer out = Files.newBufferedWriter(tmp.toPath(), StandardCharsets.UTF_8)) {
-                out.write(content);
+            try {
+                SafeFile.replace(file, out -> out.write(content.getBytes(StandardCharsets.UTF_8)));
             } catch (IOException e) {
                 WayFarMap.LOG.warn("Could not write " + file, e);
-                return;
-            }
-            if (!(file.delete() || !file.exists()) || !tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not replace " + file);
             }
         });
     }

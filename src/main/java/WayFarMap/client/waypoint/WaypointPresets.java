@@ -2,7 +2,6 @@ package WayFarMap.client.waypoint;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
@@ -19,6 +18,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
 
 /**
  * Presets of quick waypoints: the look of a waypoint (name, icon, outline, beam, group) kept to put down again with a
@@ -84,20 +84,11 @@ public final class WaypointPresets {
     private void save() {
         File file = file();
         try {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
-                GSON.toJson(presets, writer);
-            }
-            if (file.exists() && !file.delete()) {
-                WayFarMap.LOG.warn("Could not replace " + file);
-            }
-            if (!tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not rename " + tmp + " to " + file);
-            }
+            SafeFile.replace(file, out -> {
+                try (Writer writer = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
+                    GSON.toJson(presets, writer);
+                }
+            });
         } catch (Exception e) {
             WayFarMap.LOG.warn("Could not save waypoint presets to " + file, e);
         }

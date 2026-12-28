@@ -4,7 +4,6 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,6 +20,7 @@ import java.util.zip.GZIPOutputStream;
 import net.minecraft.entity.player.EntityPlayerMP;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
 
 /**
  * Waypoints the members of a team share with it, kept on the server so teammates who join later get them too. A
@@ -211,21 +211,17 @@ final class TeamWaypointServer {
     }
 
     private static void write(Store store) {
-        File tmp = new File(store.file.getPath() + ".tmp");
         try {
-            store.file.getParentFile()
-                .mkdirs();
-            try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(new FileOutputStream(tmp)))) {
-                out.writeInt(FILE_MAGIC);
-                out.writeInt(1);
-                out.writeInt(store.waypoints.size());
-                for (SharedWaypoint waypoint : store.waypoints.values()) {
-                    waypoint.write(out);
+            SafeFile.replace(store.file, stream -> {
+                try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(stream))) {
+                    out.writeInt(FILE_MAGIC);
+                    out.writeInt(1);
+                    out.writeInt(store.waypoints.size());
+                    for (SharedWaypoint waypoint : store.waypoints.values()) {
+                        waypoint.write(out);
+                    }
                 }
-            }
-            if (store.file.exists() && !store.file.delete() || !tmp.renameTo(store.file)) {
-                throw new IOException("Could not replace " + store.file);
-            }
+            });
         } catch (IOException e) {
             WayFarMap.LOG.warn("Team waypoints: could not save " + store.file, e);
             store.dirty = true;
