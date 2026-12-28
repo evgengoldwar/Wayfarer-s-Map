@@ -208,7 +208,7 @@ public final class AllBlocksTest {
 
     /** Whether the last run's world is there to go into. */
     static boolean testWorldThere() {
-        return new File(Minecraft.getMinecraft().mcDataDir, "saves/wfall/level.dat").isFile();
+        return AllBlocksSave.canVisit(Minecraft.getMinecraft().mcDataDir);
     }
 
     /** Whether the player is in the test's world to look round it by hand, after a run. */
@@ -222,6 +222,9 @@ public final class AllBlocksTest {
      * comes back to the test's screen.
      */
     static void visit() {
+        if (!testWorldThere()) {
+            return;
+        }
         if (current == null || current.state != State.MENU && current.state != State.FINISHED) {
             start(new AllBlocksTest());
         }
@@ -235,7 +238,7 @@ public final class AllBlocksTest {
         quietGenerators();
         System.out.println("[wayfarmap allblocks] into the test world to look round it");
         Minecraft.getMinecraft()
-            .launchIntegratedServer("wfall", "wfall", null);
+            .launchIntegratedServer(AllBlocksSave.NAME, AllBlocksSave.NAME, null);
     }
 
     private boolean wasVisitBuild, wasVisitBuilt;
@@ -1233,11 +1236,11 @@ public final class AllBlocksTest {
         }
     }
 
-    /** The test's world, on the server: it is made as "wfall". */
+    /** The test's world, on the server. */
     private static boolean isTestWorld(net.minecraft.world.World w) {
         return w != null && !w.isRemote
             && w.getWorldInfo() != null
-            && "wfall".equals(
+            && AllBlocksSave.NAME.equals(
                 w.getWorldInfo()
                     .getWorldName());
     }
@@ -1344,6 +1347,9 @@ public final class AllBlocksTest {
             switch (state) {
                 case MENU:
                     if (startRequested && mc.theWorld == null) {
+                        // Reserve the test save before changing settings or removing the previous results.
+                        startRequested = false;
+                        AllBlocksSave.prepare(mc.mcDataDir);
                         // A finished run's results make way for a new run; a stopped one's stay, to go on from.
                         File outDir = out();
                         if (new File(outDir, "DONE").isFile()) {
@@ -1374,20 +1380,6 @@ public final class AllBlocksTest {
                         mc.gameSettings.pauseOnLostFocus = false;
                         mc.gameSettings.renderDistanceChunks = 16;
                         mc.gameSettings.clouds = false;
-                        mc.getSaveLoader()
-                            .deleteWorldDirectory("wfall");
-                        // The map's pictures of an earlier run's world, else they show where this one has nothing.
-                        File[] saved = new File(mc.mcDataDir, "wayfarmap/singleplayer").listFiles();
-                        for (File f : saved == null ? new File[0] : saved) {
-                            if (f.getName()
-                                .startsWith("wfall")) {
-                                org.apache.commons.io.FileUtils.deleteQuietly(f);
-                            }
-                        }
-                        // JourneyMap's map of an earlier run's world: else it is copied into this one (its pictures,
-                        // and the notice of it over every picture of the map).
-                        org.apache.commons.io.FileUtils
-                            .deleteQuietly(new File(mc.mcDataDir, "journeymap/data/sp/wfall"));
                         // Creative, no structures (villages, dungeons, strongholds), not hardcore.
                         WorldSettings ws = new WorldSettings(
                             1234L,
@@ -1404,7 +1396,7 @@ public final class AllBlocksTest {
                                 .getName());
                         quietGenerators();
                         sentUp = false;
-                        mc.launchIntegratedServer("wfall", "wfall", ws);
+                        mc.launchIntegratedServer(AllBlocksSave.NAME, AllBlocksSave.NAME, ws);
                         state = State.WAIT_WORLD;
                         ticks = 0;
                     }
