@@ -1,0 +1,118 @@
+package WayFarMap.client.map.iso;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class BlockStoreTest {
+
+    @TempDir
+    Path folder;
+
+    private BlockStore store() {
+        return new BlockStore(0, folder.toFile(), (s, x, z, top, box, added) -> {});
+    }
+
+    private Path region() throws IOException {
+        return Files.createDirectories(folder.resolve("blocks"))
+            .resolve("r.0.0.wfb");
+    }
+
+    private void assertPreserved(byte[] original) throws IOException {
+        Path file = region();
+        try (Stream<Path> files = Files.list(file.getParent())) {
+            Path saved = files.filter(
+                p -> p.getFileName()
+                    .toString()
+                    .startsWith(file.getFileName() + ".bad-"))
+                .findFirst()
+                .get();
+            assertArrayEquals(original, Files.readAllBytes(saved));
+        }
+    }
+
+    private static boolean put(BlockStore store, int x) {
+        ChunkBlocks chunk = new ChunkBlocks(0, 0, new int[256], new int[256], new int[256], new int[256]);
+        return store.put(x, 0, chunk, new long[7], null);
+    }
+
+    @Test
+    void roundTrip() throws IOException {
+        BlockStore store = store();
+        assertTrue(put(store, 0));
+        store.save();
+        byte[] original = Files.readAllBytes(region());
+        BlockStore reopened = store();
+        assertEquals(0, reopened.top(0, 0));
+        assertNotNull(reopened.chunk(0, 0));
+        reopened.save();
+        assertArrayEquals(original, Files.readAllBytes(region()));
+    }
+
+    @Test
+    void cutHeader() throws IOException {
+        byte[] original = { 'W', 'F', 'B', '1', 42 };
+        Files.write(region(), original);
+        BlockStore store = store();
+        store.loadHeader(0, 0);
+        assertTrue(put(store, 0));
+        store.save();
+        assertPreserved(original);
+    }
+
+    @Test
+    void wrongMagic() throws IOException {
+        byte[] original = { 'O', 'O', 'P', 'S' };
+        Files.write(region(), original);
+        BlockStore store = store();
+        assertTrue(put(store, 0));
+        store.save();
+        assertPreserved(original);
+    }
+
+    @Test
+    void newerFormatIsNotOverwritten() throws IOException {
+        byte[] original = { 'W', 'F', 'B', '2' };
+        Files.write(region(), original);
+        BlockStore store = store();
+        store.loadHeader(0, 0);
+        assertFalse(store.headerKnown(0, 0));
+        assertFalse(put(store, 0));
+        store.save();
+        assertArrayEquals(original, Files.readAllBytes(region()));
+    }
+
+    @Test
+    void unavailableHeaderIsRetried() throws IOException {
+        BlockStore first = store();
+        assertTrue(put(first, 0));
+        first.save();
+        Path file = region();
+        byte[] original = Files.readAllBytes(file);
+        // A directory in the way reliably causes an I/O error even when run as root.
+        Path saved = Files.move(file, folder.resolve("unmounted"));
+        Files.createDirectory(file);
+        BlockStore reopened = store();
+        reopened.loadHeader(0, 0);
+        assertFalse(reopened.headerKnown(0, 0));
+        assertFalse(put(reopened, 1));
+        reopened.save();
+        Files.delete(file);
+        Files.move(saved, file);
+        assertArrayEquals(original, Files.readAllBytes(file));
+        assertTrue(put(reopened, 1));
+        reopened.save();
+        assertNotNull(store().chunk(0, 0));
+        assertNotNull(store().chunk(1, 0));
+    }
+}

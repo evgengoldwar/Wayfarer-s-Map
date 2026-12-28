@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
 import WayFarMap.share.DevStress;
 
 /**
@@ -123,76 +124,73 @@ public final class BlockStore {
         return new File(directory, "r." + rx + "." + rz + ".wfb");
     }
 
-    /** The region's chunk list, read from its file on first use; kept, to be written to. */
-    private Region region(int rx, int rz) {
-        long key = key(rx, rz);
-        Region region = regions.get(key);
-        if (region != null) {
-            return region;
-        }
-        Region read = readHeader(rx, rz);
-        region = regions.putIfAbsent(key, read);
-        noFile.remove(key);
-        return region != null ? region : read;
-    }
-
     /** Regions found to have no file (and none made since), so looking at them again keeps nothing. */
     private final Set<Long> noFile = ConcurrentHashMap.newKeySet();
     private static final int MAX_NO_FILE = 100_000;
     /** Stands for every region without blocks when only read: never written to. */
     private static final Region EMPTY = new Region(0, 0);
 
-    /**
-     * The region's chunk list to read: like {@link #region}, but a region without a file isn't kept. Looking over
-     * empty land (the 3D map zoomed out, the area loading view) kept a 16 KB list for every region of it for as long
-     * as the world was played.
-     */
+    /** A failed read is empty for display only. Do not remember it: the next access must try again. */
     private Region readRegion(int rx, int rz) {
-        long key = key(rx, rz);
-        Region region = regions.get(key);
-        if (region != null) {
-            return region;
-        }
-        if (noFile.contains(key)) {
-            return EMPTY;
-        }
-        Region read = readHeader(rx, rz);
-        if (!read.fileExists) {
-            if (noFile.size() >= MAX_NO_FILE) {
-                noFile.clear();
-            }
-            noFile.add(key);
-            // Made meanwhile by a write: that one.
-            region = regions.get(key);
-            return region != null ? region : EMPTY;
-        }
-        region = regions.putIfAbsent(key, read);
-        return region != null ? region : read;
+        Region region = region(rx, rz, false);
+        return region == null ? EMPTY : region;
     }
 
+    /** Serialize the first read and any quarantine with the first write to this same region. */
+    private Region region(int rx, int rz, boolean write) {
+        long key = key(rx, rz);
+        Region cached = regions.get(key);
+        if (cached != null || !write && noFile.contains(key)) {
+            return cached;
+        }
+        return regions.computeIfAbsent(key, k -> {
+            Region read = readHeader(rx, rz);
+            if (read == null) {
+                return null;
+            }
+            if (!write && !read.fileExists) {
+                if (noFile.size() >= MAX_NO_FILE) {
+                    noFile.clear();
+                }
+                noFile.add(k);
+                return null;
+            }
+            noFile.remove(k);
+            return read;
+        });
+    }
+
+    /** Null means an existing region cannot be safely replaced. */
     private Region readHeader(int rx, int rz) {
-        Region region = new Region(rx, rz);
         File file = file(rx, rz);
         long start = System.nanoTime();
-        if (!file.isFile()) {
-            IsoLog.regionRead(dimension, rx, rz, "header (no file)", System.nanoTime() - start, 0);
-            return region;
-        }
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file), 1 << 16))) {
-            readHeader(in, region);
+        SafeFile.Result<Region> result = SafeFile.read(file, input -> {
+            Region region = new Region(rx, rz);
+            readHeader(new DataInputStream(new BufferedInputStream(input, 1 << 16)), region);
             region.fileExists = true;
+            return region;
+        });
+        if (result.state == SafeFile.State.OK) {
             IsoLog.regionRead(dimension, rx, rz, "header", System.nanoTime() - start, file.length());
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not read 3D map data " + file, e);
-            Arrays.fill(region.yMax, (short) -1);
-            Arrays.fill(region.times, 0L);
+            return result.value;
         }
-        return region;
+        if (result.state != SafeFile.State.MISSING) {
+            WayFarMap.LOG.warn("Could not read 3D map header " + file, result.error);
+            if (result.state != SafeFile.State.DAMAGED || !SafeFile.setAside(file)) {
+                return null;
+            }
+        }
+        IsoLog.regionRead(dimension, rx, rz, "header (no file)", System.nanoTime() - start, 0);
+        return new Region(rx, rz);
     }
 
     private static void readHeader(DataInputStream in, Region region) throws IOException {
-        if (in.readInt() != MAGIC) {
-            throw new IOException("Not a 3D map region");
+        int magic = in.readInt();
+        if (magic != MAGIC) {
+            if (magic > MAGIC && magic <= 0x57464239) {
+                throw new IOException("Newer 3D map region format WFB" + (char) (magic & 255));
+            }
+            throw new SafeFile.Damaged("Not a 3D map region");
         }
         for (int i = 0; i < CHUNKS * CHUNKS; i++) {
             region.times[i] = in.readLong();
@@ -490,8 +488,9 @@ public final class BlockStore {
      *               bytes; 1 if changed; nanos waiting for the region's lock
      * @param box    the blocks that changed against the copy stored, null if not known (see
      *               {@link ChunkBlocks#changedBox})
+     * @return false if the region could not be read, so this copy must be retried
      */
-    void put(int chunkX, int chunkZ, ChunkBlocks blocks, long[] timing, int[] box) {
+    boolean put(int chunkX, int chunkZ, ChunkBlocks blocks, long[] timing, int[] box) {
         DevStress.step(
             "stored",
             chunkX,
@@ -500,7 +499,10 @@ public final class BlockStore {
         long t0 = System.nanoTime();
         byte[] blob = blocks.encode();
         long t1 = System.nanoTime();
-        Region region = region(chunkX >> 5, chunkZ >> 5);
+        Region region = region(chunkX >> 5, chunkZ >> 5, true);
+        if (region == null) {
+            return false;
+        }
         long t2 = System.nanoTime();
         timing[2] = t1 - t0;
         timing[0] = t2 - t1;
@@ -536,7 +538,7 @@ public final class BlockStore {
         }
         timing[5] = changed ? 1 : 0;
         if (!changed) {
-            return;
+            return true;
         }
         synchronized (decoded) {
             ChunkBlocks old = decoded.remove(key(chunkX, chunkZ));
@@ -545,6 +547,7 @@ public final class BlockStore {
             }
         }
         listener.chunkChanged(this, chunkX, chunkZ, Math.max(oldTop, blocks.yMax), box, oldTop < 0);
+        return true;
     }
 
     /**

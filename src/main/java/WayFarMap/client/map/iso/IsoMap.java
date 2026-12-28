@@ -124,11 +124,10 @@ public final class IsoMap implements BlockStore.Listener {
     /** Chunks whose last copies changed only by noise: copied again seldom ({@link #NOISY_RECAPTURE_MS}). */
     private final Set<Long> noisy = new HashSet<>();
     /**
-     * What the writer did with chunks, for the render thread: {dimension, key, STORED or NOISE, the stored copy's
-     * signature for NOISE}.
+     * Writer results for the render thread: {dimension, key, STORED, RETRY or NOISE, old signature for NOISE}.
      */
     private final Queue<long[]> writerResults = new ConcurrentLinkedQueue<>();
-    private static final long STORED = 1, NOISE = 2;
+    private static final long STORED = 1, NOISE = 2, RETRY = 3;
     /**
      * Chunks copied before they settled (the 8 around them loaded, decoration maybe still arriving): copied again
      * when the surface map scans them settled, which costs next to nothing if they stayed the same.
@@ -414,7 +413,13 @@ public final class IsoMap implements BlockStore.Listener {
             if (result[0] != lastCaptureDimension) {
                 continue;
             }
-            if (result[2] == STORED) {
+            if (result[2] == RETRY) {
+                // Capture put the signatures in these maps before the writer knew the region was unavailable.
+                signatures.remove(result[1]);
+                quietSignatures.remove(result[1]);
+                storedSignatures.remove(result[1]);
+                storedQuietSignatures.remove(result[1]);
+            } else if (result[2] == STORED) {
                 storedAt.put(result[1], now);
                 noisy.remove(result[1]);
             } else {
@@ -1129,7 +1134,10 @@ public final class IsoMap implements BlockStore.Listener {
                     return;
                 }
                 int[] box = blocks.changedBox(before);
-                dimension.store.put(cx, cz, blocks, timing, box);
+                if (!dimension.store.put(cx, cz, blocks, timing, box)) {
+                    writerResults.add(new long[] { dimensionId, key, RETRY, 0 });
+                    return;
+                }
                 if (timing[5] != 0) {
                     writerResults.add(new long[] { dimensionId, key, STORED, 0 });
                 }
