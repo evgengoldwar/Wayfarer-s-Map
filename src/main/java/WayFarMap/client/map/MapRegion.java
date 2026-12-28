@@ -124,7 +124,8 @@ public class MapRegion implements PixelSource {
     private volatile boolean saveDirty;
     /** For the log: when the region last went from saved to changed (0 while saved). */
     private volatile long unsavedSince;
-    private volatile boolean saving;
+    /** Updated under this region's lock, read by the render thread. */
+    private volatile int pendingSaves;
     private int saveFailures;
     private volatile long retrySaveAt;
     /** Incremented on every change, so derived images (e.g. search highlights) know when to rebuild. */
@@ -663,7 +664,7 @@ public class MapRegion implements PixelSource {
             fromTeam.clone(),
             light != null ? light.clone() : null);
         saveDirty = false;
-        saving = true;
+        pendingSaves++;
         return snapshot;
     }
 
@@ -686,7 +687,7 @@ public class MapRegion implements PixelSource {
 
     /** Whether a save of this region is queued or running, i.e. the file on disk may be out of date. */
     public boolean isSaving() {
-        return saving;
+        return pendingSaves != 0;
     }
 
     public synchronized void onSaved(boolean ok) {
@@ -701,7 +702,7 @@ public class MapRegion implements PixelSource {
             }
             markDirty();
         }
-        saving = false;
+        pendingSaves--;
     }
 
     public static File getFile(File dimensionDir, int rx, int rz) {

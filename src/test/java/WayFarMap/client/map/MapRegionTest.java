@@ -189,4 +189,22 @@ class MapRegionTest {
             writer.shutdownNow();
         }
     }
+
+    @Test
+    void firstCompletionDoesNotReleaseASecondSnapshot() {
+        MapDimension dimension = map();
+        MapRegion region = dimension.getRegion(3, 5, true);
+        region.setPixel(1, 2, 0xFF770000);
+        region.snapshotForSave();
+        region.setPixel(1, 2, 0xFF007700);
+        region.snapshotForSave();
+        region.onSaved(true);
+        assertTrue(region.isSaving());
+        dimension.retain((x, z) -> false);
+        assertTrue(dimension.isInMemory(3, 5));
+        region.onSaved(true);
+        assertFalse(region.isSaving());
+        dimension.retain((x, z) -> false);
+        assertFalse(dimension.isInMemory(3, 5));
+    }
 }
