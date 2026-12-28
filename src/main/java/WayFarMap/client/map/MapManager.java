@@ -1155,6 +1155,7 @@ public class MapManager implements IResourceManagerReloadListener {
         long start = System.nanoTime();
         MapExport.cancel();
         close();
+        IsoMap.INSTANCE.awaitSaves(world);
         long closed = System.nanoTime();
         // Opened again by the next tick, as when a world is joined.
         delete.run();
@@ -1171,6 +1172,7 @@ public class MapManager implements IResourceManagerReloadListener {
         int dimensionId = world.provider.dimensionId;
         File root = new File(mc.mcDataDir, "wayfarmap");
         worldDirectory = accountDirectory(mc, new File(root, getWorldFolder(mc)));
+        IsoMap.INSTANCE.awaitSaves(worldDirectory);
         migrateOldSingleplayerFolder(mc, root, worldDirectory);
         checkSameWorld(mc, worldDirectory);
         dimensionDirectory = new File(worldDirectory, "dim" + dimensionId);

@@ -16,7 +16,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
@@ -81,6 +80,7 @@ public final class IsoMap implements BlockStore.Listener {
      * chunks would wait for it before they show on the map.
      */
     private ExecutorService saver;
+    private final PendingSaves pendingSaves = new PendingSaves();
     private final Map<Long, Long> lastCapture = new HashMap<>();
     private int lastCaptureDimension = Integer.MIN_VALUE;
     /**
@@ -185,6 +185,7 @@ public final class IsoMap implements BlockStore.Listener {
     /** A world was joined: its maps live in {@code worldDirectory/dim<id>/}. */
     public void open(File worldDirectory) {
         close();
+        awaitSaves(worldDirectory);
         this.worldDirectory = worldDirectory;
         IsoLog.open(Minecraft.getMinecraft().mcDataDir, worldDirectory);
         OldPictures.delete(Minecraft.getMinecraft().mcDataDir, worldDirectory);
@@ -203,17 +204,9 @@ public final class IsoMap implements BlockStore.Listener {
         });
     }
 
-    /** Lets the thread finish what it was given, for up to 30 seconds. */
-    private static void finish(ExecutorService executor) {
-        executor.shutdown();
-        try {
-            if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
-                WayFarMap.LOG.warn("Saving the 3D map took too long");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread()
-                .interrupt();
-        }
+    /** Call before reopening, moving or deleting a world directory (render thread). */
+    public void awaitSaves(File directory) {
+        pendingSaves.await(directory);
     }
 
     /** The world was left: saves the blocks, waits for it, and frees everything (render thread). */
@@ -221,9 +214,10 @@ public final class IsoMap implements BlockStore.Listener {
         FreeView.INSTANCE.reset();
         if (writer != null) {
             // The chunks still to be stored first, then everything saved.
-            finish(writer);
+            writer.shutdown();
+            PendingSaves.awaitTermination(writer);
             saver.submit(saveTask());
-            finish(saver);
+            pendingSaves.finish(worldDirectory, saver);
             writer = null;
             saver = null;
         }
