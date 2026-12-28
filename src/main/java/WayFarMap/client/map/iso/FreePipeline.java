@@ -771,11 +771,14 @@ final class FreePipeline {
                 if (now < 0 || now == d.times[i]) {
                     continue;
                 }
+                Object[] got = store.chunkBlob(cx, cz);
+                if (got == null) {
+                    break; // Region temporarily unavailable. Keep its snapshot and retry next pass.
+                }
                 if (fresh == null) {
                     times = d.times.clone();
                     fresh = d.copy(times);
                 }
-                Object[] got = store.chunkBlob(cx, cz);
                 long time = (Long) got[0];
                 byte[] blob = (byte[]) got[1];
                 long old = fresh.weight(i);
@@ -1042,8 +1045,9 @@ final class FreePipeline {
                     return false;
                 }
             }
-            unpack((int) (k >> 32), (int) k);
-            return true;
+            if (unpack((int) (k >> 32), (int) k)) {
+                return true;
+            }
         }
         return false;
     }
@@ -1065,8 +1069,12 @@ final class FreePipeline {
      * Reads a region whole and hands it to the builders; its chunks are unpacked as they are read, by the builders side
      * by side (unpacking them all here, one after the other, kept the builders waiting most of the time).
      */
-    private void unpack(int rx, int rz) {
+    private boolean unpack(int rx, int rz) {
         BlockStore.RegionBlobs got = store.regionBlobs(rx, rz);
+        if (got == null) {
+            // Do not publish an empty region on an I/O failure; other regions can still make progress.
+            return false;
+        }
         long[] times = got.times.clone();
         byte[][] blobs = new byte[CHUNKS * CHUNKS][];
         long ints = 0;
@@ -1110,6 +1118,7 @@ final class FreePipeline {
                 ints * 4 / 1048576.0,
                 residentCount.get(),
                 residentInts.get() * 4 / 1048576.0));
+        return true;
     }
 
     private final Map<Long, Long> readBefore = new HashMap<>();

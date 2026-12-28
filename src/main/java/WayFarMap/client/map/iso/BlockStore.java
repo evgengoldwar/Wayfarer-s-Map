@@ -6,10 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -32,6 +29,7 @@ public final class BlockStore {
 
     private static final int MAGIC = 0x57464231; // "WFB1"
     private static final int CHUNKS = 32;
+    private static final int HEADER_BYTES = 4 + CHUNKS * CHUNKS * (8 + 2 + 2 + 4);
     /**
      * Compressed chunks kept in memory before regions that weren't used lately are dropped: a 32nd of the game's
      * memory, 96 to 384 MB. Too little and flying back and forth reads the same region files again and again.
@@ -102,8 +100,8 @@ public final class BlockStore {
             Arrays.fill(yMax, (short) -1);
         }
 
-        int bytes() {
-            int sum = 0;
+        long bytes() {
+            long sum = 0;
             for (int length : lengths) {
                 sum += length;
             }
@@ -202,7 +200,7 @@ public final class BlockStore {
 
     /**
      * Reads the compressed chunks of the region if they aren't in memory. Call holding the region's lock, and
-     * {@link #trimBlobs} after letting it go if this returns true.
+     * {@link #trimBlobs} after letting it go if this returns true. If blobs is still null, retry later.
      */
     private boolean loadBlobs(Region region) {
         region.lastUsed = System.nanoTime();
@@ -213,18 +211,45 @@ public final class BlockStore {
         long start = System.nanoTime();
         if (region.fileExists) {
             File file = file(region.rx, region.rz);
-            try (
-                DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file), 1 << 16))) {
-                Region check = new Region(region.rx, region.rz);
+            Region check = new Region(region.rx, region.rz);
+            try (FileInputStream input = new FileInputStream(file);
+                DataInputStream in = new DataInputStream(new BufferedInputStream(input, 1 << 16))) {
+                long remaining = input.getChannel()
+                    .size() - HEADER_BYTES;
                 readHeader(in, check);
                 for (int i = 0; i < blobs.length; i++) {
-                    if (check.lengths[i] > 0) {
-                        blobs[i] = new byte[check.lengths[i]];
-                        in.readFully(blobs[i]);
+                    int length = check.lengths[i];
+                    if (length < 0 || length > remaining || (length == 0) != (check.times[i] == 0)) {
+                        throw new SafeFile.Damaged("Bad 3D chunk length " + length + " at " + i);
                     }
+                    if (length > 0) {
+                        byte[] blob = new byte[length];
+                        in.readFully(blob);
+                        blobs[i] = blob;
+                        remaining -= length;
+                    }
+                }
+                if (remaining != 0) {
+                    throw new SafeFile.Damaged("Unexpected trailing 3D chunk data");
                 }
             } catch (IOException e) {
                 WayFarMap.LOG.warn("Could not read 3D map data " + file, e);
+                if (SafeFile.failure(e) != SafeFile.State.DAMAGED || !SafeFile.setAside(file)) {
+                    return false;
+                }
+                // Only complete chunks can be salvaged. Keep them resident until a replacement is saved.
+                region.fileExists = false;
+                region.dirty = true;
+            } catch (SecurityException e) {
+                WayFarMap.LOG.warn("Could not open 3D map data " + file, e);
+                return false;
+            }
+            for (int i = 0; i < blobs.length; i++) {
+                byte[] blob = blobs[i];
+                region.times[i] = blob == null ? 0 : check.times[i];
+                region.yMin[i] = blob == null ? 0 : check.yMin[i];
+                region.yMax[i] = blob == null ? -1 : check.yMax[i];
+                region.lengths[i] = blob == null ? 0 : blob.length;
             }
         }
         region.blobs = blobs;
@@ -331,11 +356,14 @@ public final class BlockStore {
 
     /**
      * Every chunk of a region, its file read whole if its chunks aren't in memory (the 3D map's loader thread, the
-     * only one reading regions for it). Chunks without blocks have time 0 and no blob.
+     * only one reading regions for it). Chunks without blocks have time 0 and no blob. Null if unavailable.
      */
     RegionBlobs regionBlobs(int rx, int rz) {
         Region region = readRegion(rx, rz);
         if (region == EMPTY) {
+            if (!headerKnown(rx, rz)) {
+                return null;
+            }
             return new RegionBlobs(new long[CHUNKS * CHUNKS], new byte[CHUNKS * CHUNKS][], 0, 0);
         }
         long start = System.nanoTime();
@@ -344,6 +372,9 @@ public final class BlockStore {
         boolean loaded;
         synchronized (region) {
             loaded = loadBlobs(region);
+            if (region.blobs == null) {
+                return null;
+            }
             times = region.times.clone();
             blobs = region.blobs.clone();
         }
@@ -362,17 +393,20 @@ public final class BlockStore {
         return new RegionBlobs(times, blobs, read, bytes);
     }
 
-    /** One chunk as it is now, compressed: {time, blob} (the loader thread, for a chunk recorded again). */
+    /** One chunk as it is now, compressed: {time, blob} for a chunk recorded again. Null if unavailable. */
     Object[] chunkBlob(int chunkX, int chunkZ) {
         Region region = readRegion(chunkX >> 5, chunkZ >> 5);
         if (region == EMPTY) {
-            return new Object[] { 0L, null };
+            return headerKnown(chunkX >> 5, chunkZ >> 5) ? new Object[] { 0L, null } : null;
         }
         int index = (chunkZ & 31) * CHUNKS + (chunkX & 31);
         boolean loaded;
         Object[] out;
         synchronized (region) {
             loaded = loadBlobs(region);
+            if (region.blobs == null) {
+                return null;
+            }
             out = new Object[] { region.times[index], region.times[index] == 0 ? null : region.blobs[index] };
         }
         if (loaded) {
@@ -437,6 +471,9 @@ public final class BlockStore {
                 return null;
             }
             loaded = loadBlobs(region);
+            if (region.blobs == null) {
+                return null;
+            }
             blob = region.blobs[index];
         }
         if (loaded) {
@@ -514,6 +551,9 @@ public final class BlockStore {
             long t3 = System.nanoTime();
             timing[6] = t3 - t2;
             loaded = loadBlobs(region);
+            if (region.blobs == null) {
+                return false;
+            }
             timing[1] = System.nanoTime() - t3;
             byte[] old = region.blobs[index];
             if (old == null || !Arrays.equals(old, blob)) {
@@ -566,6 +606,9 @@ public final class BlockStore {
                 return false;
             }
             loaded = loadBlobs(region);
+            if (region.blobs == null) {
+                return false;
+            }
             int oldLength = region.lengths[index];
             region.blobs[index] = null;
             region.yMin[index] = 0;
@@ -595,7 +638,6 @@ public final class BlockStore {
         for (Region region : regions.values()) {
             long[] times;
             short[] yMin, yMax;
-            int[] lengths;
             byte[][] blobs;
             long copyStart = System.nanoTime();
             synchronized (region) {
@@ -607,7 +649,6 @@ public final class BlockStore {
                 times = region.times.clone();
                 yMin = region.yMin.clone();
                 yMax = region.yMax.clone();
-                lengths = region.lengths.clone();
                 blobs = region.blobs.clone();
             }
             File file = file(region.rx, region.rz);
@@ -617,7 +658,7 @@ public final class BlockStore {
                 bytes += blob == null ? 0 : blob.length;
             }
             try {
-                write(file, times, yMin, yMax, lengths, blobs);
+                write(file, times, yMin, yMax, blobs);
                 synchronized (region) {
                     region.fileExists = true;
                     region.saving = false;
@@ -649,34 +690,22 @@ public final class BlockStore {
         trimBlobs(null);
     }
 
-    private static void write(File file, long[] times, short[] yMin, short[] yMax, int[] lengths, byte[][] blobs)
-        throws IOException {
-        File parent = file.getParentFile();
-        if (!parent.isDirectory() && !parent.mkdirs()) {
-            throw new IOException("Could not create " + parent);
-        }
-        File tmp = new File(file.getPath() + ".tmp");
-        try (
-            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp), 1 << 16))) {
-            out.writeInt(MAGIC);
-            for (int i = 0; i < times.length; i++) {
-                out.writeLong(times[i]);
-                out.writeShort(yMin[i]);
-                out.writeShort(yMax[i]);
-                out.writeInt(blobs[i] == null ? 0 : lengths[i]);
-            }
-            for (byte[] blob : blobs) {
-                if (blob != null) {
-                    out.write(blob);
+    private static void write(File file, long[] times, short[] yMin, short[] yMax, byte[][] blobs) throws IOException {
+        SafeFile.replace(file, output -> {
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(output, 1 << 16))) {
+                out.writeInt(MAGIC);
+                for (int i = 0; i < times.length; i++) {
+                    out.writeLong(times[i]);
+                    out.writeShort(yMin[i]);
+                    out.writeShort(yMax[i]);
+                    out.writeInt(blobs[i] == null ? 0 : blobs[i].length);
+                }
+                for (byte[] blob : blobs) {
+                    if (blob != null) {
+                        out.write(blob);
+                    }
                 }
             }
-        }
-        // In one step where the file system can: a crash never leaves the region without its file.
-        try {
-            Files
-                .move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        }
+        });
     }
 }

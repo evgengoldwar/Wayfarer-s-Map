@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -114,5 +117,97 @@ class BlockStoreTest {
         reopened.save();
         assertNotNull(store().chunk(0, 0));
         assertNotNull(store().chunk(1, 0));
+    }
+
+    private byte[] twoChunks() throws IOException {
+        BlockStore store = store();
+        assertTrue(put(store, 0));
+        assertTrue(put(store, 1));
+        store.save();
+        return Files.readAllBytes(region());
+    }
+
+    private void assertSalvaged(byte[] damaged) throws IOException {
+        Files.write(region(), damaged);
+        BlockStore store = store();
+        assertNotNull(store.chunk(0, 0));
+        assertNull(store.chunk(1, 0));
+        assertEquals(0, store.time(1, 0));
+        assertEquals(-1, store.top(1, 0));
+        store.save();
+        assertPreserved(damaged);
+        BlockStore reopened = store();
+        assertNotNull(reopened.chunk(0, 0));
+        assertNull(reopened.chunk(1, 0));
+    }
+
+    @Test
+    void cutBodyKeepsOnlyCompleteChunks() throws IOException {
+        byte[] bytes = twoChunks();
+        assertSalvaged(Arrays.copyOf(bytes, bytes.length - 1));
+    }
+
+    @Test
+    void impossibleLengthIsRejectedBeforeAllocation() throws IOException {
+        byte[] bytes = twoChunks();
+        // Magic, one 16-byte entry, and 12 bytes before the length in the second entry.
+        ByteBuffer.wrap(bytes)
+            .putInt(4 + 16 + 12, Integer.MAX_VALUE);
+        assertSalvaged(bytes);
+    }
+
+    @Test
+    void negativeLengthIsRejected() throws IOException {
+        byte[] bytes = twoChunks();
+        ByteBuffer.wrap(bytes)
+            .putInt(4 + 16 + 12, -1);
+        assertSalvaged(bytes);
+    }
+
+    @Test
+    void zeroLengthForRecordedChunkIsRejected() throws IOException {
+        byte[] bytes = twoChunks();
+        ByteBuffer.wrap(bytes)
+            .putInt(4 + 16 + 12, 0);
+        assertSalvaged(bytes);
+    }
+
+    @Test
+    void unaccountedBytesArePreserved() throws IOException {
+        byte[] bytes = twoChunks();
+        byte[] damaged = Arrays.copyOf(bytes, bytes.length + 1);
+        Files.write(region(), damaged);
+        BlockStore store = store();
+        assertNotNull(store.chunk(0, 0));
+        assertNotNull(store.chunk(1, 0));
+        store.save();
+        assertPreserved(damaged);
+        assertArrayEquals(bytes, Files.readAllBytes(region()));
+    }
+
+    @Test
+    void unavailableBodyCannotBeEditedAndIsRetried() throws IOException {
+        byte[] original = twoChunks();
+        Path file = region();
+        BlockStore store = store();
+        store.loadHeader(0, 0);
+        Path saved = Files.move(file, folder.resolve("unmounted"));
+        Files.createDirectory(file);
+        assertNull(store.chunk(0, 0));
+        assertNull(store.regionBlobs(0, 0));
+        assertNull(store.chunkBlob(0, 0));
+        assertFalse(put(store, 2));
+        assertFalse(store.remove(0, 0));
+        store.save();
+        Files.delete(file);
+        Files.move(saved, file);
+        store.save();
+        assertArrayEquals(original, Files.readAllBytes(file));
+        assertTrue(put(store, 2));
+        store.save();
+        BlockStore reopened = store();
+        assertNotNull(reopened.chunk(0, 0));
+        assertNotNull(reopened.chunk(1, 0));
+        assertNotNull(reopened.chunk(2, 0));
     }
 }
