@@ -895,6 +895,8 @@ wayfarmap.gui.beam=光柱
 wayfarmap.gui.beam_color=光柱颜色
 wayfarmap.gui.beam_color_hint=左键：选择颜色。右键：与描边相同。
 wayfarmap.gui.beam_color_auto=自动
+wayfarmap.save.damaged=损坏的文件 %1$s 已另存为 %1$s.bad-<时间戳>。新数据将写入新文件。
+
 wayfarmap.share.button=发送到聊天
 wayfarmap.share.shared=分享了一个路径点
 wayfarmap.share.add=添加

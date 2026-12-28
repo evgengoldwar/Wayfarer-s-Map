@@ -895,6 +895,8 @@ wayfarmap.gui.beam=Промінь
 wayfarmap.gui.beam_color=Колір променя
 wayfarmap.gui.beam_color_hint=Клік: вибрати колір. ПКМ: як в обведення.
 wayfarmap.gui.beam_color_auto=авто
+wayfarmap.save.damaged=Пошкоджений файл %1$s збережено під назвою %1$s.bad-<час>. Для нових даних буде створено інший файл.
+
 wayfarmap.share.button=У чат
 wayfarmap.share.shared=поділився міткою
 wayfarmap.share.add=Додати

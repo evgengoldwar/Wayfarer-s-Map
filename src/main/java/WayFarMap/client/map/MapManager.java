@@ -762,6 +762,7 @@ public class MapManager implements IResourceManagerReloadListener {
             return;
         }
 
+        WaypointManager.INSTANCE.retry();
         tick++;
         // Time mapping chunks let go by the game since the last tick (they are let go while its packets are handled).
         long unloadsBefore = unloadNanos;
@@ -1175,7 +1176,9 @@ public class MapManager implements IResourceManagerReloadListener {
         writeInfo(dimensionDirectory, world.provider);
         WaypointManager.INSTANCE.load(worldDirectory);
         // Once a world: its JourneyMap map and waypoints, before its maps are read.
-        JourneyMapImport.run(mc, worldDirectory);
+        if (WaypointManager.INSTANCE.isLoaded()) {
+            JourneyMapImport.run(mc, worldDirectory);
+        }
         surface = new MapDimension(dimensionId, dimensionDirectory, loadExecutor).withPlantless();
         biomes = new MapDimension(dimensionId, new File(dimensionDirectory, "biomes"), loadExecutor);
         lastAutosave = System.currentTimeMillis();

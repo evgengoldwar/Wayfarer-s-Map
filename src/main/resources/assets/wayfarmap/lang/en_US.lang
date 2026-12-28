@@ -895,6 +895,8 @@ wayfarmap.gui.beam=Beam
 wayfarmap.gui.beam_color=Beam color
 wayfarmap.gui.beam_color_hint=Click: pick a color. Right click: as the outline.
 wayfarmap.gui.beam_color_auto=auto
+wayfarmap.save.damaged=The damaged file %1$s was preserved as %1$s.bad-<timestamp>. A new file will be used.
+
 wayfarmap.share.button=To chat
 wayfarmap.share.shared=shared a waypoint
 wayfarmap.share.add=Add
