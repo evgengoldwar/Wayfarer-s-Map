@@ -639,52 +639,47 @@ public final class BlockStore {
             long[] times;
             short[] yMin, yMax;
             byte[][] blobs;
+            File file;
+            long bytes;
             long copyStart = System.nanoTime();
             synchronized (region) {
-                if (!region.dirty) {
+                if (!region.dirty || region.saving) {
                     continue;
                 }
-                region.dirty = false;
-                region.saving = true;
+                file = file(region.rx, region.rz);
+                bytes = region.bytes();
                 times = region.times.clone();
                 yMin = region.yMin.clone();
                 yMax = region.yMax.clone();
                 blobs = region.blobs.clone();
+                region.dirty = false;
+                region.saving = true;
             }
-            File file = file(region.rx, region.rz);
             long writeStart = System.nanoTime();
-            long bytes = 0;
-            for (byte[] blob : blobs) {
-                bytes += blob == null ? 0 : blob.length;
-            }
+            boolean saved = false;
             try {
                 write(file, times, yMin, yMax, blobs);
-                synchronized (region) {
-                    region.fileExists = true;
-                    region.saving = false;
-                }
-                IsoLog.regionSaved(
-                    dimension,
-                    region.rx,
-                    region.rz,
-                    bytes,
-                    writeStart - copyStart,
-                    System.nanoTime() - writeStart,
-                    true);
-            } catch (IOException e) {
-                IsoLog.regionSaved(
-                    dimension,
-                    region.rx,
-                    region.rz,
-                    bytes,
-                    writeStart - copyStart,
-                    System.nanoTime() - writeStart,
-                    false);
+                saved = true;
+            } catch (IOException | RuntimeException e) {
                 WayFarMap.LOG.warn("Could not save 3D map data " + file, e);
+            } finally {
                 synchronized (region) {
-                    region.dirty = true;
                     region.saving = false;
+                    if (saved) {
+                        // A newer change while the write ran must stay dirty.
+                        region.fileExists = true;
+                    } else {
+                        region.dirty = true;
+                    }
                 }
+                IsoLog.regionSaved(
+                    dimension,
+                    region.rx,
+                    region.rz,
+                    bytes,
+                    writeStart - copyStart,
+                    System.nanoTime() - writeStart,
+                    saved);
             }
         }
         trimBlobs(null);

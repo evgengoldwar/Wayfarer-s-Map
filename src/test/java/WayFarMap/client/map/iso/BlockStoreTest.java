@@ -210,4 +210,24 @@ class BlockStoreTest {
         assertNotNull(reopened.chunk(1, 0));
         assertNotNull(reopened.chunk(2, 0));
     }
+
+    @Test
+    void failedSaveIsRetriedWithoutAnotherEdit() throws IOException {
+        byte[] original = twoChunks();
+        Path file = region();
+        BlockStore store = store();
+        assertTrue(put(store, 2));
+        Path blocks = file.getParent();
+        Path saved = Files.move(blocks, folder.resolve("unmounted"));
+        Files.createFile(blocks);
+        store.save();
+        Files.delete(blocks);
+        Files.move(saved, blocks);
+        assertArrayEquals(original, Files.readAllBytes(file));
+        store.save();
+        BlockStore reopened = store();
+        assertNotNull(reopened.chunk(0, 0));
+        assertNotNull(reopened.chunk(1, 0));
+        assertNotNull(reopened.chunk(2, 0));
+    }
 }
