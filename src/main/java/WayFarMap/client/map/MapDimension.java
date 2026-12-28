@@ -1,6 +1,7 @@
 package WayFarMap.client.map;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,6 +14,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
+import WayFarMap.io.SafeFile.Result;
+import WayFarMap.io.SafeFile.State;
 
 /** All map regions of one dimension of one world or server. */
 public class MapDimension {
@@ -31,12 +35,14 @@ public class MapDimension {
     private final ExecutorService loadExecutor;
     private final Map<Long, MapRegion> regions = new HashMap<>();
     /** Regions being read from disk in the background. */
-    private final Map<Long, Future<MapRegion>> loading = new HashMap<>();
+    private final Map<Long, Future<Result<MapRegion>>> loading = new HashMap<>();
     /** Regions known to have no file on disk, so we don't probe the file system every frame. */
     private final Set<Long> missing = new HashSet<>();
+    /** Throttle failed background reads. A blocking caller can always explicitly retry. */
+    private final Map<Long, Long> retryAfter = new HashMap<>();
     /** Reduced copies for drawing zoomed out, and those being built from files in the background. */
     private final Map<Long, LodTile> lods = new HashMap<>();
-    private final Map<Long, Future<LodTile>> lodLoading = new HashMap<>();
+    private final Map<Long, Future<Result<LodTile>>> lodLoading = new HashMap<>();
 
     /** Which regions {@link #retain} keeps, by region coordinates. */
     public interface RegionFilter {
@@ -201,14 +207,14 @@ public class MapDimension {
         if (region != null || missing.contains(key)) {
             return region;
         }
-        return readFile(directory, fallbackDirectory, rx, rz, label, "peek", 0);
+        return readFile(directory, fallbackDirectory, rx, rz, label, "peek", 0).value;
     }
 
     /**
      * Returns the region, loading it from disk if needed. Blocks while the region is being read.
      *
      * @param create create an empty region if none exists on disk
-     * @return the region, or null if it doesn't exist and {@code create} is false
+     * @return null when unavailable, or when absent and {@code create} is false
      */
     public MapRegion getRegion(int rx, int rz, boolean create) {
         long key = key(rx, rz);
@@ -216,25 +222,36 @@ public class MapDimension {
         if (region != null) {
             return region;
         }
-        Future<MapRegion> pending = loading.remove(key);
+        Result<MapRegion> read = null;
+        Future<Result<MapRegion>> pending = loading.remove(key);
         boolean log = FlatLog.on();
         if (pending != null) {
             boolean done = pending.isDone();
             long start = System.nanoTime();
-            region = await(pending, rx, rz);
+            read = await(pending, rx, rz);
             if (log) {
                 if (!done) {
                     FlatLog.blockingRead(label, rx, rz, System.nanoTime() - start, true, caller());
                 }
-                FlatLog.picked(label, rx, rz, region != null, caller() + (done ? "" : "(waited)"));
+                FlatLog.picked(label, rx, rz, read.value != null, caller() + (done ? "" : "(waited)"));
             }
         } else if (!missing.contains(key)) {
             long start = System.nanoTime();
             String why = log ? "blocking:" + caller() : "blocking";
-            region = readFile(directory, fallbackDirectory, rx, rz, label, why, 0);
+            read = readFile(directory, fallbackDirectory, rx, rz, label, why, 0);
             if (log) {
                 FlatLog.blockingRead(label, rx, rz, System.nanoTime() - start, false, caller());
             }
+        }
+        if (read != null) {
+            retryAfter.remove(key);
+            // Only the owning map may quarantine files. A cancelled read, peek or stale LOD must never move them.
+            if (read.state == State.UNAVAILABLE
+                || read.state == State.DAMAGED && !MapRegion.setAside(MapRegion.getFile(directory, rx, rz))) {
+                retryAfter.put(key, System.currentTimeMillis() + 5000);
+                return null;
+            }
+            region = read.value;
         }
         if (region == null) {
             missing.add(key);
@@ -244,6 +261,11 @@ public class MapDimension {
             region = new MapRegion(rx, rz);
             missing.remove(key);
             FlatLog.made(label, rx, rz);
+        }
+        // An older reduced read may still report MISSING after this region has been created and saved.
+        Future<Result<LodTile>> reduced = lodLoading.remove(key);
+        if (reduced != null) {
+            reduced.cancel(false);
         }
         regions.put(key, region);
         return region;
@@ -259,7 +281,7 @@ public class MapDimension {
         if (region != null || missing.contains(key)) {
             return region;
         }
-        Future<MapRegion> pending = loading.get(key);
+        Future<Result<MapRegion>> pending = loading.get(key);
         if (pending == null) {
             startRead(key, rx, rz, "draw");
             return null;
@@ -267,15 +289,12 @@ public class MapDimension {
         if (!pending.isDone()) {
             return null;
         }
-        loading.remove(key);
-        region = await(pending, rx, rz);
-        FlatLog.picked(label, rx, rz, region != null, "draw");
-        if (region == null) {
-            missing.add(key);
-        } else {
-            regions.put(key, region);
-        }
-        return region;
+        return getRegion(rx, rz, false);
+    }
+
+    private boolean waiting(long key) {
+        Long until = retryAfter.get(key);
+        return until != null && System.currentTimeMillis() < until;
     }
 
     /**
@@ -289,16 +308,22 @@ public class MapDimension {
         if (regions.containsKey(key) || missing.contains(key)) {
             return plantlessReady;
         }
-        Future<MapRegion> pending = loading.get(key);
+        Future<Result<MapRegion>> pending = loading.get(key);
         if (pending == null) {
             startRead(key, rx, rz, "scan");
             return false;
         }
-        // A finished read is picked up by getRegion without waiting.
-        return pending.isDone() && plantlessReady;
+        if (!pending.isDone()) {
+            return false;
+        }
+        // Do not mark a chunk scanned when a finished read actually failed.
+        return (getRegion(rx, rz, false) != null || missing.contains(key)) && plantlessReady;
     }
 
     private void startRead(long key, int rx, int rz, String why) {
+        if (waiting(key)) {
+            return;
+        }
         final File dir = directory, fallback = fallbackDirectory;
         final String name = label;
         final long asked = System.nanoTime();
@@ -340,10 +365,14 @@ public class MapDimension {
                 }
             return tile;
         }
-        if (tile != null || missing.contains(key)) {
+        if (tile != null || missing.contains(key) || waiting(key)) {
             return tile;
         }
-        Future<LodTile> pending = lodLoading.get(key);
+        if (loading.containsKey(key)) {
+            requestRegion(rx, rz);
+            return null;
+        }
+        Future<Result<LodTile>> pending = lodLoading.get(key);
         if (pending == null) {
             final File dir = directory, fallback = fallbackDirectory;
             final String name = label;
@@ -351,14 +380,15 @@ public class MapDimension {
             READS_QUEUED.incrementAndGet();
             lodLoading.put(key, loadExecutor.submit(() -> {
                 try {
-                    MapRegion read = readFile(dir, fallback, rx, rz, name, "reduced", asked);
+                    Result<MapRegion> result = readFile(dir, fallback, rx, rz, name, "reduced", asked);
+                    MapRegion read = result.value;
                     if (read == null) {
-                        return null;
+                        return new Result<LodTile>(result.state, null, result.error);
                     }
                     long start = System.nanoTime();
                     LodTile built = LodTile.of(read.pixelArray(), read.extraArray(), read.lightArray());
                     FlatLog.lod(name, rx, rz, "file", System.nanoTime() - start);
-                    return built;
+                    return new Result<>(State.OK, built, null);
                 } finally {
                     READS_QUEUED.decrementAndGet();
                 }
@@ -370,29 +400,33 @@ public class MapDimension {
             return null;
         }
         lodLoading.remove(key);
-        try {
-            tile = pending.get();
-        } catch (Exception e) {
-            WayFarMap.LOG.warn("Could not load map region", e);
-            FlatLog.problem("READ_FAILED", label, rx, rz, "reduced copy's read threw " + e);
-            tile = null;
-        }
+        Result<LodTile> read = await(pending, rx, rz);
+        tile = read.value;
         FlatLog.picked(label, rx, rz, tile != null, "reduced");
-        if (tile == null) {
-            missing.add(key);
-        } else {
+        if (tile != null) {
             lods.put(key, tile);
+        } else if (read.state == State.MISSING) {
+            missing.add(key);
+        } else if (read.state == State.DAMAGED) {
+            // Let the owning map resolve the damage before issuing another reduced read.
+            requestRegion(rx, rz);
+        } else {
+            retryAfter.put(key, System.currentTimeMillis() + 5000);
         }
         return tile;
     }
 
-    private MapRegion await(Future<MapRegion> future, int rx, int rz) {
+    private <T> Result<T> await(Future<Result<T>> future, int rx, int rz) {
         try {
             return future.get();
         } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread()
+                    .interrupt();
+            }
             WayFarMap.LOG.warn("Could not load map region", e);
             FlatLog.problem("READ_FAILED", label, rx, rz, "background read threw " + e);
-            return null;
+            return new Result<>(State.UNAVAILABLE, null, new IOException(e));
         }
     }
 
@@ -402,16 +436,18 @@ public class MapDimension {
      * @param why   what the read is for (draw, scan, reduced, blocking:caller), for the log
      * @param asked when it was queued (System.nanoTime), 0 for a read on the caller's thread
      */
-    private static MapRegion readFile(File directory, File fallback, int rx, int rz, String label, String why,
+    private static Result<MapRegion> readFile(File directory, File fallback, int rx, int rz, String label, String why,
         long asked) {
-        if (fallback != null && !MapRegion.getFile(directory, rx, rz)
-            .isFile()) {
-            return readFile(fallback, null, rx, rz, label + "(fallback)", why, asked);
+        Result<MapRegion> result = readFile(directory, rx, rz, label, why, asked);
+        if (fallback == null || result.state != State.MISSING) {
+            return result;
         }
-        return readFile(directory, rx, rz, label, why, asked);
+        Result<MapRegion> other = readFile(fallback, rx, rz, label + "(fallback)", why, 0);
+        // Only the owner of the source map can safely move a broken fallback.
+        return other.state == State.DAMAGED ? new Result<>(State.UNAVAILABLE, null, other.error) : other;
     }
 
-    private static MapRegion readFile(File directory, int rx, int rz, String label, String why, long asked) {
+    private static Result<MapRegion> readFile(File directory, int rx, int rz, String label, String why, long asked) {
         long start = System.nanoTime();
         File file = MapRegion.getFile(directory, rx, rz);
         // Time waiting for a loader thread, and how many reads were queued or running then.
@@ -423,14 +459,14 @@ public class MapDimension {
         if (asked != 0) {
             FlatLog.readQueued(start - asked);
         }
-        if (!file.isFile()) {
-            if (FlatLog.on()) {
-                FlatLog.read(label, rx, rz, System.nanoTime() - start, 0, "-", "NO_FILE" + queue);
-            }
-            return null;
-        }
         MapRegion.IoTrace trace = new MapRegion.IoTrace();
         try {
+            if (MapRegion.missing(file)) {
+                if (FlatLog.on()) {
+                    FlatLog.read(label, rx, rz, System.nanoTime() - start, 0, "-", "NO_FILE" + queue);
+                }
+                return new Result<>(State.MISSING, null, null);
+            }
             MapRegion region = MapRegion.read(file, rx, rz, trace);
             if (FlatLog.on()) {
                 FlatLog.png(false, trace.pngNanos());
@@ -446,9 +482,11 @@ public class MapDimension {
                     FlatLog.problem("READ_WARN", label, rx, rz, trace.warnings() + "x, first: " + trace.firstWarning());
                 }
             }
-            return region;
+            return new Result<>(State.OK, region, null);
         } catch (Exception e) {
-            WayFarMap.LOG.warn("Could not load map region " + file, e);
+            IOException error = e instanceof IOException ? (IOException) e : new IOException(e);
+            State state = SafeFile.failure(error);
+            WayFarMap.LOG.warn("Could not load map region " + file + " (" + state + ")", e);
             if (FlatLog.on()) {
                 FlatLog.read(
                     label,
@@ -458,14 +496,9 @@ public class MapDimension {
                     MapRegion.bytesOnDisk(file),
                     trace + " onDisk=" + MapRegion.partsOnDisk(file),
                     "FAILED " + e + queue);
-                FlatLog.problem(
-                    "READ_FAILED",
-                    label,
-                    rx,
-                    rz,
-                    e + " (the region counts as missing: a new one is made over it and saved, losing the old)");
+                FlatLog.problem("READ_FAILED", label, rx, rz, state + ": " + e);
             }
-            return null;
+            return new Result<>(state, null, error);
         }
     }
 
@@ -570,14 +603,15 @@ public class MapDimension {
         if (tile != null) {
             tile.deleteTexture();
         }
-        Future<MapRegion> read = loading.remove(key);
+        Future<Result<MapRegion>> read = loading.remove(key);
         if (read != null) {
             read.cancel(false);
         }
-        Future<LodTile> lodRead = lodLoading.remove(key);
+        Future<Result<LodTile>> lodRead = lodLoading.remove(key);
         if (lodRead != null) {
             lodRead.cancel(false);
         }
+        retryAfter.remove(key);
         MapRegion.deleteFiles(directory, rx, rz);
         missing.add(key);
         FlatLog.log(
@@ -634,6 +668,8 @@ public class MapDimension {
         dropPending(loading, filter);
         dropPending(lodLoading, filter);
         // Regions known to have no file, outside too: one for every region the map was moved over, all game long.
+        retryAfter.keySet()
+            .removeIf(key -> !filter.keep(rx(key), rz(key)));
         missing.removeIf(key -> !filter.keep(rx(key), rz(key)));
         cancelled -= loading.size() + lodLoading.size();
         FlatLog.retained(label, freed, keptUnsaved, textures, lodsFreed, cancelled, regions.size());

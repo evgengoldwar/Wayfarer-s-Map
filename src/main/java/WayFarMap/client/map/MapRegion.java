@@ -6,21 +6,24 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.PixelInterleavedSampleModel;
 import java.awt.image.Raster;
 import java.awt.image.SampleModel;
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.EOFException;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.IntBuffer;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import javax.imageio.IIOException;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.FileImageInputStream;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -28,6 +31,8 @@ import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL14;
 
 import WayFarMap.client.GlTextures;
+import WayFarMap.io.SafeFile;
+import WayFarMap.io.SafeFile.State;
 
 /**
  * A 512x512 block area of the map (32x32 chunks). Pixels are ARGB; a pixel with alpha 0 has not been explored. Each
@@ -925,20 +930,84 @@ public class MapRegion implements PixelSource {
                 + ratio(SIZE * SIZE * 4L, written));
     }
 
+    /** A missing image with surviving sidecars is an incomplete region, not a free slot. */
+    static boolean missing(File image) throws IOException {
+        if (!Files.notExists(image.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        for (File part : new File[] { getExtraFile(image), getLightFile(image), getTimesFile(image) }) {
+            if (!Files.notExists(part.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                if (part.isFile()) {
+                    throw new SafeFile.Damaged("Missing image for " + part);
+                }
+                throw new IOException("Cannot check region file " + part);
+            }
+        }
+        return true;
+    }
+
+    /** Keep the image in place until all its companions are safe. Called only by the owning map. */
+    static boolean setAside(File image) {
+        File[] parts = { getExtraFile(image), getLightFile(image), getTimesFile(image), image };
+        for (File part : parts) {
+            if (!Files.notExists(part.toPath(), LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(part.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+        }
+        for (File part : parts) {
+            if (!Files.notExists(part.toPath(), LinkOption.NOFOLLOW_LINKS) && !SafeFile.setAside(part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Check dimensions before allocating the raster. ImageIO can decode a PNG without its final chunk. */
+    private static BufferedImage readImage(File file) throws IOException {
+        if (!file.isFile()) {
+            throw new IOException("Cannot open region " + file);
+        }
+        try (FileImageInputStream input = new FileImageInputStream(file)) {
+            if (input.readLong() != 0x89504E470D0A1A0AL || input.readInt() != 13
+                || input.readInt() != 0x49484452
+                || input.readInt() != SIZE
+                || input.readInt() != SIZE) {
+                throw new SafeFile.Damaged("Invalid region PNG header " + file);
+            }
+            long length = input.length();
+            if (length < 0) {
+                throw new IOException("Cannot determine region file length " + file);
+            }
+            input.seek(length - 12);
+            if (input.readInt() != 0 || input.readLong() != 0x49454E44AE426082L) {
+                throw new SafeFile.Damaged("Missing region PNG end " + file);
+            }
+            input.seek(0);
+            ImageReader reader = ImageIO.getImageReadersByFormatName("png")
+                .next();
+            try {
+                reader.setInput(input);
+                return reader.read(0);
+            } catch (IIOException e) {
+                if (e.getCause() instanceof IOException) {
+                    throw (IOException) e.getCause();
+                }
+                throw new SafeFile.Damaged("Invalid region PNG " + file, e);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
     public static MapRegion read(File file, int rx, int rz) throws IOException {
         return read(file, rx, rz, new IoTrace());
     }
 
     public static MapRegion read(File file, int rx, int rz, IoTrace trace) throws IOException {
         long start = System.nanoTime();
-        BufferedImage image = ImageIO.read(file);
+        BufferedImage image = readImage(file);
         trace.pngNanos = System.nanoTime() - start;
-        if (image == null || image.getWidth() != SIZE || image.getHeight() != SIZE) {
-            String what = image == null ? "not a readable image"
-                : "size " + image.getWidth() + "x" + image.getHeight() + " instead of " + SIZE + "x" + SIZE;
-            trace.part("png", trace.pngNanos, file.length(), "INVALID " + what);
-            throw new IOException("Invalid map region image " + file + ": " + what);
-        }
         MapRegion region = new MapRegion(rx, rz);
         long copyStart = System.nanoTime();
         boolean fast = copyPixels(image, region.pixels);
@@ -956,38 +1025,39 @@ public class MapRegion implements PixelSource {
                 + FlatLog.ms(trace.pixelCopyNanos)
                 + " imageType="
                 + imageType(image.getType()));
-        region.extra = readGzip(getExtraFile(file), "dat", "heights lost, the map still shows", trace);
-        region.light = readGzip(getLightFile(file), "light", "night glow lost", trace);
+        region.extra = readGzip(getExtraFile(file), "dat", trace);
+        region.light = readGzip(getLightFile(file), "light", trace);
         region.lit = anyLit(region.light);
         File timesFile = getTimesFile(file);
-        boolean haveTimes = false;
         long timesStart = System.nanoTime();
-        if (timesFile.isFile()) {
-            String note = null;
-            try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(timesFile)))) {
+        SafeFile.Result<String> times = SafeFile.read(timesFile, raw -> {
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(raw)))) {
                 for (int i = 0; i < region.chunkTimes.length; i++) {
                     region.chunkTimes[i] = in.readLong();
                 }
-                haveTimes = true;
-                try {
-                    for (int i = 0; i < region.fromTeam.length; i++) {
-                        region.fromTeam[i] = in.readLong();
-                    }
-                    // Older files may go on with bits no longer used: left unread.
-                } catch (EOFException e) {
-                    // Saved before it was kept: everything counts as ours.
-                    note = "old (no teammate bits)";
+                // A clean end immediately after the times is the old format. A partial bitset is damage.
+                in.mark(1);
+                if (in.read() < 0) {
+                    return "old (no teammate bits)";
                 }
-            } catch (IOException e) {
-                // Fall back to the file's date below.
-                note = "CORRUPT (" + e + "), times from the file's date";
-                trace.warn("time file unreadable: " + e);
+                in.reset();
+                for (int i = 0; i < region.fromTeam.length; i++) {
+                    region.fromTeam[i] = in.readLong();
+                }
+                // Some legacy files contain additional bits. Read through the gzip trailer to validate it.
+                while (in.read() != -1) {
+                    // Discard obsolete bits.
+                }
+                return null;
             }
-            trace.part("time", System.nanoTime() - timesStart, timesFile.length(), note);
+        });
+        if (times.error != null) {
+            throw times.error;
+        }
+        if (times.state == State.OK) {
+            trace.part("time", System.nanoTime() - timesStart, timesFile.length(), times.value);
         } else {
             trace.part("time", 0, -1, "missing, times from the file's date");
-        }
-        if (!haveTimes) {
             // Saved before chunk times existed: every explored chunk counts as mapped when the file was written.
             long modified = file.lastModified();
             for (int cz = 0; cz < CHUNKS; cz++) {
@@ -1054,23 +1124,24 @@ public class MapRegion implements PixelSource {
         return true;
     }
 
-    /** A gzip part of the region (heights or light), null if missing or unreadable (the rest is still fine). */
-    private static byte[] readGzip(File part, String name, String lost, IoTrace trace) {
-        if (!part.isFile()) {
-            trace.part(name, 0, -1, "missing");
-            return null;
-        }
+    /** Optional in old maps. If present, a full layer and a valid gzip trailer are required. */
+    private static byte[] readGzip(File part, String name, IoTrace trace) throws IOException {
         long start = System.nanoTime();
-        byte[] data = new byte[SIZE * SIZE];
-        try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(part)))) {
-            in.readFully(data);
-            trace.part(name, System.nanoTime() - start, part.length(), null);
-            return data;
-        } catch (IOException e) {
-            trace.part(name, System.nanoTime() - start, part.length(), "CORRUPT (" + e + ")");
-            trace.warn(name + " file unreadable, " + lost + ": " + e);
-            return null;
+        SafeFile.Result<byte[]> result = SafeFile.read(part, raw -> {
+            try (DataInputStream in = new DataInputStream(new GZIPInputStream(raw))) {
+                byte[] data = new byte[SIZE * SIZE];
+                in.readFully(data);
+                if (in.read() != -1) {
+                    throw new SafeFile.Damaged("Invalid layer length " + part);
+                }
+                return data;
+            }
+        });
+        if (result.error != null) {
+            throw result.error;
         }
+        trace.part(name, System.nanoTime() - start, part.length(), result.state == State.MISSING ? "missing" : null);
+        return result.value;
     }
 
     private static String imageType(int type) {

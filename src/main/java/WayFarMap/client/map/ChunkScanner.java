@@ -60,6 +60,9 @@ public final class ChunkScanner {
         }
 
         MapRegion region = dimension.getRegion((cx * 16) >> MapRegion.SHIFT, (cz * 16) >> MapRegion.SHIFT, true);
+        if (region == null) {
+            return;
+        }
         int baseX = (cx * 16) & (MapRegion.SIZE - 1);
         int baseZ = (cz * 16) & (MapRegion.SIZE - 1);
         MapRegion biomeRegion = biomeMap == null ? null

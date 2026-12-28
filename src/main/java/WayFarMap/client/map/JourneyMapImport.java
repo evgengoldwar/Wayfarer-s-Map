@@ -181,7 +181,7 @@ public final class JourneyMapImport {
         }
         int[] colors = picture.getRGB(0, 0, MapRegion.SIZE, MapRegion.SIZE, null, 0, MapRegion.SIZE);
         File file = MapRegion.getFile(target, rx, rz);
-        MapRegion region = file.isFile() ? MapRegion.read(file, rx, rz) : new MapRegion(rx, rz);
+        MapRegion region = MapRegion.missing(file) ? new MapRegion(rx, rz) : MapRegion.read(file, rx, rz);
         long time = Math.max(1, image.lastModified());
         boolean any = false;
         boolean[] chunks = new boolean[MapRegion.CHUNKS * MapRegion.CHUNKS];

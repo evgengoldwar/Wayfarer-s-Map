@@ -588,6 +588,9 @@ public class MapManager implements IResourceManagerReloadListener {
             return false;
         }
         MapRegion region = map.getRegion(rx, rz, true);
+        if (region == null) {
+            return false;
+        }
         // Teammates send the surface as they see it, with grass and flowers: the map without them gets it only where
         // it has nothing.
         MapRegion plantlessRegion = map.plantless() != null ? map.plantless()
