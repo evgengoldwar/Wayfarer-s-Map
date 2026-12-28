@@ -1,26 +1,19 @@
 package WayFarMap.share;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
 import WayFarMap.WayFarMap;
-import WayFarMap.io.SafeFile;
 
 /**
  * Waypoints the members of a team share with it, kept on the server so teammates who join later get them too. A
@@ -33,17 +26,17 @@ import WayFarMap.io.SafeFile;
  */
 final class TeamWaypointServer {
 
-    private static final int FILE_MAGIC = 0x57465750;
     private static final int MAX_PER_PLAYER = 512;
 
     private static final class Store {
 
         final File file;
-        final Map<UUID, SharedWaypoint> waypoints = new LinkedHashMap<>();
+        final Map<UUID, SharedWaypoint> waypoints;
         boolean dirty;
 
-        Store(File file) {
+        Store(File file, Map<UUID, SharedWaypoint> waypoints) {
             this.file = file;
+            this.waypoints = waypoints;
         }
     }
 
@@ -56,11 +49,15 @@ final class TeamWaypointServer {
 
     /** Everything the teammates share, for a player who joined the server or the team. */
     void sendAll(EntityPlayerMP player, String teamId) {
+        Store store = store(teamId);
+        if (store == null) {
+            return;
+        }
         UUID id = player.getUniqueID();
         ShareNetwork.Waypoints first = new ShareNetwork.Waypoints();
         first.full = true;
         List<SharedWaypoint> theirs = new ArrayList<>();
-        for (SharedWaypoint waypoint : store(teamId).waypoints.values()) {
+        for (SharedWaypoint waypoint : store.waypoints.values()) {
             if (!id.equals(waypoint.owner)) {
                 first.ids.add(waypoint.id);
                 theirs.add(waypoint);
@@ -76,6 +73,9 @@ final class TeamWaypointServer {
     void receive(EntityPlayerMP player, String teamId, ShareNetwork.Waypoints message) {
         UUID owner = player.getUniqueID();
         Store store = store(teamId);
+        if (store == null) {
+            return;
+        }
         List<UUID> removed = new ArrayList<>();
         List<SharedWaypoint> changed = new ArrayList<>();
         if (message.full) {
@@ -132,6 +132,9 @@ final class TeamWaypointServer {
     /** The player is no longer in the team: what they shared with it is gone for the others. */
     void removeOwner(String teamId, UUID owner) {
         Store store = store(teamId);
+        if (store == null) {
+            return;
+        }
         List<UUID> removed = new ArrayList<>();
         Iterator<SharedWaypoint> it = store.waypoints.values()
             .iterator();
@@ -183,45 +186,20 @@ final class TeamWaypointServer {
     private Store store(String teamId) {
         Store store = stores.get(teamId);
         if (store == null) {
-            store = new Store(new File(server.teamDirectory(teamId), "waypoints.bin"));
-            read(store);
+            File file = new File(server.teamDirectory(teamId), "waypoints.bin");
+            Map<UUID, SharedWaypoint> waypoints = TeamFiles.readWaypoints(file);
+            if (waypoints == null) {
+                return null;
+            }
+            store = new Store(file, waypoints);
             stores.put(teamId, store);
         }
         return store;
     }
 
-    private static void read(Store store) {
-        if (!store.file.isFile()) {
-            return;
-        }
-        try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(store.file)))) {
-            if (in.readInt() != FILE_MAGIC || in.readInt() != 1) {
-                return;
-            }
-            int count = in.readInt();
-            for (int i = 0; i < count; i++) {
-                SharedWaypoint waypoint = SharedWaypoint.read(in);
-                if (waypoint.owner != null) {
-                    store.waypoints.put(waypoint.id, waypoint);
-                }
-            }
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Team waypoints: could not read " + store.file, e);
-        }
-    }
-
     private static void write(Store store) {
         try {
-            SafeFile.replace(store.file, stream -> {
-                try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(stream))) {
-                    out.writeInt(FILE_MAGIC);
-                    out.writeInt(1);
-                    out.writeInt(store.waypoints.size());
-                    for (SharedWaypoint waypoint : store.waypoints.values()) {
-                        waypoint.write(out);
-                    }
-                }
-            });
+            TeamFiles.writeWaypoints(store.file, store.waypoints.values());
         } catch (IOException e) {
             WayFarMap.LOG.warn("Team waypoints: could not save " + store.file, e);
             store.dirty = true;

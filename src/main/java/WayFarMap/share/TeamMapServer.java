@@ -3,7 +3,6 @@ package WayFarMap.share;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -21,9 +20,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.CompressedStreamTools;
@@ -35,6 +31,8 @@ import WayFarMap.Config;
 import WayFarMap.Perf;
 import WayFarMap.WayFarMap;
 import WayFarMap.io.SafeFile;
+import WayFarMap.share.TeamFiles.StoredChunk;
+import WayFarMap.share.TeamFiles.StoredRegion;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
@@ -57,9 +55,7 @@ public final class TeamMapServer {
 
     public static final TeamMapServer INSTANCE = new TeamMapServer();
 
-    private static final int REGION_SHIFT = 5;
-    private static final int FILE_MAGIC = 0x57464D54;
-    private static final int FILE_VERSION = 2;
+    private static final int REGION_SHIFT = TeamFiles.REGION_SHIFT;
     /** Upload sanity limits: chunks must be near the uploader, and not too many per second. */
     private static final int MAX_UPLOAD_DISTANCE = 96;
     private static final int MAX_UPLOADS_PER_SECOND = 400;
@@ -106,7 +102,7 @@ public final class TeamMapServer {
 
     private TeamMapServer() {}
 
-    /** From the network thread: queued for the server thread. */
+    /** Keep incoming messages queued until the end of the server tick. */
     static void receive(EntityPlayerMP player, IMessage message) {
         if (isActive() && player != null) {
             INSTANCE.inbox.add(new Object[] { player, message });
@@ -473,7 +469,7 @@ public final class TeamMapServer {
         final ArrayDeque<ChunkRecord> pending = new ArrayDeque<>();
         int dimension;
         long since, started;
-        boolean done;
+        boolean done, incomplete;
 
         Sync(EntityPlayerMP player, TeamStore store) {
             this.id = player.getUniqueID();
@@ -495,6 +491,7 @@ public final class TeamMapServer {
                 return;
             }
             dimension = dimensions.poll();
+            incomplete = false;
             since = store.lastSync(player.getUniqueID(), dimension);
             started = System.currentTimeMillis();
             List<RegionKey> keys = store.regionsNewerThan(dimension, since);
@@ -523,7 +520,10 @@ public final class TeamMapServer {
             if (pending.size() < ShareNetwork.MAX_RECORDS * SYNC_MESSAGES_PER_TICK && !regions.isEmpty()) {
                 // Read without keeping it loaded: catching up on a big map would otherwise fill the memory.
                 StoredRegion region = store.peek(regions.poll());
-                if (region != null) {
+                if (region == null) {
+                    // Don't advance the sync marker past a region we couldn't read.
+                    incomplete = true;
+                } else {
                     UUID id = player.getUniqueID();
                     for (StoredChunk chunk : region.chunks.values()) {
                         if (chunk.received > since && !id.equals(chunk.author)) {
@@ -540,8 +540,10 @@ public final class TeamMapServer {
                 ShareNetwork.sendTo(new ShareNetwork.Chunks(dimension, part), player);
             }
             if (regions.isEmpty() && pending.isEmpty()) {
-                store.setLastSync(player.getUniqueID(), dimension, started);
-                completed.add(dimension);
+                if (!incomplete) {
+                    store.setLastSync(player.getUniqueID(), dimension, started);
+                    completed.add(dimension);
+                }
                 nextDimension();
             }
         }
@@ -578,7 +580,7 @@ public final class TeamMapServer {
         File mergedFile = new File(shared.dir, MERGED_FILE);
         Set<String> merged = new HashSet<>();
         try {
-            if (mergedFile.isFile()) {
+            if (!java.nio.file.Files.notExists(mergedFile.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
                 for (String line : java.nio.file.Files
                     .readAllLines(mergedFile.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
                     if (!line.trim()
@@ -589,6 +591,7 @@ public final class TeamMapServer {
             }
         } catch (IOException e) {
             WayFarMap.LOG.warn("Team map: could not read " + mergedFile, e);
+            return;
         }
         boolean any = false;
         for (File teamDir : teamDirs) {
@@ -598,6 +601,9 @@ public final class TeamMapServer {
             }
             long start = System.currentTimeMillis();
             int chunks = shared.mergeFrom(new TeamStore(teamDir));
+            if (chunks < 0) {
+                continue;
+            }
             merged.add(name);
             any = true;
             WayFarMap.LOG.info(
@@ -649,34 +655,6 @@ public final class TeamMapServer {
         }
     }
 
-    private static final class StoredChunk {
-
-        final ChunkRecord record;
-        final UUID author;
-        /**
-         * When the server got it. Catching up goes by this, not by when it was mapped: an old map uploaded today
-         * is news for a player who synced yesterday.
-         */
-        final long received;
-
-        StoredChunk(ChunkRecord record, UUID author, long received) {
-            this.record = record;
-            this.author = author;
-            this.received = received;
-        }
-    }
-
-    private static final class StoredRegion {
-
-        final Map<Integer, StoredChunk> chunks = new HashMap<>();
-        long newest;
-        boolean dirty;
-        long lastUse;
-        /** Writes queued or running (changed by the writer thread too), and whether the last one failed. */
-        final AtomicInteger writing = new AtomicInteger();
-        volatile boolean failed;
-    }
-
     /** One team's map on disk, with its regions loaded on demand. */
     private static final class TeamStore {
 
@@ -704,8 +682,11 @@ public final class TeamMapServer {
                 record.layer,
                 record.chunkX >> REGION_SHIFT,
                 record.chunkZ >> REGION_SHIFT);
-            StoredRegion region = region(key, true);
-            int index = (record.chunkX & 31) | (record.chunkZ & 31) << REGION_SHIFT;
+            StoredRegion region = region(key);
+            if (region == null) {
+                return false;
+            }
+            int index = TeamFiles.index(record);
             StoredChunk existing = region.chunks.get(index);
             if (existing != null && existing.record.time >= record.time) {
                 return false;
@@ -718,15 +699,12 @@ public final class TeamMapServer {
             return true;
         }
 
-        StoredRegion region(RegionKey key, boolean create) {
+        StoredRegion region(RegionKey key) {
             StoredRegion region = loaded.get(key);
             if (region == null) {
-                region = read(file(key));
+                region = TeamFiles.readRegion(file(key));
                 if (region == null) {
-                    if (!create) {
-                        return null;
-                    }
-                    region = new StoredRegion();
+                    return null;
                 }
                 loaded.put(key, region);
             }
@@ -737,7 +715,7 @@ public final class TeamMapServer {
         /**
          * Copies another map's chunks into this one where they are newer, region by region, writing each at once
          * rather than keeping them all loaded. They count as received now, so every player gets them on catching up.
-         * Returns how many chunks were taken.
+         * Returns how many chunks were taken, or -1 if a file could not be read or saved.
          */
         int mergeFrom(TeamStore other) {
             int taken = 0;
@@ -746,12 +724,18 @@ public final class TeamMapServer {
                 for (RegionKey key : new ArrayList<>(
                     other.index(dimension)
                         .keySet())) {
-                    StoredRegion source = read(other.file(key));
-                    if (source == null || source.chunks.isEmpty()) {
+                    StoredRegion source = TeamFiles.readRegion(other.file(key));
+                    if (source == null) {
+                        return -1;
+                    }
+                    if (source.chunks.isEmpty()) {
                         continue;
                     }
                     boolean wasLoaded = loaded.containsKey(key);
-                    StoredRegion target = region(key, true);
+                    StoredRegion target = region(key);
+                    if (target == null) {
+                        return -1;
+                    }
                     boolean changed = false;
                     for (Map.Entry<Integer, StoredChunk> entry : source.chunks.entrySet()) {
                         StoredChunk mine = target.chunks.get(entry.getKey());
@@ -772,21 +756,22 @@ public final class TeamMapServer {
                         continue;
                     }
                     try {
-                        write(file(key), target.newest, new ArrayList<>(target.chunks.values()));
+                        TeamFiles.writeRegion(file(key), target.newest, new ArrayList<>(target.chunks.values()));
                         loaded.remove(key);
                     } catch (IOException e) {
                         WayFarMap.LOG.warn("Team map: could not save " + file(key), e);
                         target.dirty = true;
+                        return -1;
                     }
                 }
             }
             return taken;
         }
 
-        /** The region as loaded, or read from its file without loading it; null if there is none. */
+        /** The region as loaded, or read from its file without loading it; null if unavailable. */
         StoredRegion peek(RegionKey key) {
             StoredRegion region = loaded.get(key);
-            return region != null ? region : read(file(key));
+            return region != null ? region : TeamFiles.readRegion(file(key));
         }
 
         Map<RegionKey, Long> index(int dimension) {
@@ -825,9 +810,15 @@ public final class TeamMapServer {
                                     layer,
                                     Integer.parseInt(parts[1]),
                                     Integer.parseInt(parts[2]));
-                                regions.put(key, readNewest(file));
-                            } catch (Exception e) {
-                                // Not a region file or unreadable: skipped.
+                                try {
+                                    regions.put(key, TeamFiles.readNewest(file));
+                                } catch (IOException e) {
+                                    // Keep this key in the index so sync/merge can retry the full read.
+                                    WayFarMap.LOG.warn("Team map: could not index " + file, e);
+                                    regions.put(key, Long.MAX_VALUE);
+                                }
+                            } catch (NumberFormatException e) {
+                                WayFarMap.LOG.warn("Team map: invalid region file name " + file, e);
                             }
                         }
                     }
@@ -868,12 +859,18 @@ public final class TeamMapServer {
 
         long lastSync(UUID player, int dimension) {
             NBTTagCompound players = lastSyncs();
+            if (players == null) {
+                return 0;
+            }
             return players.getCompoundTag(player.toString())
                 .getLong("dim" + dimension);
         }
 
         void setLastSync(UUID player, int dimension, long time) {
             NBTTagCompound players = lastSyncs();
+            if (players == null) {
+                return;
+            }
             NBTTagCompound tag = players.getCompoundTag(player.toString());
             tag.setLong("dim" + dimension, time);
             players.setTag(player.toString(), tag);
@@ -883,14 +880,13 @@ public final class TeamMapServer {
         NBTTagCompound lastSyncs() {
             if (lastSyncs == null) {
                 File file = new File(dir, "players.dat");
-                try {
-                    lastSyncs = file.isFile() ? CompressedStreamTools.read(file) : null;
-                } catch (IOException e) {
-                    WayFarMap.LOG.warn("Team map: could not read " + file, e);
-                }
-                if (lastSyncs == null) {
-                    lastSyncs = new NBTTagCompound();
-                }
+                lastSyncs = TeamFiles.load(file, stream -> {
+                    try {
+                        return CompressedStreamTools.read(new DataInputStream(stream));
+                    } catch (RuntimeException e) {
+                        throw new IOException("Could not read team sync data", e);
+                    }
+                }, NBTTagCompound::new);
             }
             return lastSyncs;
         }
@@ -908,7 +904,7 @@ public final class TeamMapServer {
                     region.writing.incrementAndGet();
                     WRITER.execute(() -> {
                         try {
-                            write(file, newest, chunks);
+                            TeamFiles.writeRegion(file, newest, chunks);
                         } catch (IOException e) {
                             WayFarMap.LOG.warn("Team map: could not save " + file, e);
                             region.failed = true;
@@ -942,61 +938,6 @@ public final class TeamMapServer {
                 if (saved && now - region.lastUse > IDLE_UNLOAD_MS) {
                     it.remove();
                 }
-            }
-        }
-
-        /** Writer thread. */
-        private static void write(File file, long newest, List<StoredChunk> chunks) throws IOException {
-            SafeFile.replace(file, stream -> {
-                try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(stream))) {
-                    out.writeInt(FILE_MAGIC);
-                    out.writeInt(FILE_VERSION);
-                    out.writeLong(newest);
-                    out.writeInt(chunks.size());
-                    for (StoredChunk chunk : chunks) {
-                        out.writeLong(chunk.author.getMostSignificantBits());
-                        out.writeLong(chunk.author.getLeastSignificantBits());
-                        out.writeLong(chunk.received);
-                        chunk.record.write(out);
-                    }
-                }
-            });
-        }
-
-        private static StoredRegion read(File file) {
-            if (!file.isFile()) {
-                return null;
-            }
-            try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(file)))) {
-                int version;
-                if (in.readInt() != FILE_MAGIC || (version = in.readInt()) < 1 || version > FILE_VERSION) {
-                    return null;
-                }
-                StoredRegion region = new StoredRegion();
-                region.newest = in.readLong();
-                int count = in.readInt();
-                for (int i = 0; i < count; i++) {
-                    UUID author = new UUID(in.readLong(), in.readLong());
-                    long received = version >= 2 ? in.readLong() : 0;
-                    ChunkRecord record = ChunkRecord.read(in);
-                    region.chunks.put(
-                        (record.chunkX & 31) | (record.chunkZ & 31) << REGION_SHIFT,
-                        new StoredChunk(record, author, version >= 2 ? received : record.time));
-                }
-                return region;
-            } catch (IOException e) {
-                WayFarMap.LOG.warn("Team map: could not read " + file, e);
-                return null;
-            }
-        }
-
-        private static long readNewest(File file) throws IOException {
-            try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(file)))) {
-                int version;
-                if (in.readInt() != FILE_MAGIC || (version = in.readInt()) < 1 || version > FILE_VERSION) {
-                    throw new IOException("Not a team map region");
-                }
-                return in.readLong();
             }
         }
     }
