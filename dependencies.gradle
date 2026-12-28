@@ -34,6 +34,9 @@
  * For more details, see https://docs.gradle.org/8.0.1/userguide/java_library_plugin.html#sec:java_library_configurations_graph
  */
 dependencies {
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")
+
     // Optional VisualProspecting (GTNH fork) integration: ore veins and underground fluids on the map.
     // Pulls in Navigator, GT5-Unofficial, NEI and GTNHLib for compiling; none of them is needed at runtime.
     api("com.github.GTNewHorizons:VisualProspecting:1.5.41:dev")
@@ -51,3 +54,5 @@ dependencies {
     // Optional Opis integration: the slowest and the loaded chunks of the server, on the maps.
     compileOnly("com.github.GTNewHorizons:Opis:1.4.12-mapless:dev") { transitive = false }
 }
+
+tasks.named("test") { useJUnitPlatform() }
