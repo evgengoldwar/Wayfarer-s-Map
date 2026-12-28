@@ -235,7 +235,9 @@ public class MapDimension {
                 }
                 FlatLog.picked(label, rx, rz, read.value != null, caller() + (done ? "" : "(waited)"));
             }
-        } else if (!missing.contains(key)) {
+        } else if (create || !missing.contains(key)) {
+            // A cached display miss (or an attempted deletion) is not proof the path is still free to write.
+            missing.remove(key);
             long start = System.nanoTime();
             String why = log ? "blocking:" + caller() : "blocking";
             read = readFile(directory, fallbackDirectory, rx, rz, label, why, 0);
@@ -298,8 +300,8 @@ public class MapDimension {
     }
 
     /**
-     * Makes the region ready to be written to without blocking the game: true if it is in memory (or doesn't exist
-     * yet and will be created), false while it is still being read from disk in the background.
+     * Makes the region ready to be written to without waiting for the background reader. False while a read is
+     * pending or the file is unavailable.
      */
     public boolean prepareRegion(int rx, int rz) {
         long key = key(rx, rz);
@@ -317,7 +319,7 @@ public class MapDimension {
             return false;
         }
         // Do not mark a chunk scanned when a finished read actually failed.
-        return (getRegion(rx, rz, false) != null || missing.contains(key)) && plantlessReady;
+        return getRegion(rx, rz, true) != null && plantlessReady;
     }
 
     private void startRead(long key, int rx, int rz, String why) {
@@ -626,7 +628,7 @@ public class MapDimension {
         }
         retryAfter.remove(key);
         MapRegion.deleteFiles(directory, rx, rz);
-        missing.add(key);
+        missing.remove(key);
         FlatLog.log(
             "DELETE " + label
                 + " r."

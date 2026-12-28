@@ -966,9 +966,9 @@ public class MapRegion implements PixelSource {
         return true;
     }
 
-    /** Keep the image in place until all its companions are safe. Called only by the owning map. */
+    /** Move the image first. After a partial failure, remaining sidecars still identify an incomplete region. */
     static boolean setAside(File image) {
-        File[] parts = { getExtraFile(image), getLightFile(image), getTimesFile(image), image };
+        File[] parts = { image, getExtraFile(image), getLightFile(image), getTimesFile(image) };
         for (File part : parts) {
             if (!Files.notExists(part.toPath(), LinkOption.NOFOLLOW_LINKS)
                 && !Files.isRegularFile(part.toPath(), LinkOption.NOFOLLOW_LINKS)) {

@@ -207,4 +207,36 @@ class MapRegionTest {
         dimension.retain((x, z) -> false);
         assertFalse(dimension.isInMemory(3, 5));
     }
+
+    @Test
+    void displayMissCannotAuthorizeOverwritingARestoredFile() throws IOException {
+        MapDimension dimension = map();
+        assertNull(dimension.getRegion(-1, 2, false));
+        assertTrue(dimension.isKnownMissing(-1, 2));
+        write();
+        assertEquals(
+            0xFF123456,
+            dimension.getRegion(-1, 2, true)
+                .getPixel(4, 6));
+        assertFalse(dimension.isKnownMissing(-1, 2));
+    }
+
+    @Test
+    void cannotCreateWhenOneDamagedPartCannotBeMoved() throws IOException {
+        write();
+        Files.write(part("png"), new byte[] { 1, 2 });
+        Path light = Files.move(part("light"), part("unmounted"));
+        Files.createDirectory(part("light"));
+        MapDimension dimension = map();
+        assertNull(dimension.getRegion(-1, 2, true));
+        assertFalse(dimension.isKnownMissing(-1, 2));
+        assertArrayEquals(new byte[] { 1, 2 }, Files.readAllBytes(part("png")));
+        Files.delete(part("light"));
+        Files.move(light, part("light"));
+        assertNotNull(dimension.getRegion(-1, 2, true));
+        assertEquals(
+            4,
+            folder.toFile()
+                .list((dir, name) -> name.contains(".bad-")).length);
+    }
 }
