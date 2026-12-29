@@ -47,6 +47,8 @@ public final class FreeShots {
         final double pixelsPerBlock;
         final int tileSize;
         final boolean night;
+        // Protected by lock. A world change can end the session while tiles() is still enumerating regions.
+        private boolean cancelled;
 
         Look(Object world, int dimension, IsoProjection projection, double pixelsPerBlock, int tileSize,
             boolean night) {
@@ -112,6 +114,7 @@ public final class FreeShots {
             if (INSTANCE.active != null) {
                 throw new IllegalStateException("Another 3D export is running");
             }
+            look.cancelled = false;
             INSTANCE.active = look;
             INSTANCE.progress = progress;
         }
@@ -137,7 +140,7 @@ public final class FreeShots {
 
     static boolean cancelled(Look look) {
         synchronized (INSTANCE.lock) {
-            return INSTANCE.active == look && INSTANCE.progress.cancelled();
+            return look.cancelled || INSTANCE.active == look && INSTANCE.progress.cancelled();
         }
     }
 
@@ -229,6 +232,7 @@ public final class FreeShots {
                 return null;
             }
             if (world == null || world != INSTANCE.active.world || INSTANCE.progress.cancelled()) {
+                INSTANCE.active.cancelled = true;
                 end(INSTANCE.active);
                 return null;
             }

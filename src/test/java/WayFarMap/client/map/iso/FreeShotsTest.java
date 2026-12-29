@@ -143,6 +143,17 @@ class FreeShotsTest {
     }
 
     @Test
+    void worldChangeDuringEnumerationStopsOnlyTheActiveExport() {
+        FreeShots.Look preview = new FreeShots.Look(world, 0, null, 2, 2, false);
+        assertFalse(FreeShots.cancelled(look));
+        assertNull(FreeShots.next(new Object()));
+        assertTrue(FreeShots.cancelled(look));
+        assertFalse(FreeShots.cancelled(preview));
+        FreeShots.begin(look, progress);
+        assertFalse(FreeShots.cancelled(look));
+    }
+
+    @Test
     void worldChangeClearsPendingBlocksAndIgnoresStaleFrames() throws Exception {
         FutureTask<int[]> first = request(0, 0);
         FreeShots.Block block = nextBlock();
