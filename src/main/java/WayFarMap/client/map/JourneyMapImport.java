@@ -266,11 +266,14 @@ public final class JourneyMapImport {
                     dimensions.add(0);
                 }
                 for (int dimension : dimensions) {
-                    if (exists(manager.getWaypoints(), name, x, y, z, dimension)
-                        || exists(added, name, x, y, z, dimension)) {
+                    // JourneyMap 1.7.10 Waypoint.setLocation stores Nether X/Z in Overworld units.
+                    int localX = dimension == -1 ? Math.floorDiv(x, 8) : x;
+                    int localZ = dimension == -1 ? Math.floorDiv(z, 8) : z;
+                    if (exists(manager.getWaypoints(), name, localX, y, localZ, dimension)
+                        || exists(added, name, localX, y, localZ, dimension)) {
                         continue;
                     }
-                    Waypoint waypoint = new Waypoint(name, x, y, z, dimension);
+                    Waypoint waypoint = new Waypoint(name, localX, y, localZ, dimension);
                     waypoint.outlineColor = color;
                     waypoint.enabled = enabled;
                     waypoint.group = GROUP;
