@@ -301,9 +301,13 @@ public final class FlightLayer implements MachineScanner.Layer {
             } else {
                 // Answers come every couple of seconds while it lasts.
                 point.boostUntil = p.mode == 1 ? Math.max(point.boostUntil, now + SERVER_FRESH_MS) : 0;
-                if (point.tier != p.tier || point.working != p.active) {
+                if (point.tier != p.tier || point.working != p.active || (p.active && !point.active)) {
                     point.tier = p.tier;
                     point.working = p.active;
+                    // A working spire is built. An idle one may simply have no power.
+                    if (p.active) {
+                        point.active = true;
+                    }
                     markDirty();
                 }
             }
