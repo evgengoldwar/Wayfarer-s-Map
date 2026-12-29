@@ -288,6 +288,7 @@ final class BlockModels {
         MADE.clear();
         DIRTY.clear();
         ALIKE.clear();
+        sharedInts = 0;
         VERSIONS.clear();
         DATA_HASHES.clear();
         WAITING.clear();
@@ -554,7 +555,7 @@ final class BlockModels {
                                 forget(key, place);
                                 model.context = context;
                                 if (context != 0 && !model.unready && !reachesOut(model)) {
-                                    ALIKE.put(context, model);
+                                    remember(context, model);
                                 }
                             }
                         }
@@ -715,13 +716,19 @@ final class BlockModels {
     }
 
     /** Models of blocks alike ({@link #context}), shared by the blocks that look the same. */
-    private static final Map<Long, Model> ALIKE = new java.util.LinkedHashMap<Long, Model>(1024, 0.75f, true) {
+    private static final Map<Long, Model> ALIKE = new java.util.LinkedHashMap<>(1024, 0.75f, true);
+    private static final long SHARED_INTS = 16L << 20;
+    private static long sharedInts;
 
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, Model> eldest) {
-            return size() > 50_000;
+    private static void remember(long context, Model model) {
+        Model old = ALIKE.put(context, model);
+        sharedInts += model.quads.length - (old == null ? 0 : old.quads.length);
+        java.util.Iterator<Model> oldest = ALIKE.values().iterator();
+        while (sharedInts > SHARED_INTS || ALIKE.size() > 50_000) {
+            sharedInts -= oldest.next().quads.length;
+            oldest.remove();
         }
-    };
+    }
     /** Made and shared at the last copy that made any, for the log. */
     static int lastMade, lastShared, lastLeft;
     static String lastTimes = "";
