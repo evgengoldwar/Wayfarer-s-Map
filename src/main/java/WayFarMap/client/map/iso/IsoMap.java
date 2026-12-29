@@ -989,7 +989,7 @@ public final class IsoMap implements BlockStore.Listener {
                 }
             }
             modelsToMake = blocks != null && BlockModels.pending(cx, cz);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
             WayFarMap.LOG.debug("Could not copy chunk blocks for the 3D map", e);
             // Where it was thrown too: an exception thrown often loses its message (and its stack trace).
             StackTraceElement[] trace = e.getStackTrace();

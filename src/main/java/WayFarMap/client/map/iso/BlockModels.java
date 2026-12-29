@@ -83,6 +83,7 @@ final class BlockModels {
     private static boolean reflected, reflectionFailed;
     private static final boolean LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
     private static boolean failedLogged;
+    private static boolean contextFailureLogged;
     /** Whether a {@link #draw} of the block being made failed (threw), not drew nothing. */
     private static boolean drawFailed;
 
@@ -891,7 +892,11 @@ final class BlockModels {
                 }
             }
             return h == 0 ? 1 : h;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
+            if (!contextFailureLogged) {
+                contextFailureLogged = true;
+                WayFarMap.LOG.warn("Could not inspect a mod block for model sharing", e);
+            }
             return 0;
         }
     }
