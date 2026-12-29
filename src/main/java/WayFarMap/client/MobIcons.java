@@ -432,14 +432,12 @@ public final class MobIcons {
         GL11.glPushMatrix();
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
-        boolean bound = false;
         try {
             if (framebuffer == null) {
                 framebuffer = new Framebuffer(SIZE, SIZE, true);
                 readBuffer = BufferUtils.createIntBuffer(SIZE * SIZE);
             }
             framebuffer.bindFramebuffer(true);
-            bound = true;
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             GL11.glDisable(GL11.GL_STENCIL_TEST);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -483,14 +481,7 @@ public final class MobIcons {
         } catch (Throwable t) {
             return null;
         } finally {
-            if (bound) {
-                Framebuffer game = mc.getFramebuffer();
-                if (game != null && previous != 0 && previous == game.framebufferObject) {
-                    game.bindFramebuffer(false);
-                } else {
-                    framebuffer.unbindFramebuffer();
-                }
-            }
+            OpenGlHelper.func_153171_g(OpenGlHelper.field_153198_e, previous);
             GL11.glMatrixMode(GL11.GL_PROJECTION);
             GL11.glPopMatrix();
             GL11.glMatrixMode(GL11.GL_MODELVIEW);
@@ -832,7 +823,6 @@ public final class MobIcons {
 
     /** The same with all the given parts hidden. */
     static int[] shot(EntityLivingBase entity, float cx, float cy, float half, List<ModelRenderer> hide) {
-        Minecraft mc = Minecraft.getMinecraft();
         int previous = GL11.glGetInteger(FRAMEBUFFER_BINDING);
         boolean[] hidden = new boolean[hide.size()];
         for (int i = 0; i < hidden.length; i++) {
@@ -844,14 +834,12 @@ public final class MobIcons {
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
         int[] stacks = TessGuard.stacks();
-        boolean bound = false;
         try {
             if (framebuffer == null) {
                 framebuffer = new Framebuffer(SIZE, SIZE, true);
                 readBuffer = BufferUtils.createIntBuffer(SIZE * SIZE);
             }
             framebuffer.bindFramebuffer(true);
-            bound = true;
             // The map may be drawn clipped (a round minimap): nothing of that here.
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             GL11.glDisable(GL11.GL_STENCIL_TEST);
@@ -911,14 +899,7 @@ public final class MobIcons {
             for (int i = 0; i < hidden.length; i++) {
                 hide.get(i).isHidden = hidden[i];
             }
-            if (bound) {
-                Framebuffer game = mc.getFramebuffer();
-                if (game != null && previous != 0 && previous == game.framebufferObject) {
-                    game.bindFramebuffer(false);
-                } else {
-                    framebuffer.unbindFramebuffer();
-                }
-            }
+            OpenGlHelper.func_153171_g(OpenGlHelper.field_153198_e, previous);
             GL11.glMatrixMode(GL11.GL_PROJECTION);
             GL11.glPopMatrix();
             GL11.glMatrixMode(GL11.GL_MODELVIEW);
