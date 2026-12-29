@@ -92,7 +92,7 @@ public final class BlockStore {
          * the file may not have them yet.
          */
         boolean saving;
-        long lastUsed;
+        volatile long lastUsed;
 
         Region(int rx, int rz) {
             this.rx = rx;
@@ -264,7 +264,7 @@ public final class BlockStore {
 
     /** Drops the compressed chunks of regions not used lately (and saved) while over the memory budget. */
     private void trimBlobs(Region keep) {
-        List<Region> loaded = new ArrayList<>();
+        List<TrimCandidate> loaded = new ArrayList<>();
         long before;
         synchronized (this) {
             if (blobBytes <= BLOB_BUDGET) {
@@ -285,15 +285,27 @@ public final class BlockStore {
         }
     }
 
-    private int trimBlobs(Region keep, List<Region> loaded) {
+    private static final class TrimCandidate {
+
+        final Region region;
+        final long lastUsed;
+
+        TrimCandidate(Region region) {
+            this.region = region;
+            this.lastUsed = region.lastUsed;
+        }
+    }
+
+    private int trimBlobs(Region keep, List<TrimCandidate> loaded) {
         int dropped = 0;
         for (Region region : regions.values()) {
             if (region != keep && region.blobs != null && !region.dirty && !region.saving) {
-                loaded.add(region);
+                loaded.add(new TrimCandidate(region));
             }
         }
         loaded.sort((a, b) -> Long.compare(a.lastUsed, b.lastUsed));
-        for (Region region : loaded) {
+        for (TrimCandidate candidate : loaded) {
+            Region region = candidate.region;
             synchronized (this) {
                 if (blobBytes <= BLOB_BUDGET * 3 / 4) {
                     return dropped;
