@@ -1515,6 +1515,16 @@ public class MapManager implements IResourceManagerReloadListener {
      */
     private static final int SETTLE_EDGE_MAX_TICKS = 40;
 
+    private void consumeChange(Chunk chunk) {
+        if (chunk.isModified && activeCaveLayer >= 0) {
+            long key = chunkKey(chunk.xPosition, chunk.zPosition);
+            if (caveTracker.lastScanTick.containsKey(key)) {
+                caveTracker.pendingChanges.add(key);
+            }
+        }
+        chunk.isModified = false;
+    }
+
     /** Decides which loaded chunks to (re)scan into one map, nearest and never scanned first. */
     private final class ScanTracker {
 
@@ -1530,6 +1540,7 @@ public class MapManager implements IResourceManagerReloadListener {
          * their decoration (snow over half the chunk, trees) comes only once the neighbours are made, as the player
          * gets closer, often seconds after. Their changes are picked up as quickly as those next to the player.
          */
+        private final Set<Long> pendingChanges = new HashSet<>();
         private final Set<Long> incomplete = new HashSet<>();
         private final ArrayDeque<Long> queue = new ArrayDeque<>();
         private int nextQueueBuild;
@@ -1544,6 +1555,7 @@ public class MapManager implements IResourceManagerReloadListener {
 
         /** Forgets that a chunk was scanned (it is scanned again as a new one); the tick of its last scan, or -1. */
         int forget(int chunkX, int chunkZ) {
+            pendingChanges.remove(chunkKey(chunkX, chunkZ));
             incomplete.remove(chunkKey(chunkX, chunkZ));
             Integer last = lastScanTick.remove(chunkKey(chunkX, chunkZ));
             return last == null ? -1 : last;
@@ -1556,6 +1568,7 @@ public class MapManager implements IResourceManagerReloadListener {
 
         void reset() {
             lastScanTick.clear();
+            pendingChanges.clear();
             incomplete.clear();
             settling.clear();
             queue.clear();
@@ -1575,7 +1588,7 @@ public class MapManager implements IResourceManagerReloadListener {
                 state = new int[] { tick, tick, 0, signatureBits(chunk), 0 };
                 settling.put(key, state);
                 if (surface) {
-                    chunk.isModified = false;
+                    consumeChange(chunk);
                     IsoLog.seen(chunk.xPosition, chunk.zPosition, allAroundReady(world, chunk));
                     tell3dIfReady(world, chunk, state);
                 }
@@ -1625,7 +1638,7 @@ public class MapManager implements IResourceManagerReloadListener {
                 return true;
             }
             if (surface && chunk.isModified) {
-                chunk.isModified = false;
+                consumeChange(chunk);
                 long signature = surfaceSignature(chunk);
                 if (signatureBits(signature) != state[3]) {
                     // The surface changed: its decoration is still arriving.
@@ -1817,7 +1830,7 @@ public class MapManager implements IResourceManagerReloadListener {
                 // so the mark is free to use): changes from now on bring the chunk up again.
                 boolean modified = chunk.isModified;
                 if (caveLayer < 0) {
-                    chunk.isModified = false;
+                    consumeChange(chunk);
                 }
                 MapRegion before = map.getLoadedRegion(rx, rz);
                 int changesBefore = before == null ? -1 : before.getChanges();
@@ -1831,6 +1844,9 @@ public class MapManager implements IResourceManagerReloadListener {
                 }
                 long scanStart = System.nanoTime();
                 ChunkScanner.scan(world, chunk, map, caveLayer, biomeMap);
+                if (caveLayer >= 0 && caveLayer == activeCaveLayer) {
+                    pendingChanges.remove(chunkKey(cx, cz));
+                }
                 if (caveLayer < 0 && for3d) {
                     IsoLog.scanned(cx, cz, changed, changed && modified, modified, System.nanoTime() - scanStart);
                     // The 3D map keeps the surface's blocks.
@@ -1969,6 +1985,7 @@ public class MapManager implements IResourceManagerReloadListener {
                     && !ChunkScanner.isChunkReady(world, cx, cz)) {
                     it.remove();
                     incomplete.remove(key);
+                    pendingChanges.remove(key);
                 }
             }
             Iterator<Long> waiting = settling.keySet()
@@ -2005,7 +2022,8 @@ public class MapManager implements IResourceManagerReloadListener {
                         int interval = distance <= 1 ? 200 : distance <= 4 ? 600 : 1200;
                         int changedInterval = distance <= 1 || incomplete.contains(key) ? NEAR_CHANGED_RESCAN_TICKS
                             : CHANGED_RESCAN_TICKS;
-                        changed = tick - last >= changedInterval && world.getChunkFromChunkCoords(cx, cz).isModified;
+                        changed = tick - last >= changedInterval
+                            && (pendingChanges.contains(key) || world.getChunkFromChunkCoords(cx, cz).isModified);
                         if (tick - last < interval && !changed) {
                             continue;
                         }
