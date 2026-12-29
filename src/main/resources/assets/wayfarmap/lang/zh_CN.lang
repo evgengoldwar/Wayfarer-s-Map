@@ -126,6 +126,7 @@ wayfarmap.gui.edit=编辑
 wayfarmap.gui.rename=重命名
 wayfarmap.gui.create_group=创建分组
 wayfarmap.gui.rename_group=重命名分组
+wayfarmap.gui.rename_group_failed=分组已删除或名称已被占用。
 wayfarmap.gui.all_waypoints=全部路径点
 wayfarmap.gui.groups=分组
 wayfarmap.gui.list_hint=双击：编辑  |  右键：在地图上显示  |  拖到分组上以移动  |  直接输入即可搜索

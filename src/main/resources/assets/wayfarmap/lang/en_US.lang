@@ -126,6 +126,7 @@ wayfarmap.gui.edit=Edit
 wayfarmap.gui.rename=Rename
 wayfarmap.gui.create_group=Create group
 wayfarmap.gui.rename_group=Rename group
+wayfarmap.gui.rename_group_failed=Group deleted or name already taken.
 wayfarmap.gui.all_waypoints=All waypoints
 wayfarmap.gui.groups=Groups
 wayfarmap.gui.list_hint=Double click: edit  |  Right click: on the map  |  Drag onto a group to move  |  Just type to search

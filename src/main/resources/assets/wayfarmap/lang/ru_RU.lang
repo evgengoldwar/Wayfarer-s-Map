@@ -126,6 +126,7 @@ wayfarmap.gui.edit=Изменить
 wayfarmap.gui.rename=Переим.
 wayfarmap.gui.create_group=Создать группу
 wayfarmap.gui.rename_group=Переименовать
+wayfarmap.gui.rename_group_failed=Группа удалена или имя занято.
 wayfarmap.gui.all_waypoints=Все вейпоинты
 wayfarmap.gui.groups=Группы
 wayfarmap.gui.list_hint=Двойной клик: изменить  |  ПКМ: на карте  |  Перетащите на группу, чтобы переместить  |  Просто печатайте для поиска

@@ -650,23 +650,30 @@ public class GuiWaypointList extends ScaledScreen {
         WaypointManager manager = WaypointManager.INSTANCE;
         if (renamingGroup != null) {
             String oldName = renamingGroup.name;
-            if (manager.renameGroup(renamingGroup, name)) {
-                if (collapsed.remove(oldName)) {
-                    collapsed.add(renamingGroup.name);
-                }
-                if (oldName.equals(pickedGroup)) {
-                    pickedGroup = renamingGroup.name;
-                }
+            if (manager.getGroup(oldName) != renamingGroup || !manager.renameGroup(renamingGroup, name)) {
+                showFooterNote(Lang.format("wayfarmap.gui.rename_group_failed"), Theme.DANGER);
+                groupField.setFocused(true);
+                return;
             }
-            renamingGroup = null;
+            if (collapsed.remove(oldName)) {
+                collapsed.add(renamingGroup.name);
+            }
+            if (oldName.equals(pickedGroup)) {
+                pickedGroup = renamingGroup.name;
+            }
         } else {
             pickedGroup = manager.createGroup(name).name;
             scroll = 0;
         }
+        clearGroupField();
+        rebuildRows();
+    }
+
+    private void clearGroupField() {
+        renamingGroup = null;
         groupField.setText("");
         groupField.setFocused(false);
         updateGroupButton();
-        rebuildRows();
     }
 
     private void startRenaming(WaypointGroup group) {
@@ -778,10 +785,7 @@ public class GuiWaypointList extends ScaledScreen {
         }
         if (groupField.isFocused()) {
             if (keyCode == Keyboard.KEY_ESCAPE) {
-                renamingGroup = null;
-                groupField.setText("");
-                groupField.setFocused(false);
-                updateGroupButton();
+                clearGroupField();
             } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
                 applyGroupField();
             } else {
@@ -1263,7 +1267,12 @@ public class GuiWaypointList extends ScaledScreen {
                 pending ? Theme.DANGER : 0,
                 mouseX,
                 mouseY,
-                () -> confirmDelete(group, () -> manager.removeGroup(group)),
+                () -> confirmDelete(group, () -> {
+                    manager.removeGroup(group);
+                    if (renamingGroup == group) {
+                        clearGroupField();
+                    }
+                }),
                 Lang.format(pending ? "wayfarmap.gui.delete_group_sure" : "wayfarmap.gui.delete_group"));
             x -= ENTRY_ACTION + 1;
             entryButton(x, ay, SMALL_DOWN, Theme.TEXT_MUTED, 0, mouseX, mouseY, () -> {
