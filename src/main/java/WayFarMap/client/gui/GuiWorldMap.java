@@ -3023,7 +3023,7 @@ public class GuiWorldMap extends ScaledScreen {
                 new MenuEntry(
                     Lang.format("wayfarmap.gui.remove"),
                     true,
-                    () -> WaypointManager.INSTANCE.removeWaypoint(waypoint)).icon(Icons.SMALL_TRASH)
+                    () -> confirmRemoveWaypoint(waypoint)).icon(Icons.SMALL_TRASH)
                         .danger());
         }
         showMenu(entries, MENU_WAYPOINT, mouseX, mouseY);
@@ -3113,6 +3113,14 @@ public class GuiWorldMap extends ScaledScreen {
         menuWidth = widest;
         menuX = Math.max(2, Math.min(x, width - widest - 2));
         menuY = Math.min(y, height - entries.size() * MENU_ROW - 6);
+    }
+
+    private void confirmRemoveWaypoint(Waypoint waypoint) {
+        List<MenuEntry> entries = new ArrayList<>();
+        entries.add(new MenuEntry(Lang.format("wayfarmap.gui.delete_region_yes"), true,
+            () -> WaypointManager.INSTANCE.removeWaypoint(waypoint)).icon(Icons.SMALL_TRASH).danger());
+        entries.add(new MenuEntry(Lang.format("gui.cancel"), true, () -> {}));
+        showMenu(entries, MENU_CONFIRM, menuX, menuY);
     }
 
     /** Asks before deleting a region of the flat map, in the same place as the menu was. */
@@ -3686,6 +3694,10 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (clickDimensionList(mouseX, mouseY)) {
+            return;
+        }
+        if (button != 0 && menu != null && menuKind == MENU_CONFIRM) {
+            menu = null;
             return;
         }
         if (clickMenu(mouseX, mouseY)) {
