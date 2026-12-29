@@ -37,18 +37,19 @@ public final class ViewLog {
     /** Past this only the important lines are written, so a long session doesn't fill the disk. */
     private static final long MAX_BYTES = 100L << 20;
     private static final long START = System.nanoTime();
-    private static final LinkedBlockingQueue<String> LINES = new LinkedBlockingQueue<>();
+    private static final LinkedBlockingQueue<String> LINES = new LinkedBlockingQueue<>(8192);
     private static final AtomicLong written = new AtomicLong();
     /** Lines written once (per block, per kind of problem). */
     private static final Set<String> ONCE = ConcurrentHashMap.newKeySet();
     private static volatile File file;
+    private static volatile boolean failed;
     private static Thread thread;
 
     private ViewLog() {}
 
     /** Whether lines are taken. */
     public static boolean on() {
-        return Config.logView3d;
+        return Config.logView3d && !failed;
     }
 
     /** A line of a kind; the file is started with the first one. */
@@ -117,13 +118,16 @@ public final class ViewLog {
     }
 
     private static synchronized boolean start() {
+        if (failed) {
+            return false;
+        }
         if (file != null) {
             return true;
         }
         try {
             File directory = new File(new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap"), "logs");
             if (!directory.isDirectory() && !directory.mkdirs()) {
-                return false;
+                throw new IOException("Cannot create " + directory);
             }
             File[] old = directory.listFiles((d, n) -> n.startsWith("view3d-") && n.endsWith(".log"));
             if (old != null && old.length >= FILES_KEPT) {
@@ -139,8 +143,8 @@ public final class ViewLog {
                 new OutputStreamWriter(new FileOutputStream(made), StandardCharsets.UTF_8));
             thread = new Thread(() -> write(out), "WayFarMap 3D view log");
             thread.setDaemon(true);
-            thread.start();
             file = made;
+            thread.start();
             LINES.offer(
                 "LEGEND times in ms. OPEN = the 3D map opened (the game, the graphics card, Angelica). VIEW = "
                     + "the view changed: level (0 = block by block, n = cubes of 2^(n-1) blocks), pixels a block, "
@@ -165,6 +169,8 @@ public final class ViewLog {
                     + "them.");
             return true;
         } catch (IOException | RuntimeException e) {
+            failed = true;
+            file = null;
             WayFarMap.LOG.warn("3D view log could not be started", e);
             return false;
         }
@@ -184,9 +190,16 @@ public final class ViewLog {
                 out.flush();
             }
         } catch (IOException | InterruptedException e) {
+            WayFarMap.LOG.warn("3D view log stopped", e);
+        } finally {
+            failed = true;
+            file = null;
+            LINES.clear();
             try {
                 out.close();
-            } catch (IOException ignored) {}
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("3D view log close failed", e);
+            }
         }
     }
 }

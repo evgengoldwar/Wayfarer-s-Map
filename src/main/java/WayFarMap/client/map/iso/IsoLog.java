@@ -39,11 +39,11 @@ public final class IsoLog {
     private static final int MAX_DONE = 200_000;
 
     private static final long START = System.nanoTime();
-    private static final LinkedBlockingQueue<String> LINES = new LinkedBlockingQueue<>();
+    private static volatile LinkedBlockingQueue<String> lines = new LinkedBlockingQueue<>(8192);
     private static volatile File file;
     private static volatile boolean detailsStopped;
     private static final AtomicLong written = new AtomicLong();
-    private static Thread thread;
+    private static volatile Thread thread;
 
     /** A chunk on its way to the 3D map; all times {@link System#nanoTime()}, 0 if not reached. */
     static final class Trace {
@@ -175,11 +175,12 @@ public final class IsoLog {
         file = target;
         detailsStopped = false;
         written.set(0);
-        LINES.clear();
-        Thread writer = new Thread(() -> writeLines(out), "WayFarMap 3D log");
+        LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>(8192);
+        lines = queue;
+        Thread writer = new Thread(() -> writeLines(out, queue), "WayFarMap 3D log");
         writer.setDaemon(true);
-        writer.start();
         thread = writer;
+        writer.start();
         WayFarMap.LOG.info("3D map log: {}", target);
         Perf.reset();
         Perf.on = true;
@@ -317,7 +318,10 @@ public final class IsoLog {
         }
         summary("END");
         Perf.on = false;
-        LINES.add("\u0000");
+        if (!lines.offer("\u0000")) {
+            // The full queue must not prevent this writer from terminating.
+            writer.interrupt();
+        }
         try {
             writer.join(5000);
         } catch (InterruptedException e) {
@@ -340,10 +344,10 @@ public final class IsoLog {
         viewKey = null;
     }
 
-    private static void writeLines(BufferedWriter out) {
+    private static void writeLines(BufferedWriter out, LinkedBlockingQueue<String> queue) {
         try {
             while (true) {
-                String line = LINES.poll(500, TimeUnit.MILLISECONDS);
+                String line = queue.poll(500, TimeUnit.MILLISECONDS);
                 if (line == null) {
                     out.flush();
                     continue;
@@ -357,9 +361,15 @@ public final class IsoLog {
         } catch (IOException | InterruptedException e) {
             WayFarMap.LOG.warn("3D map log stopped", e);
         } finally {
+            if (thread == Thread.currentThread()) {
+                file = null;
+            }
+            queue.clear();
             try {
                 out.close();
-            } catch (IOException ignored) {}
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("Map log close failed", e);
+            }
         }
     }
 
@@ -373,6 +383,9 @@ public final class IsoLog {
     }
 
     private static void line(String text) {
+        if (file == null) {
+            return;
+        }
         long now = System.nanoTime();
         String line = String.format(Locale.ROOT, "%10.1f", (now - START) / 1e6) + " ["
             + Thread.currentThread()
@@ -384,11 +397,11 @@ public final class IsoLog {
             && !text.startsWith("END")) {
             if (!detailsStopped) {
                 detailsStopped = true;
-                LINES.add("LOG over " + (MAX_BYTES >> 20) + " MB: per-chunk lines stop here");
+                lines.offer("LOG over " + (MAX_BYTES >> 20) + " MB: per-chunk lines stop here");
             }
             return;
         }
-        LINES.add(line);
+        lines.offer(line);
     }
 
     /** Any line (public for the scanner). */
