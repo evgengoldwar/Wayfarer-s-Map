@@ -56,6 +56,7 @@ public final class ModelCapture {
     private static boolean[] shortcutsWere;
 
     static void begin() {
+        wholeObj = false;
         active = NEEDED && !broken;
         texture = -1;
         size = 0;
