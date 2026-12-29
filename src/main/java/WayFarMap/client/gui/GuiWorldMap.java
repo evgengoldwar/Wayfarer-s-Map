@@ -2690,7 +2690,12 @@ public class GuiWorldMap extends ScaledScreen {
     }
 
     private int dimensionRows() {
-        return Math.min(dimensionList.size(), Math.max(1, (height - HEADER_HEIGHT - FOOTER_HEIGHT - 4) / MENU_ROW));
+        int rows = Math.min(dimensionList.size(), Math.max(1, (height - HEADER_HEIGHT - FOOTER_HEIGHT - 4) / MENU_ROW));
+        // A resize can expose more rows below the last visible one.
+        dimensionOffset = Math.min(dimensionOffset, dimensionList.size() - rows);
+        dimensionListWidth = Math.min(dimensionListWidth, Math.max(1, width - 4));
+        dimensionListX = Math.max(2, Math.min(dimensionListX, width - dimensionListWidth - 2));
+        return rows;
     }
 
     private void drawDimensionList(int mouseX, int mouseY) {
