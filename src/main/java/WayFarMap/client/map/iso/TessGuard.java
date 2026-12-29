@@ -1,7 +1,5 @@
 package WayFarMap.client.map.iso;
 
-import java.lang.reflect.Field;
-
 import net.minecraft.client.renderer.Tessellator;
 
 import org.lwjgl.opengl.GL11;
@@ -27,47 +25,17 @@ public final class TessGuard {
     /** Ints per vertex in the tessellator's buffer. */
     private static final int VERTEX = 8;
 
-    private static Field rawBuffer, rawBufferIndex, vertexCount, addedVertices, isDrawing;
-    private static boolean reflected, failed;
     private static int logged;
 
     private TessGuard() {}
 
-    private static boolean reflect() {
-        if (!reflected) {
-            reflected = true;
-            try {
-                rawBuffer = field("rawBuffer", "field_78405_h");
-                rawBufferIndex = field("rawBufferIndex", "field_147569_p");
-                vertexCount = field("vertexCount", "field_78406_i");
-                addedVertices = field("addedVertices", "field_78411_s");
-                isDrawing = field("isDrawing", "field_78415_z");
-            } catch (Throwable t) {
-                failed = true;
-                WayFarMap.LOG.warn("3D map: blocks' drawings can't be checked (the tessellator is not as expected)", t);
-            }
-        }
-        return !failed;
-    }
-
-    private static Field field(String name, String srg) throws NoSuchFieldException {
-        Field f;
-        try {
-            f = Tessellator.class.getDeclaredField(srg);
-        } catch (NoSuchFieldException e) {
-            f = Tessellator.class.getDeclaredField(name);
-        }
-        f.setAccessible(true);
-        return f;
-    }
-
     /** Where the tessellator's buffer is before a block is drawn (-1 if it can't be checked). */
     static int start(Tessellator tessellator) {
-        if (!reflect()) {
+        if (!TessAccess.ready()) {
             return -1;
         }
         try {
-            return isDrawing.getBoolean(tessellator) ? rawBufferIndex.getInt(tessellator) : -1;
+            return TessAccess.drawing(tessellator) ? TessAccess.index(tessellator) : -1;
         } catch (Throwable t) {
             return -1;
         }
@@ -75,11 +43,11 @@ public final class TessGuard {
 
     /** Whether the tessellator is still drawing (a renderer may have drawn and stopped it). */
     static boolean drawing(Tessellator tessellator) {
-        if (!reflect()) {
+        if (!TessAccess.ready()) {
             return true;
         }
         try {
-            return isDrawing.getBoolean(tessellator);
+            return TessAccess.drawing(tessellator);
         } catch (Throwable t) {
             return true;
         }
@@ -90,15 +58,15 @@ public final class TessGuard {
      * to (x0 + 1, y0 + 1, z0 + 1), in the buffer's coordinates (translation included). Returns how many were dropped.
      */
     static int keepNear(Tessellator tessellator, int start, float x0, float y0, float z0) {
-        if (start < 0 || failed) {
+        if (start < 0 || !TessAccess.ready()) {
             return 0;
         }
         try {
-            if (!isDrawing.getBoolean(tessellator)) {
+            if (!TessAccess.drawing(tessellator)) {
                 return 0;
             }
-            int end = rawBufferIndex.getInt(tessellator);
-            int[] buffer = (int[]) rawBuffer.get(tessellator);
+            int end = TessAccess.index(tessellator);
+            int[] buffer = TessAccess.buffer(tessellator);
             int quad = VERTEX * 4;
             if (buffer == null || end <= start || (end - start) % quad != 0) {
                 return 0;
@@ -146,9 +114,7 @@ public final class TessGuard {
                         y0,
                         z0);
                 }
-                rawBufferIndex.setInt(tessellator, to);
-                vertexCount.setInt(tessellator, vertexCount.getInt(tessellator) - dropped * 4);
-                addedVertices.setInt(tessellator, Math.max(0, addedVertices.getInt(tessellator) - dropped * 4));
+                TessAccess.truncate(tessellator, to, dropped * 4);
             }
             return dropped;
         } catch (Throwable t) {

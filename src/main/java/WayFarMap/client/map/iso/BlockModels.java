@@ -1,7 +1,7 @@
 package WayFarMap.client.map.iso;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import WayFarMap.client.map.iso.TessAccess.RawQuads;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -68,37 +68,6 @@ public final class BlockModels {
 
     private static final boolean DEBUG = Boolean.getBoolean("wayfarmap.debugModels");
     private static final boolean OFF = Boolean.getBoolean("wayfarmap.noModels");
-    private static Field isDrawing, vertexCount, rawBuffer, rawIndex, hasTexture, hasColor, hasBrightness;
-
-    /** Snapshot in submission order. getVertexState sorts by distance, losing the order of overlays. */
-    private static final class RawQuads {
-
-        final int[] data;
-        final boolean colored, lit;
-
-        RawQuads(Tessellator t) throws IllegalAccessException {
-            int[] buffer = (int[]) rawBuffer.get(t);
-            int ints = Math.min(buffer.length, Math.min(rawIndex.getInt(t), vertexCount.getInt(t) * 8));
-            data = Arrays.copyOf(buffer, ints);
-            colored = hasColor.getBoolean(t);
-            lit = hasBrightness.getBoolean(t);
-        }
-    }
-
-    private static RawQuads snapshot(Tessellator t) throws IllegalAccessException {
-        return hasTexture.getBoolean(t) ? new RawQuads(t) : null;
-    }
-
-    private static int vertexCount(Tessellator tessellator) {
-        try {
-            return vertexCount.getInt(tessellator);
-        } catch (Throwable t) {
-            return 0;
-        }
-    }
-
-    private static Method reset;
-    private static boolean reflected, reflectionFailed;
     private static final boolean LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
     private static boolean failedLogged;
     private static boolean contextFailureLogged;
@@ -417,7 +386,7 @@ public final class BlockModels {
             return;
         }
         Tessellator tessellator = Tessellator.instance;
-        if (!reflect()) {
+        if (!TessAccess.reflect()) {
             return;
         }
         SpriteIndex sprites = SpriteIndex.get();
@@ -1762,7 +1731,7 @@ public final class BlockModels {
             // A TESR can return normally or throw while still building a batch.
             Tessellator tessellator = Tessellator.instance;
             if (TessGuard.drawing(tessellator)) {
-                discard(tessellator);
+                TessAccess.discard(tessellator);
             }
             tessellator.setTranslation(0, 0, 0);
             // A renderer that failed half way: what it pushed is not taken for ours.
@@ -2170,12 +2139,12 @@ public final class BlockModels {
                     y,
                     z,
                     RenderPass.world(),
-                    vertexCount(tessellator));
+                    TessAccess.vertexCount(tessellator));
             }
-            if (vertexCount(tessellator) < 4) {
+            if (TessAccess.vertexCount(tessellator) < 4) {
                 return null;
             }
-            return snapshot(tessellator);
+            return TessAccess.snapshot(tessellator);
         } catch (Throwable t) {
             drawFailed = true;
             if (!failedLogged) {
@@ -2187,7 +2156,7 @@ public final class BlockModels {
             TessGuard.restore(stacks, block.getUnlocalizedName());
             tessellator.setTranslation(0, 0, 0);
             if (started) {
-                discard(tessellator);
+                TessAccess.discard(tessellator);
             }
         }
     }
@@ -2197,17 +2166,17 @@ public final class BlockModels {
      * color, light), and starts it again empty: nothing drawn. False if it couldn't be read.
      */
     static boolean take(Tessellator tessellator, FreeMesher.Ints target) {
-        if (!reflect()) {
+        if (!TessAccess.reflect()) {
             return false;
         }
         try {
-            if (!isDrawing.getBoolean(tessellator)) {
+            if (!TessAccess.drawing(tessellator)) {
                 tessellator.startDrawingQuads();
                 return true;
             }
-            int vertices = vertexCount(tessellator);
+            int vertices = TessAccess.vertexCount(tessellator);
             if (vertices >= 4) {
-                RawQuads state = snapshot(tessellator);
+                RawQuads state = TessAccess.snapshot(tessellator);
                 if (state != null) {
                     int[] raw = state.data;
                     int count = raw.length / 8 & ~3;
@@ -2226,7 +2195,7 @@ public final class BlockModels {
                     layerOverlays(target.data, from, target.size, 7, true);
                 }
             }
-            discard(tessellator);
+            TessAccess.discard(tessellator);
             tessellator.startDrawingQuads();
             return true;
         } catch (Throwable t) {
@@ -2237,67 +2206,13 @@ public final class BlockModels {
 
     /** Ends the tessellator's drawing without drawing anything (render thread). */
     static void end(Tessellator tessellator) {
-        if (reflect()) {
-            discard(tessellator);
+        if (TessAccess.reflect()) {
+            TessAccess.discard(tessellator);
         } else {
             tessellator.draw();
         }
     }
 
-    /** Ends the tessellator's drawing without drawing anything. */
-    private static void discard(Tessellator tessellator) {
-        try {
-            reset.invoke(tessellator);
-            isDrawing.setBoolean(tessellator, false);
-        } catch (Throwable t) {
-            reflectionFailed = true;
-            try {
-                tessellator.draw();
-            } catch (RuntimeException ignored) {}
-        }
-    }
-
-    private static boolean reflect() {
-        if (!reflected) {
-            reflected = true;
-            try {
-                isDrawing = field("isDrawing", "field_78415_z");
-                rawBuffer = field("rawBuffer", "field_78405_h");
-                rawIndex = field("rawBufferIndex", "field_147569_p");
-                hasTexture = field("hasTexture", "field_78400_o");
-                hasColor = field("hasColor", "field_78399_n");
-                hasBrightness = field("hasBrightness", "field_78414_p");
-                vertexCount = field("vertexCount", "field_78406_i");
-                reset = method("reset", "func_78379_d");
-            } catch (Throwable t) {
-                reflectionFailed = true;
-                WayFarMap.LOG.warn("3D map: block models can't be recorded (the tessellator is not as expected)", t);
-            }
-        }
-        return !reflectionFailed;
-    }
-
-    private static Field field(String... names) throws NoSuchFieldException {
-        for (String name : names) {
-            try {
-                Field f = Tessellator.class.getDeclaredField(name);
-                f.setAccessible(true);
-                return f;
-            } catch (NoSuchFieldException ignored) {}
-        }
-        throw new NoSuchFieldException(names[0]);
-    }
-
-    private static Method method(String... names) throws NoSuchMethodException {
-        for (String name : names) {
-            try {
-                Method m = Tessellator.class.getDeclaredMethod(name);
-                m.setAccessible(true);
-                return m;
-            } catch (NoSuchMethodException ignored) {}
-        }
-        throw new NoSuchMethodException(names[0]);
-    }
 
     // ---------------------------------------------------------------- drawing (render thread)
 

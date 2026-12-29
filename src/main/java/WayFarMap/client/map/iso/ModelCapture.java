@@ -276,8 +276,6 @@ public final class ModelCapture {
         }
     }
 
-    private static Field tessDrawMode, tessRaw, tessCount, tessHasTexture, tessHasColor;
-
     /**
      * Called as the tessellator is about to draw: its quads (with their texture coordinates and colors), through the
      * model-view matrix of the moment. The offsets it was given are already in its vertices.
@@ -287,22 +285,14 @@ public final class ModelCapture {
             return;
         }
         try {
-            if (tessRaw == null) {
-                Class<?> c = net.minecraft.client.renderer.Tessellator.class;
-                tessDrawMode = ReflectionHelper.findField(c, "drawMode", "field_78409_u");
-                tessRaw = ReflectionHelper.findField(c, "rawBuffer", "field_78405_h");
-                tessCount = ReflectionHelper.findField(c, "vertexCount", "field_78406_i");
-                tessHasTexture = ReflectionHelper.findField(c, "hasTexture", "field_78400_o");
-                tessHasColor = ReflectionHelper.findField(c, "hasColor", "field_78399_n");
-            }
-            int mode = tessDrawMode.getInt(t);
+            int mode = TessAccess.mode(t);
             int perPrimitive = mode == GL11.GL_QUADS ? 4 : mode == GL11.GL_TRIANGLES ? 3 : 0;
-            int count = tessCount.getInt(t);
-            int[] raw = (int[]) tessRaw.get(t);
-            if (perPrimitive == 0 || count < perPrimitive || raw == null || !tessHasTexture.getBoolean(t)) {
+            int count = TessAccess.vertexCount(t);
+            int[] raw = TessAccess.buffer(t);
+            if (perPrimitive == 0 || count < perPrimitive || raw == null || !TessAccess.textured(t)) {
                 return;
             }
-            boolean colored = tessHasColor.getBoolean(t);
+            boolean colored = TessAccess.colored(t);
             MATRIX.clear();
             GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MATRIX);
             float[] m = new float[16];
