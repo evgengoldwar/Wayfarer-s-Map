@@ -150,6 +150,7 @@ public class GuiMapData extends ScaledScreen {
     private static volatile Data last;
     /** The count running now, if any. */
     private static volatile Thread counting;
+    private static File countingWorld;
     /** Dimension picked, null for all of them; kept between openings of the same world's data. */
     private static Integer picked;
     /** The world folder {@link #picked} is of: in another world it means nothing. */
@@ -321,7 +322,7 @@ public class GuiMapData extends ScaledScreen {
         buttonList.add(cache);
         if (!started) {
             started = true;
-            if (counting == null) {
+            if (!countingHere()) {
                 startCount();
             }
             countFound();
@@ -366,6 +367,10 @@ public class GuiMapData extends ScaledScreen {
      * Counts the sizes in the background: walking big maps' folders takes a while. A count started later (after a
      * cleaning) wins over one still running.
      */
+    private boolean countingHere() {
+        return counting != null && countingWorld.equals(worldDirectory());
+    }
+
     private void startCount() {
         File worldDirectory = worldDirectory();
         if (worldDirectory == null) {
@@ -374,13 +379,18 @@ public class GuiMapData extends ScaledScreen {
         File root = new File(mc.mcDataDir, "wayfarmap");
         Thread thread = new Thread(() -> {
             Data data = count(root, worldDirectory);
-            if (counting == Thread.currentThread()) {
-                last = data;
-                counting = null;
+            synchronized (GuiMapData.class) {
+                if (counting == Thread.currentThread()) {
+                    last = data;
+                    counting = null;
+                }
             }
         }, "Wayfarer's Map data");
         thread.setDaemon(true);
-        counting = thread;
+        synchronized (GuiMapData.class) {
+            countingWorld = worldDirectory;
+            counting = thread;
+        }
         thread.start();
     }
 
@@ -584,7 +594,7 @@ public class GuiMapData extends ScaledScreen {
     }
 
     private void refresh() {
-        if (counting != null) {
+        if (countingHere()) {
             return;
         }
         armed = -1;
@@ -874,7 +884,7 @@ public class GuiMapData extends ScaledScreen {
             armed = -1;
         }
         Data data = visibleData();
-        boolean updating = counting != null;
+        boolean updating = countingHere();
         File world = worldDirectory();
         if (picked != null && (world == null || !world.equals(pickedWorld))) {
             picked = null;
