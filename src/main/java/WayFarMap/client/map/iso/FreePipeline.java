@@ -281,6 +281,7 @@ final class FreePipeline {
     // ---------------------------------------------------------------- state
 
     final BlockStore store;
+    final int generation;
     private final FreeBlocks.Colors colors = FreeBlocks.colors();
     final Columns columns = new Columns();
     /** The chunks' columns on disk, for the view from afar after a restart. */
@@ -325,6 +326,11 @@ final class FreePipeline {
     private final Map<Long, TileWait> tileWaits = new HashMap<>();
 
     FreePipeline(BlockStore store, Runner runner, long columnsBudget) {
+        this(store, runner, columnsBudget, 0);
+    }
+
+    FreePipeline(BlockStore store, Runner runner, long columnsBudget, int generation) {
+        this.generation = generation;
         this.store = store;
         this.runner = runner;
         this.columnsBudget = columnsBudget;

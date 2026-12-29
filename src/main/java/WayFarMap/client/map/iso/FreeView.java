@@ -335,7 +335,7 @@ public final class FreeView {
             bench.start();
         }
         if (pipeline == null) {
-            pipeline = new FreePipeline(s, this::run, COLUMNS_BYTES);
+            pipeline = new FreePipeline(s, this::run, COLUMNS_BYTES, generation);
             pipeline.start(benchWorkers > 0 ? benchWorkers : FreePipeline.workerCount());
             access = new FreeAccess(s, pipeline.inMemory, false);
         }
@@ -2031,7 +2031,6 @@ public final class FreeView {
 
     /** Does a job on a builder thread, from the regions unpacked only. */
     private void run(FreePipeline.Job job, FreePipeline.Worker worker) {
-        int jobGeneration = generation;
         FreePipeline p = worker.pipeline();
         if (p != pipeline || p.store != store) {
             p.done(job.id);
@@ -2069,7 +2068,7 @@ public final class FreeView {
             FreeColumns had = p.columns.get(key(x, z));
             worker.mesher.makeColumns = had == null || had.time != worker.access.time(x, z);
             FreeMesher.Result result = worker.mesher.build(x, z);
-            result.generation = jobGeneration;
+            result.generation = p.generation;
             if (result.columns != null) {
                 p.columns.put(key(x, z), result.columns);
             }
@@ -2091,7 +2090,7 @@ public final class FreeView {
             }
             FreeLod.Result result = worker.lod
                 .build(job.level, x, z, (cx, cz) -> tileColumns(p, worker, cx, cz), job.hash);
-            result.generation = jobGeneration;
+            result.generation = p.generation;
             p.finish(job, result, 256L + 4L * (result.opaque.length + (long) result.translucent.length));
         } else {
             long time = worker.access.time(x, z);
