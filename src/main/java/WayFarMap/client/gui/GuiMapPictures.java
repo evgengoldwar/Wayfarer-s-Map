@@ -128,13 +128,18 @@ public class GuiMapPictures extends ScaledScreen {
         /** 2D: pixels per block; 3D: the level. */
         final int value;
         final String label, size;
-        final boolean usable;
+        final boolean usable, fits;
 
-        Quality(int value, String label, String size, boolean usable) {
+        Quality(int value, String label, String size, boolean usable, boolean fits) {
             this.value = value;
             this.label = label;
             this.size = size;
             this.usable = usable;
+            this.fits = fits;
+        }
+
+        boolean enabled() {
+            return usable && (site || fits);
         }
     }
 
@@ -375,17 +380,21 @@ public class GuiMapPictures extends ScaledScreen {
         long[] picture = { 0, 0 };
         List<Layer> chosen = chosenUsable();
         for (Layer layer : chosen) {
-            if (layer.size[0] * layer.size[1] > picture[0] * picture[1]) {
+            if (layer.size[0] * (double) layer.size[1] > picture[0] * (double) picture[1]) {
                 picture = layer.size;
             }
         }
         for (int pixels = 1; pixels <= 16; pixels *= 2) {
+            boolean fits = true;
+            for (Layer layer : chosen) {
+                fits &= TilePyramid.fitsOverview(layer.size[0] * pixels, layer.size[1] * pixels);
+            }
             flatChoices.add(
                 new Quality(
                     pixels,
                     Lang.format("wayfarmap.pictures.pixels", pixels),
                     picture[0] * pixels + "×" + picture[1] * pixels,
-                    !chosen.isEmpty()));
+                    !chosen.isEmpty(), fits));
         }
     }
 
@@ -443,7 +452,7 @@ public class GuiMapPictures extends ScaledScreen {
                     count.level,
                     Lang.format("wayfarmap.pictures.pixels", count.pixels),
                     picture[0] + "×" + picture[1] + " · " + time,
-                    picture[0] > 0));
+                    picture[0] > 0, TilePyramid.fitsOverview(picture[0], picture[1])));
         }
         isoQuality = Math.min(isoQuality, Math.max(0, isoChoices.size() - 1));
         boolean any = false;
@@ -477,7 +486,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     private boolean canMake() {
         Quality quality = chosen();
-        return quality != null && quality.usable && pictureCount() > 0;
+        return quality != null && quality.enabled() && pictureCount() > 0;
     }
 
     private void make() {
@@ -1226,7 +1235,7 @@ public class GuiMapPictures extends ScaledScreen {
         List<Quality> list = choices();
         int row = Math.floorDiv(mouseY - qualityTop(), ROW);
         if (mouseY >= qualityTop() && row >= 0 && row < list.size()) {
-            if (list.get(row).usable || !iso) {
+            if (list.get(row).enabled()) {
                 if (iso) {
                     isoQuality = row;
                 } else {
@@ -1526,12 +1535,15 @@ public class GuiMapPictures extends ScaledScreen {
         for (int i = 0; i < list.size(); i++) {
             Quality quality = list.get(i);
             int y = qualityTop() + i * ROW;
-            boolean usable = quality.usable;
+            boolean usable = quality.enabled();
+            if (!usable && quality.usable && Theme.inside(mouseX, mouseY, x, y, x1, y + ROW)) {
+                tooltip = Collections.singletonList(Lang.format("wayfarmap.pictures.too_large"));
+            }
             boolean hovered = !running && usable && Theme.inside(mouseX, mouseY, x, y, x1, y + ROW);
             drawChoiceRow(x, y, x1, i == selected, hovered, usable && !running);
             int labelColor = usable ? Theme.TEXT : Theme.TEXT_DISABLED;
             Theme.text(fontRendererObj, quality.label, x + 14, y + 3, labelColor);
-            if (!usable && !iso) {
+            if (!quality.usable && !iso) {
                 continue;
             }
             int labelWidth = fontRendererObj.getStringWidth(quality.label);
@@ -1575,7 +1587,11 @@ public class GuiMapPictures extends ScaledScreen {
         int summaryY = makeButton.yPosition - 12;
         String summary;
         int color = Theme.TEXT_MUTED;
-        if (!iso && chosenUsable().isEmpty()) {
+        Quality selectedQuality = chosen();
+        if (selectedQuality != null && selectedQuality.usable && !selectedQuality.enabled()) {
+            summary = Lang.format("wayfarmap.pictures.too_large");
+            color = Theme.DANGER;
+        } else if (!iso && chosenUsable().isEmpty()) {
             summary = Lang.format(layers.isEmpty() ? "wayfarmap.pictures.no_map" : "wayfarmap.pictures.pick_layer");
             color = Theme.DANGER;
         } else if (!iso) {

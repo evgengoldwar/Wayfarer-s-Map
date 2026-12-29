@@ -615,6 +615,7 @@ wayfarmap.pictures.delete_failed=Could not delete it
 wayfarmap.pictures.deleted_all=Deleted: %s
 wayfarmap.pictures.loading=Loading...
 wayfarmap.pictures.counting=Counting tiles...
+wayfarmap.pictures.too_large=Too large for one PNG. Try a web page.
 wayfarmap.pictures.unreadable=Can't read this picture
 wayfarmap.pictures.view_hint=Wheel: zoom · Drag: move · Double click: close up · Left/Right: flip · Ctrl+C: copy · 0: fit
 wayfarmap.pictures.layers=What to save

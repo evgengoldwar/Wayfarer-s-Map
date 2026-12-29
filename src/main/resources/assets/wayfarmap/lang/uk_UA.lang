@@ -615,6 +615,7 @@ wayfarmap.pictures.delete_failed=Не вдалося видалити
 wayfarmap.pictures.deleted_all=Видалено: %s
 wayfarmap.pictures.loading=Завантаження...
 wayfarmap.pictures.counting=Підрахунок тайлів...
+wayfarmap.pictures.too_large=Карта завелика для PNG. Виберіть сайт.
 wayfarmap.pictures.unreadable=Не вдається прочитати знімок
 wayfarmap.pictures.view_hint=Коліщатко — масштаб · Тягнути — рухати · Подвійний клік — наблизити · ←/→ — гортати · Ctrl+C — копіювати · 0 — вписати
 wayfarmap.pictures.layers=Що зберегти
