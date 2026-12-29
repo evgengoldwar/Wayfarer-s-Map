@@ -74,14 +74,16 @@ public final class MapPictures {
     private MapPictures() {}
 
     /** The pictures, newest first; ones being written or half written are left out. */
-    public static List<Picture> list() {
+    public static List<Picture> list(File folder) {
         List<Picture> pictures = new ArrayList<>();
-        File[] files = MapExport.folder()
-            .listFiles();
+        File[] files = folder.listFiles();
         if (files == null) {
             return pictures;
         }
         for (File file : files) {
+            if (Thread.currentThread().isInterrupted()) {
+                break;
+            }
             String name = file.getName();
             if (name.startsWith(".")) {
                 continue;
@@ -104,11 +106,6 @@ public final class MapPictures {
         return pictures;
     }
 
-    /** Bytes the whole pictures folder takes, everything in it (what unfinished pictures left too). */
-    public static long folderSize() {
-        return size(MapExport.folder());
-    }
-
     private static long size(File file) {
         File[] children = file.listFiles();
         if (children == null) {
@@ -116,6 +113,9 @@ public final class MapPictures {
         }
         long total = 0;
         for (File child : children) {
+            if (Thread.currentThread().isInterrupted()) {
+                break;
+            }
             total += size(child);
         }
         return total;

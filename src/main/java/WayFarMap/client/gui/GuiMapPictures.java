@@ -248,6 +248,7 @@ public class GuiMapPictures extends ScaledScreen {
     private Set<File> seenAtOpen;
     /** Bytes the pictures folder takes, counted with the list. */
     private long folderBytes;
+    private Future<List<MapPictures.Picture>> listing;
     private int seenFinished = -1;
     private final Map<File, Shown> thumbs = new HashMap<>();
     private final Map<File, int[]> dimensions = new HashMap<>();
@@ -701,11 +702,26 @@ public class GuiMapPictures extends ScaledScreen {
     private void refresh() {
         disarm();
         seenFinished = MapExport.finished();
+        stopListing();
+        File folder = MapExport.folder();
+        listing = LOADER.submit(() -> MapPictures.list(folder));
+    }
+
+    private void stopListing() {
+        if (listing != null) {
+            listing.cancel(true);
+            listing = null;
+        }
+    }
+
+    /** Keep the filter and the picture the user is looking at when the result reaches the render thread. */
+    private void setPictures(List<MapPictures.Picture> latest) {
         File shown = viewing >= 0 && viewing < pictures.size() ? pictures.get(viewing).root : null;
-        allPictures = MapPictures.list();
-        folderBytes = MapPictures.folderSize();
+        allPictures = latest;
+        folderBytes = 0;
         Set<File> present = new HashSet<>();
         for (MapPictures.Picture picture : allPictures) {
+            folderBytes += picture.bytes;
             present.add(picture.preview);
             kinds.computeIfAbsent(picture.root, file -> kindOf(picture));
         }
@@ -932,6 +948,9 @@ public class GuiMapPictures extends ScaledScreen {
     /** Deletes the picture, saying how it went; the list is read again. */
     private void delete(MapPictures.Picture picture) {
         if (MapPictures.delete(picture)) {
+            List<MapPictures.Picture> remaining = new ArrayList<>(allPictures);
+            remaining.remove(picture);
+            setPictures(remaining);
             say(Lang.format("wayfarmap.pictures.deleted"), Theme.SUCCESS);
         } else {
             say(Lang.format("wayfarmap.pictures.delete_failed"), Theme.DANGER);
@@ -992,6 +1011,7 @@ public class GuiMapPictures extends ScaledScreen {
             case ID_DELETE_ALL:
                 if (confirmed(ID_DELETE_ALL)) {
                     int deleted = MapPictures.deleteAll();
+                    setPictures(Collections.emptyList());
                     say(Lang.format("wayfarmap.pictures.deleted_all", deleted), Theme.SUCCESS);
                     refresh();
                 }
@@ -1024,14 +1044,8 @@ public class GuiMapPictures extends ScaledScreen {
     }
 
     private void deleteViewed() {
-        int index = viewing;
-        delete(pictures.get(index));
+        delete(pictures.get(viewing));
         refresh();
-        if (pictures.isEmpty()) {
-            closeBig();
-        } else {
-            showBig(Math.min(index, pictures.size() - 1));
-        }
     }
 
     @Override
@@ -1359,6 +1373,7 @@ public class GuiMapPictures extends ScaledScreen {
     @Override
     public void onGuiClosed() {
         stopCounting();
+        stopListing();
         for (Shown shown : thumbs.values()) {
             shown.release();
         }
@@ -1373,6 +1388,9 @@ public class GuiMapPictures extends ScaledScreen {
         acceptCounts();
         if (MapExport.finished() != seenFinished) {
             refresh();
+        } else if (listing != null && listing.isDone()) {
+            setPictures(completed(listing));
+            listing = null;
         }
         if (armed != -1 && System.currentTimeMillis() - armedAt > CONFIRM_MS) {
             disarm();
@@ -1725,6 +1743,10 @@ public class GuiMapPictures extends ScaledScreen {
             Theme.outline(cx - 22, cy - 40, cx + 22, cy - 12, Theme.BORDER);
             Icons.draw(Icons.CAMERA, cx - Icons.width(Icons.CAMERA) / 2, cy - 30, Theme.TEXT_DISABLED);
             boolean none = allPictures.isEmpty();
+            if (listing != null) {
+                Theme.centered(fontRendererObj, Lang.format("wayfarmap.pictures.loading"), cx, cy, Theme.TEXT_MUTED);
+                return;
+            }
             Theme.centered(
                 fontRendererObj,
                 Lang.format(none ? "wayfarmap.pictures.empty" : "wayfarmap.pictures.empty_filter"),
