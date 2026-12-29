@@ -229,6 +229,7 @@ public final class AllBlocksTest {
             start(new AllBlocksTest());
         }
         // The world's handlers as after a build: the grid's ticks and new entities dropped, the weather cleared.
+        current.visitDifficulty = Minecraft.getMinecraft().gameSettings.difficulty;
         current.wasVisitBuild = current.buildRequested;
         current.wasVisitBuilt = current.built;
         current.buildRequested = true;
@@ -241,11 +242,13 @@ public final class AllBlocksTest {
             .launchIntegratedServer(AllBlocksSave.NAME, AllBlocksSave.NAME, null);
     }
 
+    private net.minecraft.world.EnumDifficulty visitDifficulty;
     private boolean wasVisitBuild, wasVisitBuilt;
 
     /** Back from looking round the test world: the blocks tick again, a new run starts as from the menu. */
     private void endVisit() {
         visiting = false;
+        Minecraft.getMinecraft().gameSettings.difficulty = visitDifficulty;
         restoreRandomTicks();
         buildRequested = wasVisitBuild;
         built = wasVisitBuilt;
