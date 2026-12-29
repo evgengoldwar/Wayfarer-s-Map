@@ -661,7 +661,7 @@ public final class ChunkBlocks {
                     if (offsets[i] >= 0 && offsets[i] <= offsets[i + 1]
                         && offsets[i + 1] <= length
                         && offsets[i + 1] - offsets[i] <= 256 * BlockModels.QUAD) {
-                        BlockModels.layerOverlays(data, offsets[i], offsets[i + 1], 8);
+                        ModelQuads.layerOverlays(data, offsets[i], offsets[i + 1], 8);
                     }
                 }
             }

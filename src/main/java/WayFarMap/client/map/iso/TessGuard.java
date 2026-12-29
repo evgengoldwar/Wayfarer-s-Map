@@ -134,8 +134,8 @@ public final class TessGuard {
     static boolean wild(int[] data, int q) {
         for (int c = 0; c < 4; c++) {
             int b = q + 1 + c * 4;
-            float x = BlockModels.unpos(data[b] >> 16), y = BlockModels.unpos(data[b]),
-                z = BlockModels.unpos(data[b + 1] >> 16);
+            float x = ModelQuads.unpos(data[b] >> 16), y = ModelQuads.unpos(data[b]),
+                z = ModelQuads.unpos(data[b + 1] >> 16);
             if (!withinModel(x) || !withinModel(y) || !withinModel(z)) {
                 return true;
             }

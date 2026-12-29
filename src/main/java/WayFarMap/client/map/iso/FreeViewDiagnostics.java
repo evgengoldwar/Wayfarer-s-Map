@@ -865,7 +865,7 @@ final class FreeViewDiagnostics {
                 .append(' ')
                 .append(index < blocks.modelSprites.length ? blocks.modelSprites[index] : "?" + index)
                 .append(" side ")
-                .append(BlockModels.sideOf(data, q))
+                .append(ModelQuads.sideOf(data, q))
                 .append(':');
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
@@ -1090,7 +1090,7 @@ final class FreeViewDiagnostics {
                     if (model >= 0) {
                         float[] box = modelBox(blocks, model);
                         int[] passes = new int[4];
-                        IIcon[] icons = BlockModels.icons(blocks);
+                        IIcon[] icons = ModelQuads.icons(blocks);
                         int[] data = blocks.modelData;
                         for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD
                             <= blocks.quadsTo(model); q += BlockModels.QUAD) {
@@ -1154,8 +1154,8 @@ final class FreeViewDiagnostics {
         for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
-                float px = BlockModels.unpos(data[b] >> 16), py = BlockModels.unpos(data[b]),
-                    pz = BlockModels.unpos(data[b + 1] >> 16);
+                float px = ModelQuads.unpos(data[b] >> 16), py = ModelQuads.unpos(data[b]),
+                    pz = ModelQuads.unpos(data[b + 1] >> 16);
                 box[0] = Math.min(box[0], px);
                 box[1] = Math.min(box[1], py);
                 box[2] = Math.min(box[2], pz);

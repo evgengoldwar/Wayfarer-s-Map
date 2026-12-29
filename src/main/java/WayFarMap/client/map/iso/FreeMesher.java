@@ -189,7 +189,7 @@ final class FreeMesher {
                                 // renderers or textures of their own.
                                 int model = blocks.modelCells.length == 0 ? -1 : blocks.model(index);
                                 if (model >= 0 && model(blocks, model, ox + x, y, oz + z)) {
-                                    if (BlockModels.hasTextures(blocks, model)) {
+                                    if (ModelQuads.hasTextures(blocks, model)) {
                                         specials.add(x | z << 4 | y << 8 | SPECIAL_TEXTURES_ONLY);
                                     }
                                 } else if (model < 0 && blocks.modelsPending && FreeBlocks.tileEntity(key)) {
@@ -232,13 +232,13 @@ final class FreeMesher {
      * False if the atlas isn't ready (the render thread draws it all then).
      */
     private boolean model(ChunkBlocks blocks, int model, int x, int y, int z) {
-        IIcon[] icons = BlockModels.icons(blocks);
+        IIcon[] icons = ModelQuads.icons(blocks);
         if (icons == null) {
             return false;
         }
         int[] data = blocks.modelData;
         float[] p = new float[12];
-        long[] covers = BlockModels.covers(blocks, icons);
+        long[] covers = ModelQuads.covers(blocks, icons);
         quartered = 0;
         for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
             int head = data[q];
@@ -261,9 +261,9 @@ final class FreeMesher {
             Ints target = (head >>> 24) == 1 && !solid(data, q, icon) ? translucent : opaque;
             for (int c = 0; c < 4; c++) {
                 int b = q + 1 + c * 4;
-                p[c * 3] = BlockModels.unpos(data[b] >> 16);
-                p[c * 3 + 1] = BlockModels.unpos(data[b]);
-                p[c * 3 + 2] = BlockModels.unpos(data[b + 1] >> 16);
+                p[c * 3] = ModelQuads.unpos(data[b] >> 16);
+                p[c * 3 + 1] = ModelQuads.unpos(data[b]);
+                p[c * 3 + 2] = ModelQuads.unpos(data[b + 1] >> 16);
             }
             float ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2];
             float bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
@@ -290,18 +290,18 @@ final class FreeMesher {
                 int recorded = data[b + 2];
                 int sky = Math.max(recorded >> 4 & 15, skyAround), blockLight = Math.max(recorded & 15, blockAround);
                 int color = data[b + 3];
-                int layer = BlockModels.layer(recorded);
+                int layer = ModelQuads.layer(recorded);
                 corner(
                     c,
                     x - ox + p[c * 3],
                     y + p[c * 3 + 1],
                     z - oz + p[c * 3 + 2],
-                    BlockModels.unuv(data[b + 1]),
-                    BlockModels.unuv(data[b + 2] >>> 16),
+                    ModelQuads.unuv(data[b + 1]),
+                    ModelQuads.unuv(data[b + 2] >>> 16),
                     rgba(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24),
                     layered(light(blockLight, sky), layer));
             }
-            quad(target, icon, BlockModels.sideOf(data, q), x, y, z);
+            quad(target, icon, ModelQuads.sideOf(data, q), x, y, z);
             tiles = null;
         }
         return true;
@@ -317,7 +317,7 @@ final class FreeMesher {
         if (icon == null || !ConnectedTextures.available()) {
             return icon;
         }
-        int side = BlockModels.sideOf(data, q);
+        int side = ModelQuads.sideOf(data, q);
         if (side < 0) {
             return icon;
         }
@@ -346,7 +346,7 @@ final class FreeMesher {
      * inner face through its top (a grid, and glass far hazier than in the game).
      */
     private boolean seam(int[] data, int q, int x, int y, int z) {
-        int side = BlockModels.sideOf(data, q);
+        int side = ModelQuads.sideOf(data, q);
         if (side < 0) {
             return false;
         }
@@ -394,7 +394,7 @@ final class FreeMesher {
      * block deep inside others, or a model whose quads on the side facing it take all the quad's place.
      */
     private boolean hidden(ChunkBlocks blocks, long[] covers, int[] data, int q, int lx, int y, int lz) {
-        int side = BlockModels.sideOf(data, q);
+        int side = ModelQuads.sideOf(data, q);
         if (side < 0) {
             return false;
         }
@@ -427,7 +427,7 @@ final class FreeMesher {
         if (other < 0) {
             return false;
         }
-        return BlockModels.covered(covers, blocks.shape(other), side ^ 1, data, q);
+        return ModelQuads.covered(covers, blocks.shape(other), side ^ 1, data, q);
     }
 
     // ---------------------------------------------------------------- cubes

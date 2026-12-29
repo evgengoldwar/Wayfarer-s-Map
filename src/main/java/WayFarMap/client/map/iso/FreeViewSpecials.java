@@ -38,7 +38,7 @@ final class FreeViewSpecials {
     }
 
     /** What one part's blocks drew, taken from the tessellator by texture (0: the block atlas). */
-    private static final class Taken implements BlockModels.Sink {
+    private static final class Taken implements ModelQuads.Sink {
 
         final LinkedHashMap<Integer, FreeMesher.Ints> byTexture = new LinkedHashMap<>();
         int current;
@@ -51,7 +51,7 @@ final class FreeViewSpecials {
                 target = new FreeMesher.Ints();
                 byTexture.put(current, target);
             }
-            if (!BlockModels.take(tessellator, target) && !failed) {
+            if (!ModelRecorder.take(tessellator, target) && !failed) {
                 failed = true;
                 WayFarMap.LOG
                     .warn("3D map: the blocks drawn by the game's renderers can't be taken from the tessellator");
@@ -120,7 +120,7 @@ final class FreeViewSpecials {
             try {
                 if (!texturesLoaded) {
                     texturesLoaded = true;
-                    BlockModels.loadTextures(own.chunk(near.cx, near.cz));
+                    ModelQuads.loadTextures(own.chunk(near.cx, near.cz));
                 }
                 ChunkBlocks recorded = own.chunk(near.cx, near.cz);
                 boolean first = true;
@@ -178,7 +178,7 @@ final class FreeViewSpecials {
             tessellator.setTranslation(-ox, 0, -oz);
             if (model >= 0) {
                 try {
-                    BlockModels.draw(tessellator, recorded, model, pass, x, y, z, own, texturesOnly, into);
+                    ModelQuads.draw(tessellator, recorded, model, pass, x, y, z, own, texturesOnly, into);
                 } catch (RuntimeException e) {
                     // This block only: the chunk's others are still drawn.
                     WayFarMap.LOG.debug("Free 3D view: the model at {} {} {} failed", x, y, z, e);
@@ -318,7 +318,7 @@ final class FreeViewSpecials {
     /** Ends the tessellator's drawing, nothing in it drawn. */
     private static void discardAll(Tessellator tessellator) {
         if (TessGuard.drawing(tessellator)) {
-            BlockModels.end(tessellator);
+            ModelRecorder.end(tessellator);
         }
     }
 

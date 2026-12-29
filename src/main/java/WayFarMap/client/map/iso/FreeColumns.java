@@ -105,7 +105,7 @@ final class FreeColumns {
                     // Drawn from its model: as the model looks (left out if small and thin).
                     int model = blocks.model(ChunkBlocks.index(x, y, z, blocks.yMin));
                     if (model >= 0) {
-                        int lod = BlockModels.lodKey(blocks, model, key);
+                        int lod = ModelLod.lodKey(blocks, model, key);
                         if (lod > 0) {
                             // Only a model with colors: one left out (thin, see-through) would leave out the cells of
                             // the same block not drawn yet, as holes from afar (an ArchitectureCraft roof).
@@ -232,7 +232,7 @@ final class FreeColumns {
             for (int key : keys) {
                 out.writeInt(key);
                 if (key >>> 20 != 0) {
-                    int[] colors = BlockModels.lodColors(key);
+                    int[] colors = ModelLod.lodColors(key);
                     out.writeInt(colors == null ? 0 : colors[0]);
                     out.writeInt(colors == null ? 0 : colors[1]);
                 }
@@ -270,7 +270,7 @@ final class FreeColumns {
                 int key = in.getInt();
                 if (key >>> 20 != 0) {
                     int top = in.getInt(), side = in.getInt();
-                    int id = top == 0 && side == 0 ? 0 : BlockModels.lodId(top, side);
+                    int id = top == 0 && side == 0 ? 0 : ModelLod.lodId(top, side);
                     key = id == 0 ? key & 0xFFFFF : (key & 0xFFFFF) | id << 20;
                 }
                 indices[i] = Palette.index(key);
@@ -371,7 +371,7 @@ final class FreeColumns {
         }
 
         private static int work(int index, int side) {
-            int[] model = BlockModels.lodColors(key(index));
+            int[] model = ModelLod.lodColors(key(index));
             if (model != null) {
                 int value = model[side == 1 ? 0 : 1];
                 logColor(index, side, "model", value);
