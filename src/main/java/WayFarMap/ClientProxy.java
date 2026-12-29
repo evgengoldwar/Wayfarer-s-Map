@@ -51,7 +51,7 @@ public class ClientProxy extends CommonProxy {
 
         KeyHandler keyHandler = new KeyHandler();
         keyHandler.register();
-        AllBlocksTest.register();
+        if (blockTest) AllBlocksTest.register();
         FreeShots.register();
         FMLCommonHandler.instance()
             .bus()

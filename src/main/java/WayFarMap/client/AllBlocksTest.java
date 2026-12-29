@@ -37,6 +37,7 @@ import WayFarMap.client.gui.GuiWorldMap;
 import WayFarMap.client.gui.ui.ScaledScreen;
 import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoProjection;
+import WayFarMap.share.BlockTestMode;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -45,7 +46,7 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
- * Dev test for a full modpack ({@code test=true} in {@value #TOGGLE}, or {@code -Dwayfarmap.3dMapTest=true}): the game
+ * Dev test for a full modpack ({@code -Dwayfarmap.3dMapTest=true}): the game
  * then opens the test's screen instead of the main menu ({@link Screen}), where it is set up ({@link GuiTestSettings})
  * and started. A run makes a
  * void creative world with a floor of
@@ -67,11 +68,6 @@ import cpw.mods.fml.relauncher.ReflectionHelper;
  */
 public final class AllBlocksTest {
 
-    /** The file in the test's folder that turns test mode on: {@code test=true}; made with {@code test=false}. */
-    static final String TOGGLE = "ToggleTest.properties";
-    /** The settings file of earlier versions: its settings are taken over, then it goes. */
-    private static final String OLD_SETTINGS = "wayfarmap-test.properties";
-
     /** The one folder that holds every result of a run. */
     static File out() {
         File dir = new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap/Test");
@@ -84,18 +80,12 @@ public final class AllBlocksTest {
 
     private long startedAt;
 
-    public static final boolean ENABLED;
     public static boolean NO_GRID;
     static boolean NATURE_ON;
     /** Whether multiblocks are built and photographed ({@link TestSettings#multiOn}). */
     static boolean MULTI_ON;
     /** Whether the game closes when the test is done; else it shows the result ({@link Screen}). */
     static boolean QUIT;
-
-    static {
-        ENABLED = Boolean.getBoolean("wayfarmap.3dMapTest") || readToggle();
-        readSettings();
-    }
 
     /** The run's settings as the settings screen saved them: as the game starts, and again for each run. */
     static void readSettings() {
@@ -104,66 +94,6 @@ public final class AllBlocksTest {
         NATURE_ON = TestSettings.natureOn();
         MULTI_ON = TestSettings.multiOn();
         QUIT = TestSettings.auto;
-    }
-
-    /**
-     * Whether {@value #TOGGLE} says test=true; made with test=false if it isn't there. An earlier version's settings
-     * file ({@value #OLD_SETTINGS}, in the test's folder or the game's) gives its test value to it and its other
-     * settings to the settings screen's file, and goes.
-     */
-    private static boolean readToggle() {
-        File toggle = new File(out(), TOGGLE);
-        for (File old : new File[] { new File(out(), OLD_SETTINGS),
-            new File(Minecraft.getMinecraft().mcDataDir, OLD_SETTINGS) }) {
-            if (!old.isFile()) {
-                continue;
-            }
-            java.util.Properties p = new java.util.Properties();
-            try (java.io.Reader r = new java.io.InputStreamReader(new java.io.FileInputStream(old), "UTF-8")) {
-                p.load(r);
-            } catch (java.io.IOException e) {
-                System.out.println("[wayfarmap allblocks] could not read " + old + ": " + e);
-            }
-            if (!toggle.isFile()) {
-                writeToggle(
-                    Boolean.parseBoolean(
-                        p.getProperty("test", "false")
-                            .trim()));
-            }
-            if (!new File(out(), TestSettings.FILE).isFile()) {
-                TestSettings.from(p);
-                TestSettings.save(out());
-            }
-            if (!old.delete()) {
-                System.out.println("[wayfarmap allblocks] could not delete " + old);
-            }
-        }
-        if (!toggle.isFile()) {
-            writeToggle(false);
-        }
-        java.util.Properties p = new java.util.Properties();
-        try (java.io.Reader r = new java.io.InputStreamReader(new java.io.FileInputStream(toggle), "UTF-8")) {
-            p.load(r);
-        } catch (java.io.IOException e) {
-            System.out.println("[wayfarmap allblocks] could not read " + toggle + ": " + e);
-        }
-        return Boolean.parseBoolean(
-            p.getProperty("test", "false")
-                .trim());
-    }
-
-    private static boolean writeToggle(boolean on) {
-        File f = new File(out(), TOGGLE);
-        try {
-            org.apache.commons.io.FileUtils.write(
-                f,
-                "# Wayfarer's Map: true opens the 3D map test's screen instead of the main menu\ntest=" + on + "\n",
-                "UTF-8");
-            return true;
-        } catch (java.io.IOException e) {
-            System.out.println("[wayfarmap allblocks] could not write " + f + ": " + e);
-            return false;
-        }
     }
 
     static final int OX = 2000, OZ = 2000, G = 63, ROW = 120;
@@ -176,9 +106,8 @@ public final class AllBlocksTest {
     private static boolean off;
 
     public static void register() {
-        if (ENABLED) {
-            start(new AllBlocksTest());
-        }
+        readSettings();
+        start(new AllBlocksTest());
     }
 
     private static void start(AllBlocksTest run) {
@@ -255,12 +184,8 @@ public final class AllBlocksTest {
         System.out.println("[wayfarmap allblocks] out of the test world");
     }
 
-    /**
-     * Test mode off: test=false written in {@value #TOGGLE}, this run's handlers gone, the usual main menu. False if
-     * it is on from the launcher ({@code -Dwayfarmap.3dMapTest=true}), which this can't change.
-     */
-    static boolean turnOff() {
-        boolean written = writeToggle(false);
+    /** Return to the usual main menu for this session without changing the launcher or toggle file. */
+    static void turnOff() {
         off = true;
         if (current != null) {
             FMLCommonHandler.instance()
@@ -271,7 +196,6 @@ public final class AllBlocksTest {
         }
         Minecraft.getMinecraft()
             .displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu());
-        return written || !Boolean.getBoolean("wayfarmap.3dMapTest");
     }
 
     private enum State {
@@ -756,10 +680,7 @@ public final class AllBlocksTest {
                     visit();
                     break;
                 case OFF:
-                    if (!turnOff()) {
-                        WayFarMap.WayFarMap.LOG
-                            .warn("Test mode is on from the launcher: remove -Dwayfarmap.3dMapTest=true there");
-                    }
+                    turnOff();
                     break;
                 case QUIT_GAME:
                     mc.shutdown();
@@ -1364,7 +1285,7 @@ public final class AllBlocksTest {
                             File[] old = outDir.listFiles();
                             for (File f : old == null ? new File[0] : old) {
                                 if (!f.getName()
-                                    .equals(TOGGLE)
+                                    .equals(BlockTestMode.TOGGLE)
                                     && !f.getName()
                                         .equals(TestSettings.FILE)) {
                                     org.apache.commons.io.FileUtils.deleteQuietly(f);

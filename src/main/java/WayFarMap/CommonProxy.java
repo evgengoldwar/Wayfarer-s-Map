@@ -1,6 +1,7 @@
 package WayFarMap;
 
 import WayFarMap.share.AllBlocksWorld;
+import WayFarMap.share.BlockTestMode;
 import WayFarMap.share.ChunkLoadServer;
 import WayFarMap.share.DevStress;
 import WayFarMap.share.ServerServices;
@@ -16,13 +17,17 @@ import cpw.mods.fml.common.network.simpleimpl.IMessage;
 
 public class CommonProxy {
 
+    protected boolean blockTest;
+
     // The map itself is client-side. On a server (dedicated or the integrated one) the mod shares maps between the
     // members of a ServerUtilities team.
     public void preInit(FMLPreInitializationEvent event) {
         Config.synchronizeConfiguration(event.getSuggestedConfigurationFile());
         WayFarMap.LOG.info("WayFarMap version " + Tags.VERSION);
         ShareNetwork.register();
-        AllBlocksWorld.register();
+        blockTest = BlockTestMode.enabled(event.getModConfigurationDirectory().getParentFile(),
+            System.getProperty("wayfarmap.3dMapTest"));
+        if (blockTest) AllBlocksWorld.register();
     }
 
     public void init(FMLInitializationEvent event) {
