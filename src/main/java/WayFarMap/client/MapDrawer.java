@@ -405,9 +405,12 @@ public final class MapDrawer {
         double left = centerX - width / 2.0 / scale;
         double top = centerZ - height / 2.0 / scale;
         // Chunks only when they are far enough apart to tell, and not when only the regions are asked for. With
-        // chunks only, they are drawn at any zoom and region borders are no stronger than the rest.
+        // chunks only, hide the grid at smaller scales instead of drawing region borders.
         boolean chunksOnly = Config.gridStyle == Config.GRID_CHUNKS;
-        boolean chunks = chunksOnly || Config.gridStyle != Config.GRID_REGIONS && 16 * scale >= 6;
+        if (chunksOnly && 16 * scale < 6) {
+            return;
+        }
+        boolean chunks = Config.gridStyle != Config.GRID_REGIONS && 16 * scale >= 6;
         int step = chunks ? 16 : MapRegion.SIZE;
 
         // Lines are placed and sized in real screen pixels: snapping to GUI pixels (2-4 screen pixels each) made them
