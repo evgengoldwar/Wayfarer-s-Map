@@ -21,7 +21,6 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 
-import javax.imageio.ImageIO;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.IResource;
@@ -182,7 +181,7 @@ public final class ThemeLoader {
                     .getResourceManager()
                     .getResource(location)
                     .getInputStream()) {
-                    return ImageIO.read(in);
+                    return Skin.readAtlas(in);
                 }
             };
         };
@@ -285,7 +284,9 @@ public final class ThemeLoader {
                 if (!file.isFile()) {
                     throw new IOException("no file " + file.getName() + " next to the theme");
                 }
-                return ImageIO.read(file);
+                try (InputStream in = new FileInputStream(file)) {
+                    return Skin.readAtlas(in);
+                }
             };
         };
         Supplier<Theme.Entry> reread = new Supplier<Theme.Entry>() {
