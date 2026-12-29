@@ -416,7 +416,8 @@ public final class TeamMapServer {
         UUID id = player.getUniqueID();
         String teamId = mapGroup(player);
         // Chunks just mapped must be in the player's dimension; the map a player already had can be anywhere.
-        if (teamId == null || !capable.contains(id) || !DimensionManager.isDimensionRegistered(message.dimension)
+        if (teamId == null || !capable.contains(id)
+            || !DimensionManager.isDimensionRegistered(message.dimension)
             || !message.backfill && message.dimension != player.dimension) {
             return;
         }
@@ -582,9 +583,11 @@ public final class TeamMapServer {
                 since = store.lastSync(id, mapId, dimension);
                 List<RegionKey> keys = store.regionsNewerThan(dimension, since);
                 // Nearest first, surface before caves. Only read the result after Future.get().
-                Collections.sort(keys, (a, b) -> Integer.compare(
-                    Math.max(Math.abs(a.rx - rx), Math.abs(a.rz - rz)) * 2 + (a.layer < 0 ? 0 : 1),
-                    Math.max(Math.abs(b.rx - rx), Math.abs(b.rz - rz)) * 2 + (b.layer < 0 ? 0 : 1)));
+                Collections.sort(
+                    keys,
+                    (a, b) -> Integer.compare(
+                        Math.max(Math.abs(a.rx - rx), Math.abs(a.rz - rz)) * 2 + (a.layer < 0 ? 0 : 1),
+                        Math.max(Math.abs(b.rx - rx), Math.abs(b.rz - rz)) * 2 + (b.layer < 0 ? 0 : 1)));
                 return keys;
             });
         }
@@ -722,7 +725,8 @@ public final class TeamMapServer {
         }
 
         /** A repeated packet is complete too, provided the equal or newer version reaches disk. */
-        StoredRegion put(int dimension, ChunkRecord record, UUID author, UploadLimits limits, List<ChunkRecord> accepted) {
+        StoredRegion put(int dimension, ChunkRecord record, UUID author, UploadLimits limits,
+            List<ChunkRecord> accepted) {
             RegionKey key = new RegionKey(
                 dimension,
                 record.layer,
@@ -887,7 +891,10 @@ public final class TeamMapServer {
         private final List<Runnable> receipts = new ArrayList<>();
 
         void awaitSave(Set<StoredRegion> touched, java.util.function.Consumer<Boolean> result) {
-            receipts.add(() -> result.accept(touched.stream().noneMatch(r -> r.dirty)));
+            receipts.add(
+                () -> result.accept(
+                    touched.stream()
+                        .noneMatch(r -> r.dirty)));
         }
 
         void flushUploads() {

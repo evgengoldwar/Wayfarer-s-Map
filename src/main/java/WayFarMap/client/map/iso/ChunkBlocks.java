@@ -756,8 +756,12 @@ public final class ChunkBlocks {
         int shapes = modelOffsets.length - 1;
         return cells.length + 4 * 256
             + (metas == null ? 0 : (metas.length + 1) / 2)
-            + modelCells.length + modelShapes.length + modelOffsets.length + modelData.length
-            + modelSprites.length * 2 + shapes * (1 + 24 * 2)
+            + modelCells.length
+            + modelShapes.length
+            + modelOffsets.length
+            + modelData.length
+            + modelSprites.length * 2
+            + shapes * (1 + 24 * 2)
             + (modelDataHashes == null ? 0 : modelDataHashes.length * 2)
             + (modelOrder == null ? 0 : modelOrder.length);
     }

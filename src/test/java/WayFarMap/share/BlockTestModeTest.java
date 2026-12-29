@@ -21,7 +21,9 @@ class BlockTestModeTest {
         assertFalse(BlockTestMode.enabled(game, "file"));
         assertTrue(BlockTestMode.enabled(game, "true"));
         assertFalse(new File(game, "wayfarmap").exists());
-        Files.createDirectories(toggle.getParentFile().toPath());
+        Files.createDirectories(
+            toggle.getParentFile()
+                .toPath());
         byte[] source = "test=true\n".getBytes(StandardCharsets.UTF_8);
         Files.write(toggle.toPath(), source);
         assertFalse(BlockTestMode.enabled(game, null));

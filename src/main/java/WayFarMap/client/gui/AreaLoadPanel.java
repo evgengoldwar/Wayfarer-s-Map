@@ -57,7 +57,8 @@ final class AreaLoadPanel {
         int[] widths = new int[labels.length];
         int total = LOAD_GAP * (labels.length - 1);
         for (int i = 0; i < labels.length; i++) {
-            widths[i] = screen.font().getStringWidth(labels[i]) + 22;
+            widths[i] = screen.font()
+                .getStringWidth(labels[i]) + 22;
             total += widths[i];
         }
         int[] edges = new int[labels.length * 2];
@@ -120,7 +121,8 @@ final class AreaLoadPanel {
         int x0 = edges[0], x1 = edges[edges.length - 1];
         if (Config.chunkloadHints) {
             for (String line : loadHintLines()) {
-                int w = screen.font().getStringWidth(line) + 2 * LOAD_TOGGLE_ROOM;
+                int w = screen.font()
+                    .getStringWidth(line) + 2 * LOAD_TOGGLE_ROOM;
                 x0 = Math.min(x0, screen.width / 2 - w / 2);
                 x1 = Math.max(x1, screen.width / 2 + w / 2);
             }
@@ -237,7 +239,8 @@ final class AreaLoadPanel {
         int w = 0;
         String[] words = legendWords();
         for (int i = 0; i < words.length; i++) {
-            w += 9 + screen.font().getStringWidth(words[i]) + (i < words.length - 1 ? 16 : 0);
+            w += 9 + screen.font()
+                .getStringWidth(words[i]) + (i < words.length - 1 ? 16 : 0);
         }
         return w;
     }
@@ -333,7 +336,8 @@ final class AreaLoadPanel {
             Theme.fill(hx, legendRow + 1, hx + 6, legendRow + 7, squares[i]);
             hx += 9;
             Theme.text(screen.font(), words[i], hx, legendRow, Theme.TEXT_MUTED);
-            hx += screen.font().getStringWidth(words[i]) + 16;
+            hx += screen.font()
+                .getStringWidth(words[i]) + 16;
         }
         // The mouse keys, while the hints are open.
         if (Config.chunkloadHints) {
@@ -343,7 +347,8 @@ final class AreaLoadPanel {
             }
         }
         // The hints' toggle: an arrow up to close them, down to open them.
-        boolean overToggle = !screen.menus.hasMenu() && !screen.menus.hasDimensions() && overLoadHintToggle(mouseX, mouseY);
+        boolean overToggle = !screen.menus.hasMenu() && !screen.menus.hasDimensions()
+            && overLoadHintToggle(mouseX, mouseY);
         int[] toggle = loadHintToggle();
         Theme.fill(toggle[0], toggle[1], toggle[2], toggle[3], overToggle ? Theme.CONTROL_HOVER : Theme.CONTROL);
         Theme.outline(toggle[0], toggle[1], toggle[2], toggle[3], overToggle ? Theme.ACCENT : Theme.BORDER);
@@ -359,7 +364,8 @@ final class AreaLoadPanel {
                 Config.chunkload3d ? "wayfarmap.gui.load_3d.desc_on" : "wayfarmap.gui.load_3d.desc",
                 "wayfarmap.gui.load_all_saved.desc", "wayfarmap.gui.load_stop.desc", "wayfarmap.gui.load_wipe.desc" };
             screen.tooltip(
-                screen.font().listFormattedStringToWidth(Lang.format(descriptions[hovered]), 240),
+                screen.font()
+                    .listFormattedStringToWidth(Lang.format(descriptions[hovered]), 240),
                 mouseX,
                 mouseY);
         } else if (overToggle) {
@@ -385,8 +391,9 @@ final class AreaLoadPanel {
         switch (screen.drag.pickMode) {
             case MapDrag.PICK_SAVED:
                 action = Lang.format("wayfarmap.gui.pick_saved");
-                count = Lang
-                    .format("wayfarmap.gui.pick_count_saved", ChunkLoadView.countSaved(dimension, screen.drag.pickSelection));
+                count = Lang.format(
+                    "wayfarmap.gui.pick_count_saved",
+                    ChunkLoadView.countSaved(dimension, screen.drag.pickSelection));
                 color = Config.chunkload3d ? LOAD_3D_COLOR : ChunkLoadView.LEGEND_PENDING;
                 break;
             case MapDrag.PICK_GENERATE:
@@ -401,8 +408,9 @@ final class AreaLoadPanel {
                 break;
             case MapDrag.PICK_CANCEL:
                 action = Lang.format("wayfarmap.gui.pick_cancel");
-                count = Lang
-                    .format("wayfarmap.gui.pick_count_queued", ChunkLoadView.countPending(dimension, screen.drag.pickSelection));
+                count = Lang.format(
+                    "wayfarmap.gui.pick_count_queued",
+                    ChunkLoadView.countPending(dimension, screen.drag.pickSelection));
                 color = Theme.TEXT;
                 break;
             case MapDrag.PICK_DELETE:
@@ -416,7 +424,8 @@ final class AreaLoadPanel {
                 return;
         }
         if (Config.chunkload3d
-            && (screen.drag.pickMode == MapDrag.PICK_SAVED || screen.drag.pickMode == MapDrag.PICK_GENERATE || screen.drag.pickMode == MapDrag.PICK_GENERATE_CAVES)) {
+            && (screen.drag.pickMode == MapDrag.PICK_SAVED || screen.drag.pickMode == MapDrag.PICK_GENERATE
+                || screen.drag.pickMode == MapDrag.PICK_GENERATE_CAVES)) {
             action += " §6+3D";
         }
         List<String> lines = new ArrayList<>();
@@ -427,7 +436,10 @@ final class AreaLoadPanel {
         }
         int textWidth = 0;
         for (String line : lines) {
-            textWidth = Math.max(textWidth, screen.font().getStringWidth(line));
+            textWidth = Math.max(
+                textWidth,
+                screen.font()
+                    .getStringWidth(line));
         }
         int x = Math.min(mouseX + 12, screen.width - textWidth - 6), y = mouseY + 12;
         if (y + lines.size() * 10 + 4 > screen.height - GuiWorldMap.FOOTER_HEIGHT) {

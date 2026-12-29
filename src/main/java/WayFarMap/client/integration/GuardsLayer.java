@@ -40,7 +40,12 @@ public final class GuardsLayer extends MachineCoverage<GuardsLayer.Seen> {
     private static final int UNKNOWN_COLOR = 0xB0BEC5;
 
     private GuardsLayer() {
-        super("guards.json", "WayFarMap mob protection saver", Mods.Addon.GUARDS, Mods::isGuardsAvailable, ShareNetwork.MachineList.GUARDS);
+        super(
+            "guards.json",
+            "WayFarMap mob protection saver",
+            Mods.Addon.GUARDS,
+            Mods::isGuardsAvailable,
+            ShareNetwork.MachineList.GUARDS);
     }
 
     /**
@@ -48,6 +53,7 @@ public final class GuardsLayer extends MachineCoverage<GuardsLayer.Seen> {
      * 1, from the server). A torch: the radii of its ellipsoid.
      */
     static final class Seen extends CoverageLayer.Point {
+
         int tier, powered = -1;
         double horizontal, vertical;
         boolean active = true;
@@ -78,8 +84,7 @@ public final class GuardsLayer extends MachineCoverage<GuardsLayer.Seen> {
     @Override
     boolean missing(World world, Seen point) {
         TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
-        return kindAt(tile) != point.kind
-            && !(point.kind == MobGuards.KIND_REPELLATOR && GtMeta.isPending(tile));
+        return kindAt(tile) != point.kind && !(point.kind == MobGuards.KIND_REPELLATOR && GtMeta.isPending(tile));
     }
 
     /** Records the tile entity if it is a guard; false if it isn't one. */

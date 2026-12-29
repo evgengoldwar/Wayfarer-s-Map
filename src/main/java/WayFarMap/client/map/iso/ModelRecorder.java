@@ -2,21 +2,19 @@ package WayFarMap.client.map.iso;
 
 import static WayFarMap.client.map.iso.BlockModels.DEBUG;
 import static WayFarMap.client.map.iso.BlockModels.QUAD;
-
 import static WayFarMap.client.map.iso.ModelQuads.TEXTURE;
 import static WayFarMap.client.map.iso.ModelQuads.dropUndersides;
+import static WayFarMap.client.map.iso.ModelQuads.layerOverlays;
 import static WayFarMap.client.map.iso.ModelQuads.pos;
 import static WayFarMap.client.map.iso.ModelQuads.uv;
-import static WayFarMap.client.map.iso.ModelQuads.layerOverlays;
 
-import WayFarMap.client.map.iso.TessAccess.RawQuads;
-import WayFarMap.client.map.iso.ModelCache.Model;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderBlocks;
@@ -27,7 +25,10 @@ import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+
 import WayFarMap.WayFarMap;
+import WayFarMap.client.map.iso.ModelCache.Model;
+import WayFarMap.client.map.iso.TessAccess.RawQuads;
 
 /** Record one live block renderer, including tile entity feedback and separately bound textures. */
 final class ModelRecorder {
@@ -38,9 +39,10 @@ final class ModelRecorder {
     private static boolean failedLogged;
     /** Whether a {@link #draw} of the block being made failed (threw), not drew nothing. */
     private static boolean drawFailed;
+
     /** Makes a block's model by its renderer; null if it isn't drawn from its tile entity. */
-    static Model make(World world, Chunk chunk, Tessellator tessellator, RenderBlocks renderBlocks,
-        SpriteIndex sprites, int look, int x, int y, int z) {
+    static Model make(World world, Chunk chunk, Tessellator tessellator, RenderBlocks renderBlocks, SpriteIndex sprites,
+        int look, int x, int y, int z) {
         Block block = chunk.getBlock(x & 15, y, z & 15);
         // Whole: over 15 with EndlessIDs.
         int meta = chunk.getBlockMetadata(x & 15, y, z & 15);
@@ -771,8 +773,7 @@ final class ModelRecorder {
     }
 
     /** What the block's renderer makes in the pass set, relative to the block's corner; null if it failed. */
-    private static RawQuads draw(Tessellator tessellator, RenderBlocks renderBlocks, Block block, int x,
-        int y, int z) {
+    private static RawQuads draw(Tessellator tessellator, RenderBlocks renderBlocks, Block block, int x, int y, int z) {
         boolean started = false;
         int[] stacks = TessGuard.stacks();
         try {

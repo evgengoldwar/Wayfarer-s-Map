@@ -88,7 +88,8 @@ public final class IsoExport implements TilePyramid.Source {
         for (long region : regions) {
             int rx = (int) (region >> 32), rz = (int) region;
             for (int cz = rz * 32; cz < rz * 32 + 32; cz++) {
-                if (Thread.currentThread().isInterrupted()) {
+                if (Thread.currentThread()
+                    .isInterrupted()) {
                     throw new CancellationException();
                 }
                 for (int cx = rx * 32; cx < rx * 32 + 32; cx++) {

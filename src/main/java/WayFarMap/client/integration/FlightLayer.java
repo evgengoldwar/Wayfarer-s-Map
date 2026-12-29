@@ -42,7 +42,12 @@ public final class FlightLayer extends MachineCoverage<FlightLayer.Seen> {
     private static final long TICK_MS = 50;
 
     private FlightLayer() {
-        super("flight.json", "WayFarMap flight saver", Mods.Addon.FLIGHT, Mods::isFlightAvailable, ShareNetwork.MachineList.FLIGHT);
+        super(
+            "flight.json",
+            "WayFarMap flight saver",
+            Mods.Addon.FLIGHT,
+            Mods::isFlightAvailable,
+            ShareNetwork.MachineList.FLIGHT);
     }
 
     /**
@@ -51,6 +56,7 @@ public final class FlightLayer extends MachineCoverage<FlightLayer.Seen> {
      * until when its Aer boost lasts.
      */
     static final class Seen extends CoverageLayer.Point {
+
         int tier, powered = -1;
         boolean active = true, working = true;
         long boostUntil;

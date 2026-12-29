@@ -6,11 +6,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.World;
 
 import WayFarMap.client.integration.ClaimsLayer;
-import WayFarMap.client.integration.PowerfailLayer;
-import WayFarMap.client.integration.ThaumcraftNodes;
 import WayFarMap.client.integration.Mods;
 import WayFarMap.client.integration.OpisLayer;
+import WayFarMap.client.integration.PowerfailLayer;
 import WayFarMap.client.integration.ProspectingLayer;
+import WayFarMap.client.integration.ThaumcraftNodes;
 import WayFarMap.client.map.ChunkLoadView;
 import WayFarMap.client.waypoint.ItemSprites;
 import WayFarMap.client.waypoint.WaypointManager;

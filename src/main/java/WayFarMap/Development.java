@@ -11,8 +11,8 @@ public interface Development {
 
     static Development load() {
         String mode = System.getProperty("wayfarmap.3dMapTest");
-        if (!Boolean.parseBoolean(mode) && !"file".equalsIgnoreCase(mode)
-            && !Boolean.getBoolean("wayfarmap.devStress")) return null;
+        if (!Boolean.parseBoolean(mode) && !"file".equalsIgnoreCase(mode) && !Boolean.getBoolean("wayfarmap.devStress"))
+            return null;
         try {
             return Class.forName("WayFarMap.DevelopmentTools")
                 .asSubclass(Development.class)

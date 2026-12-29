@@ -161,7 +161,8 @@ public class GuiColorPicker extends ScaledScreen {
 
     /** Applies what is typed in the field, if it is a whole value. */
     private void applyField(int field) {
-        String text = fields[field].getText().trim();
+        String text = fields[field].getText()
+            .trim();
         boolean hex = field == F_HEX;
         int value = ColorInput.parse(text, hex, MAX[field]);
         if (value < 0) {

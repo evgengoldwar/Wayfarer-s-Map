@@ -901,7 +901,10 @@ public final class MobIcons {
             return pixels;
         } catch (Throwable t) {
             Mods.finishTessellator();
-            TessGuard.restore(stacks, entity.getClass().getName());
+            TessGuard.restore(
+                stacks,
+                entity.getClass()
+                    .getName());
             failed(t);
             return null;
         } finally {

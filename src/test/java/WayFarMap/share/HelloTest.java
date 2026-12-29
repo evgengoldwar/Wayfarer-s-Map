@@ -24,8 +24,11 @@ class HelloTest {
     void oldHelloWithAndWithoutGroupIsStillReadable() {
         for (int version : new int[] { 2, 3, 5 }) {
             ByteBuf buf = Unpooled.buffer();
-            buf.writeInt(version).writeShort(3).writeBytes(new byte[] { 'r', 'e', 'd' });
-            if (version == 5) buf.writeShort(3).writeBytes(new byte[] { 'a', 'l', 'l' });
+            buf.writeInt(version)
+                .writeShort(3)
+                .writeBytes(new byte[] { 'r', 'e', 'd' });
+            if (version == 5) buf.writeShort(3)
+                .writeBytes(new byte[] { 'a', 'l', 'l' });
             ShareNetwork.Hello hello = new ShareNetwork.Hello();
             hello.fromBytes(buf);
             assertEquals(version, hello.protocol);
@@ -35,7 +38,10 @@ class HelloTest {
         }
 
         ShareNetwork.Hello client = new ShareNetwork.Hello();
-        client.fromBytes(Unpooled.buffer().writeInt(5).writeShort(0));
+        client.fromBytes(
+            Unpooled.buffer()
+                .writeInt(5)
+                .writeShort(0));
         assertNull(client.mapGroup);
         assertNull(client.mapId);
     }

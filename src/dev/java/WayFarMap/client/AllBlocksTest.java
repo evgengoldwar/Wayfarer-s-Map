@@ -2084,7 +2084,14 @@ public final class AllBlocksTest {
     private void apply(GuiWorldMap map, Shot s, double finalPitch) throws Exception {
         Method view = GuiWorldMap.class.getDeclaredMethod(
             "applyTestView",
-            double.class, double.class, int.class, double.class, double.class, double.class, double.class, double.class);
+            double.class,
+            double.class,
+            int.class,
+            double.class,
+            double.class,
+            double.class,
+            double.class,
+            double.class);
         view.setAccessible(true);
         view.invoke(map, s.yaw, s.pitch, s.cut, s.scale, s.x, G + 1.0, s.z, finalPitch);
     }

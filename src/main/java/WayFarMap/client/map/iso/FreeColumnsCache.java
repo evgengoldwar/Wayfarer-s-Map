@@ -272,8 +272,7 @@ final class FreeColumnsCache {
                         count++;
                     }
                 }
-                try (DataOutputStream out = new DataOutputStream(
-                    new BufferedOutputStream(stream, 65536))) {
+                try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(stream, 65536))) {
                     out.writeInt(MAGIC);
                     out.writeInt(signature);
                     out.writeInt(count);

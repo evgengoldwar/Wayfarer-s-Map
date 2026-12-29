@@ -41,11 +41,17 @@ public final class DronesLayer extends MachineCoverage<DronesLayer.Seen> {
     private static final int UNKNOWN_COLOR = 0xB0BEC5;
 
     private DronesLayer() {
-        super("drones.json", "WayFarMap drone centres saver", Mods.Addon.DRONES, Mods::isDronesAvailable, ShareNetwork.MachineList.DRONES);
+        super(
+            "drones.json",
+            "WayFarMap drone centres saver",
+            Mods.Addon.DRONES,
+            Mods::isDronesAvailable,
+            ShareNetwork.MachineList.DRONES);
     }
 
     /** A centre the client saw itself; {@code known} when this GregTech told it the drone level. */
     static final class Seen extends CoverageLayer.Point {
+
         int level, range;
         boolean known, active;
         /** When the server last told about it. */

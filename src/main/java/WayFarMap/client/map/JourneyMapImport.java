@@ -257,7 +257,8 @@ public final class JourneyMapImport {
                 json = element.getAsJsonObject();
                 String name = string(json, "name", "");
                 int x = number(json, "x"), y = number(json, "y"), z = number(json, "z");
-                int color = (number(json, "r") & 0xFF) << 16 | (number(json, "g") & 0xFF) << 8 | number(json, "b") & 0xFF;
+                int color = (number(json, "r") & 0xFF) << 16 | (number(json, "g") & 0xFF) << 8
+                    | number(json, "b") & 0xFF;
                 boolean enabled = !json.has("enable") || json.get("enable")
                     .getAsBoolean();
                 List<Integer> dimensions = new ArrayList<>();

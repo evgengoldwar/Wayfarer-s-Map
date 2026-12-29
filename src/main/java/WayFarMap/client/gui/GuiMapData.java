@@ -611,7 +611,8 @@ public class GuiMapData extends ScaledScreen {
             return;
         }
         armed = -1;
-        boolean ready = MapManager.INSTANCE.resetMaps("nothing: map reloaded (Map data screen)", BlockColors::clearCache);
+        boolean ready = MapManager.INSTANCE
+            .resetMaps("nothing: map reloaded (Map data screen)", BlockColors::clearCache);
         toast = Lang.format(ready ? "wayfarmap.data.reloaded" : "wayfarmap.clean.busy");
         toastAt = System.currentTimeMillis();
     }

@@ -175,8 +175,10 @@ public final class MachineServer {
             .retainAll(online);
         sent.keySet()
             .retainAll(online);
-        refresh.keySet().retainAll(online);
-        nextPollution.keySet().retainAll(online);
+        refresh.keySet()
+            .retainAll(online);
+        nextPollution.keySet()
+            .retainAll(online);
     }
 
     /** Pollution asked around the player at most this far, in chunks. */
@@ -271,7 +273,8 @@ public final class MachineServer {
         }
         ShareNetwork.MachineList[] last = sent
             .computeIfAbsent(player.getUniqueID(), k -> new ShareNetwork.MachineList[ShareNetwork.MachineList.LAYERS]);
-        long[] deadlines = refresh.computeIfAbsent(player.getUniqueID(), k -> new long[ShareNetwork.MachineList.LAYERS]);
+        long[] deadlines = refresh
+            .computeIfAbsent(player.getUniqueID(), k -> new long[ShareNetwork.MachineList.LAYERS]);
         // Clients discard answers after five seconds, even when the machines have not changed.
         if (now >= deadlines[layer] || !list.equals(last[layer])) {
             ShareNetwork.sendTo(list, player);

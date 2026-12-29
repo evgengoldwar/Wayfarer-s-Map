@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -40,6 +41,7 @@ final class ModelQuads {
 
     /** Sprite names of textures not in the block atlas: this, then the texture's resource location. */
     static final String TEXTURE = "#tex:";
+
     /**
      * A block's model without the undersides that lie back to back with a face looking up in the same plane: the
      * game leaves out the backs, so from above it shows only the face looking up; the map draws models with both sides

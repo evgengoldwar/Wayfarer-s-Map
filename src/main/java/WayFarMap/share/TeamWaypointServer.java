@@ -139,7 +139,8 @@ final class TeamWaypointServer {
         Set<UUID> members = SuTeams.members(teamId);
         if (members == null) return;
         List<UUID> removed = new ArrayList<>();
-        Iterator<SharedWaypoint> it = store.waypoints.values().iterator();
+        Iterator<SharedWaypoint> it = store.waypoints.values()
+            .iterator();
         while (it.hasNext()) {
             SharedWaypoint waypoint = it.next();
             if (!members.contains(waypoint.owner)) {

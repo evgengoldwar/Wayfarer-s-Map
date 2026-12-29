@@ -48,6 +48,7 @@ public final class WirelessLayer extends CoverageLayer<WirelessLayer.Seen> {
 
     /** An access point the client saw itself; range 0 until its screen was opened. */
     static final class Seen extends CoverageLayer.Point {
+
         double range;
         boolean active;
 
@@ -60,6 +61,7 @@ public final class WirelessLayer extends CoverageLayer<WirelessLayer.Seen> {
     /** From the server; null while it sent none (no mod, no AE2 there). */
     private List<WirelessPoint> fromServer;
     private boolean infinite;
+
     /** Queued on the client thread and applied on the next client tick. */
     public void receive(ShareNetwork.Wireless message) {
         inbox.add(message);

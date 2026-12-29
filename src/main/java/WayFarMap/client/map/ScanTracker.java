@@ -351,12 +351,7 @@ final class ScanTracker {
         boolean surfaceReady = map.prepareRegion(rx, rz);
         boolean biomesReady = biomeMap == null || biomeMap.prepareRegion(rx, rz);
         if (!surfaceReady || !biomesReady) {
-            FlatLog.deferred(
-                chunk.xPosition,
-                chunk.zPosition,
-                map.label() + " (chunkload)",
-                surfaceReady,
-                biomesReady);
+            FlatLog.deferred(chunk.xPosition, chunk.zPosition, map.label() + " (chunkload)", surfaceReady, biomesReady);
             return false;
         }
         scanChunk(world, chunk, map, -1, biomeMap, rx, rz, false, false);
@@ -444,10 +439,8 @@ final class ScanTracker {
                 && scanned.getChanges() == changesBefore
                 && scanned.getChunkTime(cx & (MapRegion.CHUNKS - 1), cz & (MapRegion.CHUNKS - 1)) != 0;
             if (scanned != null && !same) {
-                scanned.setChunkTime(
-                    cx & (MapRegion.CHUNKS - 1),
-                    cz & (MapRegion.CHUNKS - 1),
-                    System.currentTimeMillis());
+                scanned
+                    .setChunkTime(cx & (MapRegion.CHUNKS - 1), cz & (MapRegion.CHUNKS - 1), System.currentTimeMillis());
             }
             TeamMapClient.INSTANCE.onChunkScanned(map, biomeMap, caveLayer, cx, cz);
         } catch (Exception e) {
@@ -459,9 +452,7 @@ final class ScanTracker {
     void scan(Minecraft mc, WorldClient world, EntityPlayer player, MapDimension map, int caveLayer,
         MapDimension biomeMap, int budget) {
         int tick = manager.scanTick();
-        long around = chunkKey(
-            MathHelper.floor_double(player.posX) >> 4,
-            MathHelper.floor_double(player.posZ) >> 4);
+        long around = chunkKey(MathHelper.floor_double(player.posX) >> 4, MathHelper.floor_double(player.posZ) >> 4);
         // Built again when the player moved to another chunk too: flying fast, the new chunks ahead come first
         // instead of waiting for the old queue to be worked through.
         if (queue.isEmpty() && tick >= nextQueueBuild || around != queuedAround) {
@@ -575,7 +566,8 @@ final class ScanTracker {
                 }
                 loaded++;
                 boolean changed = false;
-                if (last == null && !alreadySettled.contains(key) && !settled(world, world.getChunkFromChunkCoords(cx, cz), key)) {
+                if (last == null && !alreadySettled.contains(key)
+                    && !settled(world, world.getChunkFromChunkCoords(cx, cz), key)) {
                     continue;
                 }
                 if (last != null) {

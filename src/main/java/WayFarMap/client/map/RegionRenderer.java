@@ -11,6 +11,7 @@ public final class RegionRenderer {
 
     @FunctionalInterface
     public interface Layer {
+
         void draw(int rx, int rz);
     }
 

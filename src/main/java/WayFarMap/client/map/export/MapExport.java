@@ -164,7 +164,8 @@ public final class MapExport {
         try {
             return current.stopped.await(2, java.util.concurrent.TimeUnit.SECONDS);
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            Thread.currentThread()
+                .interrupt();
             WayFarMap.LOG.warn("Interrupted while stopping the map export", e);
             return false;
         }
@@ -252,7 +253,9 @@ public final class MapExport {
             };
             int tiles;
             if (job.site) {
-                java.nio.file.Files.createDirectories(job.folder.getParentFile().toPath());
+                java.nio.file.Files.createDirectories(
+                    job.folder.getParentFile()
+                        .toPath());
                 java.nio.file.Files.createDirectory(job.folder.toPath());
                 created = true;
                 tiles = TilePyramid.write(request.source, request.info, job.folder, progress);

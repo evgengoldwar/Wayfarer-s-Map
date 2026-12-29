@@ -58,7 +58,7 @@ public final class PollutionLayer {
         return serverAnswers;
     }
 
-    /** From the network thread: the server's sign that it answers, or the pollution around the player. */
+    /** The main-thread message handler queues the server's reply or pollution samples around the player. */
     public void receive(Object message) {
         inbox.add(message);
     }
@@ -233,12 +233,15 @@ public final class PollutionLayer {
         int[] box = smoothBox;
         int margin = Math.max(8, (cx1 - cx0) / 2);
         // A smaller view may fit even when its parent was too large. Retry on any such change.
-        boolean fresh = examined != null && smoothDimension == dimension && smoothVersion == INSTANCE.version
+        boolean fresh = examined != null && smoothDimension == dimension
+            && smoothVersion == INSTANCE.version
             && (tooLarge
                 ? examined[0] == cx0 - margin && examined[1] == cz0 - margin
-                    && examined[2] == cx1 + margin && examined[3] == cz1 + margin
+                    && examined[2] == cx1 + margin
+                    && examined[3] == cz1 + margin
                 : examined[0] <= cx0 - pad && examined[1] <= cz0 - pad
-                    && examined[2] >= cx1 + pad && examined[3] >= cz1 + pad);
+                    && examined[2] >= cx1 + pad
+                    && examined[3] >= cz1 + pad);
         if (fresh && box == null) {
             return !tooLarge;
         }
@@ -252,8 +255,7 @@ public final class PollutionLayer {
             int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
             for (long key : shown.keySet()) {
                 int chunkX = (int) (key >> 32), chunkZ = (int) key;
-                if (chunkX >= examined[0] && chunkX <= examined[2]
-                    && chunkZ >= examined[1] && chunkZ <= examined[3]) {
+                if (chunkX >= examined[0] && chunkX <= examined[2] && chunkZ >= examined[1] && chunkZ <= examined[3]) {
                     minX = Math.min(minX, chunkX);
                     minZ = Math.min(minZ, chunkZ);
                     maxX = Math.max(maxX, chunkX);

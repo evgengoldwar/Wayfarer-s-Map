@@ -44,7 +44,8 @@ public class EarlyMixins implements IMixinConfigPlugin {
                 return false;
             }
             ClassNode target = new ClassNode();
-            new ClassReader(bytes).accept(target, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            new ClassReader(bytes)
+                .accept(target, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
             String methodName = feedback ? "emitVertex" : "getBlockIcon";
             String descriptor = feedback ? "(II)V"
                 : "(Lnet/minecraft/util/IIcon;Lnet/minecraft/block/Block;Lnet/minecraft/world/IBlockAccess;IIII)Lnet/minecraft/util/IIcon;";
@@ -52,15 +53,19 @@ public class EarlyMixins implements IMixinConfigPlugin {
                 if (methodName.equals(method.name) && descriptor.equals(method.desc)
                     && (method.access & Opcodes.ACC_STATIC) != 0) {
                     if (!feedback || (field(target, "feedbackBuffer", "Ljava/nio/FloatBuffer;")
-                        && field(target, "feedbackBufferSize", "I") && field(target, "feedbackMask", "I")
-                        && field(target, "feedbackCount", "I") && field(target, "readbackBuf", "Ljava/nio/ByteBuffer;"))) {
+                        && field(target, "feedbackBufferSize", "I")
+                        && field(target, "feedbackMask", "I")
+                        && field(target, "feedbackCount", "I")
+                        && field(target, "readbackBuf", "Ljava/nio/ByteBuffer;"))) {
                         return true;
                     }
                 }
             }
-            org.apache.logging.log4j.LogManager.getLogger("WayFarMap").warn("Skipping incompatible Angelica hook for {}", name);
+            org.apache.logging.log4j.LogManager.getLogger("WayFarMap")
+                .warn("Skipping incompatible Angelica hook for {}", name);
         } catch (Throwable t) {
-            org.apache.logging.log4j.LogManager.getLogger("WayFarMap").warn("Could not inspect " + name, t);
+            org.apache.logging.log4j.LogManager.getLogger("WayFarMap")
+                .warn("Could not inspect " + name, t);
         }
         return false;
     }
@@ -81,7 +86,8 @@ public class EarlyMixins implements IMixinConfigPlugin {
         try {
             return Launch.classLoader.getClassBytes(className) != null;
         } catch (IOException e) {
-            org.apache.logging.log4j.LogManager.getLogger("WayFarMap").warn("Cannot locate " + className, e);
+            org.apache.logging.log4j.LogManager.getLogger("WayFarMap")
+                .warn("Cannot locate " + className, e);
             return false;
         }
     }
@@ -89,8 +95,8 @@ public class EarlyMixins implements IMixinConfigPlugin {
     @Override
     public List<String> getMixins() {
         String mode = System.getProperty("wayfarmap.3dMapTest");
-        if ((Boolean.parseBoolean(mode) || "file".equalsIgnoreCase(mode)) && FMLLaunchHandler.side().isClient()
-            && present("WayFarMap.mixins.early.MixinTileEntity")) {
+        if ((Boolean.parseBoolean(mode) || "file".equalsIgnoreCase(mode)) && FMLLaunchHandler.side()
+            .isClient() && present("WayFarMap.mixins.early.MixinTileEntity")) {
             return Collections.singletonList("MixinTileEntity");
         }
         return null;

@@ -252,10 +252,7 @@ final class IsoCamera {
         if (hovered && !screen.menus.hasMenu()) {
             String text = Lang.format("wayfarmap.option.map.record3d") + ": "
                 + Lang.format(on ? "wayfarmap.iso.record_on" : "wayfarmap.iso.record_off");
-            screen.tooltip(
-                Arrays.asList(text, Lang.format("wayfarmap.iso.record_hint")),
-                mouseX,
-                mouseY);
+            screen.tooltip(Arrays.asList(text, Lang.format("wayfarmap.iso.record_hint")), mouseX, mouseY);
         }
     }
 
@@ -351,8 +348,18 @@ final class IsoCamera {
         boolean auto = isoCut == FreeView.NO_CUT;
         int autoTop = cutAutoTop();
         boolean autoHovered = !screen.menus.hasMenu() && onCutAuto(mouseX, mouseY);
-        Theme.fill(x - 4, autoTop, x + GuiWorldMap.SLIDER_WIDTH + 4, autoTop + 14, auto ? Theme.ACCENT_DIM : Theme.CONTROL);
-        Theme.outline(x - 4, autoTop, x + GuiWorldMap.SLIDER_WIDTH + 4, autoTop + 14, autoHovered ? Theme.ACCENT : Theme.BORDER);
+        Theme.fill(
+            x - 4,
+            autoTop,
+            x + GuiWorldMap.SLIDER_WIDTH + 4,
+            autoTop + 14,
+            auto ? Theme.ACCENT_DIM : Theme.CONTROL);
+        Theme.outline(
+            x - 4,
+            autoTop,
+            x + GuiWorldMap.SLIDER_WIDTH + 4,
+            autoTop + 14,
+            autoHovered ? Theme.ACCENT : Theme.BORDER);
         Theme.centered(screen.font(), "A", x + GuiWorldMap.SLIDER_WIDTH / 2, autoTop + 3, Theme.TEXT);
         if (!auto) {
             int top = cutTrackTop(), bottom = cutTrackBottom();
@@ -367,7 +374,8 @@ final class IsoCamera {
             Theme.fill(x, knob - 2, x + GuiWorldMap.SLIDER_WIDTH, knob + 2, Theme.ACCENT);
             boolean hovered = draggingCut || onCutTrack(mouseX, mouseY);
             String label = "Y " + isoCut;
-            int labelWidth = screen.font().getStringWidth(label);
+            int labelWidth = screen.font()
+                .getStringWidth(label);
             int labelY = knob - 4;
             Theme.label(x - labelWidth - 10, labelY - 2, x - 4, labelY + 10);
             Theme.text(screen.font(), label, x - labelWidth - 7, labelY, hovered ? Theme.TEXT : Theme.TEXT_MUTED);

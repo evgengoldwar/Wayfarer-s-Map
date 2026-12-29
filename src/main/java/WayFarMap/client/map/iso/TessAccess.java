@@ -3,7 +3,9 @@ package WayFarMap.client.map.iso;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+
 import net.minecraft.client.renderer.Tessellator;
+
 import WayFarMap.WayFarMap;
 
 /** The mapped and production field names used by all three tessellator readers. */
@@ -11,7 +13,8 @@ final class TessAccess {
 
     private TessAccess() {}
 
-    private static Field mode, addedVertices, isDrawing, vertexCount, rawBuffer, rawIndex, hasTexture, hasColor, hasBrightness;
+    private static Field mode, addedVertices, isDrawing, vertexCount, rawBuffer, rawIndex, hasTexture, hasColor,
+        hasBrightness;
 
     /** Snapshot in submission order. getVertexState sorts by distance, losing the order of overlays. */
     static final class RawQuads {
@@ -42,6 +45,7 @@ final class TessAccess {
 
     private static Method reset;
     private static boolean reflected, reflectionFailed;
+
     /** Ends the tessellator's drawing without drawing anything. */
     static void discard(Tessellator tessellator) {
         try {

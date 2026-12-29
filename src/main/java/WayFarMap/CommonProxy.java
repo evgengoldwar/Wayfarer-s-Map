@@ -21,7 +21,9 @@ public class CommonProxy {
         WayFarMap.LOG.info("WayFarMap version " + Tags.VERSION);
         ShareNetwork.register();
         if (Development.INSTANCE != null) {
-            Development.INSTANCE.preInit(event.getModConfigurationDirectory().getParentFile());
+            Development.INSTANCE.preInit(
+                event.getModConfigurationDirectory()
+                    .getParentFile());
         }
     }
 

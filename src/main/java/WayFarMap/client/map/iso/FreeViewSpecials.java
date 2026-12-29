@@ -428,7 +428,8 @@ final class FreeViewSpecials {
                 continue;
             }
             float shade = FreeMesher.SHADE[side];
-            tessellator.setBrightness(owner.session.access.getLightBrightnessForSkyBlocks(x + n[0], y + n[1], z + n[2], 0));
+            tessellator
+                .setBrightness(owner.session.access.getLightBrightnessForSkyBlocks(x + n[0], y + n[1], z + n[2], 0));
             tessellator.setColorOpaque_F(shade, shade, shade);
             switch (side) {
                 case 0:

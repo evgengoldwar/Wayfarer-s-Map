@@ -133,7 +133,8 @@ final class TeamFiles {
 
     static void writeRegion(File file, long newest, Collection<StoredChunk> chunks) throws IOException {
         SafeFile.replace(file, stream -> {
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(stream), 8192))) {
+            try (DataOutputStream out = new DataOutputStream(
+                new BufferedOutputStream(new GZIPOutputStream(stream), 8192))) {
                 out.writeInt(REGION_MAGIC);
                 out.writeInt(REGION_VERSION);
                 out.writeLong(newest);
@@ -173,7 +174,8 @@ final class TeamFiles {
 
     static void writeWaypoints(File file, Collection<SharedWaypoint> waypoints) throws IOException {
         SafeFile.replace(file, stream -> {
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(stream), 8192))) {
+            try (DataOutputStream out = new DataOutputStream(
+                new BufferedOutputStream(new GZIPOutputStream(stream), 8192))) {
                 out.writeInt(WAYPOINT_MAGIC);
                 out.writeInt(WAYPOINT_VERSION);
                 out.writeInt(waypoints.size());

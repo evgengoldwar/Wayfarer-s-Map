@@ -88,7 +88,12 @@ final class MapViewStore {
         Properties views = readViews(file);
         views.setProperty(
             "dim" + screen.client().theWorld.provider.dimensionId,
-            GuiWorldMap.viewDimension() + ";" + screen.camera.centerX + ";" + screen.camera.centerZ + ";" + MapCamera.zoomIndex);
+            GuiWorldMap.viewDimension() + ";"
+                + screen.camera.centerX
+                + ";"
+                + screen.camera.centerZ
+                + ";"
+                + MapCamera.zoomIndex);
         try (OutputStream out = new FileOutputStream(file)) {
             views.store(out, "WayFarMap: where the world map was last closed, per dimension the player was in");
         } catch (IOException e) {

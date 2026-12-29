@@ -63,11 +63,17 @@ public final class ChargersLayer extends MachineCoverage<ChargersLayer.Seen> {
     private static final Pattern NUMBER = Pattern.compile("\\d(?:[\\d.,\\u00a0\\u202f ]*\\d)?");
 
     private ChargersLayer() {
-        super("chargers.json", "WayFarMap chargers saver", Mods.Addon.CHARGERS, Mods::isChargersAvailable, ShareNetwork.MachineList.CHARGERS);
+        super(
+            "chargers.json",
+            "WayFarMap chargers saver",
+            Mods.Addon.CHARGERS,
+            Mods::isChargersAvailable,
+            ShareNetwork.MachineList.CHARGERS);
     }
 
     /** A charger the client saw itself. */
     static final class Seen extends CoverageLayer.Point {
+
         int tier, mode = Chargers.MODE_UNKNOWN;
         boolean active, foreign;
         /** When the server last told about it. */

@@ -26,6 +26,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 abstract class CoverageLayer<P extends CoverageLayer.Point> implements MachineScanner.Layer {
 
     static class Point {
+
         final int kind, x, y, z;
 
         Point(int kind, int x, int y, int z) {
@@ -37,7 +38,8 @@ abstract class CoverageLayer<P extends CoverageLayer.Point> implements MachineSc
     }
 
     private static final long SAVE_DELAY_MS = 5000;
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
+        .create();
 
     private final String fileName;
     private final Mods.Addon addon;
@@ -144,7 +146,8 @@ abstract class CoverageLayer<P extends CoverageLayer.Point> implements MachineSc
         if (points == null) {
             return;
         }
-        for (Iterator<Map.Entry<Long, P>> it = points.entrySet().iterator(); it.hasNext();) {
+        for (Iterator<Map.Entry<Long, P>> it = points.entrySet()
+            .iterator(); it.hasNext();) {
             Map.Entry<Long, P> entry = it.next();
             P point = entry.getValue();
             if (!present.contains(entry.getKey()) && isLoaded(world, point.x, point.z) && missing(world, point)) {

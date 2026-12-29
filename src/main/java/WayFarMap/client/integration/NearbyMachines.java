@@ -25,7 +25,8 @@ final class NearbyMachines {
             }
             double dx = p[1] + 0.5 - x, dy = p[2] + 0.5 - y, dz = p[3] + 0.5 - z;
             return dx * dx + dy * dy + dz * dz;
-        }).thenComparing(COORDINATES);
+        })
+            .thenComparing(COORDINATES);
         selected = new PriorityQueue<>(nearest.reversed());
     }
 
@@ -52,7 +53,14 @@ final class NearbyMachines {
         points.sort(COORDINATES);
         StringBuilder key = new StringBuilder();
         for (int[] p : points) {
-            key.append(p[0]).append(',').append(p[1]).append(',').append(p[2]).append(',').append(p[3]).append(';');
+            key.append(p[0])
+                .append(',')
+                .append(p[1])
+                .append(',')
+                .append(p[2])
+                .append(',')
+                .append(p[3])
+                .append(';');
         }
         return key.toString();
     }

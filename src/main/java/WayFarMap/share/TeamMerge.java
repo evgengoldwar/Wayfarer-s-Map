@@ -34,13 +34,18 @@ final class TeamMerge {
                 merged.addAll(Files.readAllLines(marker.toPath(), StandardCharsets.UTF_8));
             }
             for (Path team : teams) {
-                String name = team.getFileName().toString();
+                String name = team.getFileName()
+                    .toString();
                 if (team.equals(shared.toPath()) || merged.contains(name)
                     || !Files.isDirectory(team, LinkOption.NOFOLLOW_LINKS)) continue;
                 try {
                     merge(team, shared.toPath(), 0);
                     merged.add(name);
-                    SafeFile.replace(marker, out -> out.write(String.join("\n", merged).getBytes(StandardCharsets.UTF_8)));
+                    SafeFile.replace(
+                        marker,
+                        out -> out.write(
+                            String.join("\n", merged)
+                                .getBytes(StandardCharsets.UTF_8)));
                 } catch (IOException | RuntimeException e) {
                     merged.remove(name);
                     LOG.log(Level.WARNING, "Could not finish merging " + team + ", will retry on next start", e);
@@ -57,7 +62,8 @@ final class TeamMerge {
     private static void merge(Path src, Path dst, int depth) throws IOException {
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(src)) {
             for (Path path : entries) {
-                String name = path.getFileName().toString();
+                String name = path.getFileName()
+                    .toString();
                 if (!name.matches(LEVELS[depth]) || Files.isSymbolicLink(path)) continue;
                 Path target = dst.resolve(name);
                 if (Files.isSymbolicLink(target)) throw new IOException("Unexpected link " + target);

@@ -102,7 +102,9 @@ public final class TilePyramid {
 
     /** One scanline must fit the band and the full PNG must be practical to stream. */
     public static boolean fitsOverview(long width, long height) {
-        return width > 0 && height > 0 && width <= BAND_BYTES / 4 && height <= Integer.MAX_VALUE
+        return width > 0 && height > 0
+            && width <= BAND_BYTES / 4
+            && height <= Integer.MAX_VALUE
             && width <= MAX_OVERVIEW_PIXELS / height;
     }
 
@@ -315,7 +317,8 @@ public final class TilePyramid {
                 }
             }
             if (interrupted) {
-                Thread.currentThread().interrupt();
+                Thread.currentThread()
+                    .interrupt();
             }
         }
         if (progress.cancelled()) {
@@ -442,7 +445,8 @@ public final class TilePyramid {
     }
 
     /** {@code map.js}: the tiles of every level and how to show them (a script, so the page works from a file). */
-    private static void writeScript(List<Set<Long>> levels, int size, Info info, File file, long[] overview) throws IOException {
+    private static void writeScript(List<Set<Long>> levels, int size, Info info, File file, long[] overview)
+        throws IOException {
         StringBuilder s = new StringBuilder();
         s.append("var WFM = {\n");
         s.append("  title: \"")
@@ -466,7 +470,11 @@ public final class TilePyramid {
             .append(String.format("%06X", info.background & 0xFFFFFF))
             .append("\",\n");
         if (overview != null) {
-            s.append("  overview: [").append(overview[0]).append(", ").append(overview[1]).append("],\n");
+            s.append("  overview: [")
+                .append(overview[0])
+                .append(", ")
+                .append(overview[1])
+                .append("],\n");
         }
         s.append("  levels: [\n");
         for (Set<Long> keys : levels) {

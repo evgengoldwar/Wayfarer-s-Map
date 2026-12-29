@@ -46,8 +46,7 @@ final class MapDrag {
      * the map, Shift+RMB takes them off the queue.
      */
     int pickMode = -1;
-    static final int PICK_SAVED = 0, PICK_GENERATE = 1, PICK_GENERATE_CAVES = 2, PICK_DELETE = 3,
-        PICK_CANCEL = 4;
+    static final int PICK_SAVED = 0, PICK_GENERATE = 1, PICK_GENERATE_CAVES = 2, PICK_DELETE = 3, PICK_CANCEL = 4;
     int pickStartX, pickStartZ, pickEndX = Integer.MIN_VALUE, pickEndZ;
 
     /**
@@ -66,8 +65,10 @@ final class MapDrag {
             return false;
         }
         pickButton = button;
-        pickStartX = MathHelper.floor_double(screen.camera.centerX + (mouseX - screen.width / 2.0) / screen.camera.scale) >> 4;
-        pickStartZ = MathHelper.floor_double(screen.camera.centerZ + (mouseY - screen.height / 2.0) / screen.camera.scale) >> 4;
+        pickStartX = MathHelper
+            .floor_double(screen.camera.centerX + (mouseX - screen.width / 2.0) / screen.camera.scale) >> 4;
+        pickStartZ = MathHelper
+            .floor_double(screen.camera.centerZ + (mouseY - screen.height / 2.0) / screen.camera.scale) >> 4;
         pickEndX = Integer.MIN_VALUE;
         updatePickRectangle(pickStartX, pickStartZ);
         return true;
@@ -169,8 +170,10 @@ final class MapDrag {
                 : ctrl ? ClaimsLayer.UNCLAIM : ClaimsLayer.UNLOAD;
         }
         claimButton = button;
-        claimStartX = MathHelper.floor_double(screen.camera.centerX + (mouseX - screen.width / 2.0) / screen.camera.scale) >> 4;
-        claimStartZ = MathHelper.floor_double(screen.camera.centerZ + (mouseY - screen.height / 2.0) / screen.camera.scale) >> 4;
+        claimStartX = MathHelper
+            .floor_double(screen.camera.centerX + (mouseX - screen.width / 2.0) / screen.camera.scale) >> 4;
+        claimStartZ = MathHelper
+            .floor_double(screen.camera.centerZ + (mouseY - screen.height / 2.0) / screen.camera.scale) >> 4;
         claimEndX = Integer.MIN_VALUE;
         updateClaimRectangle(claimStartX, claimStartZ);
         return true;
@@ -185,8 +188,10 @@ final class MapDrag {
             finishClaimPaint();
             return;
         }
-        int chunkX = MathHelper.floor_double(screen.camera.centerX + (mouseX - screen.width / 2.0) / screen.camera.scale) >> 4;
-        int chunkZ = MathHelper.floor_double(screen.camera.centerZ + (mouseY - screen.height / 2.0) / screen.camera.scale) >> 4;
+        int chunkX = MathHelper
+            .floor_double(screen.camera.centerX + (mouseX - screen.width / 2.0) / screen.camera.scale) >> 4;
+        int chunkZ = MathHelper
+            .floor_double(screen.camera.centerZ + (mouseY - screen.height / 2.0) / screen.camera.scale) >> 4;
         updateClaimRectangle(chunkX, chunkZ);
     }
 

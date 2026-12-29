@@ -1156,8 +1156,9 @@ final class WelcomeWindow {
                 } else if (page == THEME_PAGE) {
                     int step = keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_W ? -THEME_COLUMNS : THEME_COLUMNS;
                     int selected = theme();
-                    chooseTheme(selected < 0 ? (step > 0 ? 0 : Theme.NAMES.length - 1)
-                        : Math.floorMod(selected + step, Theme.NAMES.length));
+                    chooseTheme(
+                        selected < 0 ? (step > 0 ? 0 : Theme.NAMES.length - 1)
+                            : Math.floorMod(selected + step, Theme.NAMES.length));
                 }
                 return Click.NONE;
             default:

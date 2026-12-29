@@ -126,7 +126,8 @@ public final class ShareNetwork {
             team = readString(buf);
             mapGroup = buf.readableBytes() >= 2 ? readString(buf) : null;
             mapId = protocol >= RECEIPTS_PROTOCOL && buf.readableBytes() >= 16
-                ? new UUID(buf.readLong(), buf.readLong()) : null;
+                ? new UUID(buf.readLong(), buf.readLong())
+                : null;
         }
 
         @Override

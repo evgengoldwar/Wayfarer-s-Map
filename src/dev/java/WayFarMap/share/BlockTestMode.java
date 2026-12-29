@@ -24,9 +24,12 @@ public final class BlockTestMode {
         Properties properties = new Properties();
         try (Reader reader = Files.newBufferedReader(toggle.toPath(), StandardCharsets.UTF_8)) {
             properties.load(reader);
-            return Boolean.parseBoolean(properties.getProperty("test", "").trim());
+            return Boolean.parseBoolean(
+                properties.getProperty("test", "")
+                    .trim());
         } catch (IOException | IllegalArgumentException e) {
-            Logger.getLogger(BlockTestMode.class.getName()).log(Level.WARNING, "Cannot read " + toggle, e);
+            Logger.getLogger(BlockTestMode.class.getName())
+                .log(Level.WARNING, "Cannot read " + toggle, e);
             return false;
         }
     }

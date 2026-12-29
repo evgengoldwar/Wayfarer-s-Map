@@ -4,7 +4,6 @@ import java.nio.ByteBuffer;
 import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -286,7 +285,8 @@ public final class FreeView {
         diagnostics.startThroughput(s);
         if (session.pipeline == null) {
             session.pipeline = new FreePipeline(s, this::run, COLUMNS_BYTES, generation);
-            session.pipeline.start(diagnostics.benchWorkers > 0 ? diagnostics.benchWorkers : FreePipeline.workerCount());
+            session.pipeline
+                .start(diagnostics.benchWorkers > 0 ? diagnostics.benchWorkers : FreePipeline.workerCount());
             session.access = new FreeAccess(s, session.pipeline.inMemory, false);
         }
         FreeBlocks.prepareColors();
@@ -410,8 +410,12 @@ public final class FreeView {
         int height, int cutY, boolean keepDepth) {
         depthView = null;
         if (!offscreen && FreeShots.drawingOtherDimension(dimensionId)) {
-            Theme.centered(Minecraft.getMinecraft().fontRenderer, Lang.format("wayfarmap.pictures.making"),
-                width / 2, height / 2 - 4, Theme.TEXT);
+            Theme.centered(
+                Minecraft.getMinecraft().fontRenderer,
+                Lang.format("wayfarmap.pictures.making"),
+                width / 2,
+                height / 2 - 4,
+                Theme.TEXT);
             return;
         }
         if (!begin(dimensionId)) {
@@ -608,7 +612,8 @@ public final class FreeView {
         long drawn = System.nanoTime();
         if (ViewLog.on()) {
             ViewLog.glErrors("drawing the 3D map");
-            diagnostics.viewLog(dimensionId, p, centerX, centerZ, scale * factor(), level, width, height, f, drawn - started);
+            diagnostics
+                .viewLog(dimensionId, p, centerX, centerZ, scale * factor(), level, width, height, f, drawn - started);
         }
         if (frame % 30 == 0) {
             evict();
@@ -1004,7 +1009,9 @@ public final class FreeView {
 
     /** Asks for a tile to be built if it isn't, or is older than its chunks (checked now and then). */
     private void wantTile(Frame f, int level, int tx, int tz, long priority, boolean needed) {
-        if (session.compilingTile != null && session.compilingTile.level == level && session.compilingTile.tx == tx && session.compilingTile.tz == tz) {
+        if (session.compilingTile != null && session.compilingTile.level == level
+            && session.compilingTile.tx == tx
+            && session.compilingTile.tz == tz) {
             return;
         }
         long k = key(tx, tz);
@@ -1267,8 +1274,7 @@ public final class FreeView {
 
     // ---------------------------------------------------------------- the builders
 
-    static final int JOB_NEAR = FreePipeline.NEAR, JOB_TILE = FreePipeline.TILE,
-        JOB_COLUMNS = FreePipeline.COLUMNS;
+    static final int JOB_NEAR = FreePipeline.NEAR, JOB_TILE = FreePipeline.TILE, JOB_COLUMNS = FreePipeline.COLUMNS;
 
     private void setPlan(List<long[]> wanted) {
         wanted.sort((a, b) -> Long.compare(a[4], b[4]));
@@ -1601,9 +1607,7 @@ public final class FreeView {
         long start = System.nanoTime();
         if (build.opaqueData != null && build.opaqueAt < build.opaqueData.length) {
             int to = Math.min(build.opaqueData.length, build.opaqueAt + partInts);
-            build.opaqueParts = add(
-                build.opaqueParts,
-                compile(build.opaqueData, build.opaqueAt, to, ints, textured));
+            build.opaqueParts = add(build.opaqueParts, compile(build.opaqueData, build.opaqueAt, to, ints, textured));
             build.opaqueAt = to;
         } else if (build.translucentData != null && build.translucentAt < build.translucentData.length) {
             int to = Math.min(build.translucentData.length, build.translucentAt + partInts);
@@ -1876,6 +1880,7 @@ public final class FreeView {
 
     /** Up close: blocks and their models; see-through blocks; what the game's renderers draw. From afar: tiles. */
     public static final int LAYER_BLOCKS = 1, LAYER_SEE_THROUGH = 2, LAYER_GAME = 4, LAYER_FAR = 8, LAYER_MODELS = 16;
+
     public String searchKinds(boolean gone) {
         return diagnostics.searchKinds(gone);
     }
@@ -1990,7 +1995,10 @@ public final class FreeView {
 
     /** Whether the frame drew everything as it should be (nothing standing in, nothing missing). */
     public boolean settled() {
-        return !pending && session.compilingTile == null && (session.pipeline == null || !session.pipeline.hasResults()) && session.specialsQueue.isEmpty() && specialsJob == null;
+        return !pending && session.compilingTile == null
+            && (session.pipeline == null || !session.pipeline.hasResults())
+            && session.specialsQueue.isEmpty()
+            && specialsJob == null;
     }
 
 }

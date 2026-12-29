@@ -30,6 +30,7 @@ final class UploadLimits {
 
     /** Do not reset the limit on logout: a reconnect within the minute must keep the same budget. */
     void expire(long now) {
-        created.values().removeIf(times -> times.getLast() <= now - 60_000L);
+        created.values()
+            .removeIf(times -> times.getLast() <= now - 60_000L);
     }
 }

@@ -353,7 +353,10 @@ final class FreePipeline {
         this.store = store;
         this.runner = runner;
         this.columnsBudget = columnsBudget;
-        this.directory = new File(store.directory().getParentFile(), "columns").getAbsoluteFile();
+        this.directory = new File(
+            store.directory()
+                .getParentFile(),
+            "columns").getAbsoluteFile();
         this.cache = new FreeColumnsCache(directory);
     }
 
@@ -758,10 +761,12 @@ final class FreePipeline {
                     changed = true;
                     wake();
                 } catch (Throwable t) {
-                    Failures f = failures.compute(job.id, (k, old) ->
-                        new Failures(time, old == null || old.revision != time ? 1 : old.count + 1));
+                    Failures f = failures.compute(
+                        job.id,
+                        (k, old) -> new Failures(time, old == null || old.revision != time ? 1 : old.count + 1));
                     if (f.count == 1) {
-                        WayFarMap.LOG.warn("Free 3D view: building {} {} {} failed at {}", job.kind, job.x, job.z, time, t);
+                        WayFarMap.LOG
+                            .warn("Free 3D view: building {} {} {} failed at {}", job.kind, job.x, job.z, time, t);
                     }
                     inFlight.remove(job.id);
                 } finally {
@@ -832,7 +837,8 @@ final class FreePipeline {
             }
             load();
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            Thread.currentThread()
+                .interrupt();
         } finally {
             WRITERS.remove(directory, Thread.currentThread());
         }

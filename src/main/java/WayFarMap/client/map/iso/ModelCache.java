@@ -2,7 +2,6 @@ package WayFarMap.client.map.iso;
 
 import static WayFarMap.client.map.iso.BlockModels.DEBUG;
 import static WayFarMap.client.map.iso.BlockModels.QUAD;
-
 import static WayFarMap.client.map.iso.ModelQuads.unpos;
 
 import java.util.ArrayList;
@@ -10,12 +9,14 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
 import net.minecraft.block.Block;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+
 import WayFarMap.WayFarMap;
 
 /** Per-world model state, invalidation listener and capture scheduling on the render thread. */
@@ -25,6 +26,7 @@ final class ModelCache {
     private static final int MAX_INTS = 16 << 20;
     private static final boolean OFF = Boolean.getBoolean("wayfarmap.noModels");
     private boolean contextFailureLogged;
+
     /** One block's model as made: its quads, with sprite indices into its own names. */
     static final class Model {
 
@@ -457,16 +459,8 @@ final class ModelCache {
                             long m0 = System.nanoTime();
                             ModelCapture.makingStarts();
                             try {
-                                model = ModelRecorder.make(
-                                    world,
-                                    chunk,
-                                    tessellator,
-                                    renderBlocks,
-                                    sprites,
-                                    look,
-                                    ox + lx,
-                                    y,
-                                    oz + lz);
+                                model = ModelRecorder
+                                    .make(world, chunk, tessellator, renderBlocks, sprites, look, ox + lx, y, oz + lz);
                             } finally {
                                 ModelCapture.makingEnds();
                             }
@@ -652,7 +646,8 @@ final class ModelCache {
     private void remember(long context, Model model) {
         Model old = alikeCache.put(context, model);
         sharedInts += model.quads.length - (old == null ? 0 : old.quads.length);
-        java.util.Iterator<Model> oldest = alikeCache.values().iterator();
+        java.util.Iterator<Model> oldest = alikeCache.values()
+            .iterator();
         while (sharedInts > SHARED_INTS || alikeCache.size() > 50_000) {
             sharedInts -= oldest.next().quads.length;
             oldest.remove();
@@ -960,7 +955,12 @@ final class ModelCache {
                 packet.writePacketData(new net.minecraft.network.PacketBuffer(buffer));
                 byte[] bytes = new byte[buffer.readableBytes()];
                 buffer.readBytes(bytes);
-                return ModelTagHash.bytes(ModelTagHash.text(0xCBF29CE484222325L, packet.getClass().getName()), bytes);
+                return ModelTagHash.bytes(
+                    ModelTagHash.text(
+                        0xCBF29CE484222325L,
+                        packet.getClass()
+                            .getName()),
+                    bytes);
             } finally {
                 buffer.release();
             }
@@ -972,7 +972,8 @@ final class ModelCache {
     /** A hash of what a tile entity keeps, but where it is. */
     /**
      * What a tile entity keeps hashed, the hash taken again only after {@link #DATA_HASH_MS} or once the game says the
-     * block changed ({@link #versionsCache}). Writing a GregTech machine's data and its description packet takes tens of
+     * block changed ({@link #versionsCache}). Writing a GregTech machine's data and its description packet takes tens
+     * of
      * microseconds; each was taken again at every copy of its chunk and of the three round it (the blocks at their
      * edges), and the models of a big base waited seconds behind it.
      */
@@ -1003,7 +1004,10 @@ final class ModelCache {
         tag.removeTag("x");
         tag.removeTag("y");
         tag.removeTag("z");
-        long hash = ModelTagHash.text(ModelTagHash.hash(tag), te.getClass().getName());
+        long hash = ModelTagHash.text(
+            ModelTagHash.hash(tag),
+            te.getClass()
+                .getName());
         // What the client was sent of it: the state a renderer draws from, which its saved data may not hold (a
         // Railcraft oven's place in its formed structure came after its first model, which was kept).
         hash = ModelTagHash.mix(hash, descriptionHash(te));

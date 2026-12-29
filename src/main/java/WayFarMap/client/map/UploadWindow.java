@@ -44,7 +44,8 @@ final class UploadWindow<T> {
     }
 
     T retry(long now) {
-        Iterator<Pending<T>> it = pending.values().iterator();
+        Iterator<Pending<T>> it = pending.values()
+            .iterator();
         while (it.hasNext()) {
             Pending<T> entry = it.next();
             if (now < entry.retryAt) continue;

@@ -97,7 +97,10 @@ public final class MapModelRenderer {
         } catch (Throwable t) {
             if (stacks != null) {
                 Mods.finishTessellator();
-                TessGuard.restore(stacks, entity.getClass().getName());
+                TessGuard.restore(
+                    stacks,
+                    entity.getClass()
+                        .getName());
             }
             WayFarMap.LOG.warn(
                 "Could not draw " + entity.getClass()

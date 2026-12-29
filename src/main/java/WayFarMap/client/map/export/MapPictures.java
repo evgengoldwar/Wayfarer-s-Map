@@ -81,7 +81,8 @@ public final class MapPictures {
             return pictures;
         }
         for (File file : files) {
-            if (Thread.currentThread().isInterrupted()) {
+            if (Thread.currentThread()
+                .isInterrupted()) {
                 break;
             }
             String name = file.getName();
@@ -113,7 +114,8 @@ public final class MapPictures {
         }
         long total = 0;
         for (File child : children) {
-            if (Thread.currentThread().isInterrupted()) {
+            if (Thread.currentThread()
+                .isInterrupted()) {
                 break;
             }
             total += size(child);

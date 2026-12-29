@@ -205,7 +205,8 @@ final class MapLayers {
                 Config::toggleFlight);
         }
         int step = 19;
-        int y = (GuiWorldMap.HEADER_HEIGHT + screen.height - GuiWorldMap.FOOTER_HEIGHT) / 2 - (layerButtons.size() * step - 3) / 2;
+        int y = (GuiWorldMap.HEADER_HEIGHT + screen.height - GuiWorldMap.FOOTER_HEIGHT) / 2
+            - (layerButtons.size() * step - 3) / 2;
         for (LayerButton layer : layerButtons) {
             layer.button.xPosition = 4;
             layer.button.yPosition = y;
@@ -366,8 +367,17 @@ final class MapLayers {
             screen.drag.updateClaimPaint(mouseX, mouseY);
             Mods.draw(
                 Mods.Addon.CLAIMS,
-                () -> ClaimsLayer
-                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, screen.drag.claimSelection, screen.drag.claimAction));
+                () -> ClaimsLayer.draw(
+                    dimensionId,
+                    centerX,
+                    centerZ,
+                    scale,
+                    0,
+                    0,
+                    width,
+                    height,
+                    screen.drag.claimSelection,
+                    screen.drag.claimAction));
         }
         if (pollutionShown()) {
             Mods.draw(
@@ -446,12 +456,15 @@ final class MapLayers {
         CoverageDrawer.flush();
         CoverageHover.endFrame();
         if (!otherDimension) {
-            double px = screen.client().thePlayer.prevPosX + (screen.client().thePlayer.posX - screen.client().thePlayer.prevPosX) * partialTicks;
-            double pz = screen.client().thePlayer.prevPosZ + (screen.client().thePlayer.posZ - screen.client().thePlayer.prevPosZ) * partialTicks;
+            double px = screen.client().thePlayer.prevPosX
+                + (screen.client().thePlayer.posX - screen.client().thePlayer.prevPosX) * partialTicks;
+            double pz = screen.client().thePlayer.prevPosZ
+                + (screen.client().thePlayer.posZ - screen.client().thePlayer.prevPosZ) * partialTicks;
             PlayerTrail.draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, px, pz);
             // Items under the mobs.
             MapDrawer.drawItems(screen.client(), centerX, centerZ, scale, 0, 0, width, height, 8f, mouseX, mouseY);
-            MapDrawer.drawEntities(screen.client(), centerX, centerZ, scale, 0, 0, width, height, partialTicks, 8f, true);
+            MapDrawer
+                .drawEntities(screen.client(), centerX, centerZ, scale, 0, 0, width, height, partialTicks, 8f, true);
         }
     }
 

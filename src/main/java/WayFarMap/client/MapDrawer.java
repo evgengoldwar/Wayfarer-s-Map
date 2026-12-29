@@ -1,7 +1,5 @@
 package WayFarMap.client;
 
-import WayFarMap.client.map.ChunkScanner;
-
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
@@ -33,6 +31,7 @@ import org.lwjgl.opengl.GL11;
 
 import WayFarMap.Config;
 import WayFarMap.client.gui.ui.ScaledScreen;
+import WayFarMap.client.map.ChunkScanner;
 import WayFarMap.client.map.FlatLog;
 import WayFarMap.client.map.LodTile;
 import WayFarMap.client.map.MapDimension;
@@ -663,7 +662,10 @@ public final class MapDrawer {
             // Dying (its death animation), or a leftover whose chunk the client no longer has: the server never
             // said it left (a lost packet), and it stayed drawn where it was.
                 || entity.getHealth() <= 0f
-                || !ChunkScanner.isChunkReady(mc.theWorld, MathHelper.floor_double(entity.posX) >> 4, MathHelper.floor_double(entity.posZ) >> 4)
+                || !ChunkScanner.isChunkReady(
+                    mc.theWorld,
+                    MathHelper.floor_double(entity.posX) >> 4,
+                    MathHelper.floor_double(entity.posZ) >> 4)
                 || Math.abs(entity.posY - playerY) > Config.entityVerticalRange
                 || entityColor(entity) == 0
                 || heightAlpha(entity, playerY) <= 0f) {
@@ -1404,6 +1406,7 @@ public final class MapDrawer {
 
     /** Per-pass upload budget and diagnostics, including regions whose textures are not ready. */
     private static final class FrameStats {
+
         int newTextures, drawnCount, loadingCount, missingCount, textureLimited;
     }
 }

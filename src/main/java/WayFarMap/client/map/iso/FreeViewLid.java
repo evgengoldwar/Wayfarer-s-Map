@@ -3,7 +3,6 @@ package WayFarMap.client.map.iso;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -449,8 +448,7 @@ final class FreeViewLid {
                 runs.clear();
             }
             int block = blocks[b];
-            int address = (block / (RUNS_WIDTH / BLOCK)) * RUNS_WIDTH + (block % (RUNS_WIDTH / BLOCK)) * BLOCK
-                + used;
+            int address = (block / (RUNS_WIDTH / BLOCK)) * RUNS_WIDTH + (block % (RUNS_WIDTH / BLOCK)) * BLOCK + used;
             heads.put((byte) (address >> 16))
                 .put((byte) (address >> 8))
                 .put((byte) address)

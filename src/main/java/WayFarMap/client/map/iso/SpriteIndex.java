@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
@@ -102,9 +103,7 @@ final class SpriteIndex {
             TextureAtlasSprite any = map.values()
                 .iterator()
                 .next();
-            signature = signature * 31 + any.getOriginX() * 7
-                + any.getOriginY()
-                + Float.floatToIntBits(any.getMinU());
+            signature = signature * 31 + any.getOriginX() * 7 + any.getOriginY() + Float.floatToIntBits(any.getMinU());
             SpriteIndex index = current;
             if (index == null || index.map != map || index.signature != signature) {
                 current = index = new SpriteIndex(map, signature, map.values());

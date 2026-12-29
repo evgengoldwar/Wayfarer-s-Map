@@ -1,13 +1,13 @@
 package WayFarMap.client.map.iso;
 
 import static WayFarMap.client.map.iso.BlockModels.QUAD;
-
 import static WayFarMap.client.map.iso.ModelQuads.TEXTURE;
-import static WayFarMap.client.map.iso.ModelQuads.unpos;
 import static WayFarMap.client.map.iso.ModelQuads.icons;
+import static WayFarMap.client.map.iso.ModelQuads.unpos;
 
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.IIcon;
 

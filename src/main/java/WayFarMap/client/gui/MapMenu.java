@@ -37,8 +37,8 @@ final class MapMenu {
     }
 
     /** What the open menu is: the right click map menu, the mob filter, the modes or teammates. */
-    static final int MENU_MAP = 0, MENU_MOBS = 1, MENU_ADDONS = 2, MENU_TEAM = 3, MENU_MODES = 5,
-        MENU_CONFIRM = 6, MENU_WAYPOINT = 7;
+    static final int MENU_MAP = 0, MENU_MOBS = 1, MENU_ADDONS = 2, MENU_TEAM = 3, MENU_MODES = 5, MENU_CONFIRM = 6,
+        MENU_WAYPOINT = 7;
     private static final int MENU_WIDTH = 130, TEAM_MENU_WIDTH = 190, MENU_ROW = 14;
 
     /** Dimension picker under the title; null when closed. */
@@ -391,8 +391,10 @@ final class MapMenu {
         for (MapManager.SavedDimension dimension : dimensionList) {
             widest = Math.max(
                 widest,
-                screen.font().getStringWidth(dimensionLabel(dimension))
-                    + screen.font().getStringWidth("  " + here));
+                screen.font()
+                    .getStringWidth(dimensionLabel(dimension))
+                    + screen.font()
+                        .getStringWidth("  " + here));
         }
         dimensionOffset = 0;
         int rows = dimensionRows();
@@ -411,7 +413,9 @@ final class MapMenu {
     }
 
     private int dimensionRows() {
-        int rows = Math.min(dimensionList.size(), Math.max(1, (screen.height - GuiWorldMap.HEADER_HEIGHT - GuiWorldMap.FOOTER_HEIGHT - 4) / MENU_ROW));
+        int rows = Math.min(
+            dimensionList.size(),
+            Math.max(1, (screen.height - GuiWorldMap.HEADER_HEIGHT - GuiWorldMap.FOOTER_HEIGHT - 4) / MENU_ROW));
         // A resize can expose more rows below the last visible one.
         dimensionOffset = Math.min(dimensionOffset, dimensionList.size() - rows);
         dimensionListWidth = Math.min(dimensionListWidth, Math.max(1, screen.width - 4));
@@ -452,15 +456,19 @@ final class MapMenu {
                         y + MENU_ROW,
                         Theme.CONTROL_HOVER);
                 }
-            int suffix = dimension.id == playerDimension ? screen.font().getStringWidth("  " + here) : 0;
-            String label = Theme.ellipsize(screen.font(), dimensionLabel(dimension),
-                Math.max(0, dimensionListWidth - 16 - suffix));
+            int suffix = dimension.id == playerDimension ? screen.font()
+                .getStringWidth("  " + here) : 0;
+            String label = Theme
+                .ellipsize(screen.font(), dimensionLabel(dimension), Math.max(0, dimensionListWidth - 16 - suffix));
             Theme.text(screen.font(), label, dimensionListX + 6, y + 3, Theme.TEXT);
             if (dimension.id == playerDimension) {
                 Theme.text(
                     screen.font(),
                     here,
-                    dimensionListX + dimensionListWidth - 6 - screen.font().getStringWidth(here),
+                    dimensionListX + dimensionListWidth
+                        - 6
+                        - screen.font()
+                            .getStringWidth(here),
                     y + 3,
                     Theme.TEXT_MUTED);
             }
@@ -546,8 +554,9 @@ final class MapMenu {
                 new MenuEntry(
                     Lang.format("wayfarmap.powerfail.waypoint"),
                     true,
-                    () -> screen.client().displayGuiScreen(GuiEditWaypoint.create(screen, at[0], at[1] + 1, at[2], at[3])))
-                        .icon(Icons.SMALL_PIN));
+                    () -> screen.client()
+                        .displayGuiScreen(GuiEditWaypoint.create(screen, at[0], at[1] + 1, at[2], at[3])))
+                            .icon(Icons.SMALL_PIN));
         }
         if (vein != null) {
             entries.add(
@@ -572,13 +581,16 @@ final class MapMenu {
         final int safeY = here ? Teleport.findSafeY(screen.client().theWorld, bx, bz) : 0;
         // In 3D: where the block under the cursor is stood on: the floor of the storey looked into, under a roof the
         // floor below it, rather than the top of the column.
-        final int[] seen = here && screen.isoShown() && block.length > 3 ? Teleport.isoTarget(screen.client().theWorld, block) : null;
+        final int[] seen = here && screen.isoShown() && block.length > 3
+            ? Teleport.isoTarget(screen.client().theWorld, block)
+            : null;
         if (!here) {
             // Another dimension: through the server's mod (it finds the ground) or CoFH's /cofh tpx.
             final int y = seenY > 0 ? seenY : MapManager.INSTANCE.getViewSurfaceHeight(bx, bz);
             entries.add(
                 new MenuEntry(Lang.format("wayfarmap.gui.teleport_here"), Teleport.isOtherDimensionAllowed(), () -> {
-                    screen.client().displayGuiScreen(null);
+                    screen.client()
+                        .displayGuiScreen(null);
                     Teleport.teleport(dimension, bx, y, bz);
                 }).icon(Icons.SMALL_UP));
         } else if (seen != null) {
@@ -601,7 +613,8 @@ final class MapMenu {
                     Teleport.teleport(bx, safeY, bz);
                 } else {
                     // Unexplored or unknown height: ask which Y to go to.
-                    screen.client().displayGuiScreen(new GuiTeleportY(screen, bx, bz));
+                    screen.client()
+                        .displayGuiScreen(new GuiTeleportY(screen, bx, bz));
                 }
             }).icon(Icons.SMALL_UP));
         }
@@ -609,7 +622,8 @@ final class MapMenu {
         if (flat && MapLayers.opisShown()
             && OpisLayer.has(dimension, chunkX, chunkZ, Config.showOpisTimes, Config.showOpisLoaded)) {
             entries.add(new MenuEntry(Lang.format("wayfarmap.opis.teleport"), true, () -> {
-                screen.client().displayGuiScreen(null);
+                screen.client()
+                    .displayGuiScreen(null);
                 OpisLayer.teleport(dimension, chunkX, chunkZ);
             }).icon(Icons.SMALL_UP));
         }
@@ -617,11 +631,15 @@ final class MapMenu {
             new MenuEntry(
                 Lang.format("wayfarmap.gui.new_waypoint"),
                 true,
-                () -> screen.client().displayGuiScreen(
-                    GuiEditWaypoint
-                        .create(screen, bx, safeY > 0 ? safeY : seenY > 0 ? seenY : screen.waypointY(bx, bz), bz, dimension)))
-                            .icon(Icons.SMALL_PLUS)
-                            .key("new_waypoint"));
+                () -> screen.client()
+                    .displayGuiScreen(
+                        GuiEditWaypoint.create(
+                            screen,
+                            bx,
+                            safeY > 0 ? safeY : seenY > 0 ? seenY : screen.waypointY(bx, bz),
+                            bz,
+                            dimension))).icon(Icons.SMALL_PLUS)
+                                .key("new_waypoint"));
         // A waypoint at once, without its editor: named by its coordinates, no icon.
         final int markY = safeY > 0 ? safeY : seenY > 0 ? seenY : screen.waypointY(bx, bz);
         if (copiedWaypoint != null) {
@@ -671,10 +689,12 @@ final class MapMenu {
             WaypointManager.INSTANCE.waypointChanged();
         }, waypoint.enabled));
         // Teleporting needs /tp permission; into another dimension the server's mod or CoFH's /cofh tpx.
-        boolean sameDimension = screen.client().theWorld != null && waypoint.dimension == screen.client().theWorld.provider.dimensionId;
+        boolean sameDimension = screen.client().theWorld != null
+            && waypoint.dimension == screen.client().theWorld.provider.dimensionId;
         boolean canTeleport = sameDimension ? Teleport.isAllowed() : Teleport.isOtherDimensionAllowed();
         entries.add(new MenuEntry(Lang.format("wayfarmap.gui.teleport"), canTeleport, () -> {
-            screen.client().displayGuiScreen(null);
+            screen.client()
+                .displayGuiScreen(null);
             Teleport.teleport(waypoint.dimension, waypoint.x, waypoint.y, waypoint.z);
         }).icon(Icons.SMALL_UP));
         if (foreign) {
@@ -688,7 +708,8 @@ final class MapMenu {
                 new MenuEntry(
                     Lang.format("wayfarmap.gui.edit"),
                     true,
-                    () -> screen.client().displayGuiScreen(GuiEditWaypoint.edit(screen, waypoint))).icon(Icons.SMALL_PENCIL));
+                    () -> screen.client()
+                        .displayGuiScreen(GuiEditWaypoint.edit(screen, waypoint))).icon(Icons.SMALL_PENCIL));
             final Waypoint original = WaypointManager.INSTANCE.getOriginal(waypoint);
             if (original != null) {
                 // A copy of a teammate's waypoint: the map goes to the one it was made of.
@@ -696,7 +717,8 @@ final class MapMenu {
                     new MenuEntry(
                         Lang.format("wayfarmap.gui.go_original"),
                         true,
-                        () -> screen.client().displayGuiScreen(GuiWorldMap.showing(original))).icon(Icons.SMALL_PIN));
+                        () -> screen.client()
+                            .displayGuiScreen(GuiWorldMap.showing(original))).icon(Icons.SMALL_PIN));
             }
             if (!waypoint.death && (TeamWaypoints.INSTANCE.isAvailable() || waypoint.isShared())) {
                 entries.add(new MenuEntry(Lang.format("wayfarmap.gui.team_share"), true, () -> {
@@ -712,11 +734,9 @@ final class MapMenu {
         if (!foreign) {
             // Removing comes last, set apart.
             entries.add(
-                new MenuEntry(
-                    Lang.format("wayfarmap.gui.remove"),
-                    true,
-                    () -> confirmRemoveWaypoint(waypoint)).icon(Icons.SMALL_TRASH)
-                        .danger());
+                new MenuEntry(Lang.format("wayfarmap.gui.remove"), true, () -> confirmRemoveWaypoint(waypoint))
+                    .icon(Icons.SMALL_TRASH)
+                    .danger());
         }
         showMenu(entries, MENU_WAYPOINT, mouseX, mouseY);
     }
@@ -758,9 +778,11 @@ final class MapMenu {
         int[] block = screen.camera.blockAt(mouseX, mouseY);
         int bx = block[0], bz = block[2];
         int seenY = block[1] >= 0 ? Math.min(255, block[1] + 1) : 0;
-        int safeY = MapManager.INSTANCE.isViewingOtherDimension() ? 0 : Teleport.findSafeY(screen.client().theWorld, bx, bz);
+        int safeY = MapManager.INSTANCE.isViewingOtherDimension() ? 0
+            : Teleport.findSafeY(screen.client().theWorld, bx, bz);
         int y = safeY > 0 ? safeY : seenY > 0 ? seenY : screen.waypointY(bx, bz);
-        screen.client().displayGuiScreen(GuiEditWaypoint.create(screen, bx, y, bz, GuiWorldMap.viewDimension()));
+        screen.client()
+            .displayGuiScreen(GuiEditWaypoint.create(screen, bx, y, bz, GuiWorldMap.viewDimension()));
     }
 
     /** Ctrl+V pastes the copied waypoint under the mouse, at the same height a quick waypoint would get. */
@@ -771,7 +793,8 @@ final class MapMenu {
         int[] block = screen.camera.blockAt(mouseX, mouseY);
         int bx = block[0], bz = block[2];
         int seenY = block[1] >= 0 ? Math.min(255, block[1] + 1) : 0;
-        int safeY = MapManager.INSTANCE.isViewingOtherDimension() ? 0 : Teleport.findSafeY(screen.client().theWorld, bx, bz);
+        int safeY = MapManager.INSTANCE.isViewingOtherDimension() ? 0
+            : Teleport.findSafeY(screen.client().theWorld, bx, bz);
         pasteWaypoint(bx, safeY > 0 ? safeY : seenY > 0 ? seenY : screen.waypointY(bx, bz), bz);
     }
 
@@ -786,12 +809,15 @@ final class MapMenu {
                 .isEmpty() ? Lang.format("wayfarmap.gui.preset_unnamed") : preset.name;
             entries.add(
                 new MenuEntry(name, true, () -> WaypointPresets.place(preset, x, y, z, dimension)).preview(preset)
-                    .edit(() -> screen.client().displayGuiScreen(GuiEditWaypoint.editPreset(screen, preset))));
+                    .edit(
+                        () -> screen.client()
+                            .displayGuiScreen(GuiEditWaypoint.editPreset(screen, preset))));
         }
         MenuEntry create = new MenuEntry(
             Lang.format("wayfarmap.gui.preset_new"),
             true,
-            () -> screen.client().displayGuiScreen(GuiEditWaypoint.createPreset(screen))).icon(Icons.SMALL_PLUS);
+            () -> screen.client()
+                .displayGuiScreen(GuiEditWaypoint.createPreset(screen))).icon(Icons.SMALL_PLUS);
         entries.add(entries.isEmpty() ? create : create.separated());
         return entries;
     }
@@ -809,8 +835,12 @@ final class MapMenu {
 
     private void confirmRemoveWaypoint(Waypoint waypoint) {
         List<MenuEntry> entries = new ArrayList<>();
-        entries.add(new MenuEntry(Lang.format("wayfarmap.gui.delete_region_yes"), true,
-            () -> WaypointManager.INSTANCE.removeWaypoint(waypoint)).icon(Icons.SMALL_TRASH).danger());
+        entries.add(
+            new MenuEntry(
+                Lang.format("wayfarmap.gui.delete_region_yes"),
+                true,
+                () -> WaypointManager.INSTANCE.removeWaypoint(waypoint)).icon(Icons.SMALL_TRASH)
+                    .danger());
         entries.add(new MenuEntry(Lang.format("gui.cancel"), true, () -> {}));
         showMenu(entries, MENU_CONFIRM, menuX, menuY);
     }
@@ -853,7 +883,8 @@ final class MapMenu {
         int widest = minimum;
         int iconColumn = iconColumn(entries);
         for (MenuEntry entry : entries) {
-            int w = screen.font().getStringWidth(entry.label) + 14;
+            int w = screen.font()
+                .getStringWidth(entry.label) + 14;
             if (entry.checked != null) {
                 w += 12;
             }
@@ -861,7 +892,8 @@ final class MapMenu {
                 w += iconColumn + 5;
             }
             if (entry.hint != null) {
-                w += screen.font().getStringWidth(entry.hint) + 12;
+                w += screen.font()
+                    .getStringWidth(entry.hint) + 12;
             }
             if (entry.submenu != null) {
                 w += 10;
@@ -926,7 +958,10 @@ final class MapMenu {
             }
             Theme.text(screen.font(), entry.label, textX, y + 3, color);
             if (entry.hint != null) {
-                int hintX = menuX + menuWidth - 6 - screen.font().getStringWidth(entry.hint);
+                int hintX = menuX + menuWidth
+                    - 6
+                    - screen.font()
+                        .getStringWidth(entry.hint);
                 Theme.text(screen.font(), entry.hint, hintX, y + 3, Theme.TEXT_DISABLED);
             }
             if (entry.submenu != null) {
@@ -1028,8 +1063,14 @@ final class MapMenu {
             }
             int room = x1 - textX - 4 - (entry.edit != null ? EDIT_WIDTH : 0);
             String label = entry.label;
-            if (screen.font().getStringWidth(label) > room) {
-                label = screen.font().trimStringToWidth(label, room - screen.font().getStringWidth("...")) + "...";
+            if (screen.font()
+                .getStringWidth(label) > room) {
+                label = screen.font()
+                    .trimStringToWidth(
+                        label,
+                        room - screen.font()
+                            .getStringWidth("..."))
+                    + "...";
             }
             Theme.text(screen.font(), label, textX, y + 3, Theme.TEXT);
             if (entry.edit != null) {

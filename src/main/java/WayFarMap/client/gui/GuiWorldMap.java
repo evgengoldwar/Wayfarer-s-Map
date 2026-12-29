@@ -62,6 +62,7 @@ import WayFarMap.client.waypoint.WaypointRenderer;
 
 /** Fullscreen world map: drag to pan, mouse wheel to zoom. */
 public class GuiWorldMap extends ScaledScreen {
+
     private final MapViewStore views = new MapViewStore(this);
     final MapMenu menus = new MapMenu(this);
     final MapLayers layers = new MapLayers(this);
@@ -91,7 +92,8 @@ public class GuiWorldMap extends ScaledScreen {
     }
 
     /** Test shots center the view before the optional tilt animation. */
-    private void applyTestView(double yaw, double pitch, int cut, double scale, double x, double y, double z, double finalPitch) {
+    private void applyTestView(double yaw, double pitch, int cut, double scale, double x, double y, double z,
+        double finalPitch) {
         welcome = false;
         welcomeWindowClosed = true;
         IsoCamera.isoYaw = yaw;
@@ -681,8 +683,7 @@ public class GuiWorldMap extends ScaledScreen {
      * Modes of the map, in the order of the list: flat in block colors, 3D, flat without grass and flowers,
      * topography, biomes.
      */
-    static final int MODE_FLAT = 0, MODE_ISO = 1, MODE_BARE = 2, MODE_TOPO = 3, MODE_BIOMES = 4,
-        MODE_CHUNKLOAD = 5;
+    static final int MODE_FLAT = 0, MODE_ISO = 1, MODE_BARE = 2, MODE_TOPO = 3, MODE_BIOMES = 4, MODE_CHUNKLOAD = 5;
     static final String[] MODE_KEYS = { "flat", "iso", "bare", "topo", "biomes", "chunkload" };
     static final String[][] MODE_ICONS = { Icons.MAP2D, Icons.ISO, Icons.NO_PLANTS, Icons.TOPO, Icons.BIOMES,
         Icons.CHUNKLOAD };
@@ -979,7 +980,16 @@ public class GuiWorldMap extends ScaledScreen {
         boolean model = false;
         if (live) {
             // The recorded blocks drawn live: at any angle, cut, and the same at the four views.
-            FreeView.INSTANCE.draw(dimensionId, IsoCamera.isoProjection(), camera.centerX, camera.centerZ, camera.scale, width, height, IsoCamera.isoCut, true);
+            FreeView.INSTANCE.draw(
+                dimensionId,
+                IsoCamera.isoProjection(),
+                camera.centerX,
+                camera.centerZ,
+                camera.scale,
+                width,
+                height,
+                IsoCamera.isoCut,
+                true);
             if (!otherDimension) {
                 // The mobs in sight and the player as their 3D models, in the map's depth: hidden by the blocks in
                 // front of them the same at any angle, zoom and cut.
@@ -1256,15 +1266,24 @@ public class GuiWorldMap extends ScaledScreen {
                     tooltip = Mods.get(Mods.Addon.VISUAL_PROSPECTING, () -> ProspectingLayer.getHoveredTooltip());
                 }
                 if (tooltip == null && MapLayers.pollutionShown()) {
-                    tooltip = Mods.get(Mods.Addon.POLLUTION, () -> PollutionLayer.tooltip(dimensionId, hoverX >> 4, hoverZ >> 4));
+                    tooltip = Mods
+                        .get(Mods.Addon.POLLUTION, () -> PollutionLayer.tooltip(dimensionId, hoverX >> 4, hoverZ >> 4));
                 }
                 List<String> opis = tooltip != null || !MapLayers.opisShown() ? null
-                    : Mods.get(Mods.Addon.OPIS, () -> OpisLayer.tooltip(dimensionId, hoverX >> 4, hoverZ >> 4, Config.showOpisTimes, Config.showOpisLoaded));
+                    : Mods.get(
+                        Mods.Addon.OPIS,
+                        () -> OpisLayer.tooltip(
+                            dimensionId,
+                            hoverX >> 4,
+                            hoverZ >> 4,
+                            Config.showOpisTimes,
+                            Config.showOpisLoaded));
                 if (opis != null) {
                     tooltip = opis;
                 }
                 if ((tooltip == null || opis != null) && MapLayers.claimsShown()) {
-                    List<String> claim = Mods.get(Mods.Addon.CLAIMS, () -> ClaimsLayer.tooltip(hoverX >> 4, hoverZ >> 4, dimensionId));
+                    List<String> claim = Mods
+                        .get(Mods.Addon.CLAIMS, () -> ClaimsLayer.tooltip(hoverX >> 4, hoverZ >> 4, dimensionId));
                     if (opis != null && claim != null) {
                         // Both are about the chunk.
                         opis.addAll(claim);
@@ -1408,7 +1427,8 @@ public class GuiWorldMap extends ScaledScreen {
         }
         menus.titleX0 = x0;
         menus.titleX1 = menus.titleX0 + titleWidth;
-        boolean hovered = menus.hasDimensions() || Theme.inside(mouseX, mouseY, menus.titleX0 - 4, 4, menus.titleX1 + 4, 20);
+        boolean hovered = menus.hasDimensions()
+            || Theme.inside(mouseX, mouseY, menus.titleX0 - 4, 4, menus.titleX1 + 4, 20);
         if (hovered) {
             Theme.fill(menus.titleX0 - 4, 4, menus.titleX1 + 4, 20, Theme.CONTROL_HOVER);
         }
@@ -1867,8 +1887,15 @@ public class GuiWorldMap extends ScaledScreen {
             }
             int mouseX = Mouse.getX() * width / mc.displayWidth;
             int mouseY = height - Mouse.getY() * height / mc.displayHeight - 1;
-            Object vein = ProspectingLayer
-                .getVeinAt(viewDimension(), camera.centerX, camera.centerZ, camera.scale, width, height, mouseX, mouseY);
+            Object vein = ProspectingLayer.getVeinAt(
+                viewDimension(),
+                camera.centerX,
+                camera.centerZ,
+                camera.scale,
+                width,
+                height,
+                mouseX,
+                mouseY);
             if (vein != null) {
                 menus.closeMenu();
                 ProspectingLayer.toggleDepleted(vein);

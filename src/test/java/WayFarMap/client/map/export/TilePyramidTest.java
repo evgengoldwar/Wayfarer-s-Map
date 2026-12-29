@@ -21,6 +21,7 @@ class TilePyramidTest {
     File folder;
 
     private static final TilePyramid.Progress PROGRESS = new TilePyramid.Progress() {
+
         public boolean cancelled() {
             return false;
         }
@@ -30,6 +31,7 @@ class TilePyramidTest {
 
     private static TilePyramid.Source source(int distance) {
         return new TilePyramid.Source() {
+
             public int tileSize() {
                 return 16;
             }
@@ -71,7 +73,10 @@ class TilePyramidTest {
         assertTrue(new File(folder, "preview.png").isFile());
         assertTrue(new File(folder, "index.html").isFile());
         assertFalse(new File(folder, "overview.png").exists());
-        assertFalse(Files.readAllLines(new File(folder, "map.js").toPath()).stream().anyMatch(s -> s.contains("overview:")));
+        assertFalse(
+            Files.readAllLines(new File(folder, "map.js").toPath())
+                .stream()
+                .anyMatch(s -> s.contains("overview:")));
     }
 
     @Test

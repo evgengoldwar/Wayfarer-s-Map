@@ -165,7 +165,8 @@ final class FreeMesher {
                     for (int x = 0; x < 16; x++) {
                         int cell = blocks.cell(x, y, z);
                         int key = blocks.metas == null ? FreeBlocks.key(cell)
-                            : ChunkBlocks.blockId(cell) | blocks.wholeMeta(ChunkBlocks.index(x, y, z, blocks.yMin)) << 16;
+                            : ChunkBlocks.blockId(cell)
+                                | blocks.wholeMeta(ChunkBlocks.index(x, y, z, blocks.yMin)) << 16;
                         if ((key & 0xFFFF) == 0) {
                             continue;
                         }

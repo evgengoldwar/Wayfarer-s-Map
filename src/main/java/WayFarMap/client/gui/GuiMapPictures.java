@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -109,6 +109,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     /** Only the numbers cross back to the screen. Labels are formatted on the render thread. */
     private static final class IsoCount {
+
         final int level, pixels;
         final double minutes;
         final long[] picture;
@@ -404,7 +405,8 @@ public class GuiMapPictures extends ScaledScreen {
                     pixels,
                     Lang.format("wayfarmap.pictures.pixels", pixels),
                     picture[0] * pixels + "×" + picture[1] * pixels,
-                    !chosen.isEmpty(), fits));
+                    !chosen.isEmpty(),
+                    fits));
         }
     }
 
@@ -419,7 +421,8 @@ public class GuiMapPictures extends ScaledScreen {
         }
         counting = LOADER.submit(() -> {
             List<IsoCount> counts = new ArrayList<>();
-            for (int level = levels.length - 1; level >= 0 && !Thread.currentThread().isInterrupted(); level--) {
+            for (int level = levels.length - 1; level >= 0 && !Thread.currentThread()
+                .isInterrupted(); level--) {
                 if (levels[level] != null) {
                     counts.add(new IsoCount(level, levels[level]));
                 }
@@ -439,7 +442,8 @@ public class GuiMapPictures extends ScaledScreen {
         try {
             return task.get();
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            Thread.currentThread()
+                .interrupt();
         } catch (ExecutionException e) {
             WayFarMap.LOG.warn("Could not read the map picture list or sizes", e.getCause());
         }
@@ -462,7 +466,8 @@ public class GuiMapPictures extends ScaledScreen {
                     count.level,
                     Lang.format("wayfarmap.pictures.pixels", count.pixels),
                     picture[0] + "×" + picture[1] + " · " + time,
-                    picture[0] > 0, TilePyramid.fitsOverview(picture[0], picture[1])));
+                    picture[0] > 0,
+                    TilePyramid.fitsOverview(picture[0], picture[1])));
         }
         isoQuality = Math.min(isoQuality, Math.max(0, isoChoices.size() - 1));
         boolean any = false;
@@ -1255,7 +1260,8 @@ public class GuiMapPictures extends ScaledScreen {
         List<Quality> list = choices();
         int row = Math.floorDiv(mouseY - qualityTop(), ROW);
         if (mouseY >= qualityTop() && row >= 0 && row < list.size()) {
-            if (list.get(row).enabled()) {
+            if (list.get(row)
+                .enabled()) {
                 if (iso) {
                     isoQuality = row;
                 } else {

@@ -254,6 +254,7 @@ public final class ChunkLoadServer {
     private final Map<UUID, Integer> lastSeq = new HashMap<>();
     /** A pick may be larger than one client packet. Hold its parts until the last short packet arrives. */
     private static final int MAX_PICKED = 131072;
+
     private static final class Pick {
 
         final ShareNetwork.LoadChunks first;
@@ -774,7 +775,8 @@ public final class ChunkLoadServer {
                 batchDone(job);
             }
         }
-        java.util.Iterator<Map.Entry<UUID, Pick>> iterator = picks.entrySet().iterator();
+        java.util.Iterator<Map.Entry<UUID, Pick>> iterator = picks.entrySet()
+            .iterator();
         while (iterator.hasNext()) {
             Map.Entry<UUID, Pick> entry = iterator.next();
             Pick pick = entry.getValue();

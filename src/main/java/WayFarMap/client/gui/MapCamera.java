@@ -88,8 +88,14 @@ final class MapCamera {
     int[] blockAt(int mouseX, int mouseY) {
         if (screen.isoShown()) {
             IsoProjection p = IsoCamera.isoProjection();
-            int[] hit = FreeView.INSTANCE
-                .pick(GuiWorldMap.viewDimension(), p, centerX, centerZ, scale, mouseX - screen.width / 2.0, mouseY - screen.height / 2.0);
+            int[] hit = FreeView.INSTANCE.pick(
+                GuiWorldMap.viewDimension(),
+                p,
+                centerX,
+                centerZ,
+                scale,
+                mouseX - screen.width / 2.0,
+                mouseY - screen.height / 2.0);
             if (hit != null) {
                 return hit;
             }
@@ -195,7 +201,9 @@ final class MapCamera {
                 scale = target;
                 zooming = false;
             }
-            double[] offset = screenToWorldOffset(anchorScreenX - screen.width / 2.0, anchorScreenY - screen.height / 2.0);
+            double[] offset = screenToWorldOffset(
+                anchorScreenX - screen.width / 2.0,
+                anchorScreenY - screen.height / 2.0);
             centerX = anchorWorldX - offset[0];
             centerZ = anchorWorldZ - offset[1];
         }
@@ -278,7 +286,10 @@ final class MapCamera {
         }
         MapManager.INSTANCE.viewDimension(id);
         if (id == screen.client().theWorld.provider.dimensionId) {
-            centerOn(screen.client().thePlayer.posX, screen.client().thePlayer.boundingBox.minY, screen.client().thePlayer.posZ);
+            centerOn(
+                screen.client().thePlayer.posX,
+                screen.client().thePlayer.boundingBox.minY,
+                screen.client().thePlayer.posZ);
         } else if (id == -1 && from != -1) {
             centerX /= 8;
             centerZ /= 8;

@@ -72,10 +72,15 @@ abstract class MachineCoverage<P extends CoverageLayer.Point> extends CoverageLa
         if (!serverAnswers || mc.theWorld == null || mc.thePlayer == null) {
             return;
         }
-        NearbyMachines query = new NearbyMachines(mc.theWorld.provider.dimensionId, mc.thePlayer.posX, mc.thePlayer.posY,
-            mc.thePlayer.posZ, ShareNetwork.MachineAsk.MAX);
+        NearbyMachines query = new NearbyMachines(
+            mc.theWorld.provider.dimensionId,
+            mc.thePlayer.posX,
+            mc.thePlayer.posY,
+            mc.thePlayer.posZ,
+            ShareNetwork.MachineAsk.MAX);
         for (Map.Entry<Integer, Map<Long, P>> dimension : seen.entrySet()) {
-            for (P p : dimension.getValue().values()) {
+            for (P p : dimension.getValue()
+                .values()) {
                 if (askAbout(p)) {
                     query.add(dimension.getKey(), p.x, p.y, p.z);
                 }

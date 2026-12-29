@@ -252,7 +252,9 @@ public class GuiEditWaypoint extends ScaledScreen {
         int[] values = new int[coordinates.length];
         for (int axis = 0; axis < coordinates.length; axis++) {
             try {
-                values[axis] = Integer.parseInt(coordinates[axis].getText().trim());
+                values[axis] = Integer.parseInt(
+                    coordinates[axis].getText()
+                        .trim());
             } catch (NumberFormatException e) {
                 invalidCoordinate = axis;
                 for (GuiTextField field : fields) {

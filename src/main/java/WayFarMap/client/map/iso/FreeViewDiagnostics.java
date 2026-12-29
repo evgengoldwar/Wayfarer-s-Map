@@ -383,8 +383,8 @@ final class FreeViewDiagnostics {
     /** Holes in sight: since when, and whether logged. */
     private final Map<Long, long[]> holeSince = new HashMap<>();
 
-    void viewLog(int dimensionId, IsoProjection p, double centerX, double centerZ, double pixelsPerBlock,
-        int level, int width, int height, FreeView.Frame f, long frameNanos) {
+    void viewLog(int dimensionId, IsoProjection p, double centerX, double centerZ, double pixelsPerBlock, int level,
+        int width, int height, FreeView.Frame f, long frameNanos) {
         long now = System.nanoTime();
         if (now - lastFrameAt > 5_000_000_000L) {
             ViewLog.log(
@@ -448,7 +448,8 @@ final class FreeViewDiagnostics {
                         + " in sight drawn by nothing for 5 s: "
                         + (near == null ? "not built" : near.pending != null ? "being built" : "built, not ready")
                         + ", tile "
-                        + (owner.session.tiles[1].get(FreeView.key((int) (k >> 32) >> 2, (int) k >> 2)) == null ? "none" : "there")
+                        + (owner.session.tiles[1].get(FreeView.key((int) (k >> 32) >> 2, (int) k >> 2)) == null ? "none"
+                            : "there")
                         + ", recorded at "
                         + owner.time((int) (k >> 32), (int) k));
             }
@@ -642,7 +643,12 @@ final class FreeViewDiagnostics {
                             q.columns.put(FreeView.key(job.x, job.z), r.columns);
                         }
                     } else if (job.kind == FreeView.JOB_TILE) {
-                        worker.lod.build(job.level, job.x, job.z, (cx, cz) -> FreeView.tileColumns(q, worker, cx, cz), job.hash);
+                        worker.lod.build(
+                            job.level,
+                            job.x,
+                            job.z,
+                            (cx, cz) -> FreeView.tileColumns(q, worker, cx, cz),
+                            job.hash);
                     } else {
                         long time = worker.access.time(job.x, job.z);
                         FreeColumns c = q.columns.get(FreeView.key(job.x, job.z));
@@ -966,7 +972,8 @@ final class FreeViewDiagnostics {
                 .log("PICK", "  the chunk: " + differ + " blocks recorded otherwise than the game has them now" + list);
         }
         // The column as drawn from afar (and in the cut's lid): its runs of blocks, from the top down.
-        FreeColumns columns = owner.session.pipeline == null ? null : owner.session.pipeline.columns.get(FreeView.key(cx, cz));
+        FreeColumns columns = owner.session.pipeline == null ? null
+            : owner.session.pipeline.columns.get(FreeView.key(cx, cz));
         if (columns == null) {
             ViewLog.log("PICK", "  from afar: the chunk's columns not made");
         } else {
