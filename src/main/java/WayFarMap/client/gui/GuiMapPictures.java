@@ -198,7 +198,7 @@ public class GuiMapPictures extends ScaledScreen {
     private static final class Shown {
 
         volatile BufferedImage read;
-        volatile boolean failed;
+        volatile boolean failed, released;
         DynamicTexture texture;
         int width, height;
         /** Fades the picture in once it is there. */
@@ -216,7 +216,16 @@ public class GuiMapPictures extends ScaledScreen {
             return texture != null;
         }
 
-        void release() {
+        synchronized void loaded(BufferedImage image) {
+            if (!released) {
+                failed = image == null;
+                read = image;
+            }
+        }
+
+        synchronized void release() {
+            released = true;
+            read = null;
             if (texture != null) {
                 texture.deleteGlTexture();
                 texture = null;
@@ -865,11 +874,8 @@ public class GuiMapPictures extends ScaledScreen {
     private static Shown load(File file, int maxSide) {
         Shown shown = new Shown();
         LOADER.submit(() -> {
-            BufferedImage image = MapPictures.read(file, maxSide);
-            if (image == null) {
-                shown.failed = true;
-            } else {
-                shown.read = image;
+            if (!shown.released) {
+                shown.loaded(MapPictures.read(file, maxSide));
             }
         });
         return shown;
