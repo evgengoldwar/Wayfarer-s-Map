@@ -82,7 +82,7 @@ public final class FreeView {
     // ---------------------------------------------------------------- what is kept
 
     /** A chunk drawn block by block. */
-    private static final class Near {
+    static final class Near {
 
         long loggedAgain;
         final int cx, cz;
@@ -111,7 +111,7 @@ public final class FreeView {
         }
     }
 
-    private static final class Build {
+    static final class Build {
 
         long time, around;
         int opaque = -1, translucent = -1;
@@ -135,20 +135,13 @@ public final class FreeView {
      */
     private static final boolean CULL_BACKS = Boolean.getBoolean("wayfarmap.cullBacks");
 
-    /** Chunks put off as the regions in memory are older than the store: since when. */
-    private final java.util.concurrent.ConcurrentHashMap<Long, Long> staleSince = new java.util.concurrent.ConcurrentHashMap<>();
-
     /** At most this many quads of a chunk or tile are handed to the card at once. */
     private static final int PART_QUADS = 16384;
-    private FreeLod.Result compilingTile;
-    private Build tileBuild;
     /** Quads of the blocks for the game's renderers handed to the card at once (a list each). */
     private static final int SPECIAL_PART_INTS = 8192 * 4 * FreeMesher.INTS;
-    /** Drawings being handed to the card, part by part, oldest first. */
-    private final java.util.ArrayDeque<Object[]> compiling = new java.util.ArrayDeque<>();
 
     /** A tile drawn from afar. */
-    private static final class Tile {
+    static final class Tile {
 
         final int level, tx, tz;
         long timeHash;
@@ -165,7 +158,7 @@ public final class FreeView {
     }
 
     /** What is known of a tile's chunks: whether any is recorded, their highest block, their times. */
-    private static final class TileMeta {
+    static final class TileMeta {
 
         int count, yMax = -1;
         long hash;
@@ -174,27 +167,9 @@ public final class FreeView {
         boolean incomplete;
     }
 
-    private final Map<Long, Near> nears = new HashMap<>();
-    private long nearBytes;
-    @SuppressWarnings("unchecked")
-    private final Map<Long, Tile>[] tiles = new Map[FreeLod.LEVELS + 1];
-    @SuppressWarnings("unchecked")
-    private final Map<Long, TileMeta>[] metas = new Map[FreeLod.LEVELS + 1];
-    private long tileBytes;
-    /** Reads, unpacks and builds for the dimension shown; null until shown. */
-    private FreePipeline pipeline;
-    /** Chunks drawn block by block waiting for their blocks the game draws (render thread). */
-    private final ArrayDeque<Near> specialsQueue = new ArrayDeque<>();
-
-    private int dimension = Integer.MIN_VALUE;
-    private volatile BlockStore store;
-    /** The recorded world as the render thread reads it (picking, the game's renderers). */
-    private FreeAccess access;
     private volatile int generation;
     private int frame;
     private int lightmap = -1;
-    /** Blocks whose renderer failed with the map's world: drawn as plain boxes from then on. */
-    private final Set<Block> broken = new HashSet<>();
     private final DoubleBuffer plane = BufferUtils.createDoubleBuffer(4);
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
     /** The cut drawn last. */
@@ -205,12 +180,9 @@ public final class FreeView {
     private boolean offscreen, night;
     private double offscreenFactor;
 
-    private FreeView() {
-        for (int level = 1; level <= FreeLod.LEVELS; level++) {
-            tiles[level] = new HashMap<>();
-            metas[level] = new HashMap<>();
-        }
-    }
+    private volatile FreeViewSession session = new FreeViewSession(Integer.MIN_VALUE, null);
+
+    private FreeView() {}
 
     private static long key(int x, int z) {
         return (long) x << 32 | (z & 0xFFFFFFFFL);
@@ -218,43 +190,34 @@ public final class FreeView {
 
     /** Frees everything (resource packs changed, world left). Render thread. */
     public void reset() {
+        reset(Integer.MIN_VALUE, null);
+    }
+
+    private void reset(int nextDimension, BlockStore nextStore) {
         generation++;
         ViewLog.log("RESET", "everything drawn thrown away (resource packs changed, world left or other dimension)");
-        if (pipeline != null) {
-            pipeline.close();
-            pipeline = null;
+        if (session.pipeline != null) {
+            session.pipeline.close();
         }
-        for (Near near : nears.values()) {
+        for (Near near : session.nears.values()) {
             free(near);
         }
-        nears.clear();
-        nearBytes = 0;
         for (int level = 1; level <= FreeLod.LEVELS; level++) {
-            for (Tile tile : tiles[level].values()) {
+            for (Tile tile : session.tiles[level].values()) {
                 free(tile);
             }
-            tiles[level].clear();
-            metas[level].clear();
         }
-        tileBytes = 0;
-        specialsQueue.clear();
         if (specialsJob != null) {
             specialsJob.drop();
             specialsJob = null;
         }
-        compiling.clear();
-        if (tileBuild != null) {
-            deleteBuild(tileBuild);
-            tileBuild = null;
-            compilingTile = null;
+        if (session.tileBuild != null) {
+            deleteBuild(session.tileBuild);
         }
         lid.clear();
-        broken.clear();
         FreeBlocks.clear();
         FreeBlocks.clearColors();
-        access = null;
-        store = null;
-        dimension = Integer.MIN_VALUE;
+        session = new FreeViewSession(nextDimension, nextStore);
     }
 
     private void free(Near near) {
@@ -330,10 +293,8 @@ public final class FreeView {
         if (s == null) {
             return false;
         }
-        if (dimensionId != dimension || store != s) {
-            reset();
-            dimension = dimensionId;
-            store = s;
+        if (dimensionId != session.dimension || session.store != s) {
+            reset(dimensionId, s);
         }
         if (THROUGHPUT != null && !throughputStarted) {
             throughputStarted = true;
@@ -341,10 +302,10 @@ public final class FreeView {
             bench.setDaemon(true);
             bench.start();
         }
-        if (pipeline == null) {
-            pipeline = new FreePipeline(s, this::run, COLUMNS_BYTES, generation);
-            pipeline.start(benchWorkers > 0 ? benchWorkers : FreePipeline.workerCount());
-            access = new FreeAccess(s, pipeline.inMemory, false);
+        if (session.pipeline == null) {
+            session.pipeline = new FreePipeline(s, this::run, COLUMNS_BYTES, generation);
+            session.pipeline.start(benchWorkers > 0 ? benchWorkers : FreePipeline.workerCount());
+            session.access = new FreeAccess(s, session.pipeline.inMemory, false);
         }
         FreeBlocks.prepareColors();
         return true;
@@ -478,7 +439,7 @@ public final class FreeView {
         frame++;
         cut = cutY;
         pending = false;
-        access.forget();
+        session.access.forget();
         upload(UPLOAD_NANOS);
         long uploaded = System.nanoTime();
         double pixelsPerBlock = scale * factor();
@@ -737,10 +698,10 @@ public final class FreeView {
         drawnTop = -1;
         for (long k : drawn) {
             int cx = (int) (k >> 32), cz = (int) k;
-            int top = access.store.top(cx, cz);
+            int top = session.access.store.top(cx, cz);
             if (top >= 0) {
                 drawnTop = Math.max(drawnTop, top);
-                drawnBottom = Math.min(drawnBottom, access.store.bottom(cx, cz));
+                drawnBottom = Math.min(drawnBottom, session.access.store.bottom(cx, cz));
             }
         }
         int step = Math.max(2, (int) Math.sqrt((double) w * h / 40000));
@@ -823,14 +784,14 @@ public final class FreeView {
     /** For a hole: each side's neighbor (o = opaque: the side left out) and the side's icon (- = none). */
     private String faces(int x, int y, int z) {
         StringBuilder r = new StringBuilder(" sides");
-        Block block = access.getBlock(x, y, z);
+        Block block = session.access.getBlock(x, y, z);
         for (int side = 0; side < 6; side++) {
             int[] n = FreeMesher.NEXT[side];
-            int next = access.cell(x + n[0], y + n[1], z + n[2]);
+            int next = session.access.cell(x + n[0], y + n[1], z + n[2]);
             boolean opaque = next == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(next));
             IIcon icon;
             try {
-                icon = block.getIcon(access, x, y, z, side);
+                icon = block.getIcon(session.access, x, y, z, side);
             } catch (Throwable t) {
                 icon = null;
             }
@@ -1006,11 +967,11 @@ public final class FreeView {
             if (!drawn.contains(key(bx >> 4, bz >> 4))) {
                 continue;
             }
-            Block block = access.getBlock(bx, by, bz);
+            Block block = session.access.getBlock(bx, by, bz);
             if (block == Blocks.air) {
                 continue;
             }
-            int key = Block.getIdFromBlock(block) | access.getBlockMetadata(bx, by, bz) << 16;
+            int key = Block.getIdFromBlock(block) | session.access.getBlockMetadata(bx, by, bz) << 16;
             int draw = FreeBlocks.draw(key);
             if ((draw == FreeBlocks.DRAW_CUBE || draw == FreeBlocks.DRAW_SPECIAL) && FreeBlocks.opaque(key)) {
                 // Not at the edge of the block (the look may graze it between the samples).
@@ -1050,7 +1011,7 @@ public final class FreeView {
                     + " cullBacks="
                     + CULL_BACKS
                     + " near="
-                    + nears.size()
+                    + session.nears.size()
                     + " java="
                     + System.getProperty("java.version"));
             secondStart = now;
@@ -1088,7 +1049,7 @@ public final class FreeView {
             long[] since = holeSince.computeIfAbsent(k, x -> new long[] { now, 0 });
             if (since[1] == 0 && now - since[0] > 5_000_000_000L) {
                 since[1] = 1;
-                Near near = nears.get(k);
+                Near near = session.nears.get(k);
                 ViewLog.log(
                     "HOLE",
                     "chunk " + (int) (k >> 32)
@@ -1097,7 +1058,7 @@ public final class FreeView {
                         + " in sight drawn by nothing for 5 s: "
                         + (near == null ? "not built" : near.pending != null ? "being built" : "built, not ready")
                         + ", tile "
-                        + (tiles[1].get(key((int) (k >> 32) >> 2, (int) k >> 2)) == null ? "none" : "there")
+                        + (session.tiles[1].get(key((int) (k >> 32) >> 2, (int) k >> 2)) == null ? "none" : "there")
                         + ", recorded at "
                         + time((int) (k >> 32), (int) k));
             }
@@ -1117,11 +1078,11 @@ public final class FreeView {
                     secondClipsMax,
                     secondHolesMax,
                     f.plan.size(),
-                    compiling.size(),
-                    specialsQueue.size() + (specialsJob == null ? 0 : 1),
-                    pipeline == null ? 0 : pipeline.waiting(),
-                    nearBytes >> 20,
-                    tileBytes >> 20,
+                    session.compiling.size(),
+                    session.specialsQueue.size() + (specialsJob == null ? 0 : 1),
+                    session.pipeline == null ? 0 : session.pipeline.waiting(),
+                    session.nearBytes >> 20,
+                    session.tileBytes >> 20,
                     pending,
                     uploadMaxNanos / 1e6,
                     slowest,
@@ -1190,12 +1151,12 @@ public final class FreeView {
         benchFrames++;
         benchFrameNanos += frameNanos;
         benchMaxFrame = Math.max(benchMaxFrame, frameNanos);
-        boolean done = settled() && pipeline != null && pipeline.idle();
+        boolean done = settled() && session.pipeline != null && session.pipeline.idle();
         benchSettled = done ? benchSettled + 1 : 0;
         if (benchSettled < 20) {
             return;
         }
-        long[] totals = pipeline.totals(), nanos = pipeline.workerNanos();
+        long[] totals = session.pipeline.totals(), nanos = session.pipeline.workerNanos();
         long all = Math.max(1, nanos[0] + nanos[1] + nanos[2]);
         String line = String.format(
             "PIPELINE_BENCH level %d, builders %d: %.0f ms; regions %d, chunks unpacked %d, near %d, columns %d,"
@@ -1216,7 +1177,7 @@ public final class FreeView {
             benchMaxFrame / 1e6);
         benchLines.add(line);
         WayFarMap.LOG.info(line);
-        WayFarMap.LOG.info("PIPELINE_BENCH stats: {}", pipeline.line());
+        WayFarMap.LOG.info("PIPELINE_BENCH stats: {}", session.pipeline.line());
         benchNext(now);
         if (benchIndex >= benchCounts.length) {
             for (String l : benchLines) {
@@ -1352,13 +1313,13 @@ public final class FreeView {
             return;
         }
         benchWorkers = benchCounts[benchIndex];
-        int keepDimension = dimension;
+        int keepDimension = session.dimension;
         reset();
         begin(keepDimension);
         benchStart = System.nanoTime();
         benchSettled = benchFrames = 0;
         benchFrameNanos = benchMaxFrame = 0;
-        benchTotals = pipeline == null ? new long[5] : pipeline.totals();
+        benchTotals = session.pipeline == null ? new long[5] : session.pipeline.totals();
     }
 
     /** The chunks not drawn block by block yet: each only its own part of the tile standing in for it. */
@@ -1548,10 +1509,10 @@ public final class FreeView {
                 int z0 = Math.max(view.fromZ, rz << 5), z1 = Math.min(view.toZ, (rz << 5) + 31);
                 for (int cz = z0; cz <= z1; cz++) {
                     for (int cx = x0; cx <= x1; cx++) {
-                        if (store.time(cx, cz) == 0) {
+                        if (session.store.time(cx, cz) == 0) {
                             continue;
                         }
-                        int top = store.top(cx, cz);
+                        int top = session.store.top(cx, cz);
                         if (top < 0) {
                             continue;
                         }
@@ -1576,17 +1537,17 @@ public final class FreeView {
             boolean all = true;
             boolean eligible = true;
             for (long[] c : group.getValue()) {
-                Near near = nears.get(key((int) c[0], (int) c[1]));
+                Near near = session.nears.get(key((int) c[0], (int) c[1]));
                 eligible &= c[3] == 1;
                 if (near == null || !near.ready) {
                     all = false;
                 }
             }
             int tx = (int) (group.getKey() >> 32), tz = (int) (long) group.getKey();
-            Tile tile = tiles[1].get(group.getKey());
+            Tile tile = session.tiles[1].get(group.getKey());
             if (all && eligible) {
                 for (long[] c : group.getValue()) {
-                    Near near = nears.get(key((int) c[0], (int) c[1]));
+                    Near near = session.nears.get(key((int) c[0], (int) c[1]));
                     near.lastFrame = frame;
                     f.near.add(near);
                 }
@@ -1601,7 +1562,7 @@ public final class FreeView {
                 pending = true;
                 int span = FreeLod.tileChunks(1);
                 for (long[] c : group.getValue()) {
-                    Near near = nears.get(key((int) c[0], (int) c[1]));
+                    Near near = session.nears.get(key((int) c[0], (int) c[1]));
                     if (near != null && near.ready) {
                         near.lastFrame = frame;
                         f.near.add(near);
@@ -1611,7 +1572,7 @@ public final class FreeView {
                 }
             } else {
                 for (long[] c : group.getValue()) {
-                    Near near = nears.get(key((int) c[0], (int) c[1]));
+                    Near near = session.nears.get(key((int) c[0], (int) c[1]));
                     if (near != null && near.ready) {
                         near.lastFrame = frame;
                         f.near.add(near);
@@ -1634,7 +1595,7 @@ public final class FreeView {
     }
 
     private void wantNear(Frame f, int cx, int cz, long priority) {
-        Near near = nears.get(key(cx, cz));
+        Near near = session.nears.get(key(cx, cz));
         if (near != null && near.pending != null) {
             return;
         }
@@ -1690,7 +1651,7 @@ public final class FreeView {
         List<Object[]> draws = new ArrayList<>();
         for (long[] t : visible) {
             int tx = (int) t[0], tz = (int) t[1];
-            Tile tile = tiles[level].get(key(tx, tz));
+            Tile tile = session.tiles[level].get(key(tx, tz));
             wantTile(f, level, tx, tz, t[2], true);
             if (tile != null) {
                 draws.add(new Object[] { tile, key(tx >> 1, tz >> 1) });
@@ -1705,7 +1666,7 @@ public final class FreeView {
                 if (meta(level - 1, cx, cz).count == 0) {
                     continue;
                 }
-                Tile child = tiles[level - 1].get(key(cx, cz));
+                Tile child = session.tiles[level - 1].get(key(cx, cz));
                 if (child == null) {
                     all = false;
                 } else {
@@ -1718,7 +1679,7 @@ public final class FreeView {
                 }
                 continue;
             }
-            if (level < FreeLod.LEVELS && tiles[level + 1].get(key(tx >> 1, tz >> 1)) != null) {
+            if (level < FreeLod.LEVELS && session.tiles[level + 1].get(key(tx >> 1, tz >> 1)) != null) {
                 parents.add(key(tx >> 1, tz >> 1));
                 wantTile(f, level + 1, tx >> 1, tz >> 1, t[2], false);
             }
@@ -1731,7 +1692,7 @@ public final class FreeView {
             }
         }
         for (long parent : parents) {
-            Tile tile = tiles[level + 1].get(parent);
+            Tile tile = session.tiles[level + 1].get(parent);
             tile.lastFrame = frame;
             f.tiles.add(tile);
         }
@@ -1739,11 +1700,11 @@ public final class FreeView {
 
     /** Asks for a tile to be built if it isn't, or is older than its chunks (checked now and then). */
     private void wantTile(Frame f, int level, int tx, int tz, long priority, boolean needed) {
-        if (compilingTile != null && compilingTile.level == level && compilingTile.tx == tx && compilingTile.tz == tz) {
+        if (session.compilingTile != null && session.compilingTile.level == level && session.compilingTile.tx == tx && session.compilingTile.tz == tz) {
             return;
         }
         long k = key(tx, tz);
-        Tile tile = tiles[level].get(k);
+        Tile tile = session.tiles[level].get(k);
         if (tile == null) {
             TileMeta meta = meta(level, tx, tz);
             f.plan.add(new long[] { JOB_TILE, level, tx, tz, priority + (needed ? 0 : 2_000_000L), meta.hash });
@@ -1758,10 +1719,10 @@ public final class FreeView {
     /** What is known of a tile's chunks; looked at again every few seconds. */
     private TileMeta meta(int level, int tx, int tz) {
         long k = key(tx, tz);
-        TileMeta meta = metas[level].get(k);
+        TileMeta meta = session.metas[level].get(k);
         if (meta == null) {
             meta = new TileMeta();
-            metas[level].put(k, meta);
+            session.metas[level].put(k, meta);
         }
         if (meta.checked == Integer.MIN_VALUE || frame - meta.checked > 90 && metaChecks < 24) {
             metaChecks++;
@@ -1773,25 +1734,25 @@ public final class FreeView {
             boolean incomplete = false;
             for (int rz = cz0 >> 5; rz <= (cz0 + chunks - 1) >> 5; rz++) {
                 for (int rx = cx0 >> 5; rx <= (cx0 + chunks - 1) >> 5; rx++) {
-                    if (!store.headerKnown(rx, rz)) {
-                        pipeline.wantHeader(rx, rz);
+                    if (!session.store.headerKnown(rx, rz)) {
+                        session.pipeline.wantHeader(rx, rz);
                         incomplete = true;
                         pending = true;
                         continue;
                     }
-                    if (!store.anyInRegion(rx, rz)) {
+                    if (!session.store.anyInRegion(rx, rz)) {
                         continue;
                     }
                     int x0 = Math.max(cx0, rx << 5), x1 = Math.min(cx0 + chunks - 1, (rx << 5) + 31);
                     int z0 = Math.max(cz0, rz << 5), z1 = Math.min(cz0 + chunks - 1, (rz << 5) + 31);
                     for (int cz = z0; cz <= z1; cz++) {
                         for (int cx = x0; cx <= x1; cx++) {
-                            long time = store.time(cx, cz);
+                            long time = session.store.time(cx, cz);
                             if (time == 0) {
                                 continue;
                             }
                             count++;
-                            yMax = Math.max(yMax, store.top(cx, cz));
+                            yMax = Math.max(yMax, session.store.top(cx, cz));
                             hash = hash * 31 + time * 1000003L + cx * 31L + cz;
                         }
                     }
@@ -1802,9 +1763,9 @@ public final class FreeView {
                 for (int side = 0; side < 4; side++) {
                     int cx = cx0 + (side < 2 ? i : side == 2 ? -1 : chunks);
                     int cz = cz0 + (side >= 2 ? i : side == 0 ? -1 : chunks);
-                    long time = store.timeIfKnown(cx, cz);
+                    long time = session.store.timeIfKnown(cx, cz);
                     if (time < 0) {
-                        pipeline.wantHeader(cx >> 5, cz >> 5);
+                        session.pipeline.wantHeader(cx >> 5, cz >> 5);
                         incomplete = true;
                         pending = true;
                     }
@@ -1833,20 +1794,20 @@ public final class FreeView {
         if (frame % 8 != 0) {
             return;
         }
-        if (tileBytes >= TILE_BYTES && (level != 1 || nearBytes >= NEAR_BYTES * 8 / 10)) {
+        if (session.tileBytes >= TILE_BYTES && (level != 1 || session.nearBytes >= NEAR_BYTES * 8 / 10)) {
             return;
         }
         // Zooming in: the middle half of the view, one level finer.
         int spanX = (view.toX - view.fromX) / 4, spanZ = (view.toZ - view.fromZ) / 4;
         int mx = (view.fromX + view.toX) / 2, mz = (view.fromZ + view.toZ) / 2;
-        if (level == 1 && nearBytes < NEAR_BYTES * 8 / 10) {
+        if (level == 1 && session.nearBytes < NEAR_BYTES * 8 / 10) {
             int r = 0;
             for (int cz = mz - spanZ; cz <= mz + spanZ; cz++) {
                 for (int cx = mx - spanX; cx <= mx + spanX; cx++) {
                     if (r++ > MAX_NEAR / 2) {
                         break;
                     }
-                    if (time(cx, cz) > 0 && store.top(cx, cz) >= 0) {
+                    if (time(cx, cz) > 0 && session.store.top(cx, cz) >= 0) {
                         wantNear(f, cx, cz, 8_000_000L + view.distance(cx, cz));
                     }
                 }
@@ -1867,7 +1828,7 @@ public final class FreeView {
                 }
             }
         }
-        if (tileBytes >= TILE_BYTES) {
+        if (session.tileBytes >= TILE_BYTES) {
             return;
         }
         // Zooming out and panning: the next level over twice the view, the one after over four times, the level
@@ -1907,7 +1868,7 @@ public final class FreeView {
 
     private void aroundNear(View view, Frame f) {
         // Only with room left on the card: else they would be made, freed for the ones in sight, made again...
-        if (nearBytes > NEAR_BYTES * 8 / 10 || nearInSight2 <= 0) {
+        if (session.nearBytes > NEAR_BYTES * 8 / 10 || nearInSight2 <= 0) {
             return;
         }
         // As far as the farthest chunk in sight: what turning can bring into sight.
@@ -1920,10 +1881,10 @@ public final class FreeView {
                     continue;
                 }
                 int x = view.middleX + dx, z = view.middleZ + dz;
-                if (nears.containsKey(key(x, z)) && nears.get(key(x, z)).lastFrame == frame) {
+                if (session.nears.containsKey(key(x, z)) && session.nears.get(key(x, z)).lastFrame == frame) {
                     continue;
                 }
-                if (time(x, z) > 0 && store.top(x, z) >= 0) {
+                if (time(x, z) > 0 && session.store.top(x, z) >= 0) {
                     if (++count > MAX_NEAR / 2) {
                         return;
                     }
@@ -1962,7 +1923,7 @@ public final class FreeView {
                     continue;
                 }
                 int cx = pcx + dx, cz = pcz + dz;
-                if (time(cx, cz) > 0 && store.top(cx, cz) >= 0) {
+                if (time(cx, cz) > 0 && session.store.top(cx, cz) >= 0) {
                     wantNear(f, cx, cz, d);
                 }
             }
@@ -1991,7 +1952,7 @@ public final class FreeView {
      * few while nothing moves. Render thread.
      */
     public void tick() {
-        if (store != null) {
+        if (session.store != null) {
             upload(TICK_UPLOAD_NANOS);
         }
     }
@@ -2012,9 +1973,9 @@ public final class FreeView {
         }
         // The intermediate seven frames omit prefetch requests. Keep their results eligible until rechecked.
         if (frame % 8 == 0) {
-            pipeline.rememberPrefetch(wanted);
+            session.pipeline.rememberPrefetch(wanted);
         }
-        pipeline.setPlan(wanted);
+        session.pipeline.setPlan(wanted);
         stats.planned = wanted.size();
     }
 
@@ -2025,9 +1986,9 @@ public final class FreeView {
      * as nothing recorded, and its list is asked for (the render thread reads no file). Render thread.
      */
     private long time(int cx, int cz) {
-        long time = store.timeIfKnown(cx, cz);
+        long time = session.store.timeIfKnown(cx, cz);
         if (time < 0) {
-            pipeline.wantHeader(cx >> 5, cz >> 5);
+            session.pipeline.wantHeader(cx >> 5, cz >> 5);
             pending = true;
             return 0;
         }
@@ -2035,20 +1996,20 @@ public final class FreeView {
     }
 
     private boolean anyInRegion(int rx, int rz) {
-        if (!store.headerKnown(rx, rz)) {
-            pipeline.wantHeader(rx, rz);
+        if (!session.store.headerKnown(rx, rz)) {
+            session.pipeline.wantHeader(rx, rz);
             pending = true;
             return false;
         }
-        return store.anyInRegion(rx, rz);
+        return session.store.anyInRegion(rx, rz);
     }
 
     /** Whether the store knows when the chunk and the four next to it were recorded. */
     private boolean known(int cx, int cz) {
-        return store.timeIfKnown(cx, cz) >= 0 && store.timeIfKnown(cx - 1, cz) >= 0
-            && store.timeIfKnown(cx + 1, cz) >= 0
-            && store.timeIfKnown(cx, cz - 1) >= 0
-            && store.timeIfKnown(cx, cz + 1) >= 0;
+        return session.store.timeIfKnown(cx, cz) >= 0 && session.store.timeIfKnown(cx - 1, cz) >= 0
+            && session.store.timeIfKnown(cx + 1, cz) >= 0
+            && session.store.timeIfKnown(cx, cz - 1) >= 0
+            && session.store.timeIfKnown(cx, cz + 1) >= 0;
     }
 
     /** {@link FreeMesher#around} from what is known now. */
@@ -2065,8 +2026,9 @@ public final class FreeView {
 
     /** Does a job on a builder thread, from the regions unpacked only. */
     private void run(FreePipeline.Job job, FreePipeline.Worker worker) {
+        FreeViewSession working = session;
         FreePipeline p = worker.pipeline();
-        if (p != pipeline || p.store != store) {
+        if (p != working.pipeline || p.store != working.store) {
             p.done(job.id);
             return;
         }
@@ -2083,22 +2045,22 @@ public final class FreeView {
             long k = key(x, z);
             if (stale) {
                 long now = System.nanoTime();
-                Long first = staleSince.get(k);
+                Long first = working.staleSince.get(k);
                 if (first == null || now - first > 10_000_000_000L) {
                     // A new time the memory is behind.
-                    staleSince.put(k, now);
+                    working.staleSince.put(k, now);
                     if (IsoLog.on()) {
                         IsoLog.log(
                             "NEAR_STALE " + x + "," + z + " put off: the regions in memory are older than the store");
                     }
                 }
-                long since = staleSince.get(k);
+                long since = working.staleSince.get(k);
                 // At most a few seconds: should the memory never catch up, built as it is.
                 if (System.nanoTime() - since < 3_000_000_000L) {
                     throw new FreeAccess.NotReady(x, z);
                 }
             }
-            staleSince.remove(k);
+            working.staleSince.remove(k);
             FreeColumns had = p.columns.get(key(x, z));
             worker.mesher.makeColumns = had == null || had.time != worker.access.time(x, z);
             FreeMesher.Result result = worker.mesher.build(x, z);
@@ -2192,23 +2154,23 @@ public final class FreeView {
     private void uploadWithin(long budget) {
         long deadline = System.nanoTime() + budget;
         while (System.nanoTime() < deadline) {
-            if (compilingTile != null) {
+            if (session.compilingTile != null) {
                 long t = System.nanoTime();
-                if (compilePart(tileBuild, FreeLod.INTS, false)) {
-                    tileBuilt(compilingTile, tileBuild);
-                    compilingTile = null;
-                    tileBuild = null;
+                if (compilePart(session.tileBuild, FreeLod.INTS, false)) {
+                    tileBuilt(session.compilingTile, session.tileBuild);
+                    session.compilingTile = null;
+                    session.tileBuild = null;
                 }
                 slow("tile", t);
                 continue;
             }
-            Object[] part = compiling.peek();
+            Object[] part = session.compiling.peek();
             if (part != null) {
                 Near near = (Near) part[0];
                 Build build = (Build) part[1];
-                if (near.pending != build || nears.get(key(near.cx, near.cz)) != near) {
+                if (near.pending != build || session.nears.get(key(near.cx, near.cz)) != near) {
                     // Dropped, or drawn again meanwhile.
-                    compiling.poll();
+                    session.compiling.poll();
                     if (near.pending != build) {
                         deleteBuild(build);
                     }
@@ -2218,7 +2180,7 @@ public final class FreeView {
                 near.lastFrame = Math.max(near.lastFrame, frame - 1);
                 long t = System.nanoTime();
                 if (compilePart(build, FreeMesher.INTS, true)) {
-                    compiling.poll();
+                    session.compiling.poll();
                     compiled(near, build);
                 }
                 slow("compile", t);
@@ -2226,9 +2188,9 @@ public final class FreeView {
             }
             SpecialsJob specials = specialsJob;
             if (specials == null) {
-                Near waiting = specialsQueue.poll();
+                Near waiting = session.specialsQueue.poll();
                 if (waiting != null) {
-                    if (waiting.pending != null && nears.get(key(waiting.cx, waiting.cz)) == waiting) {
+                    if (waiting.pending != null && session.nears.get(key(waiting.cx, waiting.cz)) == waiting) {
                         specialsJob = new SpecialsJob(waiting);
                         // Not freed for the budget while its blocks are drawn.
                         waiting.lastFrame = Math.max(waiting.lastFrame, frame - 1);
@@ -2259,7 +2221,7 @@ public final class FreeView {
                 }
                 continue;
             }
-            Object done = pipeline == null ? null : pipeline.poll();
+            Object done = session.pipeline == null ? null : session.pipeline.poll();
             if (done == null) {
                 break;
             }
@@ -2273,10 +2235,10 @@ public final class FreeView {
             } else {
                 FreeLod.Result r = (FreeLod.Result) done;
                 if (r.generation == generation) {
-                    compilingTile = r;
-                    tileBuild = new Build();
-                    tileBuild.opaqueData = r.opaque;
-                    tileBuild.translucentData = r.translucent;
+                    session.compilingTile = r;
+                    session.tileBuild = new Build();
+                    session.tileBuild.opaqueData = r.opaque;
+                    session.tileBuild.translucentData = r.translucent;
                 }
             }
         }
@@ -2284,10 +2246,10 @@ public final class FreeView {
 
     private void nearBuilt(FreeMesher.Result r) {
         long k = key(r.cx, r.cz);
-        Near near = nears.get(k);
+        Near near = session.nears.get(k);
         if (near == null) {
             near = new Near(r.cx, r.cz);
-            nears.put(k, near);
+            session.nears.put(k, near);
         }
         if (near.pending != null) {
             deleteBuild(near.pending);
@@ -2338,7 +2300,7 @@ public final class FreeView {
         }
         near.pending = build;
         near.lastFrame = Math.max(near.lastFrame, frame - 1);
-        compiling.add(new Object[] { near, build });
+        session.compiling.add(new Object[] { near, build });
     }
 
     /** Hands the next part of a drawing to the card; true once all of it is. */
@@ -2396,7 +2358,7 @@ public final class FreeView {
         if (build.specials.length == 0) {
             finish(near, null, 0, 0);
         } else {
-            specialsQueue.add(near);
+            session.specialsQueue.add(near);
         }
     }
 
@@ -2407,7 +2369,7 @@ public final class FreeView {
         deleteList(near.opaque);
         deleteList(near.translucent);
         deleteSpecials(near.special);
-        nearBytes -= near.bytes;
+        session.nearBytes -= near.bytes;
         near.opaque = build.opaque;
         near.translucent = build.translucent;
         near.translucentData = build.translucent >= 0 ? build.keptTranslucent : null;
@@ -2417,27 +2379,27 @@ public final class FreeView {
         near.time = build.time;
         near.around = build.around;
         near.bytes = FreeMeshes.size(near.opaque) + FreeMeshes.size(near.translucent) + 256 + specialBytes;
-        nearBytes += near.bytes;
+        session.nearBytes += near.bytes;
         near.ready = true;
         DevStress.step("on the 3D map (near)", near.cx, near.cz);
     }
 
     private void tileBuilt(FreeLod.Result r, Build build) {
         long k = key(r.tx, r.tz);
-        Tile tile = tiles[r.level].get(k);
+        Tile tile = session.tiles[r.level].get(k);
         if (tile == null) {
             tile = new Tile(r.level, r.tx, r.tz);
-            tiles[r.level].put(k, tile);
+            session.tiles[r.level].put(k, tile);
             tile.lastFrame = frame - 1;
         }
         free(tile);
-        tileBytes -= tile.bytes;
+        session.tileBytes -= tile.bytes;
         tile.opaque = build.opaque;
         tile.translucent = build.translucent;
         tile.bytes = FreeMeshes.size(tile.opaque) + FreeMeshes.size(tile.translucent) + 256;
         tile.timeHash = r.timeHash;
         tile.yMax = r.yMax;
-        tileBytes += tile.bytes;
+        session.tileBytes += tile.bytes;
         if (DevStress.ENABLED) {
             int chunks = FreeLod.tileChunks(r.level);
             DevStress.stepArea("on the 3D map (level " + r.level + ")", r.tx * chunks, r.tz * chunks, chunks);
@@ -2503,7 +2465,7 @@ public final class FreeView {
             this.near = near;
             this.build = near.pending;
             // Read from the chunks the drawing was made from: nothing read from the store here.
-            own = new FreeAccess(store, pipeline.inMemory, false);
+            own = new FreeAccess(session.store, session.pipeline.inMemory, false);
             if (build.around3 != null) {
                 for (int i = 0; i < 9; i++) {
                     own.preset(near.cx + i % 3 - 1, near.cz + i / 3 - 1, build.around3[i]);
@@ -2512,7 +2474,7 @@ public final class FreeView {
             }
             // Their tile entities from the game's world where it has the same blocks (see FreeAccess#live).
             net.minecraft.world.World game = Minecraft.getMinecraft().theWorld;
-            own.live = game != null && game.provider.dimensionId == dimension ? game : null;
+            own.live = game != null && game.provider.dimensionId == session.dimension ? game : null;
             renderBlocks = new RenderBlocks(own);
             ox = near.cx << 4;
             oz = near.cz << 4;
@@ -2523,13 +2485,13 @@ public final class FreeView {
 
         /** Still wanted: not dropped nor drawn again meanwhile. */
         boolean wanted() {
-            return near.pending == build && nears.get(key(near.cx, near.cz)) == near;
+            return near.pending == build && session.nears.get(key(near.cx, near.cz)) == near;
         }
 
         /** Draws blocks until the deadline (one at least); true once all are. */
         boolean step(long deadline) {
-            FreeAccess saved = access;
-            access = own;
+            FreeAccess saved = session.access;
+            session.access = own;
             int worldPass = RenderPass.world();
             Tessellator tessellator = Tessellator.instance;
             try {
@@ -2564,7 +2526,7 @@ public final class FreeView {
                 return true;
             } finally {
                 RenderPass.setWorld(worldPass);
-                access = saved;
+                session.access = saved;
             }
         }
 
@@ -2610,9 +2572,9 @@ public final class FreeView {
                 into.texture(tessellator, 0);
                 return;
             }
-            int brokenBefore = broken.size();
+            int brokenBefore = session.broken.size();
             drawWithMatrix(tessellator, block, x, y, z, pass);
-            if (broken.size() != brokenBefore) {
+            if (session.broken.size() != brokenBefore) {
                 // Its renderer failed half way: what it drew is left out, the block drawn as a box instead.
                 discardAll(tessellator);
                 tessellator.startDrawingQuads();
@@ -2760,7 +2722,7 @@ public final class FreeView {
         if (!inPass) {
             return false;
         }
-        if (!broken.contains(block)) {
+        if (!session.broken.contains(block)) {
             try {
                 int type = block.getRenderType();
                 if (type >= 0 && renderBlocks.renderBlockByRenderType(block, x, y, z)) {
@@ -2769,11 +2731,11 @@ public final class FreeView {
                 // Nothing drawn: on purpose, or the block is drawn by its tile entity, which the map doesn't have.
                 boolean byTileEntity = type == 22 || type < 0 || type > 41;
                 boolean box = pass == 0 && byTileEntity
-                    && FreeBlocks.makesTileEntity(block, access.getBlockMetadata(x, y, z));
+                    && FreeBlocks.makesTileEntity(block, session.access.getBlockMetadata(x, y, z));
                 if (box) {
                     // Its tile entity there and drawing nothing of its own (a formed multiblock's hidden part, as
                     // Thaumcraft's alchemical furnace's, whose box hid the model): nothing, as the game draws it.
-                    net.minecraft.tileentity.TileEntity te = access.getTileEntity(x, y, z);
+                    net.minecraft.tileentity.TileEntity te = session.access.getTileEntity(x, y, z);
                     if (te != null && !net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher.instance
                         .hasSpecialRenderer(te)) {
                         box = false;
@@ -2783,7 +2745,7 @@ public final class FreeView {
                     ViewLog.once(
                         "box " + block,
                         "AS_BOX",
-                        ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
+                        ViewLog.block(block, session.access.getBlockMetadata(x, y, z)) + " at "
                             + x
                             + " "
                             + y
@@ -2795,12 +2757,12 @@ public final class FreeView {
                 }
                 return box && drawBox(renderBlocks, tessellator, block, x, y, z);
             } catch (Throwable t) {
-                broken.add(block);
+                session.broken.add(block);
                 WayFarMap.LOG.debug("Free 3D view: {} is drawn as a box", block.getUnlocalizedName(), t);
                 ViewLog.once(
                     "failed " + block,
                     "RENDERER_FAILED",
-                    ViewLog.block(block, access.getBlockMetadata(x, y, z)) + " at "
+                    ViewLog.block(block, session.access.getBlockMetadata(x, y, z)) + " at "
                         + x
                         + " "
                         + y
@@ -2816,10 +2778,10 @@ public final class FreeView {
 
     /** Chests, machines and anything else drawn by its tile entity: a box of its bounds with its side textures. */
     private boolean drawBox(RenderBlocks renderBlocks, Tessellator tessellator, Block block, int x, int y, int z) {
-        int meta = access.getBlockMetadata(x, y, z);
+        int meta = session.access.getBlockMetadata(x, y, z);
         renderBlocks.enableAO = false;
         try {
-            block.setBlockBoundsBasedOnState(access, x, y, z);
+            block.setBlockBoundsBasedOnState(session.access, x, y, z);
             renderBlocks.setRenderBoundsFromBlock(block);
         } catch (Throwable t) {
             renderBlocks.setRenderBounds(0, 0, 0, 1, 1, 1);
@@ -2828,7 +2790,7 @@ public final class FreeView {
         for (int side = 0; side < 6; side++) {
             int[] n = FreeMesher.NEXT[side];
             try {
-                if (access.getBlock(x + n[0], y + n[1], z + n[2])
+                if (session.access.getBlock(x + n[0], y + n[1], z + n[2])
                     .isOpaqueCube()) {
                     continue;
                 }
@@ -2843,7 +2805,7 @@ public final class FreeView {
                 continue;
             }
             float shade = FreeMesher.SHADE[side];
-            tessellator.setBrightness(access.getLightBrightnessForSkyBlocks(x + n[0], y + n[1], z + n[2], 0));
+            tessellator.setBrightness(session.access.getLightBrightnessForSkyBlocks(x + n[0], y + n[1], z + n[2], 0));
             tessellator.setColorOpaque_F(shade, shade, shade);
             switch (side) {
                 case 0:
@@ -2872,31 +2834,31 @@ public final class FreeView {
 
     /** Frees the drawings not used for longest past the budgets (never those of the last frames). */
     private void evict() {
-        if (nearBytes > NEAR_BYTES) {
-            List<Near> all = new ArrayList<>(nears.values());
+        if (session.nearBytes > NEAR_BYTES) {
+            List<Near> all = new ArrayList<>(session.nears.values());
             all.sort((a, b) -> Integer.compare(a.lastFrame, b.lastFrame));
             for (Near near : all) {
-                if (nearBytes <= NEAR_BYTES * 9 / 10 || near.lastFrame >= frame - 60) {
+                if (session.nearBytes <= NEAR_BYTES * 9 / 10 || near.lastFrame >= frame - 60) {
                     break;
                 }
-                nearBytes -= near.bytes;
+                session.nearBytes -= near.bytes;
                 free(near);
-                nears.remove(key(near.cx, near.cz));
+                session.nears.remove(key(near.cx, near.cz));
             }
         }
-        if (tileBytes > TILE_BYTES) {
+        if (session.tileBytes > TILE_BYTES) {
             List<Tile> all = new ArrayList<>();
             for (int level = 1; level <= FreeLod.LEVELS; level++) {
-                all.addAll(tiles[level].values());
+                all.addAll(session.tiles[level].values());
             }
             all.sort((a, b) -> Integer.compare(a.lastFrame, b.lastFrame));
             for (Tile tile : all) {
-                if (tileBytes <= TILE_BYTES * 9 / 10 || tile.lastFrame >= frame - 60) {
+                if (session.tileBytes <= TILE_BYTES * 9 / 10 || tile.lastFrame >= frame - 60) {
                     break;
                 }
-                tileBytes -= tile.bytes;
+                session.tileBytes -= tile.bytes;
                 free(tile);
-                tiles[tile.level].remove(key(tile.tx, tile.tz));
+                session.tiles[tile.level].remove(key(tile.tx, tile.tz));
             }
         }
     }
@@ -3149,7 +3111,7 @@ public final class FreeView {
                     return true;
                 }
             }
-            FreeColumns c = pipeline.columns.get(k);
+            FreeColumns c = session.pipeline.columns.get(k);
             if (c == null || c.time != time) {
                 askColumns(cx, cz);
                 return slot != null && slot.time != Long.MIN_VALUE;
@@ -3192,7 +3154,7 @@ public final class FreeView {
                     if (time == 0) {
                         continue;
                     }
-                    FreeColumns c = pipeline.columns.get(key(cx, cz));
+                    FreeColumns c = session.pipeline.columns.get(key(cx, cz));
                     if (c == null || c.time != time) {
                         // Not made yet, or made from an older copy of the chunk: a tile of it would show blocks that
                         // are no longer there (and be kept as if up to date).
@@ -3772,7 +3734,7 @@ public final class FreeView {
      */
     public int[] pick(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, double offsetX,
         double offsetY) {
-        if (dimensionId != dimension || access == null) {
+        if (dimensionId != session.dimension || session.access == null) {
             return null;
         }
         double u = p.u(centerX, centerZ) + offsetX / scale;
@@ -3790,10 +3752,10 @@ public final class FreeView {
         double sy = 1 / -dy;
         double sz = Math.abs(dz) < 1e-9 ? Double.MAX_VALUE : 1 / Math.abs(dz);
         int side = 1;
-        access.limit(64);
+        session.access.limit(64);
         for (int i = 0; i < 8000 && by >= 0; i++) {
-            if (by <= 255 && store.timeIfKnown(bx >> 4, bz >> 4) > 0) {
-                int cell = access.cell(bx, by, bz);
+            if (by <= 255 && session.store.timeIfKnown(bx >> 4, bz >> 4) > 0) {
+                int cell = session.access.cell(bx, by, bz);
                 if (cell == FreeAccess.BELOW) {
                     return new int[] { bx, by, bz, side };
                 }
@@ -3869,13 +3831,13 @@ public final class FreeView {
     }
 
     public void inspect(int dimensionId, int x, int y, int z) {
-        if (dimensionId != dimension || access == null || store == null) {
+        if (dimensionId != session.dimension || session.access == null || session.store == null) {
             ViewLog.log("PICK", x + " " + y + " " + z + ": not the dimension shown");
             return;
         }
         StringBuilder r = new StringBuilder();
         int cx = x >> 4, cz = z >> 4;
-        long time = store.time(cx, cz);
+        long time = session.store.time(cx, cz);
         r.append(x)
             .append(' ')
             .append(y)
@@ -3887,15 +3849,15 @@ public final class FreeView {
             .append(cz)
             .append(": recorded ")
             .append(time <= 0 ? "never (" + time + ")" : (System.currentTimeMillis() - time) / 1000 + " s ago");
-        access.forget();
-        ChunkBlocks blocks = access.chunk(cx, cz);
+        session.access.forget();
+        ChunkBlocks blocks = session.access.chunk(cx, cz);
         net.minecraft.world.World world = Minecraft.getMinecraft().theWorld;
         // The client's chunk provider says every chunk exists (an empty one where it has none).
         boolean loaded = world != null && world.provider.dimensionId == dimensionId
             && !(world.getChunkFromChunkCoords(cx, cz) instanceof net.minecraft.world.chunk.EmptyChunk)
             && world.getChunkFromChunkCoords(cx, cz).isChunkLoaded;
         r.append(loaded ? ", loaded in the game" : ", not loaded in the game");
-        Near near = nears.get(key(cx, cz));
+        Near near = session.nears.get(key(cx, cz));
         r.append(
             near == null ? "; not drawn block by block now"
                 : "; drawn block by block from the copy of "
@@ -3954,7 +3916,7 @@ public final class FreeView {
                 .log("PICK", "  the chunk: " + differ + " blocks recorded otherwise than the game has them now" + list);
         }
         // The column as drawn from afar (and in the cut's lid): its runs of blocks, from the top down.
-        FreeColumns columns = pipeline == null ? null : pipeline.columns.get(key(cx, cz));
+        FreeColumns columns = session.pipeline == null ? null : session.pipeline.columns.get(key(cx, cz));
         if (columns == null) {
             ViewLog.log("PICK", "  from afar: the chunk's columns not made");
         } else {
@@ -3985,7 +3947,7 @@ public final class FreeView {
         StringBuilder reach = new StringBuilder();
         for (int dz = -3; dz <= 3; dz++) {
             for (int dx = -3; dx <= 3; dx++) {
-                ChunkBlocks b = access.chunk((x + dx) >> 4, (z + dz) >> 4);
+                ChunkBlocks b = session.access.chunk((x + dx) >> 4, (z + dz) >> 4);
                 if (b == null || b.modelCells.length == 0) {
                     continue;
                 }
@@ -4069,7 +4031,7 @@ public final class FreeView {
                         .append(block.getRenderType())
                         .append(", pass ")
                         .append(block.getRenderBlockPass());
-                    if (broken.contains(block)) {
+                    if (session.broken.contains(block)) {
                         r.append(", its renderer failed: a box");
                     }
                 }
@@ -4198,12 +4160,12 @@ public final class FreeView {
 
     /** Builder jobs waiting or running, and results not handed over yet. */
     public int backlog() {
-        return pipeline == null ? 0 : pipeline.backlog();
+        return session.pipeline == null ? 0 : session.pipeline.backlog();
     }
 
     /** Whether the frame drew everything as it should be (nothing standing in, nothing missing). */
     public boolean settled() {
-        return !pending && compilingTile == null && (pipeline == null || !pipeline.hasResults()) && specialsQueue.isEmpty() && specialsJob == null;
+        return !pending && session.compilingTile == null && (session.pipeline == null || !session.pipeline.hasResults()) && session.specialsQueue.isEmpty() && specialsJob == null;
     }
 
 }
