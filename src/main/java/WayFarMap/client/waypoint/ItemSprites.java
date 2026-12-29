@@ -256,7 +256,7 @@ public final class ItemSprites {
             GL11.glEnable(GL12.GL_RESCALE_NORMAL);
             GL11.glColor4f(1f, 1f, 1f, 1f);
             RenderHelper.enableGUIStandardItemLighting();
-            boolean rendered = WaypointRenderer.renderItemSafely(RENDER_ITEM, mc, stack);
+            boolean rendered = WaypointRenderer.renderItemSafely(RENDER_ITEM, Minecraft.getMinecraft(), stack);
             RenderHelper.disableStandardItemLighting();
             if (!rendered) {
                 return null;
