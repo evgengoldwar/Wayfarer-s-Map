@@ -161,6 +161,15 @@ public class KeyHandler {
 
     @SubscribeEvent
     public void onKeyInput(InputEvent.KeyInputEvent event) {
+        handleInput();
+    }
+
+    @SubscribeEvent
+    public void onMouseInput(InputEvent.MouseInputEvent event) {
+        handleInput();
+    }
+
+    private static void handleInput() {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.currentScreen != null || mc.theWorld == null) {
             return;
