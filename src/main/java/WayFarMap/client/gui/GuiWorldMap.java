@@ -170,7 +170,7 @@ public class GuiWorldMap extends ScaledScreen {
 
     /** Dimension picker under the title; null when closed. */
     private List<MapManager.SavedDimension> dimensionList;
-    private int dimensionListX, dimensionListWidth;
+    private int dimensionListX, dimensionListWidth, dimensionOffset;
     /** Title bounds in the header, clickable to open the dimension picker. */
     private int titleX0, titleX1;
 
@@ -2673,7 +2673,15 @@ public class GuiWorldMap extends ScaledScreen {
                 fontRendererObj.getStringWidth(dimensionLabel(dimension))
                     + fontRendererObj.getStringWidth("  " + here));
         }
-        dimensionListWidth = Math.max(titleX1 - titleX0 + 8, widest + 12);
+        dimensionOffset = 0;
+        int rows = dimensionRows();
+        for (int i = 0; i < dimensionList.size(); i++) {
+            if (dimensionList.get(i).id == viewDimension()) {
+                dimensionOffset = Math.min(dimensionList.size() - rows, Math.max(0, i - rows / 2));
+                break;
+            }
+        }
+        dimensionListWidth = Math.min(width - 4, Math.max(titleX1 - titleX0 + 8, widest + 16));
         dimensionListX = Math.max(2, Math.min(titleX0 - 4, width - dimensionListWidth - 2));
     }
 
@@ -2681,15 +2689,26 @@ public class GuiWorldMap extends ScaledScreen {
         return "[" + dimension.id + "] " + dimension.name;
     }
 
+    private int dimensionRows() {
+        return Math.min(dimensionList.size(), Math.max(1, (height - HEADER_HEIGHT - FOOTER_HEIGHT - 4) / MENU_ROW));
+    }
+
     private void drawDimensionList(int mouseX, int mouseY) {
         int top = HEADER_HEIGHT - 2;
-        int h = dimensionList.size() * MENU_ROW + 4;
+        int rows = dimensionRows();
+        int h = rows * MENU_ROW + 4;
         Theme.panel(dimensionListX, top, dimensionListX + dimensionListWidth, top + h);
         int shown = viewDimension();
         int playerDimension = mc.theWorld.provider.dimensionId;
         String here = Lang.format("wayfarmap.gui.dimension_here");
-        for (int i = 0; i < dimensionList.size(); i++) {
-            MapManager.SavedDimension dimension = dimensionList.get(i);
+        if (rows < dimensionList.size()) {
+            int thumb = Math.max(4, (h - 4) * rows / dimensionList.size());
+            int y = top + 2 + (h - 4 - thumb) * dimensionOffset / (dimensionList.size() - rows);
+            int right = dimensionListX + dimensionListWidth;
+            Theme.fill(right - 4, y, right - 2, y + thumb, Theme.ACCENT);
+        }
+        for (int i = 0; i < rows; i++) {
+            MapManager.SavedDimension dimension = dimensionList.get(dimensionOffset + i);
             int y = top + 2 + i * MENU_ROW;
             if (dimension.id == shown) {
                 Theme.fill(
@@ -2707,7 +2726,9 @@ public class GuiWorldMap extends ScaledScreen {
                         y + MENU_ROW,
                         Theme.CONTROL_HOVER);
                 }
-            String label = dimensionLabel(dimension);
+            int suffix = dimension.id == playerDimension ? fontRendererObj.getStringWidth("  " + here) : 0;
+            String label = Theme.ellipsize(fontRendererObj, dimensionLabel(dimension),
+                Math.max(0, dimensionListWidth - 16 - suffix));
             Theme.text(fontRendererObj, label, dimensionListX + 6, y + 3, Theme.TEXT);
             if (dimension.id == playerDimension) {
                 Theme.text(
@@ -2726,12 +2747,13 @@ public class GuiWorldMap extends ScaledScreen {
             return false;
         }
         List<MapManager.SavedDimension> entries = dimensionList;
+        int rows = dimensionRows();
         dimensionList = null;
         int top = HEADER_HEIGHT - 2;
-        for (int i = 0; i < entries.size(); i++) {
+        for (int i = 0; i < rows; i++) {
             int y = top + 2 + i * MENU_ROW;
             if (Theme.inside(mouseX, mouseY, dimensionListX, y, dimensionListX + dimensionListWidth, y + MENU_ROW)) {
-                showDimension(entries.get(i).id);
+                showDimension(entries.get(dimensionOffset + i).id);
             }
         }
         return true;
@@ -3648,6 +3670,11 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (wheel == 0) {
+            return;
+        }
+        if (dimensionList != null) {
+            int max = dimensionList.size() - dimensionRows();
+            dimensionOffset = Math.max(0, Math.min(max, dimensionOffset - Integer.signum(wheel)));
             return;
         }
         if (isoShown() && isoCut != FreeView.NO_CUT && isShiftKeyDown()) {
