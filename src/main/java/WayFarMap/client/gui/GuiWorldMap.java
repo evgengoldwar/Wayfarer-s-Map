@@ -1833,7 +1833,7 @@ public class GuiWorldMap extends ScaledScreen {
     private void drawWindow(int mouseX, int mouseY, float partialTicks) {
         if (isDrawnBehind()) {
             // Behind another screen: drawn as when open (the surface view it sets then), and never dragged.
-            dragging = false;
+            cancelDrags();
             boolean surface = MapManager.INSTANCE.isSurfaceView();
             updateSurfaceView();
             try {
@@ -1847,6 +1847,9 @@ public class GuiWorldMap extends ScaledScreen {
         checkImportNotice();
         // Under the welcome window likewise: map tooltips are drawn high and would show through it.
         boolean covered = welcome || importNotice != null;
+        if (covered) {
+            cancelDrags();
+        }
         drawMap(covered ? NO_MOUSE : mouseX, covered ? NO_MOUSE : mouseY, partialTicks);
         if (welcome) {
             drawWelcome(mouseX, mouseY);
@@ -4673,8 +4676,19 @@ public class GuiWorldMap extends ScaledScreen {
         super.keyTyped(typedChar, keyCode);
     }
 
+    /** A covered map has no valid mouse position. Do not finish either selection on release. */
+    private void cancelDrags() {
+        dragging = false;
+        pickButton = -1;
+        pickMode = -1;
+        pickSelection.clear();
+        claimButton = -1;
+        claimSelection.clear();
+    }
+
     @Override
     public void onGuiClosed() {
+        cancelDrags();
         super.onGuiClosed();
         FreeView.showAllLayers();
         MapManager.INSTANCE.setSurfaceView(false);
