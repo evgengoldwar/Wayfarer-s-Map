@@ -246,6 +246,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     /** Button waiting for its second click, and since when. */
     private int armed = -1;
+    private File armedFile;
     private long armedAt;
     /** A short message at the bottom, its color and when it was given (set from other threads too). */
     private volatile String toast;
@@ -636,6 +637,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     /** Lists the pictures again, letting go of the small pictures of the ones gone. */
     private void refresh() {
+        disarm();
         seenFinished = MapExport.finished();
         File shown = viewing >= 0 && viewing < pictures.size() ? pictures.get(viewing).root : null;
         allPictures = MapPictures.list();
@@ -679,6 +681,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     /** The pictures the filter lets through. */
     private void applyFilter() {
+        disarm();
         pictures = new ArrayList<>();
         for (MapPictures.Picture picture : allPictures) {
             if (passes(picture, filter)) {
@@ -823,7 +826,7 @@ public class GuiMapPictures extends ScaledScreen {
             viewPanX = viewPanY = 0;
         }
         viewing = index;
-        armed = -1;
+        disarm();
     }
 
     private void closeBig() {
@@ -834,7 +837,7 @@ public class GuiMapPictures extends ScaledScreen {
         viewFile = null;
         viewing = -1;
         viewDragging = false;
-        armed = -1;
+        disarm();
     }
 
     private void flip(int by) {
@@ -875,15 +878,25 @@ public class GuiMapPictures extends ScaledScreen {
 
     // ---------------------------------------------------------------- input
 
+    private void disarm() {
+        armed = -1;
+        armedFile = null;
+    }
+
     /** First click of a delete button: it asks again; true when this click confirms. */
     private boolean confirmed(int id) {
+        return confirmed(id, id == ID_VIEW_DELETE ? pictures.get(viewing).root : null);
+    }
+
+    private boolean confirmed(int id, File file) {
         long now = System.currentTimeMillis();
-        if (armed != id || now - armedAt > CONFIRM_MS) {
+        if (armed != id || !java.util.Objects.equals(armedFile, file) || now - armedAt > CONFIRM_MS) {
             armed = id;
+            armedFile = file;
             armedAt = now;
             return false;
         }
-        armed = -1;
+        disarm();
         return true;
     }
 
@@ -960,7 +973,7 @@ public class GuiMapPictures extends ScaledScreen {
             boolean control = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
             if (keyCode == Keyboard.KEY_ESCAPE) {
                 if (armed != -1) {
-                    armed = -1;
+                    disarm();
                 } else {
                     closeBig();
                 }
@@ -992,7 +1005,7 @@ public class GuiMapPictures extends ScaledScreen {
         }
         if (keyCode == Keyboard.KEY_ESCAPE) {
             if (armed != -1) {
-                armed = -1;
+                disarm();
             } else {
                 mc.displayGuiScreen(parent);
             }
@@ -1083,7 +1096,7 @@ public class GuiMapPictures extends ScaledScreen {
         } else if (quick == 1) {
             MapPictures.open(picture.openable());
         } else if (quick == 2) {
-            if (confirmed(ID_CARD_DELETE + index)) {
+            if (confirmed(ID_CARD_DELETE, picture.root)) {
                 delete(picture);
                 refresh();
             }
@@ -1293,7 +1306,7 @@ public class GuiMapPictures extends ScaledScreen {
             refresh();
         }
         if (armed != -1 && System.currentTimeMillis() - armedAt > CONFIRM_MS) {
-            armed = -1;
+            disarm();
         }
         tooltip = null;
         boolean big = viewing >= 0 && viewing < pictures.size();
@@ -1783,7 +1796,7 @@ public class GuiMapPictures extends ScaledScreen {
             int y0 = cy + thumbHeight - QUICK - 3;
             for (int q = 0; q < 3; q++) {
                 int x0 = quickX(cx, q);
-                boolean armedHere = q == 2 && armed == ID_CARD_DELETE + i;
+                boolean armedHere = q == 2 && armed == ID_CARD_DELETE && picture.root.equals(armedFile);
                 int background = armedHere ? Theme.DANGER
                     : q == quick ? (q == 2 ? Theme.DANGER_STRONG : Theme.ACCENT_DIM) : BADGE;
                 Theme.fill(x0, y0, x0 + QUICK, y0 + QUICK, Theme.blend(0, background, lit));
