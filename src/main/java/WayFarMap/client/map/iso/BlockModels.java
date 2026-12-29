@@ -1987,6 +1987,9 @@ public final class BlockModels {
             dv = sprite.getMaxV() - v0;
         } else {
             name = TEXTURE + recording.bound.get(texture);
+            // Shift the whole quad together, preserving endpoints exactly one repeat apart.
+            u0 = (float) Math.floor(Math.min(Math.min(us[0], us[1]), Math.min(us[2], us[3])));
+            v0 = (float) Math.floor(Math.min(Math.min(vs[0], vs[1]), Math.min(vs[2], vs[3])));
         }
         Integer index = nameIndex.get(name);
         if (index == null) {
