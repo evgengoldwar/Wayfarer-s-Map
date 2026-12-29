@@ -138,8 +138,10 @@ public final class FreeView {
     /** Chunks put off as the regions in memory are older than the store: since when. */
     private final java.util.concurrent.ConcurrentHashMap<Long, Long> staleSince = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** At most this many ints of a chunk's drawing are handed to the card at once (16384 quads). */
-    private static final int PART_INTS = 16384 * 4 * FreeMesher.INTS;
+    /** At most this many quads of a chunk or tile are handed to the card at once. */
+    private static final int PART_QUADS = 16384;
+    private FreeLod.Result compilingTile;
+    private Build tileBuild;
     /** Quads of the blocks for the game's renderers handed to the card at once (a list each). */
     private static final int SPECIAL_PART_INTS = 8192 * 4 * FreeMesher.INTS;
     /** Drawings being handed to the card, part by part, oldest first. */
@@ -241,6 +243,11 @@ public final class FreeView {
             specialsJob = null;
         }
         compiling.clear();
+        if (tileBuild != null) {
+            deleteBuild(tileBuild);
+            tileBuild = null;
+            compilingTile = null;
+        }
         lid.clear();
         broken.clear();
         FreeBlocks.clear();
@@ -1732,6 +1739,9 @@ public final class FreeView {
 
     /** Asks for a tile to be built if it isn't, or is older than its chunks (checked now and then). */
     private void wantTile(Frame f, int level, int tx, int tz, long priority, boolean needed) {
+        if (compilingTile != null && compilingTile.level == level && compilingTile.tx == tx && compilingTile.tz == tz) {
+            return;
+        }
         long k = key(tx, tz);
         Tile tile = tiles[level].get(k);
         if (tile == null) {
@@ -2182,6 +2192,16 @@ public final class FreeView {
     private void uploadWithin(long budget) {
         long deadline = System.nanoTime() + budget;
         while (System.nanoTime() < deadline) {
+            if (compilingTile != null) {
+                long t = System.nanoTime();
+                if (compilePart(tileBuild, FreeLod.INTS, false)) {
+                    tileBuilt(compilingTile, tileBuild);
+                    compilingTile = null;
+                    tileBuild = null;
+                }
+                slow("tile", t);
+                continue;
+            }
             Object[] part = compiling.peek();
             if (part != null) {
                 Near near = (Near) part[0];
@@ -2197,7 +2217,7 @@ public final class FreeView {
                 // Not freed for the budget while it is handed over.
                 near.lastFrame = Math.max(near.lastFrame, frame - 1);
                 long t = System.nanoTime();
-                if (compilePart(build)) {
+                if (compilePart(build, FreeMesher.INTS, true)) {
                     compiling.poll();
                     compiled(near, build);
                 }
@@ -2223,7 +2243,12 @@ public final class FreeView {
                     specials.near.lastFrame = Math.max(specials.near.lastFrame, frame - 1);
                     long t = System.nanoTime();
                     if (!specials.drawn) {
-                        specials.drawn = specials.step(deadline);
+                        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+                        try {
+                            specials.drawn = specials.step(deadline);
+                        } finally {
+                            GL11.glPopAttrib();
+                        }
                         slow("specials", t);
                     } else {
                         if (specials.lists(deadline)) {
@@ -2248,9 +2273,10 @@ public final class FreeView {
             } else {
                 FreeLod.Result r = (FreeLod.Result) done;
                 if (r.generation == generation) {
-                    long t = System.nanoTime();
-                    tileBuilt(r);
-                    slow("tile", t);
+                    compilingTile = r;
+                    tileBuild = new Build();
+                    tileBuild.opaqueData = r.opaque;
+                    tileBuild.translucentData = r.translucent;
                 }
             }
         }
@@ -2316,19 +2342,20 @@ public final class FreeView {
     }
 
     /** Hands the next part of a drawing to the card; true once all of it is. */
-    private boolean compilePart(Build build) {
+    private boolean compilePart(Build build, int ints, boolean textured) {
+        int partInts = PART_QUADS * 4 * ints;
         long start = System.nanoTime();
         if (build.opaqueData != null && build.opaqueAt < build.opaqueData.length) {
-            int to = Math.min(build.opaqueData.length, build.opaqueAt + PART_INTS);
+            int to = Math.min(build.opaqueData.length, build.opaqueAt + partInts);
             build.opaqueParts = add(
                 build.opaqueParts,
-                compile(build.opaqueData, build.opaqueAt, to, FreeMesher.INTS, true));
+                compile(build.opaqueData, build.opaqueAt, to, ints, textured));
             build.opaqueAt = to;
         } else if (build.translucentData != null && build.translucentAt < build.translucentData.length) {
-            int to = Math.min(build.translucentData.length, build.translucentAt + PART_INTS);
+            int to = Math.min(build.translucentData.length, build.translucentAt + partInts);
             build.translucentParts = add(
                 build.translucentParts,
-                compile(build.translucentData, build.translucentAt, to, FreeMesher.INTS, true));
+                compile(build.translucentData, build.translucentAt, to, ints, textured));
             build.translucentAt = to;
         }
         build.compileNanos += System.nanoTime() - start;
@@ -2395,7 +2422,7 @@ public final class FreeView {
         DevStress.step("on the 3D map (near)", near.cx, near.cz);
     }
 
-    private void tileBuilt(FreeLod.Result r) {
+    private void tileBuilt(FreeLod.Result r, Build build) {
         long k = key(r.tx, r.tz);
         Tile tile = tiles[r.level].get(k);
         if (tile == null) {
@@ -2405,8 +2432,8 @@ public final class FreeView {
         }
         free(tile);
         tileBytes -= tile.bytes;
-        tile.opaque = compile(r.opaque, FreeLod.INTS, false);
-        tile.translucent = compile(r.translucent, FreeLod.INTS, false);
+        tile.opaque = build.opaque;
+        tile.translucent = build.translucent;
         tile.bytes = FreeMeshes.size(tile.opaque) + FreeMeshes.size(tile.translucent) + 256;
         tile.timeHash = r.timeHash;
         tile.yMax = r.yMax;
@@ -2418,10 +2445,6 @@ public final class FreeView {
     }
 
     /** Quads of vertex arrays ({@link FreeMesher} or {@link FreeLod} vertices) on the card. */
-    private int compile(int[] data, int ints, boolean textured) {
-        return compile(data, 0, data.length, ints, textured);
-    }
-
     private int compile(int[] data, int from, int to, int ints, boolean textured) {
         return FreeMeshes.upload(data, from, to, ints, textured);
     }
@@ -4180,7 +4203,7 @@ public final class FreeView {
 
     /** Whether the frame drew everything as it should be (nothing standing in, nothing missing). */
     public boolean settled() {
-        return !pending && (pipeline == null || !pipeline.hasResults()) && specialsQueue.isEmpty() && specialsJob == null;
+        return !pending && compilingTile == null && (pipeline == null || !pipeline.hasResults()) && specialsQueue.isEmpty() && specialsJob == null;
     }
 
 }
