@@ -247,7 +247,6 @@ public final class FreeView {
         broken.clear();
         FreeBlocks.clear();
         FreeBlocks.clearColors();
-        FreeColumns.Palette.clearColors();
         access = null;
         store = null;
         dimension = Integer.MIN_VALUE;

@@ -277,6 +277,7 @@ final class FreePipeline {
     // ---------------------------------------------------------------- state
 
     final BlockStore store;
+    private final FreeBlocks.Colors colors = FreeBlocks.colors();
     final Columns columns = new Columns();
     /** The chunks' columns on disk, for the view from afar after a restart. */
     final FreeColumnsCache cache;
@@ -592,7 +593,7 @@ final class FreePipeline {
 
         Worker(int number) {
             this.number = number;
-            thread = new Thread(this::work, "WayFarMap 3D builder " + number);
+            thread = new Thread(() -> FreeBlocks.withColors(colors, this::work), "WayFarMap 3D builder " + number);
             thread.setDaemon(true);
             thread.setPriority(Thread.MIN_PRIORITY + 1);
         }

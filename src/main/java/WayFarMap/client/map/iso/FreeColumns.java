@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 
 import net.minecraft.block.Block;
 import net.minecraft.util.IIcon;
@@ -307,8 +308,6 @@ final class FreeColumns {
          */
         private static volatile int[] keys = new int[256];
         private static int size;
-        /** Per index, worked out on first use: average colors of the top and of the sides (ARGB), 0 if not yet. */
-        private static volatile int[] tops = new int[256], sides = new int[256];
 
         private Palette() {}
 
@@ -328,8 +327,6 @@ final class FreeColumns {
                 if (size == keys.length) {
                     int[] k = Arrays.copyOf(keys, size * 2);
                     k[size] = key;
-                    tops = Arrays.copyOf(tops, size * 2);
-                    sides = Arrays.copyOf(sides, size * 2);
                     keys = k;
                 } else {
                     keys[size] = key;
@@ -355,17 +352,15 @@ final class FreeColumns {
         }
 
         private static int color(int index, int side) {
-            int[] colors = side == 1 ? tops : sides;
-            int value = index < colors.length ? colors[index] : 0;
+            FreeBlocks.Colors colors = FreeBlocks.colors();
+            if (!colors.cacheable()) {
+                return work(index, side);
+            }
+            AtomicIntegerArray palette = side == 1 ? colors.tops : colors.sides;
+            int value = palette.get(index);
             if (value == 0) {
-                // Worked out by whoever gets there first; at worst twice, the same.
                 value = work(index, side);
-                synchronized (Palette.class) {
-                    int[] now = side == 1 ? tops : sides;
-                    if (index < now.length) {
-                        now[index] = value;
-                    }
-                }
+                palette.set(index, value);
             }
             return value;
         }
@@ -404,12 +399,6 @@ final class FreeColumns {
                         + " from "
                         + from);
             }
-        }
-
-        /** Colors are worked out again (the atlas changed). */
-        static synchronized void clearColors() {
-            Arrays.fill(tops, 0);
-            Arrays.fill(sides, 0);
         }
     }
 }

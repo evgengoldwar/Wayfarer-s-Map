@@ -5,6 +5,7 @@ import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockLiquid;
@@ -214,34 +215,57 @@ final class FreeBlocks {
 
     // ---------------------------------------------------------------- average colors of icons
 
-    /**
-     * The block texture atlas, reduced so that a 16x16 icon is a few pixels: icons' average colors are worked out from
-     * it on any thread. Read from the graphics card on the render thread ({@link #prepareColors}).
-     */
-    private static volatile int[] atlas;
-    private static volatile int atlasWidth, atlasHeight, atlasShift;
-    private static final ConcurrentHashMap<IIcon, Integer> AVERAGES = new ConcurrentHashMap<>();
+    /** One atlas and its derived colors per pipeline. Publish the pixels last. */
+    static final class Colors {
+
+        volatile int[] atlas;
+        int atlasWidth, atlasHeight, atlasShift;
+        TextureMap atlasMap;
+        final ConcurrentHashMap<IIcon, Integer> averages = new ConcurrentHashMap<>();
+        // Run indices in FreeColumns are unsigned shorts, stable for the life of the game.
+        final AtomicIntegerArray tops = new AtomicIntegerArray(1 << 16);
+        final AtomicIntegerArray sides = new AtomicIntegerArray(1 << 16);
+
+        boolean cacheable() {
+            return atlas != null && atlasShift < 31;
+        }
+    }
+
+    private static volatile Colors current = new Colors();
+    private static final ThreadLocal<Colors> BUILDER = new ThreadLocal<>();
+
+    static Colors colors() {
+        Colors builder = BUILDER.get();
+        return builder != null ? builder : current;
+    }
+
+    /** BlockModels and the mesher also ask for colors indirectly while building a job. */
+    static void withColors(Colors colors, Runnable work) {
+        BUILDER.set(colors);
+        try {
+            work.run();
+        } finally {
+            BUILDER.remove();
+        }
+    }
 
     static boolean colorsReady() {
-        return atlas != null;
+        return colors().atlas != null;
     }
 
     static void clearColors() {
-        atlas = null;
-        atlasMap = null;
-        AVERAGES.clear();
+        current = new Colors();
     }
 
-    /** The block atlas the colors were read from: its sprites by name, for builders (read only). */
-    private static volatile TextureMap atlasMap;
-
     static TextureMap atlasMap() {
-        return atlasMap;
+        Colors colors = colors();
+        return colors.atlas == null ? null : colors.atlasMap;
     }
 
     /** Reads the block atlas for average colors, once. Render thread. */
     static void prepareColors() {
-        if (atlas != null) {
+        Colors colors = current;
+        if (colors.atlas != null) {
             return;
         }
         int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
@@ -277,22 +301,22 @@ final class FreeBlocks {
                 level = 31;
                 pixels = new int[] { 0xFF808080 };
             }
-            atlasWidth = width;
-            atlasHeight = height;
-            atlasShift = level;
+            colors.atlasWidth = width;
+            colors.atlasHeight = height;
+            colors.atlasShift = level;
             Object map = Minecraft.getMinecraft()
                 .getTextureManager()
                 .getTexture(TextureMap.locationBlocksTexture);
-            atlasMap = map instanceof TextureMap ? (TextureMap) map : null;
-            atlas = pixels;
+            colors.atlasMap = map instanceof TextureMap ? (TextureMap) map : null;
+            colors.atlas = pixels;
             WayFarMap.LOG
                 .info("Free 3D view: block atlas {}x{} read at level {} for colors from afar", width0, height0, level);
         } catch (Throwable t) {
             WayFarMap.LOG.warn("Free 3D view: could not read the block atlas", t);
-            atlasWidth = 1;
-            atlasHeight = 1;
-            atlasShift = 31;
-            atlas = new int[] { 0xFF808080 };
+            colors.atlasWidth = 1;
+            colors.atlasHeight = 1;
+            colors.atlasShift = 31;
+            colors.atlas = new int[] { 0xFF808080 };
         } finally {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
         }
@@ -303,22 +327,26 @@ final class FreeBlocks {
         if (icon == null) {
             return 0;
         }
-        Integer known = AVERAGES.get(icon);
+        Colors colors = colors();
+        if (!colors.cacheable()) {
+            return 0xFF808080;
+        }
+        Integer known = colors.averages.get(icon);
         if (known != null) {
             return known;
         }
         int value = 0xFF808080;
-        int[] pixels = atlas;
-        if (pixels != null && icon instanceof TextureAtlasSprite && atlasShift < 31) {
+        int[] pixels = colors.atlas;
+        if (icon instanceof TextureAtlasSprite) {
             TextureAtlasSprite sprite = (TextureAtlasSprite) icon;
-            int x0 = sprite.getOriginX() >> atlasShift, y0 = sprite.getOriginY() >> atlasShift;
-            int x1 = Math.max(x0 + 1, (sprite.getOriginX() + sprite.getIconWidth()) >> atlasShift);
-            int y1 = Math.max(y0 + 1, (sprite.getOriginY() + sprite.getIconHeight()) >> atlasShift);
+            int x0 = sprite.getOriginX() >> colors.atlasShift, y0 = sprite.getOriginY() >> colors.atlasShift;
+            int x1 = Math.max(x0 + 1, (sprite.getOriginX() + sprite.getIconWidth()) >> colors.atlasShift);
+            int y1 = Math.max(y0 + 1, (sprite.getOriginY() + sprite.getIconHeight()) >> colors.atlasShift);
             long r = 0, g = 0, b = 0, a = 0;
             int n = 0;
-            for (int y = Math.max(0, y0); y < Math.min(atlasHeight, y1); y++) {
-                for (int x = Math.max(0, x0); x < Math.min(atlasWidth, x1); x++) {
-                    int p = pixels[y * atlasWidth + x];
+            for (int y = Math.max(0, y0); y < Math.min(colors.atlasHeight, y1); y++) {
+                for (int x = Math.max(0, x0); x < Math.min(colors.atlasWidth, x1); x++) {
+                    int p = pixels[y * colors.atlasWidth + x];
                     int alpha = p >>> 24;
                     r += (p >> 16 & 255) * alpha;
                     g += (p >> 8 & 255) * alpha;
@@ -332,10 +360,10 @@ final class FreeBlocks {
                     | (int) (g / a) << 8
                     | (int) (b / a);
             }
-        } else if (pixels != null) {
+        } else {
             value = pixels[0];
         }
-        AVERAGES.put(icon, value);
+        colors.averages.put(icon, value);
         return value;
     }
 
