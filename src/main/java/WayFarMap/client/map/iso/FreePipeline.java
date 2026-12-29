@@ -642,6 +642,28 @@ final class FreePipeline {
     // ---------------------------------------------------------------- the builders
 
     /** A builder thread and what it keeps between jobs. */
+    private static final class Failures {
+
+        final long revision;
+        final int count;
+
+        Failures(long revision, int count) {
+            this.revision = revision;
+            this.count = count;
+        }
+    }
+
+    private final Map<Long, Failures> failures = new ConcurrentHashMap<>();
+
+    private long revision(Job job) {
+        return job.kind == TILE ? job.hash : store.timeIfKnown(job.x, job.z);
+    }
+
+    private boolean exhausted(Job job) {
+        Failures f = failures.get(job.id);
+        return f != null && f.count >= 3 && f.revision == revision(job);
+    }
+
     final class Worker {
 
         FreePipeline pipeline() {
@@ -676,6 +698,7 @@ final class FreePipeline {
                 long cpuStart = CPU.isCurrentThreadCpuTimeSupported() ? CPU.getCurrentThreadCpuTime() : 0;
                 Unpacked[] pins = null;
                 boolean finished = false;
+                long time = revision(job);
                 try {
                     if (job.kind != TILE) {
                         pins = pinAround(job.x, job.z);
@@ -685,6 +708,7 @@ final class FreePipeline {
                     }
                     access.forget();
                     runner.run(job, this);
+                    failures.remove(job.id);
                     finished = true;
                     jobs.incrementAndGet();
                     built[job.kind].incrementAndGet();
@@ -694,7 +718,11 @@ final class FreePipeline {
                     changed = true;
                     wake();
                 } catch (Throwable t) {
-                    WayFarMap.LOG.warn("Free 3D view: building {} {} {} failed", job.kind, job.x, job.z, t);
+                    Failures f = failures.compute(job.id, (k, old) ->
+                        new Failures(time, old == null || old.revision != time ? 1 : old.count + 1));
+                    if (f.count == 1) {
+                        WayFarMap.LOG.warn("Free 3D view: building {} {} {} failed at {}", job.kind, job.x, job.z, time, t);
+                    }
                     inFlight.remove(job.id);
                 } finally {
                     if (pins != null) {
@@ -730,6 +758,11 @@ final class FreePipeline {
                     continue;
                 }
                 if (inFlight.add(job.id)) {
+                    // A previous attempt could have failed while this batch was being published.
+                    if (exhausted(job)) {
+                        inFlight.remove(job.id);
+                        continue;
+                    }
                     return job;
                 }
             }
@@ -885,7 +918,7 @@ final class FreePipeline {
         Set<Long> tilesNow = new java.util.HashSet<>();
         for (long[] w : wanted) {
             Job job = new Job((int) w[0], (int) w[1], (int) w[2], (int) w[3], w[4], w.length > 5 ? w[5] : 0);
-            if (!seen.add(job.id) || inFlight.contains(job.id) || doneSincePlan.contains(job.id)) {
+            if (!seen.add(job.id) || inFlight.contains(job.id) || doneSincePlan.contains(job.id) || exhausted(job)) {
                 continue;
             }
             if (job.kind == TILE) {
@@ -1095,7 +1128,7 @@ final class FreePipeline {
             }
             all = false;
             Job columnsJob = new Job(COLUMNS, 0, cx, cz, job.priority, 0);
-            if (seen.add(columnsJob.id) && !inFlight.contains(columnsJob.id)) {
+            if (seen.add(columnsJob.id) && !inFlight.contains(columnsJob.id) && !exhausted(columnsJob)) {
                 chunkReady(columnsJob, byRegion, regions, regionPriority);
             }
         }
