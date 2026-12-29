@@ -14,6 +14,7 @@ public final class ServerServices {
 
     /** A crash can skip stop(). Never write state from a previous world into the one about to open. */
     public void start() {
+        ShareNetwork.HelloToServer.reset();
         ChunkLoadServer.INSTANCE.reset();
         TeamMapServer.INSTANCE.reset();
         TeleportServer.INSTANCE.stop();
@@ -45,6 +46,7 @@ public final class ServerServices {
     }
 
     public void stop() {
+        ShareNetwork.HelloToServer.reset();
         try {
             ChunkLoadServer.INSTANCE.stop();
         } finally {

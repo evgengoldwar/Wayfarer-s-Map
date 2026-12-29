@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
@@ -1067,11 +1068,22 @@ public final class ShareNetwork {
 
     public static final class HelloToServer implements IMessageHandler<Hello, IMessage> {
 
+        // Each login may start a new session. A disconnect must not retain a player or their world.
+        private static final WeakHashMap<EntityPlayerMP, Long> NEXT = new WeakHashMap<>();
+
+        static void reset() {
+            NEXT.clear();
+        }
+
         @Override
         public IMessage onMessage(Hello message, MessageContext context) {
-            TeamMapServer.receive(context.getServerHandler().playerEntity, message);
-            WirelessServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
-            MachineServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
+            EntityPlayerMP player = context.getServerHandler().playerEntity;
+            long now = System.currentTimeMillis();
+            if (player == null || now < NEXT.getOrDefault(player, 0L)) return null;
+            NEXT.put(player, now + 3000L);
+            TeamMapServer.receive(player, message);
+            WirelessServer.INSTANCE.receive(player, message);
+            MachineServer.INSTANCE.receive(player, message);
             return null;
         }
     }

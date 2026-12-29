@@ -57,6 +57,7 @@ public final class MachineServer {
     private final Map<UUID, List<int[]>[]> asked = new HashMap<>();
     private final Map<UUID, ShareNetwork.MachineList[]> sent = new HashMap<>();
     private final Set<UUID> due = new HashSet<>();
+    private final Map<UUID, Long> nextPollution = new HashMap<>();
     private boolean broken;
     private int tick;
 
@@ -68,6 +69,7 @@ public final class MachineServer {
         inbox.clear();
         asked.clear();
         sent.clear();
+        nextPollution.clear();
         due.clear();
     }
 
@@ -119,6 +121,8 @@ public final class MachineServer {
                 ShareNetwork.MachineAsk ask = (ShareNetwork.MachineAsk) entry[1];
                 List<int[]>[] layers = asked.get(id);
                 if (layers != null) {
+                    if (ask.layer == ShareNetwork.MachineList.POLLUTION
+                        && System.currentTimeMillis() < nextPollution.getOrDefault(id, 0L)) continue;
                     layers[ask.layer] = ask.positions;
                     due.add(id);
                 }
@@ -141,8 +145,9 @@ public final class MachineServer {
                 if (layers != null && (round || due.contains(id))) {
                     for (int layer = 0; layer < layers.length; layer++) {
                         if (layer == ShareNetwork.MachineList.POLLUTION) {
-                            // Answered when asked, as often as the client asks, not every round.
+                            // One scan per player per second, even across repeated handshakes.
                             if (layers[layer] != null && due.contains(id)) {
+                                nextPollution.put(id, System.currentTimeMillis() + 1000L);
                                 pollution(player, layers[layer]);
                                 layers[layer] = null;
                             }
@@ -162,6 +167,7 @@ public final class MachineServer {
             .retainAll(online);
         sent.keySet()
             .retainAll(online);
+        nextPollution.keySet().retainAll(online);
     }
 
     /** Pollution asked around the player at most this far, in chunks. */
