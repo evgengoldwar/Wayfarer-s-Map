@@ -57,8 +57,6 @@ public final class Theme {
     /** The theme in use. */
     private static int current = -1;
     private static Palette palette;
-    /** The value of the setting the theme was last taken from, to see it changed. */
-    private static int lastSetting = -1;
     /** Whether the themes were read from the resource packs and the CustomThemes folder yet. */
     private static boolean loaded;
 
@@ -514,7 +512,6 @@ public final class Theme {
         }
         // A theme that is gone (its resource pack turned off) leaves graphite in use, and comes back with its pack.
         Config.uiTheme = Math.max(0, chosen);
-        lastSetting = Config.uiTheme;
         apply(Config.uiTheme, true);
     }
 
@@ -534,12 +531,14 @@ public final class Theme {
             // A theme of the CustomThemes folder was added, removed or saved: shown at once.
             reload();
         }
-        if (Config.uiTheme != lastSetting) {
-            // Chosen in the settings (or the welcome window): kept by its name, which stays when themes are added.
-            lastSetting = Config.uiTheme;
-            Config.uiThemeName = id(Config.uiTheme);
-            Config.save();
-        }
+        apply(Config.uiTheme);
+    }
+
+    /** Explicitly choosing graphite must also replace a missing custom theme's name. */
+    public static void choose(int index) {
+        Config.uiTheme = clamp(index);
+        Config.uiThemeName = id(Config.uiTheme);
+        Config.save();
         apply(Config.uiTheme);
     }
 

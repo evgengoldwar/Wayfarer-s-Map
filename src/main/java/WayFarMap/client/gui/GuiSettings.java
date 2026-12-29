@@ -193,7 +193,7 @@ public class GuiSettings extends ScaledScreen {
         int changed() {
             int count = 0;
             for (Config.Option option : options) {
-                if (!option.isDefault()) {
+                if (!isDefault(option)) {
                     count++;
                 }
             }
@@ -661,7 +661,7 @@ public class GuiSettings extends ScaledScreen {
                 for (Config.Option option : button.id == ID_RESET_ALL ? Config.OPTIONS : options()) {
                     // What the world map switches itself stays as it is there.
                     if (option.inSettings) {
-                        option.reset();
+                        resetOption(option);
                     }
                 }
             }
@@ -779,6 +779,27 @@ public class GuiSettings extends ScaledScreen {
         clampScroll();
     }
 
+    private static boolean isDefault(Config.Option option) {
+        return option.isDefault() && (!Config.isTheme(option) || Config.uiThemeName.isEmpty()
+            || Config.uiThemeName.equals(Theme.id(Config.uiTheme)));
+    }
+
+    private static void resetOption(Config.Option option) {
+        if (Config.isTheme(option)) {
+            Theme.choose(((Config.ChoiceOption) option).defaultValue);
+        } else {
+            option.reset();
+        }
+    }
+
+    private static void setChoice(Config.ChoiceOption choice, int value) {
+        if (Config.isTheme(choice)) {
+            Theme.choose(value);
+        } else {
+            choice.set(value);
+        }
+    }
+
     /** One step of the option's value: a slider by its step, a list to the next value, a switch flipped. */
     private static void step(Config.Option option, boolean forward) {
         if (option instanceof Config.BoolOption) {
@@ -787,7 +808,7 @@ public class GuiSettings extends ScaledScreen {
         } else if (option instanceof Config.ChoiceOption) {
             Config.ChoiceOption choice = (Config.ChoiceOption) option;
             int count = choice.values.length;
-            choice.set((choice.get() + (forward ? 1 : count - 1)) % count);
+            setChoice(choice, (choice.get() + (forward ? 1 : count - 1)) % count);
         } else if (option instanceof Config.IntOption) {
             Config.IntOption intOption = (Config.IntOption) option;
             intOption.set(intOption.get() + (forward ? intOption.step : -intOption.step));
@@ -859,9 +880,9 @@ public class GuiSettings extends ScaledScreen {
             Config.Option option = row.option;
             int controlRight = controlX() + CONTROL_WIDTH;
             boolean onControl = Theme.inside(mouseX, mouseY, controlX(), y + 3, controlRight, y + ROW_HEIGHT - 3);
-            if (!option.isDefault() && mouseX >= resetX() - 2) {
+            if (!isDefault(option) && mouseX >= resetX() - 2) {
                 if (button == 0) {
-                    option.reset();
+                    resetOption(option);
                 }
             } else if (isLocked(option)) {
                 // Waits for the switch it depends on, or isn't used with the other options as they are.
@@ -873,7 +894,7 @@ public class GuiSettings extends ScaledScreen {
                 // A list shown as buttons: the one clicked is chosen.
                 int segment = segmentAt((Config.ChoiceOption) option, mouseX);
                 if (segment >= 0 && mouseY >= y + 3 && mouseY < y + ROW_HEIGHT - 3) {
-                    ((Config.ChoiceOption) option).set(segment);
+                    setChoice((Config.ChoiceOption) option, segment);
                 }
             } else if (!onControl) {
                 int valueLeft = controlX() - controlLeftWidth(option);
@@ -913,7 +934,7 @@ public class GuiSettings extends ScaledScreen {
         }
         if (overTitleReset(row, mouseX)) {
             for (Config.Option option : row.options) {
-                option.reset();
+                resetOption(option);
             }
             return;
         }
@@ -1170,7 +1191,7 @@ public class GuiSettings extends ScaledScreen {
                 continue;
             }
             Config.Option option = row.option;
-            boolean changed = !option.isDefault();
+            boolean changed = !isDefault(option);
             boolean rowHovered = Theme.inside(mouseX, mouseY, contentLeft - 4, y, cardRight(), y + ROW_HEIGHT);
             rowHovered &= listHovered && !overPinned;
             float[] state = animation(option);
@@ -1410,7 +1431,7 @@ public class GuiSettings extends ScaledScreen {
                 continue;
             }
             for (Config.Option option : Config.getOptions(Config.CATEGORIES.get(button.id))) {
-                if (!option.isDefault()) {
+                if (!isDefault(option)) {
                     FlatButton tab = (FlatButton) button;
                     int x = tab.xPosition + tab.getWidth() - 7, y = tab.yPosition + 7;
                     // On the open tab's accent background the accent would not show.

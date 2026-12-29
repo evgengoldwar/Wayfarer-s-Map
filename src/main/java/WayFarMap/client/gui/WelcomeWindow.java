@@ -132,11 +132,7 @@ final class WelcomeWindow {
 
     /** Chooses the look of the mod's screens: this window too takes it at once. */
     private static void chooseTheme(int i) {
-        if (Config.uiTheme != i) {
-            Config.uiTheme = i;
-            Config.save();
-            Theme.apply(i);
-        }
+        Theme.choose(i);
     }
 
     private static int themeRows() {
