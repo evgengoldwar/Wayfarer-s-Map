@@ -879,8 +879,7 @@ public final class AllBlocksTest {
     }
 
     /** Back to the test's screen, the settings the run changed as they were, the window's title too. */
-    private void finish(Minecraft mc) {
-        finishedAt = System.currentTimeMillis();
+    private void restoreSettings(Minecraft mc) {
         restoreRandomTicks();
         Config.record3d = wasRecord3d;
         Config.isoWholeChunks = wasWholeChunks;
@@ -900,6 +899,11 @@ public final class AllBlocksTest {
             mc.gameSettings.difficulty = wasDifficulty;
         }
         unlockPlayer(mc);
+    }
+
+    private void finish(Minecraft mc) {
+        finishedAt = System.currentTimeMillis();
+        restoreSettings(mc);
         try {
             if (title != null) {
                 org.lwjgl.opengl.Display.setTitle(title);
@@ -1539,6 +1543,7 @@ public final class AllBlocksTest {
                         log.close();
                         collect(mc);
                         if (QUIT) {
+                            restoreSettings(mc);
                             mc.shutdown();
                         } else {
                             finish(mc);
