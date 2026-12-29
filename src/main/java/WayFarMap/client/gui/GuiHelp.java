@@ -141,7 +141,10 @@ public class GuiHelp extends ScaledScreen {
         nextButton = new FlatButton(ID_NEXT, contentRight - half, bottom - 26, half, 18, "");
         buttonList.add(previousButton);
         buttonList.add(nextButton);
+        int previousScroll = scroll;
         select(selected);
+        scroll = Math.max(0, Math.min(maxScroll(), previousScroll));
+        shownScroll.set(scroll);
     }
 
     /** Shows a section: its text from the top, its entry in the sidebar in view. */

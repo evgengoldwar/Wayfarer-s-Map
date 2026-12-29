@@ -120,6 +120,8 @@ public class GuiChangelog extends ScaledScreen {
         super.initGui();
         // Again on each layout: the mod's language may have changed.
         layOut();
+        scrollTo(scrollTarget);
+        scroll.set(scrollTarget);
     }
 
     // ---------------------------------------------------------------- layout

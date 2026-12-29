@@ -36,7 +36,7 @@ public class GuiWaypointImport extends ScaledScreen {
 
     private final GuiScreen parent;
     private List<File> files = new ArrayList<>();
-    private int left, top, scroll;
+    private int left, top, scroll, ticks;
     /** What the last import did, and its color; null before one. */
     private String result;
     private int resultColor;
@@ -71,7 +71,16 @@ public class GuiWaypointImport extends ScaledScreen {
         buttonList.add(WindowHeader.closeButton(ID_BACK, left + WIDTH, top));
     }
 
+    @Override
+    public void updateScreen() {
+        super.updateScreen();
+        if (++ticks >= 20) {
+            reload();
+        }
+    }
+
     private void reload() {
+        ticks = 0;
         File[] found = folder(mc).listFiles(
             f -> f.isFile() && f.getName()
                 .toLowerCase()

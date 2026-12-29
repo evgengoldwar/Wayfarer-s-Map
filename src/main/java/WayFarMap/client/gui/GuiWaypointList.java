@@ -109,6 +109,7 @@ public class GuiWaypointList extends ScaledScreen {
     private static final Set<String> collapsed = new HashSet<>();
     /** The dimension picked: null for the player's own, {@link #ALL} for every one. */
     private static Integer pickedDimension;
+    private static int dimensionLoads;
     private static final int ALL = Integer.MIN_VALUE;
     private static String searchText = "";
     /** The group picked on the left (its key), null for all of them. */
@@ -231,6 +232,11 @@ public class GuiWaypointList extends ScaledScreen {
 
     @Override
     public void initGui() {
+        int loads = WaypointManager.INSTANCE.getLoads();
+        if (dimensionLoads != loads) {
+            dimensionLoads = loads;
+            pickedDimension = null;
+        }
         Keyboard.enableRepeatEvents(true);
         int panelWidth = Math.min(width - 20, 660);
         panelLeft = (width - panelWidth) / 2;
