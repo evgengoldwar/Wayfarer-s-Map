@@ -14,6 +14,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.ZipException;
@@ -105,7 +109,17 @@ public final class SafeFile {
         Path path = target.toPath()
             .toAbsolutePath();
         Path parent = Files.createDirectories(path.getParent());
-        Path temp = Files.createTempFile(parent, "." + target.getName() + "-", ".tmp");
+        String prefix = "." + target.getName() + "-";
+        Set<PosixFilePermission> permissions = null;
+        boolean posix = Files.getFileAttributeView(parent, PosixFileAttributeView.class) != null;
+        if (posix && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            permissions = Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS);
+        }
+        // New saves get the usual 0666 minus the process umask. Keep replacements private until fully written.
+        Path temp = posix && Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
+            ? Files.createTempFile(parent, prefix, ".tmp",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-rw-")))
+            : Files.createTempFile(parent, prefix, ".tmp");
         try {
             try (FileOutputStream file = new FileOutputStream(temp.toFile())) {
                 OutputStream output = new FilterOutputStream(file) {
@@ -125,6 +139,9 @@ public final class SafeFile {
                 file.getFD()
                     .sync();
             }
+            if (permissions != null) {
+                Files.setPosixFilePermissions(temp, permissions);
+            }
             try {
                 Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException e) {
@@ -142,6 +159,15 @@ public final class SafeFile {
 
     /** Move a damaged file aside without replacing a previous recovery copy, even within the same millisecond. */
     public static boolean setAside(File file) {
+        return preserve(file, false);
+    }
+
+    /** Keep the damaged original in place until the restored backup is published atomically. */
+    static boolean copyAside(File file) {
+        return preserve(file, true);
+    }
+
+    private static boolean preserve(File file, boolean copy) {
         Path path = file.toPath();
         try {
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -149,7 +175,12 @@ public final class SafeFile {
             }
             for (long stamp = System.currentTimeMillis();; stamp++) {
                 try {
-                    Files.move(path, path.resolveSibling(file.getName() + ".bad-" + stamp));
+                    Path destination = path.resolveSibling(file.getName() + ".bad-" + stamp);
+                    if (copy) {
+                        Files.copy(path, destination, StandardCopyOption.COPY_ATTRIBUTES);
+                    } else {
+                        Files.move(path, destination);
+                    }
                     return true;
                 } catch (FileAlreadyExistsException taken) {
                     // A previous recovery owns this name. Try the next timestamp.

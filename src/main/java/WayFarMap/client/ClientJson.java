@@ -41,9 +41,10 @@ public final class ClientJson {
             retryAt = System.currentTimeMillis() + 5000;
         } else if (result.state == SafeFile.State.DAMAGED) {
             WayFarMap.LOG.warn("Preserved damaged " + store.file, result.error);
+            String message = result.value == null ? "wayfarmap.save.damaged" : "wayfarmap.save.restored";
             Minecraft mc = Minecraft.getMinecraft();
             mc.ingameGUI.getChatGUI()
-                .printChatMessage(Lang.chat("wayfarmap.save.damaged", store.file.getName()));
+                .printChatMessage(Lang.chat(message, store.file.getName()));
         }
         return result.value;
     }

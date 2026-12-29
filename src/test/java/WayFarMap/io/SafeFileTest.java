@@ -13,8 +13,11 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.zip.ZipException;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -22,6 +25,19 @@ class SafeFileTest {
 
     @TempDir
     Path folder;
+
+    @Test
+    void newFilesRespectUmaskAndReplacementsKeepTheirPermissions() throws IOException {
+        Assumptions.assumeTrue(Files.getFileAttributeView(folder, PosixFileAttributeView.class) != null);
+        Path reference = Files.createFile(folder.resolve("reference"));
+        Path path = folder.resolve("data");
+        SafeFile.replace(path.toFile(), out -> out.write(42));
+        assertEquals(Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(path));
+        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-r-----"));
+        SafeFile.replace(path.toFile(), out -> out.write(24));
+        assertEquals(PosixFilePermissions.fromString("rw-r-----"), Files.getPosixFilePermissions(path));
+        assertArrayEquals(new byte[] { 24 }, Files.readAllBytes(path));
+    }
 
     @Test
     void publishesOnlyFinishedWrites() throws IOException {

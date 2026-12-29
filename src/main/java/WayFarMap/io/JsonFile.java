@@ -9,6 +9,7 @@ import java.io.Writer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -24,22 +25,50 @@ public final class JsonFile {
         .create();
 
     public final File file;
+    private final File backup;
     private SafeFile.State state = SafeFile.State.UNAVAILABLE;
 
     public JsonFile(File file) {
         this.file = file;
+        this.backup = new File(file.getPath() + ".bak");
     }
 
     public boolean writable() {
         return state != SafeFile.State.UNAVAILABLE;
     }
 
-    /** A DAMAGED result means the original is already safe under a new name. */
+    /** A DAMAGED result preserves the original and carries the restored backup, if one was available. */
     public <T> SafeFile.Result<T> load(Class<T> type) {
         state = SafeFile.State.UNAVAILABLE;
         SafeFile.Result<T> result = SafeFile.read(file, in -> decode(in, type));
-        if (result.state == SafeFile.State.DAMAGED && !SafeFile.setAside(file)) {
-            return new SafeFile.Result<>(state, null, new IOException("Could not preserve " + file, result.error));
+        if (result.state == SafeFile.State.DAMAGED) {
+            SafeFile.Result<T> previous = SafeFile.read(backup, in -> decode(in, type));
+            if (previous.state == SafeFile.State.UNAVAILABLE) {
+                // A locked backup may be our only good copy. Retry later without rotating either file.
+                return previous;
+            }
+            if (previous.state == SafeFile.State.OK) {
+                if (!SafeFile.copyAside(file)) {
+                    return new SafeFile.Result<>(state, null, new IOException("Could not preserve " + file, result.error));
+                }
+                try {
+                    // Restore now, even when the player leaves without editing a waypoint.
+                    SafeFile.replace(file, out -> Files.copy(backup.toPath(), out));
+                } catch (IOException e) {
+                    return new SafeFile.Result<>(state, null, new IOException("Could not restore " + file, e));
+                }
+                result = new SafeFile.Result<>(SafeFile.State.DAMAGED, previous.value, result.error);
+            } else {
+                if (previous.state == SafeFile.State.DAMAGED) {
+                    result.error.addSuppressed(previous.error);
+                    if (!SafeFile.setAside(backup)) {
+                        return new SafeFile.Result<>(state, null, new IOException("Could not preserve " + backup, result.error));
+                    }
+                }
+                if (!SafeFile.setAside(file)) {
+                    return new SafeFile.Result<>(state, null, new IOException("Could not preserve " + file, result.error));
+                }
+            }
         }
         state = result.state;
         return result;
@@ -66,8 +95,8 @@ public final class JsonFile {
         if (!writable()) {
             throw new IOException("Not overwriting unreadable " + file);
         }
-        if (state == SafeFile.State.OK) {
-            SafeFile.replace(new File(file.getPath() + ".bak"), out -> Files.copy(file.toPath(), out));
+        if (state == SafeFile.State.OK && !Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            SafeFile.replace(backup, out -> Files.copy(file.toPath(), out));
         }
         SafeFile.replace(file, out -> {
             try (Writer writer = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {

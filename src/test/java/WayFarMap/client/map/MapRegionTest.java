@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.DataOutputStream;
@@ -15,8 +16,11 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.Test;
@@ -73,7 +77,7 @@ class MapRegionTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "png", "dat", "time", "light", "magic", "width", "length", "orphan" })
-    void damagedRegionPreservesEveryPart(String damage) throws IOException {
+    void damagedLayerDoesNotHideHealthyMapData(String damage) throws IOException {
         write();
         if (damage.equals("magic") || damage.equals("width")) {
             byte[] data = Files.readAllBytes(part("png"));
@@ -95,24 +99,52 @@ class MapRegionTest {
             originals.put(file.getName(), Files.readAllBytes(file.toPath()));
         }
         MapDimension dimension = map();
-        assertNull(dimension.peekRegion(-1, 2));
+        String layer = damage.equals("length") ? "light" : damage;
+        boolean side = layer.equals("dat") || layer.equals("light") || layer.equals("time");
+        MapRegion peek = dimension.peekRegion(-1, 2);
+        if (side) {
+            assertEquals(0xFF123456, peek.getPixel(4, 6));
+            assertTrue(Files.exists(part(layer))); // A peek must not move files.
+        } else {
+            assertNull(peek);
+        }
         assertFalse(dimension.isKnownMissing(-1, 2));
-        assertEquals(
-            0,
-            dimension.getRegion(-1, 2, true)
-                .getPixel(4, 6));
+        MapRegion adopted = dimension.getRegion(-1, 2, true);
+        if (side) {
+            assertEquals(0xFF123456, adopted.getPixel(4, 6));
+            assertEquals(layer.equals("dat") ? 0 : 64, adopted.getExtra(4, 6));
+            assertEquals(layer.equals("light") ? 0 : 7, adopted.getLight(4, 6));
+            assertEquals(layer.equals("time") ? part("png").toFile().lastModified() : 1234L, adopted.getChunkTime(0, 0));
+            assertEquals(!layer.equals("time"), adopted.isFromTeammate(0, 0));
+        } else {
+            assertEquals(0, adopted.getPixel(4, 6));
+        }
         for (File file : folder.toFile()
             .listFiles()) {
             int split = file.getName()
                 .indexOf(".bad-");
-            assertTrue(split > 0);
-            assertArrayEquals(
-                originals.remove(
-                    file.getName()
-                        .substring(0, split)),
-                Files.readAllBytes(file.toPath()));
+            String name = split > 0 ? file.getName().substring(0, split) : file.getName();
+            assertEquals(!side || name.endsWith("." + layer), split > 0);
+            assertArrayEquals(originals.remove(name), Files.readAllBytes(file.toPath()));
         }
         assertTrue(originals.isEmpty());
+    }
+
+    @Test
+    void onlyOwnerMovesMultipleDamagedLayers() throws IOException {
+        write();
+        Files.write(part("dat"), new byte[0]);
+        Files.write(part("light"), new byte[0]);
+        MapDimension other = new MapDimension(0, folder.resolve("other").toFile(), null, folder.toFile());
+        assertEquals(0xFF123456, other.getRegion(-1, 2, false).getPixel(4, 6));
+        assertTrue(Files.exists(part("dat")));
+        assertTrue(Files.exists(part("light")));
+        MapRegion owner = map().getRegion(-1, 2, false);
+        assertEquals(0xFF123456, owner.getPixel(4, 6));
+        assertEquals(1234L, owner.getChunkTime(0, 0));
+        assertFalse(Files.exists(part("dat")));
+        assertFalse(Files.exists(part("light")));
+        assertEquals(2, folder.toFile().list((dir, name) -> name.contains(".bad-")).length);
     }
 
     @Test
@@ -161,9 +193,8 @@ class MapRegionTest {
         ExecutorService writer = Executors.newSingleThreadExecutor();
         try {
             for (int attempt = 0; attempt < 2; attempt++) {
-                dimension.save(writer)
-                    .get(0)
-                    .get();
+                Future<?> save = dimension.save(writer).get(0);
+                assertThrows(ExecutionException.class, save::get);
                 assertArrayEquals(original, Files.readAllBytes(part("png")));
                 assertFalse(region.isSaving());
                 assertTrue(region.isSaveDirty());
@@ -186,6 +217,38 @@ class MapRegionTest {
                 map().getRegion(-1, 2, false)
                     .getPixel(4, 6));
         } finally {
+            writer.shutdownNow();
+        }
+    }
+
+    @Test
+    void manualSaveReportsAnAlreadyQueuedAutosaveFailure() throws Exception {
+        MapDimension dimension = map();
+        MapRegion region = dimension.getRegion(-1, 2, true);
+        region.setPixel(4, 6, 0xFFABCDEF);
+        Path blocked = Files.createDirectory(part("png.tmp"));
+        Path child = Files.createFile(blocked.resolve("in-use"));
+        ExecutorService writer = Executors.newSingleThreadExecutor();
+        CountDownLatch gate = new CountDownLatch(1);
+        try {
+            writer.submit(() -> {
+                gate.await();
+                return null;
+            });
+            Future<?> save = dimension.save(writer).get(0);
+            assertFalse(region.isSaveDirty());
+            Future<?> barrier = dimension.save(writer, true).get(0);
+            assertFalse(barrier.isDone());
+            gate.countDown();
+            assertThrows(ExecutionException.class, save::get);
+            assertThrows(ExecutionException.class, barrier::get);
+            assertTrue(region.isSaveDirty());
+            Files.delete(child);
+            Files.delete(blocked);
+            dimension.save(writer, true).get(0).get();
+            assertFalse(region.isSaveDirty());
+        } finally {
+            gate.countDown();
             writer.shutdownNow();
         }
     }

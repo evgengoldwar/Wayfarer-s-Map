@@ -17,6 +17,9 @@ import java.nio.IntBuffer;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -30,6 +33,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL14;
 
+import WayFarMap.WayFarMap;
 import WayFarMap.client.GlTextures;
 import WayFarMap.io.SafeFile;
 import WayFarMap.io.SafeFile.State;
@@ -121,6 +125,8 @@ public class MapRegion implements PixelSource {
     private long lastUpload;
     /** When the area waiting for upload was first changed (for the flat map log). */
     private long dirtySince;
+    /** Only the owning map may quarantine these, after a background read actually gets adopted. */
+    private List<File> damagedSides;
     private volatile boolean saveDirty;
     /** For the log: when the region last went from saved to changed (0 while saved). */
     private volatile long unsavedSince;
@@ -690,6 +696,10 @@ public class MapRegion implements PixelSource {
         return pendingSaves != 0;
     }
 
+    synchronized boolean saveFailed() {
+        return saveFailures != 0;
+    }
+
     public synchronized void onSaved(boolean ok) {
         if (ok) {
             saveFailures = 0;
@@ -983,8 +993,36 @@ public class MapRegion implements PixelSource {
         return true;
     }
 
+    /** Never move a sidecar read from a fallback folder, or one belonging to a cancelled background read. */
+    boolean preserveDamagedSides(File directory) {
+        if (damagedSides != null) {
+            for (File part : damagedSides) {
+                if (directory.equals(part.getParentFile()) && !SafeFile.setAside(part)) {
+                    WayFarMap.LOG.warn("Could not preserve damaged map layer " + part);
+                    return false;
+                }
+            }
+            damagedSides = null;
+        }
+        return true;
+    }
+
+    private void checkSide(File part, SafeFile.Result<?> result, IoTrace trace) throws IOException {
+        if (result.state == State.UNAVAILABLE) {
+            throw result.error;
+        }
+        if (result.state == State.DAMAGED) {
+            if (damagedSides == null) {
+                damagedSides = new ArrayList<>();
+            }
+            damagedSides.add(part);
+            trace.warn("Damaged layer " + part.getName() + ": " + result.error);
+            WayFarMap.LOG.warn("Reading map without damaged layer " + part, result.error);
+        }
+    }
+
     /** Check dimensions before allocating the raster. ImageIO can decode a PNG without its final chunk. */
-    private static BufferedImage readImage(File file) throws IOException {
+    static BufferedImage readImage(File file) throws IOException {
         if (!file.isFile()) {
             throw new IOException("Cannot open region " + file);
         }
@@ -1045,8 +1083,8 @@ public class MapRegion implements PixelSource {
                 + FlatLog.ms(trace.pixelCopyNanos)
                 + " imageType="
                 + imageType(image.getType()));
-        region.extra = readGzip(getExtraFile(file), "dat", trace);
-        region.light = readGzip(getLightFile(file), "light", trace);
+        region.extra = region.readGzip(getExtraFile(file), "dat", trace);
+        region.light = region.readGzip(getLightFile(file), "light", trace);
         region.lit = anyLit(region.light);
         File timesFile = getTimesFile(file);
         long timesStart = System.nanoTime();
@@ -1071,8 +1109,11 @@ public class MapRegion implements PixelSource {
                 return null;
             }
         });
-        if (times.error != null) {
-            throw times.error;
+        region.checkSide(timesFile, times, trace);
+        if (times.state == State.DAMAGED) {
+            // A short stream or a bad checksum may have filled part of either array.
+            Arrays.fill(region.chunkTimes, 0L);
+            Arrays.fill(region.fromTeam, 0L);
         }
         if (times.state == State.OK) {
             trace.part("time", System.nanoTime() - timesStart, timesFile.length(), times.value);
@@ -1145,7 +1186,7 @@ public class MapRegion implements PixelSource {
     }
 
     /** Optional in old maps. If present, a full layer and a valid gzip trailer are required. */
-    private static byte[] readGzip(File part, String name, IoTrace trace) throws IOException {
+    private byte[] readGzip(File part, String name, IoTrace trace) throws IOException {
         long start = System.nanoTime();
         SafeFile.Result<byte[]> result = SafeFile.read(part, raw -> {
             try (DataInputStream in = new DataInputStream(new GZIPInputStream(raw))) {
@@ -1157,10 +1198,8 @@ public class MapRegion implements PixelSource {
                 return data;
             }
         });
-        if (result.error != null) {
-            throw result.error;
-        }
-        trace.part(name, System.nanoTime() - start, part.length(), result.state == State.MISSING ? "missing" : null);
+        checkSide(part, result, trace);
+        trace.part(name, System.nanoTime() - start, part.length(), result.state == State.OK ? null : result.state.name());
         return result.value;
     }
 

@@ -9,6 +9,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -249,7 +250,8 @@ public class MapDimension {
             retryAfter.remove(key);
             // Only the owning map may quarantine files. A cancelled read, peek or stale LOD must never move them.
             if (read.state == State.UNAVAILABLE
-                || read.state == State.DAMAGED && !MapRegion.setAside(MapRegion.getFile(directory, rx, rz))) {
+                || read.state == State.DAMAGED && !MapRegion.setAside(MapRegion.getFile(directory, rx, rz))
+                || read.value != null && !read.value.preserveDamagedSides(directory)) {
                 retryAfter.put(key, System.currentTimeMillis() + 5000);
                 return null;
             }
@@ -511,17 +513,22 @@ public class MapDimension {
 
     List<Future<?>> save(ExecutorService executor, boolean force) {
         List<Future<?>> futures = new ArrayList<>();
+        List<MapRegion> pending = new ArrayList<>();
         long copyTotal = 0;
         final String name = label;
         for (MapRegion region : regions.values()) {
+            // Read in this order: a finishing save publishes its failure before it clears isSaving().
+            final boolean stillSaving = region.isSaving();
             if (!region.readyToSave(force)) {
+                if (force && stillSaving) {
+                    pending.add(region);
+                }
                 continue;
             }
             final int changed = region.getChanges() - region.changesAtSave;
             region.changesAtSave = region.getChanges();
             // How long its changes waited for this save, and whether the save before is still being written.
             final long dirtyMs = region.dirtyForMs();
-            final boolean stillSaving = region.isSaving();
             FlatLog.unsavedFor(dirtyMs);
             long copyStart = System.nanoTime();
             final MapRegion.Snapshot data = region.snapshotForSave();
@@ -531,7 +538,8 @@ public class MapDimension {
             final File file = MapRegion.getFile(directory, region.rx, region.rz);
             final long queued = System.nanoTime();
             final int backlog = SAVES_QUEUED.incrementAndGet();
-            Runnable write = () -> {
+            Callable<Void> write = () -> {
+                Exception failure = null;
                 long start = System.nanoTime();
                 String result = "OK";
                 boolean ok = false;
@@ -542,6 +550,7 @@ public class MapDimension {
                 } catch (Exception e) {
                     WayFarMap.LOG.warn("Could not save map region " + file, e);
                     result = "FAILED " + e;
+                    failure = e;
                 } finally {
                     region.onSaved(ok);
                     SAVES_QUEUED.decrementAndGet();
@@ -581,6 +590,10 @@ public class MapDimension {
                             trace.warnings() + "x, first: " + trace.firstWarning());
                     }
                 }
+                if (failure != null) {
+                    throw failure;
+                }
+                return null;
             };
             try {
                 futures.add(executor.submit(write));
@@ -591,6 +604,18 @@ public class MapDimension {
             }
         }
         FlatLog.saveRound(label, futures.size(), copyTotal);
+        if (!pending.isEmpty()) {
+            // The single writer runs this barrier after the autosaves already in its queue. A plain drain
+            // would hide a failed autosave from the upload cursor, export or shutdown waiting for the map.
+            futures.add(executor.submit(() -> {
+                for (MapRegion region : pending) {
+                    if (region.saveFailed()) {
+                        throw new IOException("Previous save failed for " + MapRegion.getFile(directory, region.rx, region.rz));
+                    }
+                }
+                return null;
+            }));
+        }
         return futures;
     }
 

@@ -60,17 +60,23 @@ class JsonFileTest {
     @ValueSource(
         strings = { "", "null", "{\"waypoints\":[{", "INVALID", "[]", "{\"waypoints\":-1}",
             "{\"waypoints\":[{\"x\":9223372036854775807}]}", "{}{}" })
-    void damagedDocumentIsPreservedBeforeStartingOver(String json) throws IOException {
+    void damagedDocumentRestoresBackupBeforeTwoSaves(String json) throws IOException {
         Path path = folder.resolve("waypoints.json");
         Path backup = folder.resolve("waypoints.json.bak");
         byte[] before = json.getBytes(StandardCharsets.UTF_8);
         Files.write(path, before);
         Files.write(backup, ORIGINAL.getBytes(StandardCharsets.UTF_8));
         JsonFile store = new JsonFile(path.toFile());
-        assertEquals(SafeFile.State.DAMAGED, store.load(Saved.class).state);
-        assertFalse(Files.exists(path));
-        store.saveWithBackup(new Saved());
+        SafeFile.Result<Saved> read = store.load(Saved.class);
+        assertEquals(SafeFile.State.DAMAGED, read.state);
+        assertEquals("Дом", read.value.waypoints.get(0).name);
+        assertArrayEquals(ORIGINAL.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(path));
+        store.saveWithBackup(read.value);
         assertArrayEquals(ORIGINAL.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(backup));
+        read.value.waypoints.add(new Point());
+        store.saveWithBackup(read.value);
+        assertEquals(2, store.load(Saved.class).value.waypoints.size());
+        assertEquals("Дом", new JsonFile(backup.toFile()).load(Saved.class).value.waypoints.get(0).name);
         try (Stream<Path> paths = Files.list(folder)) {
             Path preserved = paths.filter(
                 p -> p.getFileName()
@@ -80,6 +86,63 @@ class JsonFileTest {
                 .get();
             assertArrayEquals(before, Files.readAllBytes(preserved));
         }
+    }
+
+    @Test
+    void disappearingPrimaryIsRecreatedWithoutReplacingBackup() throws IOException {
+        Path path = folder.resolve("waypoints.json");
+        Path backup = folder.resolve("waypoints.json.bak");
+        Files.write(path, ORIGINAL.getBytes(StandardCharsets.UTF_8));
+        JsonFile store = new JsonFile(path.toFile());
+        Saved read = store.load(Saved.class).value;
+        store.saveWithBackup(read);
+        Files.delete(path);
+        read.waypoints.get(0).x = 22;
+        store.saveWithBackup(read);
+        assertEquals(22, store.load(Saved.class).value.waypoints.get(0).x);
+        assertArrayEquals(ORIGINAL.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(backup));
+    }
+
+    @Test
+    void temporarilyUnavailableBackupBlocksWritesUntilRecovery() throws IOException {
+        Path path = folder.resolve("presets.json");
+        Path backup = Files.createDirectory(folder.resolve("presets.json.bak"));
+        Files.write(path, new byte[0]);
+        JsonFile store = new JsonFile(path.toFile());
+        assertEquals(SafeFile.State.UNAVAILABLE, store.load(Saved.class).state);
+        assertThrows(IOException.class, () -> store.saveWithBackup(new Saved()));
+        assertEquals(0, Files.size(path));
+        Files.delete(backup);
+        Files.write(backup, ORIGINAL.getBytes(StandardCharsets.UTF_8));
+        assertEquals("Дом", store.load(Saved.class).value.waypoints.get(0).name);
+    }
+
+    @Test
+    void damagedDocumentWithoutBackupIsStillPreserved() throws IOException {
+        Path path = folder.resolve("presets.json");
+        Files.write(path, new byte[0]);
+        JsonFile store = new JsonFile(path.toFile());
+        assertEquals(SafeFile.State.DAMAGED, store.load(Saved.class).state);
+        assertFalse(Files.exists(path));
+        assertEquals(1, folder.toFile().list((dir, name) -> name.startsWith("presets.json.bad-")).length);
+        store.saveWithBackup(new Saved());
+        assertTrue(Files.isRegularFile(path));
+    }
+
+    @Test
+    void twoDamagedCopiesSurviveLaterBackupRotation() throws IOException {
+        Path path = folder.resolve("presets.json");
+        Path backup = folder.resolve("presets.json.bak");
+        Files.write(path, new byte[0]);
+        Files.write(backup, new byte[] { 1 });
+        JsonFile store = new JsonFile(path.toFile());
+        assertEquals(SafeFile.State.DAMAGED, store.load(Saved.class).state);
+        store.saveWithBackup(new Saved());
+        store.saveWithBackup(new Saved());
+        assertEquals(1, folder.toFile().list((dir, name) -> name.startsWith("presets.json.bak.bad-")).length);
+        assertEquals(1, folder.toFile().list((dir, name) -> name.startsWith("presets.json.bad-")).length);
+        assertTrue(Files.isRegularFile(path));
+        assertTrue(Files.isRegularFile(backup));
     }
 
     @Test
