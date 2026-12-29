@@ -1823,10 +1823,13 @@ public final class FreeView {
         if (frame % 8 != 0) {
             return;
         }
+        if (tileBytes >= TILE_BYTES && (level != 1 || nearBytes >= NEAR_BYTES * 8 / 10)) {
+            return;
+        }
         // Zooming in: the middle half of the view, one level finer.
         int spanX = (view.toX - view.fromX) / 4, spanZ = (view.toZ - view.fromZ) / 4;
         int mx = (view.fromX + view.toX) / 2, mz = (view.fromZ + view.toZ) / 2;
-        if (level == 1) {
+        if (level == 1 && nearBytes < NEAR_BYTES * 8 / 10) {
             int r = 0;
             for (int cz = mz - spanZ; cz <= mz + spanZ; cz++) {
                 for (int cx = mx - spanX; cx <= mx + spanX; cx++) {
@@ -1853,6 +1856,9 @@ public final class FreeView {
                     }
                 }
             }
+        }
+        if (tileBytes >= TILE_BYTES) {
+            return;
         }
         // Zooming out and panning: the next level over twice the view, the one after over four times, the level
         // drawn over half the view more (each about as many tiles as are drawn).
@@ -1993,6 +1999,10 @@ public final class FreeView {
         wanted.sort((a, b) -> Long.compare(a[4], b[4]));
         if (wanted.size() > 4000) {
             wanted = new ArrayList<>(wanted.subList(0, 4000));
+        }
+        // The intermediate seven frames omit prefetch requests. Keep their results eligible until rechecked.
+        if (frame % 8 == 0) {
+            pipeline.rememberPrefetch(wanted);
         }
         pipeline.setPlan(wanted);
         stats.planned = wanted.size();

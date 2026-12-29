@@ -454,13 +454,26 @@ final class FreePipeline {
         }
     }
 
+    private volatile Map<Long, Long> prefetched = new HashMap<>();
+
+    void rememberPrefetch(List<long[]> wanted) {
+        Map<Long, Long> next = new HashMap<>();
+        for (long[] w : wanted) {
+            if (w[4] >= 8_000_000L && w[0] != COLUMNS) {
+                next.put(Job.id(w[0], w[1], w[2], w[3]), w.length > 5 ? w[5] : 0);
+            }
+        }
+        prefetched = next;
+    }
+
     private boolean wanted(Job job) {
         for (long[] w : plan) {
             if (job.id == Job.id(w[0], w[1], w[2], w[3]) && job.hash == (w.length > 5 ? w[5] : 0)) {
                 return true;
             }
         }
-        return false;
+        Long hash = prefetched.get(job.id);
+        return hash != null && hash == job.hash;
     }
 
     void finish(Job job, Object mesh, long bytes) {
