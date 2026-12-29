@@ -102,18 +102,13 @@ public final class TeamWaypoints {
                 changed.add(waypoint);
             }
         }
-        if (!gone.isEmpty()) {
-            ShareNetwork.Waypoints message = new ShareNetwork.Waypoints();
-            for (String id : gone) {
-                sent.remove(id);
-                message.ids.add(UUID.fromString(id));
-            }
-            ShareNetwork.sendToServer(message);
+        List<UUID> removed = new ArrayList<>();
+        for (String id : gone) {
+            sent.remove(id);
+            removed.add(UUID.fromString(id));
         }
-        for (int i = 0; i < changed.size(); i += ShareNetwork.Waypoints.MAX_PUTS) {
-            ShareNetwork.Waypoints message = new ShareNetwork.Waypoints();
-            message.puts.addAll(changed.subList(i, Math.min(changed.size(), i + ShareNetwork.Waypoints.MAX_PUTS)));
-            ShareNetwork.sendToServer(message);
+        for (ShareNetwork.Waypoints part : ShareNetwork.Waypoints.parts(removed, changed)) {
+            ShareNetwork.sendToServer(part);
         }
     }
 
@@ -135,14 +130,16 @@ public final class TeamWaypoints {
             shared.z = waypoint.z;
             shared.dimension = waypoint.dimension;
             shared.outlineColor = waypoint.outlineColor == null ? -1 : waypoint.outlineColor & 0xFFFFFF;
-            shared.iconItem = waypoint.iconItem == null ? "" : waypoint.iconItem;
+            shared.iconItem = waypoint.iconItem == null ? "" : cut(waypoint.iconItem, 128);
             shared.iconMeta = waypoint.iconMeta;
             shared.iconNbt = waypoint.iconNbt == null || waypoint.iconNbt.length() > SharedWaypoint.MAX_NBT ? ""
                 : waypoint.iconNbt;
-            shared.symbol = waypoint.symbol == null ? "" : waypoint.symbol;
+            shared.symbol = waypoint.symbol == null ? "" : cut(waypoint.symbol, 32);
             shared.group = waypoint.group == null ? "" : cut(waypoint.group, 32);
             shared.beam = waypoint.beam;
             result.add(shared);
+            // The server stores 512 per owner. The matching full snapshot always fits in 8201 bytes.
+            if (result.size() == ShareNetwork.Waypoints.MAX_PER_PLAYER) break;
         }
         return result;
     }

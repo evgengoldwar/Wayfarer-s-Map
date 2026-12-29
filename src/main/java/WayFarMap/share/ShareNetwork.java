@@ -646,13 +646,49 @@ public final class ShareNetwork {
      */
     public static final class Waypoints implements IMessage {
 
-        /** Waypoints per message: client packets are limited to 32 KB. */
+        /** One full ID snapshot must be atomic, otherwise each part deletes the preceding ones. */
+        public static final int MAX_PER_PLAYER = 512;
         public static final int MAX_PUTS = 8;
+        private static final int MAX_BYTES = 32_700;
+        private static final int HEADER_BYTES = 1 + 4 + 4;
         private static final int MAX_IDS = 8192;
 
         public boolean full;
         public final List<UUID> ids = new ArrayList<>();
         public final List<SharedWaypoint> puts = new ArrayList<>();
+
+        /** Changes are independent packets. Measure the actual modified UTF-8 bytes used by writeUTF. */
+        public static List<Waypoints> parts(List<UUID> removed, List<SharedWaypoint> changed) {
+            List<Waypoints> result = new ArrayList<>();
+            int idsPerPacket = Math.min(MAX_IDS, (MAX_BYTES - HEADER_BYTES) / 16);
+            for (int i = 0; i < removed.size(); i += idsPerPacket) {
+                Waypoints packet = new Waypoints();
+                packet.ids.addAll(removed.subList(i, Math.min(i + idsPerPacket, removed.size())));
+                result.add(packet);
+            }
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            DataOutputStream counter = new DataOutputStream(buffer);
+            Waypoints packet = null;
+            int bytes = HEADER_BYTES;
+            for (SharedWaypoint waypoint : changed) {
+                buffer.reset();
+                try {
+                    waypoint.write(counter);
+                } catch (IOException e) {
+                    throw new IllegalArgumentException("Invalid waypoint text", e);
+                }
+                int size = buffer.size();
+                if (size + HEADER_BYTES > MAX_BYTES) throw new IllegalArgumentException("Waypoint too large");
+                if (packet == null || packet.puts.size() >= MAX_PUTS || bytes + size > MAX_BYTES) {
+                    packet = new Waypoints();
+                    result.add(packet);
+                    bytes = HEADER_BYTES;
+                }
+                packet.puts.add(waypoint);
+                bytes += size;
+            }
+            return result;
+        }
 
         @Override
         public void fromBytes(ByteBuf buf) {

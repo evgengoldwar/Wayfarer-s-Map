@@ -26,8 +26,6 @@ import WayFarMap.WayFarMap;
  */
 final class TeamWaypointServer {
 
-    private static final int MAX_PER_PLAYER = 512;
-
     private static final class Store {
 
         final File file;
@@ -65,7 +63,7 @@ final class TeamWaypointServer {
             }
         }
         ShareNetwork.sendTo(first, player);
-        for (ShareNetwork.Waypoints part : parts(new ArrayList<>(), theirs)) {
+        for (ShareNetwork.Waypoints part : ShareNetwork.Waypoints.parts(new ArrayList<>(), theirs)) {
             ShareNetwork.sendTo(part, player);
         }
     }
@@ -107,7 +105,7 @@ final class TeamWaypointServer {
         }
         for (SharedWaypoint put : message.puts) {
             SharedWaypoint existing = store.waypoints.get(put.id);
-            if (existing != null ? !owner.equals(existing.owner) : owned >= MAX_PER_PLAYER) {
+            if (existing != null ? !owner.equals(existing.owner) : owned >= ShareNetwork.Waypoints.MAX_PER_PLAYER) {
                 continue;
             }
             put.owner = owner;
@@ -125,7 +123,7 @@ final class TeamWaypointServer {
             return;
         }
         store.dirty = true;
-        for (ShareNetwork.Waypoints part : parts(removed, changed)) {
+        for (ShareNetwork.Waypoints part : ShareNetwork.Waypoints.parts(removed, changed)) {
             server.sendToTeam(teamId, owner, part);
         }
     }
@@ -151,24 +149,9 @@ final class TeamWaypointServer {
         }
         if (removed.isEmpty()) return;
         store.dirty = true;
-        for (ShareNetwork.Waypoints part : parts(removed, new ArrayList<>())) {
+        for (ShareNetwork.Waypoints part : ShareNetwork.Waypoints.parts(removed, new ArrayList<>())) {
             server.sendToTeam(teamId, null, part);
         }
-    }
-
-    private static List<ShareNetwork.Waypoints> parts(List<UUID> removed, List<SharedWaypoint> changed) {
-        List<ShareNetwork.Waypoints> parts = new ArrayList<>();
-        if (!removed.isEmpty()) {
-            ShareNetwork.Waypoints part = new ShareNetwork.Waypoints();
-            part.ids.addAll(removed);
-            parts.add(part);
-        }
-        for (int i = 0; i < changed.size(); i += ShareNetwork.Waypoints.MAX_PUTS) {
-            ShareNetwork.Waypoints part = new ShareNetwork.Waypoints();
-            part.puts.addAll(changed.subList(i, Math.min(changed.size(), i + ShareNetwork.Waypoints.MAX_PUTS)));
-            parts.add(part);
-        }
-        return parts;
     }
 
     void save() {
