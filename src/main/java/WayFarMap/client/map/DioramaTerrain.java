@@ -159,11 +159,12 @@ public final class DioramaTerrain {
 
     /** True only when the mesh needs to be rebuilt. All coordinates here are block coordinates. */
     public boolean update(World world, MapDimension surface, int caveLayer, int x0, int z0, int width, int feetY) {
-        long now = world.getTotalWorldTime();
+        // The server can set world time backwards repeatedly while catching up with a slow tick rate.
+        // The map's counter advances once per client tick, shared by the HUD and its settings preview.
+        long now = MapManager.INSTANCE.scanTick();
         boolean moved = left != x0 || top != z0;
         boolean reset = surface != source.get() || width != side
             || caveLayer != layer
-            || now < tick
             || caveLayer >= 0 && solidMode != Config.caveSolid;
         if (reset) {
             source = new WeakReference<>(surface);

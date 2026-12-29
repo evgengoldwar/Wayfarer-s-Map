@@ -1367,6 +1367,11 @@ public class GuiWorldMap extends ScaledScreen {
                 .inside(mouseX, mouseY, sliderX() - 4, sliderAutoTop(), sliderX() + SLIDER_WIDTH + 4, sliderBottom());
     }
 
+    void cancelSliders() {
+        draggingCaveSlider = false;
+        isoCamera.cancelCutDrag();
+    }
+
     private void drawCaveSlider(int mouseX, int mouseY) {
         if (draggingCaveSlider) {
             if (Mouse.isButtonDown(0)) {

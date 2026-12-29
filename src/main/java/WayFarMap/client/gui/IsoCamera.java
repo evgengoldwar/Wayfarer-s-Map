@@ -336,6 +336,10 @@ final class IsoCamera {
         return false;
     }
 
+    void cancelCutDrag() {
+        draggingCut = false;
+    }
+
     void drawCameraPanel(int mouseX, int mouseY) {
         if (draggingCut) {
             if (Mouse.isButtonDown(0) && isoCut != FreeView.NO_CUT) {

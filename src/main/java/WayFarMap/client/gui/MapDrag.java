@@ -230,6 +230,7 @@ final class MapDrag {
     /** A covered map has no valid mouse position. Do not finish either selection on release. */
     void cancelDrags() {
         screen.camera.dragging = false;
+        screen.cancelSliders();
         cancelPick();
         cancelClaim();
     }
