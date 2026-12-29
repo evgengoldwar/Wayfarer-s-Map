@@ -1380,7 +1380,7 @@ public final class BlockModels {
                 data[q + 1 + c * 4 + 2] &= ~(15 << LAYER_SHIFT);
             }
         }
-        if (n < 2) {
+        if (n < 2 || n > 512) {
             return;
         }
         int[] axis = new int[n], sprite = new int[n];
@@ -2088,6 +2088,9 @@ public final class BlockModels {
      */
     private static int[] inFront(float[][] p, List<float[]> planes) {
         int[] shift = new int[3];
+        if (planes.size() >= 512) {
+            return shift;
+        }
         int axis = -1;
         for (int a = 0; a < 3 && axis < 0; a++) {
             if (Math.abs(p[0][a] - p[1][a]) < 1e-4f && Math.abs(p[0][a] - p[2][a]) < 1e-4f
