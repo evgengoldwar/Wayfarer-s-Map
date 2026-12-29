@@ -1787,6 +1787,20 @@ public final class FreeView {
                     }
                 }
             }
+            // Neighbouring columns determine visible faces. Corners are never read by FreeLod.
+            for (int i = 0; i < chunks; i++) {
+                for (int side = 0; side < 4; side++) {
+                    int cx = cx0 + (side < 2 ? i : side == 2 ? -1 : chunks);
+                    int cz = cz0 + (side >= 2 ? i : side == 0 ? -1 : chunks);
+                    long time = store.timeIfKnown(cx, cz);
+                    if (time < 0) {
+                        pipeline.wantHeader(cx >> 5, cz >> 5);
+                        incomplete = true;
+                        pending = true;
+                    }
+                    hash = hash * 31 + time;
+                }
+            }
             meta.count = count;
             meta.yMax = yMax;
             meta.hash = hash;
