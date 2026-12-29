@@ -1,7 +1,9 @@
 package WayFarMap.client.map.iso;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import org.junit.jupiter.api.Test;
@@ -24,5 +26,18 @@ class ChunkBlocksTest {
         assertNotEquals(old.signature(), next.signature());
         assertFalse(next.onlyNoiseChanged(old));
         assertArrayEquals(new int[] { 3, 50, 7, 3, 50, 7 }, next.changedBox(old));
+    }
+
+    @Test
+    void chargesModelArraysAndKeepsTheChargeStableWhenDrawing() {
+        ChunkBlocks copy = sample();
+        int base = copy.weight();
+        copy.setModels(new int[] { 4 }, new int[] { 0 }, new int[] { 0, 1000 }, new int[1000], new String[1]);
+        copy.metas = new short[256];
+        int charged = copy.weight();
+        assertTrue(charged >= base + 1000 + 128);
+        copy.modelCovers = new long[24];
+        copy.modelLod = new int[1];
+        assertEquals(charged, copy.weight());
     }
 }

@@ -752,6 +752,13 @@ public final class ChunkBlocks {
 
     /** Memory it takes, roughly, in ints. */
     int weight() {
-        return cells.length + 4 * 256;
+        // Charge derived arrays up front: eviction must subtract the same weight even after first use.
+        int shapes = modelOffsets.length - 1;
+        return cells.length + 4 * 256
+            + (metas == null ? 0 : (metas.length + 1) / 2)
+            + modelCells.length + modelShapes.length + modelOffsets.length + modelData.length
+            + modelSprites.length * 2 + shapes * (1 + 24 * 2)
+            + (modelDataHashes == null ? 0 : modelDataHashes.length * 2)
+            + (modelOrder == null ? 0 : modelOrder.length);
     }
 }
