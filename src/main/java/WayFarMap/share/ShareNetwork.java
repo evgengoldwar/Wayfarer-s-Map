@@ -33,7 +33,7 @@ import io.netty.buffer.ByteBufOutputStream;
 public final class ShareNetwork {
 
     public static final int PROTOCOL = 6;
-    /** 6: durable upload acknowledgements. */
+    /** 6: per-installation cursors and durable upload acknowledgements. */
     public static final int RECEIPTS_PROTOCOL = 6;
     /** 3: team waypoints ({@link Waypoints}), sent only when both sides say at least that. */
     public static final int WAYPOINTS_PROTOCOL = 3;
@@ -105,6 +105,8 @@ public final class ShareNetwork {
          * Added later, at the end: null from an older server, which shares the map with the team.
          */
         public String mapGroup;
+        /** Optional client map identity. Older peers stop at team or mapGroup. */
+        public UUID mapId;
 
         public Hello() {}
 
@@ -122,14 +124,21 @@ public final class ShareNetwork {
             protocol = buf.readInt();
             team = readString(buf);
             mapGroup = buf.readableBytes() >= 2 ? readString(buf) : null;
+            mapId = protocol >= RECEIPTS_PROTOCOL && buf.readableBytes() >= 16
+                ? new UUID(buf.readLong(), buf.readLong()) : null;
         }
 
         @Override
         public void toBytes(ByteBuf buf) {
             buf.writeInt(protocol);
             writeString(buf, team);
-            if (mapGroup != null) {
-                writeString(buf, mapGroup);
+            boolean withId = protocol >= RECEIPTS_PROTOCOL && mapId != null;
+            if (mapGroup != null || withId) {
+                writeString(buf, mapGroup == null ? "" : mapGroup);
+            }
+            if (withId) {
+                buf.writeLong(mapId.getMostSignificantBits());
+                buf.writeLong(mapId.getLeastSignificantBits());
             }
         }
 

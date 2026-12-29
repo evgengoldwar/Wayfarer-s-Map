@@ -283,9 +283,11 @@ public final class TeamMapServer {
     private void onHello(EntityPlayerMP player, ShareNetwork.Hello hello) {
         UUID id = player.getUniqueID();
         capable.add(id);
+        mapIds.remove(id);
         ackCapable.remove(id);
         if (hello.protocol >= ShareNetwork.RECEIPTS_PROTOCOL) {
             ackCapable.add(id);
+            if (hello.mapId != null) mapIds.put(id, hello.mapId);
         }
         if (hello.protocol >= ShareNetwork.WAYPOINTS_PROTOCOL) {
             waypointCapable.add(player.getUniqueID());

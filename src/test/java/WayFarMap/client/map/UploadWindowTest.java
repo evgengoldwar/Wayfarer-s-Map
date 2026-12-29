@@ -2,11 +2,16 @@ package WayFarMap.client.map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class UploadWindowTest {
 
@@ -40,5 +45,13 @@ class UploadWindowTest {
         }
         assertTrue(window.empty());
         assertTrue(window.takeFailure());
+    }
+
+    @Test
+    void eachLocalMapKeepsItsOwnIdentity(@TempDir File root) {
+        File one = new File(root, "first");
+        UUID id = MapIdentity.load(one);
+        assertEquals(id, MapIdentity.load(one));
+        assertNotEquals(id, MapIdentity.load(new File(root, "second")));
     }
 }

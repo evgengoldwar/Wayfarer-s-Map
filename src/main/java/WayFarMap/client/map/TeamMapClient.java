@@ -13,6 +13,8 @@ import java.util.Properties;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -75,6 +77,7 @@ public final class TeamMapClient {
             return size() > SENT_MEMORY;
         }
     };
+    private CompletableFuture<UUID> identity;
     private boolean helloSent;
     private boolean confirmedUploads;
     private UploadWindow<ShareNetwork.Chunks> live = new UploadWindow<>();
@@ -109,7 +112,8 @@ public final class TeamMapClient {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld == null || mc.thePlayer == null) {
             // Left the server: start over on the next one.
-            if (helloSent || serverShares) {
+            if (identity != null || helloSent || serverShares) {
+                identity = null;
                 live = new UploadWindow<>();
                 confirmedUploads = false;
                 helloSent = false;
@@ -127,8 +131,21 @@ public final class TeamMapClient {
             return;
         }
         if (!helloSent) {
+            if (identity == null) {
+                File folder = MapManager.INSTANCE.getWorldDirectory();
+                if (folder == null) return;
+                identity = CompletableFuture.supplyAsync(() -> MapIdentity.load(folder));
+            }
+            if (!identity.isDone()) return;
+            ShareNetwork.Hello hello = new ShareNetwork.Hello();
+            try {
+                hello.mapId = identity.join();
+            } catch (RuntimeException e) {
+                WayFarMap.LOG.warn("Team map: using a temporary ID", e);
+                hello.mapId = UUID.randomUUID();
+            }
             helloSent = true;
-            ShareNetwork.sendToServer(new ShareNetwork.Hello());
+            ShareNetwork.sendToServer(hello);
         }
         int currentDimension = mc.theWorld.provider.dimensionId;
         if (currentDimension != dimension) {
