@@ -35,7 +35,7 @@ import WayFarMap.WayFarMap;
  * x and y, z and u, v and light (see {@link #vertex}), the color (ARGB). Positions are in 1/256 of a block from the
  * block's corner, texture coordinates relative to the sprite (so a changed texture atlas doesn't matter).
  */
-final class BlockModels {
+public final class BlockModels {
 
     private BlockModels() {}
 
@@ -280,11 +280,14 @@ final class BlockModels {
         DIRTY.remove(key);
     }
 
-    /** Listens to the world for blocks the game draws again: their models are made again. */
-    private static void listen(World world) {
-        if (world == listened) {
-            return;
-        }
+    public static void clear() {
+        listened = null;
+        SEEDS.clear();
+        OVERLAID.clear();
+        resetModels();
+    }
+
+    private static void resetModels() {
         MADE.clear();
         DIRTY.clear();
         ALIKE.clear();
@@ -293,6 +296,14 @@ final class BlockModels {
         DATA_HASHES.clear();
         WAITING.clear();
         WAITED.clear();
+    }
+
+    /** Listens to the world for blocks the game draws again: their models are made again. */
+    private static void listen(World world) {
+        if (world == listened) {
+            return;
+        }
+        resetModels();
         listened = world;
         world.addWorldAccess(new net.minecraft.world.IWorldAccess() {
 

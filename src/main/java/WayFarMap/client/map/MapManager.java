@@ -46,6 +46,7 @@ import WayFarMap.client.gui.GuiWorldMap;
 import WayFarMap.client.map.export.MapExport;
 import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoLog;
+import WayFarMap.client.map.iso.BlockModels;
 import WayFarMap.client.map.iso.IsoMap;
 import WayFarMap.client.waypoint.Symbols;
 import WayFarMap.client.waypoint.WaypointManager;
@@ -1244,6 +1245,7 @@ public class MapManager implements IResourceManagerReloadListener {
         }
         // Saves the blocks of the 3D map and waits for it too.
         IsoMap.INSTANCE.close();
+        BlockModels.clear();
         FlatLog.close();
         // The maps of this world must not be faded from into the next world's.
         MapDrawer.forgetShownMaps();
