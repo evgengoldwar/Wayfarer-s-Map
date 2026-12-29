@@ -1002,15 +1002,17 @@ final class BlockModels {
                 tag.removeTag("x");
                 tag.removeTag("y");
                 tag.removeTag("z");
-                return tag.hashCode();
+                return ModelTagHash.hash(tag);
             }
             io.netty.buffer.ByteBuf buffer = io.netty.buffer.Unpooled.buffer();
-            packet.writePacketData(new net.minecraft.network.PacketBuffer(buffer));
-            byte[] bytes = new byte[buffer.readableBytes()];
-            buffer.readBytes(bytes);
-            return Arrays.hashCode(bytes) * 31L + packet.getClass()
-                .getName()
-                .hashCode();
+            try {
+                packet.writePacketData(new net.minecraft.network.PacketBuffer(buffer));
+                byte[] bytes = new byte[buffer.readableBytes()];
+                buffer.readBytes(bytes);
+                return ModelTagHash.bytes(ModelTagHash.text(0xCBF29CE484222325L, packet.getClass().getName()), bytes);
+            } finally {
+                buffer.release();
+            }
         } catch (Throwable t) {
             return 0;
         }
@@ -1050,12 +1052,10 @@ final class BlockModels {
         tag.removeTag("x");
         tag.removeTag("y");
         tag.removeTag("z");
-        long hash = (long) tag.hashCode() * 31 + te.getClass()
-            .getName()
-            .hashCode();
+        long hash = ModelTagHash.text(ModelTagHash.hash(tag), te.getClass().getName());
         // What the client was sent of it: the state a renderer draws from, which its saved data may not hold (a
         // Railcraft oven's place in its formed structure came after its first model, which was kept).
-        hash = hash * 31 + descriptionHash(te);
+        hash = ModelTagHash.mix(hash, descriptionHash(te));
         return hash == 0 ? 1 : hash;
     }
 
