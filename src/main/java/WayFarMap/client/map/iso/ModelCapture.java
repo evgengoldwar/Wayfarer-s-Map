@@ -293,7 +293,7 @@ public final class ModelCapture {
                 tessRaw = ReflectionHelper.findField(c, "rawBuffer", "field_78405_h");
                 tessCount = ReflectionHelper.findField(c, "vertexCount", "field_78406_i");
                 tessHasTexture = ReflectionHelper.findField(c, "hasTexture", "field_78400_o");
-                tessHasColor = ReflectionHelper.findField(c, "hasColor", "field_78414_p");
+                tessHasColor = ReflectionHelper.findField(c, "hasColor", "field_78399_n");
             }
             int mode = tessDrawMode.getInt(t);
             int perPrimitive = mode == GL11.GL_QUADS ? 4 : mode == GL11.GL_TRIANGLES ? 3 : 0;

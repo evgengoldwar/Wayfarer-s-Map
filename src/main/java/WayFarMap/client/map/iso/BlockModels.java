@@ -17,7 +17,6 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
-import net.minecraft.client.shader.TesselatorVertexState;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
@@ -69,7 +68,26 @@ final class BlockModels {
 
     private static final boolean DEBUG = Boolean.getBoolean("wayfarmap.debugModels");
     private static final boolean OFF = Boolean.getBoolean("wayfarmap.noModels");
-    private static Field isDrawing, vertexCount;
+    private static Field isDrawing, vertexCount, rawBuffer, rawIndex, hasTexture, hasColor, hasBrightness;
+
+    /** Snapshot in submission order. getVertexState sorts by distance, losing the order of overlays. */
+    private static final class RawQuads {
+
+        final int[] data;
+        final boolean colored, lit;
+
+        RawQuads(Tessellator t) throws IllegalAccessException {
+            int[] buffer = (int[]) rawBuffer.get(t);
+            int ints = Math.min(buffer.length, Math.min(rawIndex.getInt(t), vertexCount.getInt(t) * 8));
+            data = Arrays.copyOf(buffer, ints);
+            colored = hasColor.getBoolean(t);
+            lit = hasBrightness.getBoolean(t);
+        }
+    }
+
+    private static RawQuads snapshot(Tessellator t) throws IllegalAccessException {
+        return hasTexture.getBoolean(t) ? new RawQuads(t) : null;
+    }
 
     private static int vertexCount(Tessellator tessellator) {
         try {
@@ -1101,12 +1119,12 @@ final class BlockModels {
                 continue;
             }
             RenderPass.setWorld(pass);
-            TesselatorVertexState state = draw(tessellator, renderBlocks, block, x, y, z);
-            if (state == null || !state.getHasTexture()) {
+            RawQuads state = draw(tessellator, renderBlocks, block, x, y, z);
+            if (state == null) {
                 continue;
             }
-            int[] raw = state.getRawBuffer();
-            int vertices = state.getVertexCount();
+            int[] raw = state.data;
+            int vertices = raw.length / 8;
             for (int v = 0; v + 4 <= vertices; v += 4) {
                 int at = v * 8;
                 float cu = 0, cv = 0;
@@ -1135,9 +1153,9 @@ final class BlockModels {
                     float px = Float.intBitsToFloat(raw[b]), py = Float.intBitsToFloat(raw[b + 1]),
                         pz = Float.intBitsToFloat(raw[b + 2]);
                     float u = Float.intBitsToFloat(raw[b + 3]), w = Float.intBitsToFloat(raw[b + 4]);
-                    int light = state.getHasBrightness() ? raw[b + 7] : 0xF000F0;
+                    int light = state.lit ? raw[b + 7] : 0xF000F0;
                     int sky = light >> 20 & 15, blockLight = light >> 4 & 15;
-                    int color = state.getHasColor() ? argb(raw[b + 5]) : 0xFFFFFFFF;
+                    int color = state.colored ? argb(raw[b + 5]) : 0xFFFFFFFF;
                     data[size++] = pos(px) << 16 | pos(py) & 0xFFFF;
                     data[size++] = pos(pz) << 16 | uv(du == 0 ? 0 : (u - u0) / du);
                     data[size++] = uv(dv == 0 ? 0 : (w - v0) / dv) << 16 | sky << 4 | blockLight;
@@ -2108,7 +2126,7 @@ final class BlockModels {
     }
 
     /** What the block's renderer makes in the pass set, relative to the block's corner; null if it failed. */
-    private static TesselatorVertexState draw(Tessellator tessellator, RenderBlocks renderBlocks, Block block, int x,
+    private static RawQuads draw(Tessellator tessellator, RenderBlocks renderBlocks, Block block, int x,
         int y, int z) {
         boolean started = false;
         int[] stacks = TessGuard.stacks();
@@ -2133,7 +2151,7 @@ final class BlockModels {
             if (vertexCount(tessellator) < 4) {
                 return null;
             }
-            return tessellator.getVertexState(0, 0, 0);
+            return snapshot(tessellator);
         } catch (Throwable t) {
             drawFailed = true;
             if (!failedLogged) {
@@ -2165,11 +2183,11 @@ final class BlockModels {
             }
             int vertices = vertexCount(tessellator);
             if (vertices >= 4) {
-                TesselatorVertexState state = tessellator.getVertexState(0, 0, 0);
-                if (state != null && state.getHasTexture()) {
-                    int[] raw = state.getRawBuffer();
-                    int count = Math.min(state.getVertexCount(), raw.length / 8) & ~3;
-                    boolean colored = state.getHasColor(), lit = state.getHasBrightness();
+                RawQuads state = snapshot(tessellator);
+                if (state != null) {
+                    int[] raw = state.data;
+                    int count = raw.length / 8 & ~3;
+                    boolean colored = state.colored, lit = state.lit;
                     int from = target.size;
                     for (int v = 0; v < count; v++) {
                         int b = v * 8;
@@ -2220,6 +2238,11 @@ final class BlockModels {
             reflected = true;
             try {
                 isDrawing = field("isDrawing", "field_78415_z");
+                rawBuffer = field("rawBuffer", "field_78405_h");
+                rawIndex = field("rawBufferIndex", "field_147569_p");
+                hasTexture = field("hasTexture", "field_78400_o");
+                hasColor = field("hasColor", "field_78399_n");
+                hasBrightness = field("hasBrightness", "field_78414_p");
                 vertexCount = field("vertexCount", "field_78406_i");
                 reset = method("reset", "func_78379_d");
             } catch (Throwable t) {
