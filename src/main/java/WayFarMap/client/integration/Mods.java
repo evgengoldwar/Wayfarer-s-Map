@@ -240,7 +240,7 @@ public final class Mods {
     }
 
     /** Ends a batch the failed layer had started, if any. */
-    private static void finishTessellator() {
+    public static void finishTessellator() {
         try {
             Tessellator.instance.draw();
         } catch (Throwable ignored) {

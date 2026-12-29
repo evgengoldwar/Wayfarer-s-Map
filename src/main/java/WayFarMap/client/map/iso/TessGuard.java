@@ -15,7 +15,7 @@ import WayFarMap.WayFarMap;
  * Around each block: the translation set again, and the quads it drew farther than {@link #REACH} blocks from it
  * dropped. Render thread.
  */
-final class TessGuard {
+public final class TessGuard {
 
     /** How far from its block a block's drawing may reach, in blocks (as a tile entity's model is taken). */
     static final float REACH = 4;
@@ -181,14 +181,14 @@ final class TessGuard {
      * The depths of the matrix and attribute stacks and the matrix mode, before the game's renderers run: one that
      * fails half way (after a push, before its pop) leaves them deeper, and every drawing after it is moved.
      */
-    static int[] stacks() {
+    public static int[] stacks() {
         return new int[] { GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH),
             GL11.glGetInteger(GL11.GL_PROJECTION_STACK_DEPTH), GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH),
             GL11.glGetInteger(GL11.GL_MATRIX_MODE) };
     }
 
     /** Puts the stacks back as {@link #stacks()} found them; whether they were not. */
-    static boolean restore(int[] saved, Object what) {
+    public static boolean restore(int[] saved, Object what) {
         int attribs = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
         for (int i = attribs; i > saved[2]; i--) {
             GL11.glPopAttrib();

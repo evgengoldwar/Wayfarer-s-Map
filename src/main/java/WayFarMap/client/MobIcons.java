@@ -36,6 +36,8 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.client.integration.Mods;
+import WayFarMap.client.map.iso.TessGuard;
 
 /**
  * Mob icons drawn by the game itself: each kind of mob is drawn once by its own renderer into an off-screen buffer,
@@ -841,6 +843,7 @@ public final class MobIcons {
         GL11.glPushMatrix();
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
+        int[] stacks = TessGuard.stacks();
         boolean bound = false;
         try {
             if (framebuffer == null) {
@@ -900,6 +903,9 @@ public final class MobIcons {
             }
             return pixels;
         } catch (Throwable t) {
+            Mods.finishTessellator();
+            TessGuard.restore(stacks, entity.getClass().getName());
+            WayFarMap.LOG.debug("Could not render mob icon for " + entity.getClass().getName(), t);
             return null;
         } finally {
             for (int i = 0; i < hidden.length; i++) {
