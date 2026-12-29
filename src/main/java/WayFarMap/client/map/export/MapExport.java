@@ -153,7 +153,7 @@ public final class MapExport {
         return new File(new File(Minecraft.getMinecraft().mcDataDir, "screenshots"), "wayfarmap");
     }
 
-    /** Stops the running export, and the pictures still waiting; what was written so far stays. */
+    /** Stops the running export, and the pictures still waiting. */
     public static void cancel() {
         Batch current = batch;
         if (current != null) {
@@ -217,6 +217,7 @@ public final class MapExport {
     }
 
     private static void write(Batch current, Job job, Request request) {
+        boolean created = false;
         try {
             TilePyramid.Progress progress = new TilePyramid.Progress() {
 
@@ -233,6 +234,9 @@ public final class MapExport {
             };
             int tiles;
             if (job.site) {
+                java.nio.file.Files.createDirectories(job.folder.getParentFile().toPath());
+                java.nio.file.Files.createDirectory(job.folder.toPath());
+                created = true;
                 tiles = TilePyramid.write(request.source, request.info, job.folder, progress);
             } else {
                 File parent = job.folder.getParentFile();
@@ -250,6 +254,17 @@ public final class MapExport {
             WayFarMap.LOG.warn("Could not export the map", t);
             job.failed = true;
             job.result = t.getMessage() == null ? t.toString() : t.getMessage();
+        } finally {
+            if (created && job.failed) {
+                try {
+                    TilePyramid.deleteTree(job.folder);
+                    if (job.folder.exists()) {
+                        WayFarMap.LOG.warn("Incomplete export could not be removed: {}", job.folder);
+                    }
+                } catch (Throwable failure) {
+                    WayFarMap.LOG.warn("Failed to clean up " + job.folder, failure);
+                }
+            }
         }
     }
 

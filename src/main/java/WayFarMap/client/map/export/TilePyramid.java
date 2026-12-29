@@ -280,6 +280,18 @@ public final class TilePyramid {
             }
         } finally {
             pool.shutdownNow();
+            // The caller can remove the directory once the last writer has stopped.
+            boolean interrupted = false;
+            while (!pool.isTerminated()) {
+                try {
+                    pool.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
         if (progress.cancelled()) {
             throw new CancelledException();
