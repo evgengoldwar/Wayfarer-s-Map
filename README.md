@@ -205,6 +205,18 @@ The jar is written to `build/libs/`. Run `./gradlew spotlessApply` before commit
 
 To gather textures for more map icons, run `/wfmobtexturesmissing [mod/name filter]` in game. It saves a ZIP in `wayfarmap/dumps/` for mobs without a ready-made icon. Use `/wfmobtextures` for the full texture dump.
 
+### Development block tests
+
+The test menu, test world, and stress command live in `src/dev`. The distributable jar and ordinary game launches exclude them. Use a development client to run the test.
+
+```bash
+./gradlew runClient25 -Dwayfarmap.3dMapTest=true
+```
+
+You can also use `runClient`. To switch modes by editing a file, launch with `-Dwayfarmap.3dMapTest=file` and set `test=true` or `test=false` in `wayfarmap/Test/ToggleTest.properties` under that client's game directory. The launcher reads an existing file at startup. A missing file leaves the normal menu in place. Turning test mode off in the menu lasts for the current session.
+
+To enable the operator command `/wfstress` in a development client or server, add `-Dwayfarmap.devStress=true`.
+
 ## 🤝 Contributing
 
 Bug reports, ideas and pull requests are welcome! Please open an [issue](https://github.com/evgengoldwar/Wayfarer-s-Map/issues) describing what you saw — and, for map glitches, the logs from **Settings → Logs**.

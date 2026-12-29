@@ -13,7 +13,7 @@ import WayFarMap.client.TilesEverywhere;
  * While the 3D map test runs ({@link TilesEverywhere}), a tile entity is as near the camera as can be when the client
  * asks: the game and Angelica draw its model however far it is. Changes nothing at any other time, nor on the server.
  */
-@Mixin(TileEntity.class)
+@Mixin(value = TileEntity.class, remap = false)
 public abstract class MixinTileEntity {
 
     @Inject(method = "getDistanceFrom", at = @At("HEAD"), cancellable = true)

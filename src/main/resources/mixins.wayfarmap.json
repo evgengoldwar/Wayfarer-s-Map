@@ -13,7 +13,6 @@
     "MixinModelRenderer",
     "MixinTessellatorCapture",
     "MixinTextureManager",
-    "MixinTileEntity",
     "MixinWavefrontObject"
   ]
 }
