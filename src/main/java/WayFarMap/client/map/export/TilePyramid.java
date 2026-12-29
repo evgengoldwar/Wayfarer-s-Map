@@ -45,6 +45,12 @@ public final class TilePyramid {
     /** The finest tiles of a map. */
     public interface Source {
 
+        /** One export, including gaps between tile requests. */
+        default void begin(Progress progress) {}
+
+        /** Called after all render workers stop, even on failure or cancellation. */
+        default void end() {}
+
         /** Pixels per side of a tile. */
         int tileSize();
 
@@ -78,6 +84,9 @@ public final class TilePyramid {
         boolean cancelled();
 
         void progress(long done, long total);
+
+        /** A snapshot area was rendered with missing data. May be called on the render thread. */
+        default void incomplete() {}
     }
 
     public static final class CancelledException extends IOException {
@@ -129,6 +138,15 @@ public final class TilePyramid {
      */
     public static int write(Source source, Info info, File folder, Progress progress)
         throws IOException, CancelledException {
+        source.begin(progress);
+        try {
+            return writeSite(source, info, folder, progress);
+        } finally {
+            source.end();
+        }
+    }
+
+    private static int writeSite(Source source, Info info, File folder, Progress progress) throws IOException {
         int size = source.tileSize();
         File tiles = new File(folder, "tiles");
         Set<Long> wanted = source.tiles();
@@ -198,6 +216,15 @@ public final class TilePyramid {
      * @return the number of non-empty finest tiles
      */
     public static int writePicture(Source source, File file, Progress progress) throws IOException, CancelledException {
+        source.begin(progress);
+        try {
+            return writeImage(source, file, progress);
+        } finally {
+            source.end();
+        }
+    }
+
+    private static int writeImage(Source source, File file, Progress progress) throws IOException {
         int size = source.tileSize();
         Set<Long> wanted = source.tiles();
         if (!wanted.isEmpty()) {

@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Queue;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Future;
 
@@ -52,6 +53,7 @@ public final class MapExport {
         final boolean site;
         final String label;
         volatile long done, total;
+        volatile int incomplete;
         /** Set when finished: the message for the chat. */
         volatile String result;
         volatile boolean failed;
@@ -250,6 +252,11 @@ public final class MapExport {
                     job.total = total;
                     job.done = done;
                 }
+
+                @Override
+                public void incomplete() {
+                    job.incomplete++;
+                }
             };
             int tiles;
             if (job.site) {
@@ -267,8 +274,11 @@ public final class MapExport {
                 tiles = TilePyramid.writePicture(request.source, job.folder, progress);
             }
             WayFarMap.LOG.info("Exported the map ({} tiles) to {}", tiles, job.folder);
+            if (job.incomplete > 0) {
+                WayFarMap.LOG.warn("3D map export completed with {} incomplete areas: {}", job.incomplete, job.folder);
+            }
             job.result = "done";
-        } catch (TilePyramid.CancelledException e) {
+        } catch (TilePyramid.CancelledException | CancellationException e) {
             job.failed = true;
             job.result = "cancelled";
         } catch (Throwable t) {
@@ -317,6 +327,10 @@ public final class MapExport {
             style.setChatClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, open.getAbsolutePath()));
             link.setChatStyle(style);
             message.appendSibling(link);
+            if (current.incomplete > 0) {
+                message.appendSibling(
+                    new ChatComponentText(" " + Lang.format("wayfarmap.export.partial", current.incomplete)));
+            }
         } else if ("cancelled".equals(current.result)) {
             message = new ChatComponentText(Lang.format("wayfarmap.export.cancelled"));
         } else {

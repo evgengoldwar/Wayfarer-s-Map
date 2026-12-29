@@ -309,6 +309,7 @@ final class FreePipeline {
     private final AtomicLong planVersion = new AtomicLong();
     /** Regions whose chunk lists the view asked for (it doesn't read files itself), by when asked. */
     private final Set<Long> headersWanted = ConcurrentHashMap.newKeySet();
+    private final FreeRegionRetries retries = new FreeRegionRetries();
     /** Regions the view read from (picking, the game's renderers) without them being in memory. */
     private final Set<Long> softWanted = ConcurrentHashMap.newKeySet();
     /** Jobs taken or waiting for the view to take their result: none is done twice at once. */
@@ -541,7 +542,8 @@ final class FreePipeline {
 
     /** Asks for the chunk list of a region the view wants to look at. */
     void wantHeader(int rx, int rz) {
-        if (headersWanted.add(key(rx, rz))) {
+        long k = key(rx, rz);
+        if (retries.ready(k, System.nanoTime()) && headersWanted.add(k)) {
             changed = true;
             wake();
         }
@@ -684,7 +686,8 @@ final class FreePipeline {
 
     // ---------------------------------------------------------------- the builders
 
-    /** A builder thread and what it keeps between jobs. */
+    private static final int MAX_ATTEMPTS = 3;
+
     private static final class Failures {
 
         final long revision;
@@ -702,9 +705,34 @@ final class FreePipeline {
         return job.kind == TILE ? job.hash : store.timeIfKnown(job.x, job.z);
     }
 
+    boolean unavailable(int rx, int rz) {
+        return retries.unavailable(key(rx, rz));
+    }
+
+    boolean exhausted(int kind, int level, int x, int z, long revision) {
+        Failures f = failures.get(Job.id(kind, level, x, z));
+        return f != null && f.count >= MAX_ATTEMPTS && f.revision == revision;
+    }
+
+    /** Keep retrying unavailable files, but do not hold up the current picture indefinitely. */
+    boolean regionsAvailable(int level, int x, int z) {
+        if (retries.hasFailures()) {
+            int side = level == 0 ? 1 : FreeLod.tileChunks(level);
+            // Match chunkReady/tileReady: the area and the ring of neighbouring chunks.
+            for (int rz = (z * side - 1) >> 5; rz <= ((z + 1) * side) >> 5; rz++) {
+                for (int rx = (x * side - 1) >> 5; rx <= ((x + 1) * side) >> 5; rx++) {
+                    if (unavailable(rx, rz)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     private boolean exhausted(Job job) {
         Failures f = failures.get(job.id);
-        return f != null && f.count >= 3 && f.revision == revision(job);
+        return f != null && f.count >= MAX_ATTEMPTS && f.revision == revision(job);
     }
 
     final class Worker {
@@ -906,9 +934,14 @@ final class FreePipeline {
             long k = it.next();
             it.remove();
             int rx = (int) (k >> 32), rz = (int) k;
-            if (!store.headerKnown(rx, rz)) {
+            if (!store.headerKnown(rx, rz) && retries.ready(k, System.nanoTime())) {
                 long start = System.nanoTime();
                 store.loadHeader(rx, rz);
+                if (store.headerKnown(rx, rz)) {
+                    retries.succeeded(k);
+                } else {
+                    retries.failed(k, System.nanoTime());
+                }
                 headerNanos.addAndGet(System.nanoTime() - start);
                 headersRead.incrementAndGet();
             }
@@ -921,6 +954,10 @@ final class FreePipeline {
     /** Unpacks again the chunks recorded since their region was unpacked; forgets empty regions that got blocks. */
     private void refresh(boolean empties) {
         for (Unpacked u : resident.values()) {
+            long k = key(u.rx, u.rz);
+            if (!retries.ready(k, System.nanoTime())) {
+                continue;
+            }
             if (u.empty) {
                 if (empties && store.anyInRegion(u.rx, u.rz)) {
                     drop(u);
@@ -939,8 +976,10 @@ final class FreePipeline {
                 }
                 Object[] got = store.chunkBlob(cx, cz);
                 if (got == null) {
-                    break; // Region temporarily unavailable. Keep its snapshot and retry next pass.
+                    retries.failed(k, System.nanoTime());
+                    break; // Keep the old snapshot while the file is unavailable.
                 }
+                retries.succeeded(k);
                 if (fresh == null) {
                     times = d.times.clone();
                     fresh = d.copy(times);
@@ -1081,8 +1120,7 @@ final class FreePipeline {
             return true;
         }
         if (!store.headerKnown(rx, rz)) {
-            headersWanted.add(k);
-            changed = true;
+            wantHeader(rx, rz);
             return false;
         }
         if (!store.anyInRegion(rx, rz)) {
@@ -1126,8 +1164,7 @@ final class FreePipeline {
             for (int rz = cz0 >> 5; rz <= (cz0 + side - 1) >> 5; rz++) {
                 for (int rx = cx0 >> 5; rx <= (cx0 + side - 1) >> 5; rx++) {
                     if (!store.headerKnown(rx, rz)) {
-                        headersWanted.add(key(rx, rz));
-                        changed = true;
+                        wantHeader(rx, rz);
                         wait.headersMissing = true;
                         continue;
                     }
@@ -1174,7 +1211,12 @@ final class FreePipeline {
             }
             all = false;
             Job columnsJob = new Job(COLUMNS, 0, cx, cz, job.priority, 0);
-            if (seen.add(columnsJob.id) && !inFlight.contains(columnsJob.id) && !exhausted(columnsJob)) {
+            if (exhausted(columnsJob)) {
+                // A tile cannot complete without these columns. A new tile hash enables it again.
+                failures.put(job.id, new Failures(job.hash, MAX_ATTEMPTS));
+                return false;
+            }
+            if (seen.add(columnsJob.id) && !inFlight.contains(columnsJob.id)) {
                 chunkReady(columnsJob, byRegion, regions, regionPriority);
             }
         }
@@ -1189,7 +1231,7 @@ final class FreePipeline {
         // A builder may have decoded a large model since the last pass, even if no more regions are needed.
         makeRoom(regionPriority, Long.MIN_VALUE, 0, 0);
         for (long k : regions) {
-            if (resident.containsKey(k)) {
+            if (resident.containsKey(k) || !retries.ready(k, System.nanoTime())) {
                 continue;
             }
             int rx = (int) (k >> 32), rz = (int) k;
@@ -1202,8 +1244,10 @@ final class FreePipeline {
                 return false;
             }
             if (unpack(rx, rz, sizes)) {
+                retries.succeeded(k);
                 return true;
             }
+            retries.failed(k, System.nanoTime());
         }
         return false;
     }
@@ -1221,6 +1265,9 @@ final class FreePipeline {
     private boolean makeRoom(Map<Long, Long> regionPriority, long priority, int incoming, long estimate) {
         long budget = regionBudget() / 4;
         int limit = regionLimit();
+        // Distant tiles can request many regions at the same priority. If no job can run with the
+        // current set, replace the oldest unpinned peer so the next set of columns can be built.
+        boolean replacePeer = incoming > 0 && idle();
         while (residentCount.get() + incoming > limit || residentInts() + estimate > budget) {
             Unpacked victim = null;
             long victimPriority = Long.MIN_VALUE;
@@ -1231,7 +1278,8 @@ final class FreePipeline {
                 Long p = regionPriority.get(key(u.rx, u.rz));
                 long up = p == null ? Long.MAX_VALUE : p;
                 // Keep enough requested regions to build a single job at a four-region corner.
-                if (up <= priority || p != null && residentCount.get() + incoming <= MIN_REGIONS) {
+                if (up < priority || up == priority && !replacePeer
+                    || p != null && residentCount.get() + incoming <= MIN_REGIONS) {
                     continue;
                 }
                 if (victim == null || up > victimPriority || up == victimPriority && u.lastUsed < victim.lastUsed) {

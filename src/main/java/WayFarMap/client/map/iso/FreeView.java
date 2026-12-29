@@ -160,6 +160,7 @@ public final class FreeView {
     private int cut = NO_CUT;
     /** Whether something in sight isn't drawn as it should be yet. */
     private boolean pending;
+    private boolean incomplete;
     /** Drawing off the screen ({@link #drawOffscreen}): window pixels a GUI pixel then, and the light at night. */
     private boolean offscreen, night;
     private double offscreenFactor;
@@ -425,6 +426,7 @@ public final class FreeView {
         frame++;
         cut = cutY;
         pending = false;
+        incomplete = false;
         session.access.forget();
         upload(UPLOAD_NANOS);
         long uploaded = System.nanoTime();
@@ -863,12 +865,10 @@ public final class FreeView {
             } else if (tile != null && !eligible) {
                 tile.lastFrame = frame;
                 f.tiles.add(tile);
-                pending = true;
             } else if (tile != null) {
                 // The chunks ready block by block, the others as their own part of the tile meanwhile: never the
                 // whole tile over chunks already drawn (they would turn to cubes and lose their models).
                 tile.lastFrame = frame;
-                pending = true;
                 int span = FreeLod.tileChunks(1);
                 for (long[] c : group.getValue()) {
                     Near near = session.nears.get(key((int) c[0], (int) c[1]));
@@ -889,7 +889,6 @@ public final class FreeView {
                         f.holes.add(key((int) c[0], (int) c[1]));
                     }
                 }
-                pending = true;
             }
             // What to build: the chunks block by block (nearest first), the tile to stand in meanwhile.
             long distance = group.getValue()
@@ -906,11 +905,16 @@ public final class FreeView {
     private void wantNear(Frame f, int cx, int cz, long priority) {
         Near near = session.nears.get(key(cx, cz));
         if (near != null && near.pending != null) {
+            pending |= !near.ready;
             return;
         }
         if (near == null || !near.ready) {
+            if (session.pipeline.exhausted(JOB_NEAR, 0, cx, cz, session.store.timeIfKnown(cx, cz))) {
+                incomplete = true;
+                return;
+            }
             f.plan.add(new long[] { JOB_NEAR, 0, cx, cz, priority });
-            pending = true;
+            missing(session.pipeline.regionsAvailable(0, cx, cz));
             return;
         }
         if ((near.time != time(cx, cz) || near.around != around(cx, cz)) && known(cx, cz)) {
@@ -966,7 +970,6 @@ public final class FreeView {
                 draws.add(new Object[] { tile, key(tx >> 1, tz >> 1) });
                 continue;
             }
-            pending = true;
             // Finer: all four there?
             List<Tile> children = new ArrayList<>();
             boolean all = level > 1;
@@ -1018,6 +1021,13 @@ public final class FreeView {
         Tile tile = session.tiles[level].get(k);
         if (tile == null) {
             TileMeta meta = meta(level, tx, tz);
+            if (session.pipeline.exhausted(JOB_TILE, level, tx, tz, meta.hash)) {
+                incomplete |= needed;
+                return;
+            }
+            if (needed) {
+                missing(session.pipeline.regionsAvailable(level, tx, tz));
+            }
             f.plan.add(new long[] { JOB_TILE, level, tx, tz, priority + (needed ? 0 : 2_000_000L), meta.hash });
             return;
         }
@@ -1046,9 +1056,8 @@ public final class FreeView {
             for (int rz = cz0 >> 5; rz <= (cz0 + chunks - 1) >> 5; rz++) {
                 for (int rx = cx0 >> 5; rx <= (cx0 + chunks - 1) >> 5; rx++) {
                     if (!session.store.headerKnown(rx, rz)) {
-                        session.pipeline.wantHeader(rx, rz);
+                        missingHeader(rx, rz);
                         incomplete = true;
-                        pending = true;
                         continue;
                     }
                     if (!session.store.anyInRegion(rx, rz)) {
@@ -1076,9 +1085,8 @@ public final class FreeView {
                     int cz = cz0 + (side >= 2 ? i : side == 0 ? -1 : chunks);
                     long time = session.store.timeIfKnown(cx, cz);
                     if (time < 0) {
-                        session.pipeline.wantHeader(cx >> 5, cz >> 5);
+                        missingHeader(cx >> 5, cz >> 5);
                         incomplete = true;
-                        pending = true;
                     }
                     hash = hash * 31 + time;
                 }
@@ -1099,6 +1107,9 @@ public final class FreeView {
     /** What may be wanted next: the finer level around the middle (zooming in), the coarser one (zooming out). */
     private void prefetch(View view, int level, Frame f) {
         metaChecks = 0;
+        if (offscreen) {
+            return; // A picture has a fixed zoom. Neighbouring views must never hold up its capture.
+        }
         if (level == 0) {
             aroundNear(view, f);
         }
@@ -1298,8 +1309,7 @@ public final class FreeView {
     long time(int cx, int cz) {
         long time = session.store.timeIfKnown(cx, cz);
         if (time < 0) {
-            session.pipeline.wantHeader(cx >> 5, cz >> 5);
-            pending = true;
+            missingHeader(cx >> 5, cz >> 5);
             return 0;
         }
         return time;
@@ -1307,8 +1317,7 @@ public final class FreeView {
 
     private boolean anyInRegion(int rx, int rz) {
         if (!session.store.headerKnown(rx, rz)) {
-            session.pipeline.wantHeader(rx, rz);
-            pending = true;
+            missingHeader(rx, rz);
             return false;
         }
         return session.store.anyInRegion(rx, rz);
@@ -1993,7 +2002,22 @@ public final class FreeView {
         return session.pipeline == null ? 0 : session.pipeline.backlog();
     }
 
-    /** Whether the frame drew everything as it should be (nothing standing in, nothing missing). */
+    private void missingHeader(int rx, int rz) {
+        session.pipeline.wantHeader(rx, rz);
+        missing(!session.pipeline.unavailable(rx, rz));
+    }
+
+    private void missing(boolean canBuild) {
+        pending |= canBuild;
+        incomplete |= !canBuild;
+    }
+
+    /** Some dependencies exhausted their retries. Report a partial image instead of waiting indefinitely. */
+    boolean incomplete() {
+        return incomplete;
+    }
+
+    /** Whether the frame has finished all the work that can still make progress. */
     public boolean settled() {
         return !pending && session.compilingTile == null
             && (session.pipeline == null || !session.pipeline.hasResults())

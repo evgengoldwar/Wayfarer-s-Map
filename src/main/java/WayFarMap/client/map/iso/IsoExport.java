@@ -7,6 +7,8 @@ import java.util.concurrent.CancellationException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import net.minecraft.client.Minecraft;
+
 import WayFarMap.client.map.export.TilePyramid;
 
 /**
@@ -34,7 +36,13 @@ public final class IsoExport implements TilePyramid.Source {
         this.projection = IsoProjection.of(rotation);
         this.pixelsPerBlock = IsoProjection.pixelsPerBlock(level);
         this.tileBlocks = SIZE / pixelsPerBlock;
-        this.look = new FreeShots.Look(dimension.id, projection, pixelsPerBlock, SIZE, night);
+        this.look = new FreeShots.Look(
+            Minecraft.getMinecraft().theWorld,
+            dimension.id,
+            projection,
+            pixelsPerBlock,
+            SIZE,
+            night);
     }
 
     /**
@@ -55,6 +63,16 @@ public final class IsoExport implements TilePyramid.Source {
     /** Pixels per block of the finest tiles. */
     public double pixelsPerBlock() {
         return pixelsPerBlock;
+    }
+
+    @Override
+    public void begin(TilePyramid.Progress progress) {
+        FreeShots.begin(look, progress);
+    }
+
+    @Override
+    public void end() {
+        FreeShots.end(look);
     }
 
     @Override
@@ -86,7 +104,18 @@ public final class IsoExport implements TilePyramid.Source {
         addRegions(new File(dimension.directory, "blocks"), regions);
         Set<Long> tiles = new HashSet<>();
         for (long region : regions) {
+            if (FreeShots.cancelled(look)) {
+                throw new CancellationException();
+            }
             int rx = (int) (region >> 32), rz = (int) region;
+            if (!dimension.store.headerKnown(rx, rz)) {
+                dimension.store.loadHeader(rx, rz);
+                if (!dimension.store.headerKnown(rx, rz)) {
+                    // An unavailable file should cost one read, not one for every chunk in the region.
+                    FreeShots.incomplete(look);
+                    continue;
+                }
+            }
             for (int cz = rz * 32; cz < rz * 32 + 32; cz++) {
                 if (Thread.currentThread()
                     .isInterrupted()) {
