@@ -2081,8 +2081,7 @@ public final class AllBlocksTest {
             }
         } else if (f < 3 * seg) { // tilt 15..90 at a near zoom
             double t = (f - 2 * seg) / (double) seg;
-            apply(map, new Shot("tilt", cx, cz, 45, 16));
-            field("isoPitch").setDouble(null, 15 + 75 * t);
+            apply(map, new Shot("tilt", cx, cz, 45, 16), 15 + 75 * t);
             if (f % 30 == 15) {
                 name = String.format("tilt-%02d", (int) (15 + 75 * t));
             }
@@ -2158,18 +2157,15 @@ public final class AllBlocksTest {
     }
 
     private void apply(GuiWorldMap map, Shot s) throws Exception {
-        field("welcome").setBoolean(map, false);
-        field("welcomeWindowClosed").setBoolean(map, true);
-        field("isoYaw").setDouble(null, s.yaw);
-        field("isoPitch").setDouble(null, s.pitch);
-        field("isoCut").setInt(null, s.cut);
-        field("scale").setDouble(map, s.scale);
-        field("zooming").setBoolean(map, false);
-        field("followPaused").setBoolean(map, true);
-        field("glideYaw").setDouble(map, Double.NaN);
-        Method centerOn = GuiWorldMap.class.getDeclaredMethod("centerOn", double.class, double.class, double.class);
-        centerOn.setAccessible(true);
-        centerOn.invoke(map, s.x, G + 1.0, s.z);
+        apply(map, s, s.pitch);
+    }
+
+    private void apply(GuiWorldMap map, Shot s, double finalPitch) throws Exception {
+        Method view = GuiWorldMap.class.getDeclaredMethod(
+            "applyTestView",
+            double.class, double.class, int.class, double.class, double.class, double.class, double.class, double.class);
+        view.setAccessible(true);
+        view.invoke(map, s.yaw, s.pitch, s.cut, s.scale, s.x, G + 1.0, s.z, finalPitch);
     }
 
     // ---------------------------------------------------------------- server side
