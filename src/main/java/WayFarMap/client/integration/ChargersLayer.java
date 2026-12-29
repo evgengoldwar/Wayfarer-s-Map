@@ -319,37 +319,20 @@ public final class ChargersLayer implements MachineScanner.Layer {
 
     /** Tells the server where the chargers seen are, the current dimension's first, when that changed. */
     private void ask(Minecraft mc) {
-        if (!serverAnswers || mc.theWorld == null) {
+        if (!serverAnswers || mc.theWorld == null || mc.thePlayer == null) {
             return;
         }
-        int current = mc.theWorld.provider.dimensionId;
-        List<int[]> positions = new ArrayList<>();
-        StringBuilder key = new StringBuilder();
-        for (boolean here : new boolean[] { true, false }) {
-            for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
-                if ((dimension.getKey() == current) != here) {
-                    continue;
-                }
-                for (Seen p : dimension.getValue()
-                    .values()) {
-                    if (positions.size() < ShareNetwork.MachineAsk.MAX) {
-                        positions.add(new int[] { dimension.getKey(), p.x, p.y, p.z });
-                        key.append(dimension.getKey())
-                            .append(',')
-                            .append(p.x)
-                            .append(',')
-                            .append(p.y)
-                            .append(',')
-                            .append(p.z)
-                            .append(';');
-                    }
-                }
+        NearbyMachines query = new NearbyMachines(mc.theWorld.provider.dimensionId, mc.thePlayer.posX, mc.thePlayer.posY,
+            mc.thePlayer.posZ, ShareNetwork.MachineAsk.MAX);
+        for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
+            for (Seen p : dimension.getValue().values()) {
+                query.add(dimension.getKey(), p.x, p.y, p.z);
             }
         }
-        if (!key.toString()
-            .equals(asked)) {
-            asked = key.toString();
-            ShareNetwork.sendToServer(new ShareNetwork.MachineAsk(ShareNetwork.MachineList.CHARGERS, positions));
+        String key = query.key();
+        if (!key.equals(asked)) {
+            asked = key;
+            ShareNetwork.sendToServer(new ShareNetwork.MachineAsk(ShareNetwork.MachineList.CHARGERS, query.positions()));
         }
     }
 
