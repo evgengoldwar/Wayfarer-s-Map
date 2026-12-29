@@ -91,6 +91,7 @@ public final class TeamMapServer {
     private final TeamWaypointServer waypoints = new TeamWaypointServer(this);
     private final Map<String, TeamStore> teams = new HashMap<>();
     private final Map<UUID, Sync> syncs = new HashMap<>();
+    private UploadLimits limits = new UploadLimits();
     private final Map<UUID, int[]> uploadBudget = new HashMap<>();
     /** When the upload budgets were last reset: every real second, whatever the server's tick rate. */
     private long budgetReset;
@@ -171,6 +172,7 @@ public final class TeamMapServer {
         }
         if (now - lastSave >= SAVE_INTERVAL_MS) {
             lastSave = now;
+            limits.expire(now);
             for (TeamStore store : teams.values()) {
                 store.save(false);
                 store.unloadIdle(now);
@@ -210,6 +212,7 @@ public final class TeamMapServer {
         }
         waypoints.stop();
         teams.clear();
+        limits = new UploadLimits();
         syncs.clear();
         capable.clear();
         waypointCapable.clear();
@@ -374,7 +377,8 @@ public final class TeamMapServer {
         UUID id = player.getUniqueID();
         String teamId = mapGroup(player);
         // Chunks just mapped must be in the player's dimension; the map a player already had can be anywhere.
-        if (teamId == null || !capable.contains(id) || !message.backfill && message.dimension != player.dimension) {
+        if (teamId == null || !capable.contains(id) || !DimensionManager.isDimensionRegistered(message.dimension)
+            || !message.backfill && message.dimension != player.dimension) {
             return;
         }
         int[] budget = uploadBudget.computeIfAbsent(id, k -> new int[1]);
@@ -386,13 +390,16 @@ public final class TeamMapServer {
             if (budget[0]++ >= MAX_UPLOADS_PER_SECOND) {
                 break;
             }
+            if (!UploadLimits.inside(record.chunkX, record.chunkZ)) {
+                continue;
+            }
             if (!message.backfill && (Math.abs(record.chunkX - playerChunkX) > MAX_UPLOAD_DISTANCE
                 || Math.abs(record.chunkZ - playerChunkZ) > MAX_UPLOAD_DISTANCE)) {
                 continue;
             }
             // The client's time of mapping it (clocks may differ a little; never in the future).
             record.time = record.time <= 0 ? now : Math.min(record.time, now);
-            if (store.put(message.dimension, record, id)) {
+            if (store.put(message.dimension, record, id, limits)) {
                 accepted.add(record);
             }
         }
@@ -676,12 +683,16 @@ public final class TeamMapServer {
         }
 
         /** Keeps the chunk if it is newer than the team's version; returns whether it did. */
-        boolean put(int dimension, ChunkRecord record, UUID author) {
+        boolean put(int dimension, ChunkRecord record, UUID author, UploadLimits limits) {
             RegionKey key = new RegionKey(
                 dimension,
                 record.layer,
                 record.chunkX >> REGION_SHIFT,
                 record.chunkZ >> REGION_SHIFT);
+            if (!loaded.containsKey(key) && !file(key).isFile()
+                && !limits.reserve(author, System.currentTimeMillis())) {
+                return false;
+            }
             StoredRegion region = region(key);
             if (region == null) {
                 return false;
