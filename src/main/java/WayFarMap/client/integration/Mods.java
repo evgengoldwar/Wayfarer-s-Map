@@ -4,6 +4,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import net.minecraft.client.renderer.Tessellator;
 
@@ -194,6 +195,16 @@ public final class Mods {
             GL11.glEnable(GL11.GL_TEXTURE_2D);
             GL11.glColor4f(1f, 1f, 1f, 1f);
             fail(addon, t);
+        }
+    }
+
+    /** Optional layer data obtained outside the draw call, such as a tooltip. */
+    public static <T> T get(Addon addon, Supplier<T> supplier) {
+        try {
+            return supplier.get();
+        } catch (Throwable t) {
+            fail(addon, t);
+            return null;
         }
     }
 

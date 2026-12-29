@@ -2291,43 +2291,42 @@ public class GuiWorldMap extends ScaledScreen {
                 // power failures, drawn on top of the rest.
                 List<String> tooltip = MapDrawer.hoveredItemTooltip();
                 if (tooltip == null && powerfailsShown()) {
-                    tooltip = PowerfailLayer.getHoveredTooltip();
+                    tooltip = Mods.get(Mods.Addon.POWERFAILS, () -> PowerfailLayer.getHoveredTooltip());
                 }
                 if (tooltip == null && nodesShown()) {
-                    tooltip = ThaumcraftNodes.getHoveredTooltip();
+                    tooltip = Mods.get(Mods.Addon.THAUMCRAFT_NODES, () -> ThaumcraftNodes.getHoveredTooltip());
                 }
                 // Marks of every coverage layer first: a circle of one layer must not hide a mark of another.
                 for (boolean area : new boolean[] { false, true }) {
                     if (tooltip == null && wirelessShown()) {
-                        tooltip = WirelessLayer.getHoveredTooltip(area);
+                        tooltip = Mods.get(Mods.Addon.AE2_WIRELESS, () -> WirelessLayer.getHoveredTooltip(area));
                     }
                     if (tooltip == null && chargersShown()) {
-                        tooltip = ChargersLayer.getHoveredTooltip(area);
+                        tooltip = Mods.get(Mods.Addon.CHARGERS, () -> ChargersLayer.getHoveredTooltip(area));
                     }
                     if (tooltip == null && dronesShown()) {
-                        tooltip = DronesLayer.getHoveredTooltip(area);
+                        tooltip = Mods.get(Mods.Addon.DRONES, () -> DronesLayer.getHoveredTooltip(area));
                     }
                     if (tooltip == null && guardsShown()) {
-                        tooltip = GuardsLayer.getHoveredTooltip(area);
+                        tooltip = Mods.get(Mods.Addon.GUARDS, () -> GuardsLayer.getHoveredTooltip(area));
                     }
                     if (tooltip == null && flightShown()) {
-                        tooltip = FlightLayer.getHoveredTooltip(area);
+                        tooltip = Mods.get(Mods.Addon.FLIGHT, () -> FlightLayer.getHoveredTooltip(area));
                     }
                 }
                 if (tooltip == null && prospecting && Config.showOreVeins) {
-                    tooltip = ProspectingLayer.getHoveredTooltip();
+                    tooltip = Mods.get(Mods.Addon.VISUAL_PROSPECTING, () -> ProspectingLayer.getHoveredTooltip());
                 }
                 if (tooltip == null && pollutionShown()) {
-                    tooltip = PollutionLayer.tooltip(dimensionId, hoverX >> 4, hoverZ >> 4);
+                    tooltip = Mods.get(Mods.Addon.POLLUTION, () -> PollutionLayer.tooltip(dimensionId, hoverX >> 4, hoverZ >> 4));
                 }
                 List<String> opis = tooltip != null || !opisShown() ? null
-                    : OpisLayer
-                        .tooltip(dimensionId, hoverX >> 4, hoverZ >> 4, Config.showOpisTimes, Config.showOpisLoaded);
+                    : Mods.get(Mods.Addon.OPIS, () -> OpisLayer.tooltip(dimensionId, hoverX >> 4, hoverZ >> 4, Config.showOpisTimes, Config.showOpisLoaded));
                 if (opis != null) {
                     tooltip = opis;
                 }
                 if ((tooltip == null || opis != null) && claimsShown()) {
-                    List<String> claim = ClaimsLayer.tooltip(hoverX >> 4, hoverZ >> 4, dimensionId);
+                    List<String> claim = Mods.get(Mods.Addon.CLAIMS, () -> ClaimsLayer.tooltip(hoverX >> 4, hoverZ >> 4, dimensionId));
                     if (opis != null && claim != null) {
                         // Both are about the chunk.
                         opis.addAll(claim);
