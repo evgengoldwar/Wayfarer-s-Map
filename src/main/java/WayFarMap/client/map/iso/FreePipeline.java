@@ -193,7 +193,9 @@ final class FreePipeline {
             this.rz = rz;
             this.empty = empty;
             this.data = data;
-            data.owner = this;
+            if (!empty) {
+                data.owner = this;
+            }
         }
 
         boolean pin() {
@@ -290,6 +292,12 @@ final class FreePipeline {
     private final Runner runner;
     private volatile boolean closed;
 
+    /** All zero times, so get() never decodes a chunk or needs an owner. */
+    private final Snapshot emptySnapshot = new Snapshot(
+        new long[CHUNKS * CHUNKS],
+        new ChunkBlocks[0],
+        new byte[0][],
+        new int[0]);
     private final ConcurrentHashMap<Long, Unpacked> resident = new ConcurrentHashMap<>();
     private final AtomicInteger residentCount = new AtomicInteger();
 
@@ -1035,16 +1043,7 @@ final class FreePipeline {
                 resident.values()
                     .removeIf(e -> e.empty);
             }
-            resident.put(
-                k,
-                new Unpacked(
-                    rx,
-                    rz,
-                    true,
-                    new Snapshot(
-                        new long[CHUNKS * CHUNKS],
-                        new ChunkBlocks[CHUNKS * CHUNKS],
-                        new byte[CHUNKS * CHUNKS][], new int[CHUNKS * CHUNKS])));
+            resident.put(k, new Unpacked(rx, rz, true, emptySnapshot));
             return true;
         }
         Long had = regionPriority.get(k);
