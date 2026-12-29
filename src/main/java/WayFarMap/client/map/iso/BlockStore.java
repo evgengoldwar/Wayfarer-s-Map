@@ -424,6 +424,20 @@ public final class BlockStore {
 
     // ---------------------------------------------------------------- reading (tile renderers)
 
+    /** Unpacked cells and four column arrays, estimated from the header before reading the region. */
+    int[] estimatedInts(int rx, int rz) {
+        Region region = readRegion(rx, rz);
+        int[] sizes = new int[CHUNKS * CHUNKS];
+        synchronized (region) {
+            for (int i = 0; i < sizes.length; i++) {
+                if (region.times[i] != 0) {
+                    sizes[i] = 256 * (4 + Math.max(0, region.yMax[i] - region.yMin[i] + 1));
+                }
+            }
+        }
+        return sizes;
+    }
+
     /** Highest block of the chunk, or -1 if there are no blocks for it. */
     public int top(int chunkX, int chunkZ) {
         Region region = readRegion(chunkX >> 5, chunkZ >> 5);

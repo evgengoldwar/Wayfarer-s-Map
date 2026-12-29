@@ -99,14 +99,16 @@ final class FreePipeline {
         private final ChunkBlocks[] blocks;
         /** The packed chunks not unpacked yet (null once unpacked). */
         private final byte[][] blobs;
+        private final int[] sizes;
         /** Its owner's count of ints in memory; null until it has one. */
         volatile Unpacked owner;
         private final Object[] locks = new Object[16];
 
-        Snapshot(long[] times, ChunkBlocks[] blocks, byte[][] blobs) {
+        Snapshot(long[] times, ChunkBlocks[] blocks, byte[][] blobs, int[] sizes) {
             this.times = times;
             this.blocks = blocks;
             this.blobs = blobs;
+            this.sizes = sizes;
             for (int i = 0; i < locks.length; i++) {
                 locks[i] = new Object();
             }
@@ -132,7 +134,7 @@ final class FreePipeline {
                 b = decode(blob, cx, cz);
                 blocks[i] = b;
                 blobs[i] = null;
-                long change = (b == null ? 0 : b.weight()) - blob.length / 4;
+                long change = (b == null ? 0 : b.weight()) - sizes[i];
                 Unpacked u = owner;
                 if (u != null && u.ints.get() >= 0) {
                     u.ints.addAndGet(change);
@@ -153,21 +155,22 @@ final class FreePipeline {
                         p[i] = blobs[i];
                     }
                 }
-                return new Snapshot(newTimes, b, p);
+                return new Snapshot(newTimes, b, p, sizes.clone());
             }
         }
 
-        /** Ints in memory of chunk {@code i}: unpacked, or a quarter of its packed bytes. */
+        /** Ints in memory of chunk {@code i}: actual once unpacked, otherwise estimated. */
         long weight(int i) {
             synchronized (locks[i & 15]) {
-                return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? blobs[i].length / 4 : 0;
+                return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? sizes[i] : 0;
             }
         }
 
-        void set(int i, byte[] blob) {
+        void set(int i, byte[] blob, int size) {
             synchronized (locks[i & 15]) {
                 blocks[i] = null;
                 blobs[i] = blob;
+                sizes[i] = size;
             }
         }
     }
@@ -178,7 +181,7 @@ final class FreePipeline {
         final int rx, rz;
         final boolean empty;
         volatile Snapshot data;
-        /** Ints in memory (unpacked chunks, a quarter of the packed ones' bytes); -1 once dropped. */
+        /** Ints in memory (actual or estimated); -1 once dropped. */
         final AtomicLong ints = new AtomicLong();
         /** Builders using it now; -1 once dropped (it can't be used any more). */
         final AtomicInteger users = new AtomicInteger();
@@ -765,6 +768,7 @@ final class FreePipeline {
             Snapshot d = u.data;
             long[] times = null;
             Snapshot fresh = null;
+            int[] sizes = null;
             long ints = 0;
             for (int i = 0; i < CHUNKS * CHUNKS; i++) {
                 int cx = (u.rx << 5) + (i & 31), cz = (u.rz << 5) + (i >> 5);
@@ -779,13 +783,14 @@ final class FreePipeline {
                 if (fresh == null) {
                     times = d.times.clone();
                     fresh = d.copy(times);
+                    sizes = store.estimatedInts(u.rx, u.rz);
                 }
                 long time = (Long) got[0];
                 byte[] blob = (byte[]) got[1];
                 long old = fresh.weight(i);
                 times[i] = blob == null ? 0 : time;
-                fresh.set(i, blob);
-                ints += (blob == null ? 0 : blob.length / 4) - old;
+                fresh.set(i, blob, blob == null ? 0 : Math.max(sizes[i], blob.length / 4));
+                ints += fresh.weight(i) - old;
                 chunksRefreshed.incrementAndGet();
             }
             if (fresh != null) {
@@ -921,7 +926,7 @@ final class FreePipeline {
                     new Snapshot(
                         new long[CHUNKS * CHUNKS],
                         new ChunkBlocks[CHUNKS * CHUNKS],
-                        new byte[CHUNKS * CHUNKS][])));
+                        new byte[CHUNKS * CHUNKS][], new int[CHUNKS * CHUNKS])));
             return true;
         }
         Long had = regionPriority.get(k);
@@ -1016,41 +1021,57 @@ final class FreePipeline {
      * one in use, never below what one job needs). False if none was unpacked.
      */
     private boolean loadNext(List<Long> regions, Map<Long, Long> regionPriority) {
+        // A builder may have decoded a large model since the last pass, even if no more regions are needed.
+        makeRoom(regionPriority, Long.MIN_VALUE, 0, 0);
         for (long k : regions) {
             if (resident.containsKey(k)) {
                 continue;
             }
-            long priority = regionPriority.get(k);
-            long budget = regionBudget();
-            int limit = regionLimit();
-            while (residentCount.get() >= MIN_REGIONS
-                && (residentCount.get() >= limit || residentInts.get() * 4 >= budget)) {
-                Unpacked victim = null;
-                long victimPriority = Long.MIN_VALUE;
-                for (Unpacked u : resident.values()) {
-                    if (u.empty || u.users.get() != 0) {
-                        continue;
-                    }
-                    Long p = regionPriority.get(key(u.rx, u.rz));
-                    long up = p == null ? Long.MAX_VALUE : p;
-                    if (up <= priority) {
-                        continue;
-                    }
-                    if (victim == null || up > victimPriority || up == victimPriority && u.lastUsed < victim.lastUsed) {
-                        victim = u;
-                        victimPriority = up;
-                    }
-                }
-                if (victim == null || !drop(victim)) {
-                    // All in use or more urgent: looked at again shortly, once builders are done with one.
-                    return false;
-                }
+            int rx = (int) (k >> 32), rz = (int) k;
+            int[] sizes = store.estimatedInts(rx, rz);
+            long estimate = 0;
+            for (int size : sizes) {
+                estimate += size;
             }
-            if (unpack((int) (k >> 32), (int) k)) {
+            if (!makeRoom(regionPriority, regionPriority.get(k), 1, estimate)) {
+                return false;
+            }
+            if (unpack(rx, rz, sizes)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean makeRoom(Map<Long, Long> regionPriority, long priority, int incoming, long estimate) {
+        long budget = regionBudget() / 4;
+        int limit = regionLimit();
+        while (residentCount.get() + incoming > limit || residentInts.get() + estimate > budget) {
+            Unpacked victim = null;
+            long victimPriority = Long.MIN_VALUE;
+            for (Unpacked u : resident.values()) {
+                if (u.empty || u.users.get() != 0) {
+                    continue;
+                }
+                Long p = regionPriority.get(key(u.rx, u.rz));
+                long up = p == null ? Long.MAX_VALUE : p;
+                // Keep enough requested regions to build a single job at a four-region corner.
+                if (up <= priority || p != null && residentCount.get() + incoming <= MIN_REGIONS) {
+                    continue;
+                }
+                if (victim == null || up > victimPriority || up == victimPriority && u.lastUsed < victim.lastUsed) {
+                    victim = u;
+                    victimPriority = up;
+                }
+            }
+            if (victim == null) {
+                return residentCount.get() + incoming <= MIN_REGIONS;
+            }
+            if (!drop(victim)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean drop(Unpacked u) {
@@ -1070,7 +1091,7 @@ final class FreePipeline {
      * Reads a region whole and hands it to the builders; its chunks are unpacked as they are read, by the builders side
      * by side (unpacking them all here, one after the other, kept the builders waiting most of the time).
      */
-    private boolean unpack(int rx, int rz) {
+    private boolean unpack(int rx, int rz, int[] sizes) {
         BlockStore.RegionBlobs got = store.regionBlobs(rx, rz);
         if (got == null) {
             // Do not publish an empty region on an I/O failure; other regions can still make progress.
@@ -1089,10 +1110,11 @@ final class FreePipeline {
                 times[i] = 0;
                 continue;
             }
-            ints += blobs[i].length / 4;
+            sizes[i] = Math.max(sizes[i], blobs[i].length / 4);
+            ints += sizes[i];
             count++;
         }
-        Unpacked u = new Unpacked(rx, rz, false, new Snapshot(times, new ChunkBlocks[CHUNKS * CHUNKS], blobs));
+        Unpacked u = new Unpacked(rx, rz, false, new Snapshot(times, new ChunkBlocks[CHUNKS * CHUNKS], blobs, sizes));
         u.ints.set(ints);
         long k = key(rx, rz);
         resident.put(k, u);
@@ -1116,7 +1138,7 @@ final class FreePipeline {
                 rz,
                 count,
                 got.readNanos / 1e6,
-                ints * 4 / 1048576.0,
+                got.bytes / 1048576.0,
                 residentCount.get(),
                 residentInts.get() * 4 / 1048576.0));
         return true;
