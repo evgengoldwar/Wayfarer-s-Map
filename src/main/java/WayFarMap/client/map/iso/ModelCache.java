@@ -18,6 +18,8 @@ import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 
 import WayFarMap.WayFarMap;
+import cpw.mods.fml.common.network.internal.FMLProxyPacket;
+import io.netty.buffer.ByteBuf;
 
 /** Per-world model state, invalidation listener and capture scheduling on the render thread. */
 final class ModelCache {
@@ -52,6 +54,15 @@ final class ModelCache {
          * are as dark share one, not a copy each (a chunk of them took more than a gigabyte).
          */
         Model[] darker;
+        private int darkerCopies;
+
+        private long releaseShared() {
+            long weight = (1L + darkerCopies) * quads.length;
+            // A chunk can still reference the base model after it leaves the shared cache.
+            darker = null;
+            darkerCopies = 0;
+            return weight;
+        }
 
         Model(int lookKey, int[] quads, String[] sprites) {
             this.lookKey = lookKey;
@@ -645,11 +656,21 @@ final class ModelCache {
 
     private void remember(long context, Model model) {
         Model old = alikeCache.put(context, model);
-        sharedInts += model.quads.length - (old == null ? 0 : old.quads.length);
+        if (old == model) {
+            return;
+        }
+        sharedInts += model.quads.length - (old == null ? 0 : old.releaseShared());
+        trimShared();
+    }
+
+    private void trimShared() {
+        if (sharedInts <= SHARED_INTS && alikeCache.size() <= 50_000) {
+            return;
+        }
         java.util.Iterator<Model> oldest = alikeCache.values()
             .iterator();
         while (sharedInts > SHARED_INTS || alikeCache.size() > 50_000) {
-            sharedInts -= oldest.next().quads.length;
+            sharedInts -= oldest.next().releaseShared();
             oldest.remove();
         }
     }
@@ -869,6 +890,10 @@ final class ModelCache {
                 }
             }
         }
+        return lit(model, sky, block);
+    }
+
+    private Model lit(Model model, int sky, int block) {
         if (sky == 15 && block == 15) {
             return model;
         }
@@ -909,6 +934,9 @@ final class ModelCache {
             model.darker = known = new Model[256];
         }
         known[light] = lit;
+        model.darkerCopies++;
+        sharedInts += quads.length;
+        trimShared();
         return lit;
     }
 
@@ -932,9 +960,8 @@ final class ModelCache {
     }
 
     /** A hash of the packet the tile entity describes itself with, but where it is; 0 if none. */
-    private long descriptionHash(TileEntity te) {
+    static long descriptionHash(net.minecraft.network.Packet packet) {
         try {
-            net.minecraft.network.Packet packet = te.getDescriptionPacket();
             if (packet == null) {
                 return 0;
             }
@@ -950,26 +977,25 @@ final class ModelCache {
                 tag.removeTag("z");
                 return ModelTagHash.hash(tag);
             }
-            io.netty.buffer.ByteBuf buffer = io.netty.buffer.Unpooled.buffer();
+            long hash = ModelTagHash.text(0xCBF29CE484222325L, packet.getClass().getName());
+            if (packet instanceof FMLProxyPacket) {
+                // Forge's writePacketData is empty. The proxy owns the buffer and its reader index.
+                FMLProxyPacket proxy = (FMLProxyPacket) packet;
+                return ModelTagHash.payload(ModelTagHash.text(hash, proxy.channel()), proxy.payload());
+            }
+            ByteBuf buffer = io.netty.buffer.Unpooled.buffer();
             try {
                 packet.writePacketData(new net.minecraft.network.PacketBuffer(buffer));
-                byte[] bytes = new byte[buffer.readableBytes()];
-                buffer.readBytes(bytes);
-                return ModelTagHash.bytes(
-                    ModelTagHash.text(
-                        0xCBF29CE484222325L,
-                        packet.getClass()
-                            .getName()),
-                    bytes);
+                return ModelTagHash.payload(hash, buffer);
             } finally {
                 buffer.release();
             }
-        } catch (Throwable t) {
-            return 0;
+        } catch (java.io.IOException e) {
+            // Let context() decline sharing if the description cannot be inspected.
+            throw new IllegalStateException("Cannot serialize tile description", e);
         }
     }
 
-    /** A hash of what a tile entity keeps, but where it is. */
     /**
      * What a tile entity keeps hashed, the hash taken again only after {@link #DATA_HASH_MS} or once the game says the
      * block changed ({@link #versionsCache}). Writing a GregTech machine's data and its description packet takes tens
@@ -1010,7 +1036,7 @@ final class ModelCache {
                 .getName());
         // What the client was sent of it: the state a renderer draws from, which its saved data may not hold (a
         // Railcraft oven's place in its formed structure came after its first model, which was kept).
-        hash = ModelTagHash.mix(hash, descriptionHash(te));
+        hash = ModelTagHash.mix(hash, descriptionHash(te.getDescriptionPacket()));
         return hash == 0 ? 1 : hash;
     }
 }

@@ -17,6 +17,8 @@ import net.minecraft.nbt.NBTTagLong;
 import net.minecraft.nbt.NBTTagShort;
 import net.minecraft.nbt.NBTTagString;
 
+import io.netty.buffer.ByteBuf;
+
 /** Typed, ordered input to the in-memory model context. Compound insertion order is immaterial. */
 final class ModelTagHash {
 
@@ -30,6 +32,15 @@ final class ModelTagHash {
         hash = mix(hash, values.length);
         for (byte value : values) {
             hash = mix(hash, value & 255);
+        }
+        return hash;
+    }
+
+    static long payload(long hash, ByteBuf buffer) {
+        hash = mix(hash, buffer.readableBytes());
+        int end = buffer.writerIndex();
+        for (int i = buffer.readerIndex(); i < end; i++) {
+            hash = mix(hash, buffer.getUnsignedByte(i));
         }
         return hash;
     }

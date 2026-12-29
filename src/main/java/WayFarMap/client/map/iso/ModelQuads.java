@@ -124,6 +124,9 @@ final class ModelQuads {
         return size;
     }
 
+    // Bound scratch space for corrupt or exceptionally large models. Large valid models are indexed by plane.
+    private static final int MAX_LAYER_QUADS = 8192;
+
     /** Where a corner's layer is kept in its light ({@code v << 16 | layer << 8 | sky << 4 | block}). */
     static final int LAYER_SHIFT = 8;
     /** The most layers told apart; more are drawn in the last. */
@@ -166,7 +169,7 @@ final class ModelQuads {
                 data[q + 1 + c * 4 + 2] &= ~(15 << LAYER_SHIFT);
             }
         }
-        if (n < 2 || n > 512) {
+        if (n < 2 || n > MAX_LAYER_QUADS) {
             return;
         }
         int[] axis = new int[n], sprite = new int[n];
@@ -266,34 +269,46 @@ final class ModelQuads {
         boolean any = false;
         // Overlapping, not only touching: the quarters of a face are side by side, not over each other.
         float touch = same / 4;
+        // For large models, visit only nearby parallel faces, still in draw order. Index each face in
+        // both adjacent buckets too, so tolerance comparisons across a boundary work in either direction.
+        Map<Long, List<Integer>> planes = n > 512 ? new HashMap<>() : null;
         for (int i = 0; i < n; i++) {
             base[i] = plane[i];
             int a = axis[i];
             if (a < 0) {
                 continue;
             }
-            boolean known = false;
-            for (int j = 0; j < i && !known; j++) {
-                if (axis[j] == a && facing[j] == facing[i]
-                    && Math.abs(plane[j] - plane[i]) <= same
-                    && sprite[j] == sprite[i]) {
-                    layer[i] = layer[j];
+            List<Integer> nearby = null;
+            long key = 0;
+            if (planes != null) {
+                key = (long) Math.floor(plane[i] / same) * 8 + a * 2 + (facing[i] > 0 ? 1 : 0);
+                nearby = planes.get(key);
+            }
+            int count = planes == null ? i : nearby == null ? 0 : nearby.size();
+            int best = 0;
+            for (int k = 0; k < count; k++) {
+                int j = nearby == null ? k : nearby.get(k);
+                if (axis[j] != a || facing[j] != facing[i] || Math.abs(plane[j] - plane[i]) > same) {
+                    continue;
+                }
+                if (sprite[j] == sprite[i]) {
+                    best = layer[j];
                     base[i] = base[j];
-                    known = true;
+                    break;
+                }
+                if (layer[j] + 1 > best
+                    && box[j][0] < box[i][1] - touch
+                    && box[i][0] < box[j][1] - touch
+                    && box[j][2] < box[i][3] - touch
+                    && box[i][2] < box[j][3] - touch) {
+                    best = layer[j] + 1;
+                    base[i] = base[j];
                 }
             }
-            if (!known) {
-                for (int j = 0; j < i; j++) {
-                    if (axis[j] == a && facing[j] == facing[i]
-                        && Math.abs(plane[j] - plane[i]) <= same
-                        && layer[j] + 1 > layer[i]
-                        && box[j][0] < box[i][1] - touch
-                        && box[i][0] < box[j][1] - touch
-                        && box[j][2] < box[i][3] - touch
-                        && box[i][2] < box[j][3] - touch) {
-                        layer[i] = layer[j] + 1;
-                        base[i] = base[j];
-                    }
+            layer[i] = best;
+            if (planes != null) {
+                for (int offset = -8; offset <= 8; offset += 8) {
+                    planes.computeIfAbsent(key + offset, ignored -> new ArrayList<>()).add(i);
                 }
             }
             any |= layer[i] > 0 || base[i] != plane[i];
@@ -307,11 +322,11 @@ final class ModelQuads {
      * in with {@link FreeMesher#layered}): GregTech's casings, drawn so,
      * carry overlays too (the rotor on the eight casings round an industrial centrifuge's controller), and those
      * fought with their casing as the controllers' did, showing and gone in other places as the map moved. Sprites are
-     * told by where their texture coordinates fall in the block atlas. Blocks of many quads are left as they are.
+     * told by where their texture coordinates fall in the block atlas.
      */
     static void layerOverlays(int[] data, int from, int to, int stride, boolean floats) {
         int quad = stride * 4, n = (to - from) / quad;
-        if (n < 2 || n > 512) {
+        if (n < 2 || n > MAX_LAYER_QUADS) {
             return;
         }
         SpriteIndex sprites = SpriteIndex.get();
