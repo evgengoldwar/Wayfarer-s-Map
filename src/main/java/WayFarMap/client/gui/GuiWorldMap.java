@@ -62,13 +62,14 @@ import WayFarMap.client.waypoint.WaypointRenderer;
 
 /** Fullscreen world map: drag to pan, mouse wheel to zoom. */
 public class GuiWorldMap extends ScaledScreen {
-    final MapViewStore views = new MapViewStore(this);
+    private final MapViewStore views = new MapViewStore(this);
     final MapMenu menus = new MapMenu(this);
     final MapLayers layers = new MapLayers(this);
-    final AreaLoadPanel area = new AreaLoadPanel(this);
+    private final AreaLoadPanel area = new AreaLoadPanel(this);
     final MapCamera camera = new MapCamera(this);
     final IsoCamera isoCamera = new IsoCamera(this);
     final MapDrag drag = new MapDrag(this);
+
     Minecraft client() {
         return mc;
     }
@@ -190,7 +191,7 @@ public class GuiWorldMap extends ScaledScreen {
         builtLayout = Config.mapButtonLayout;
         builtOpis = Mods.isOpisAllowed();
         addonsButton = null;
-        layers.layerButtons.clear();
+        layers.clearButtons();
         if (classic()) {
             addClassicHeaderButtons();
         } else {
@@ -339,8 +340,7 @@ public class GuiWorldMap extends ScaledScreen {
             buttonList.add(button);
         }
         updateLightButtons();
-        menus.menu = null;
-        menus.dimensionList = null;
+        menus.closeAll();
 
         // Bottom right corner: about the mod, its author and links.
         aboutButton = new IconButton(
@@ -635,8 +635,7 @@ public class GuiWorldMap extends ScaledScreen {
             menus.openTeamMenu();
         } else if (button.id == ID_ADDONS && addonsButton != null) {
             menus.openAddonsMenu();
-        } else if (button.id >= ID_LAYER && button.id < ID_LAYER + layers.layerButtons.size()) {
-            layers.layerButtons.get(button.id - ID_LAYER).toggle.run();
+        } else if (layers.toggleButton(button.id)) {
             updateLightButtons();
         } else if (button.id == ID_FOLLOW) {
             Config.toggleFollowPlayer();
@@ -947,8 +946,8 @@ public class GuiWorldMap extends ScaledScreen {
             teamButton.visible = teammates;
             layoutCenterButtons();
         }
-        if (!teamButton.visible && menus.menuKind == MapMenu.MENU_TEAM) {
-            menus.menu = null;
+        if (!teamButton.visible && menus.teamMenu()) {
+            menus.closeMenu();
         }
         // Layers can also be switched with their keys.
         layers.updateLayerButtons();
@@ -1215,9 +1214,9 @@ public class GuiWorldMap extends ScaledScreen {
                 hoveredIcon = (IconButton) o;
             }
         }
-        if (menus.dimensionList != null) {
+        if (menus.hasDimensions()) {
             menus.drawDimensionList(mouseX, mouseY);
-        } else if (menus.menu != null) {
+        } else if (menus.hasMenu()) {
             menus.drawMenu(mouseX, mouseY);
         } else if (hoveredIcon != null && !hoveredIcon.tooltip.isEmpty()) {
             drawHoveringText(Collections.singletonList(hoveredIcon.tooltip), mouseX, mouseY, fontRendererObj);
@@ -1225,7 +1224,7 @@ public class GuiWorldMap extends ScaledScreen {
             && !chunkloadShown()
             && mouseY > HEADER_HEIGHT
             && mouseY < height - FOOTER_HEIGHT
-            && drag.claimButton < 0) {
+            && !drag.claiming()) {
                 // Items of the item radar are drawn over the layers (also in 3D), so their tooltip comes first; then
                 // power failures, drawn on top of the rest.
                 List<String> tooltip = MapDrawer.hoveredItemTooltip();
@@ -1409,7 +1408,7 @@ public class GuiWorldMap extends ScaledScreen {
         }
         menus.titleX0 = x0;
         menus.titleX1 = menus.titleX0 + titleWidth;
-        boolean hovered = menus.dimensionList != null || Theme.inside(mouseX, mouseY, menus.titleX0 - 4, 4, menus.titleX1 + 4, 20);
+        boolean hovered = menus.hasDimensions() || Theme.inside(mouseX, mouseY, menus.titleX0 - 4, 4, menus.titleX1 + 4, 20);
         if (hovered) {
             Theme.fill(menus.titleX0 - 4, 4, menus.titleX1 + 4, 20, Theme.CONTROL_HOVER);
         }
@@ -1615,9 +1614,7 @@ public class GuiWorldMap extends ScaledScreen {
         if (wheel == 0) {
             return;
         }
-        if (menus.dimensionList != null) {
-            int max = menus.dimensionList.size() - menus.dimensionRows();
-            menus.dimensionOffset = Math.max(0, Math.min(max, menus.dimensionOffset - Integer.signum(wheel)));
+        if (menus.scrollDimensions(wheel)) {
             return;
         }
         if (isoShown() && IsoCamera.isoCut != FreeView.NO_CUT && isShiftKeyDown()) {
@@ -1646,18 +1643,7 @@ public class GuiWorldMap extends ScaledScreen {
             }
             return;
         }
-        if (menus.clickDimensionList(mouseX, mouseY)) {
-            return;
-        }
-        if (button != 0 && menus.menu != null && menus.menuKind == MapMenu.MENU_CONFIRM) {
-            menus.menu = null;
-            return;
-        }
-        if (menus.clickMenu(mouseX, mouseY)) {
-            return;
-        }
-        if (button == 0 && menus.titleX1 > menus.titleX0 && Theme.inside(mouseX, mouseY, menus.titleX0 - 4, 4, menus.titleX1 + 4, 20)) {
-            menus.openDimensionList();
+        if (menus.click(mouseX, mouseY, button)) {
             return;
         }
         if (layers.searchAvailable()) {
@@ -1670,11 +1656,8 @@ public class GuiWorldMap extends ScaledScreen {
         if (mouseY < HEADER_HEIGHT || mouseY >= height - FOOTER_HEIGHT || mc.currentScreen != this) {
             return;
         }
-        for (MapLayers.LayerButton layer : layers.layerButtons) {
-            if (layer.button.visible && layer.button.isMouseOver(mouseX, mouseY)) {
-                // The bar of mod layers on the map: its switches, not the map under them.
-                return;
-            }
+        if (layers.overButton(mouseX, mouseY)) {
+            return;
         }
         if (chunkloadShown() && button == 0 && area.overLoadHintToggle(mouseX, mouseY)) {
             Config.setChunkloadHints(!Config.chunkloadHints);
@@ -1751,12 +1734,7 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (button == 0) {
-            camera.dragging = true;
-            // Grabbing the map stops a glide where it is, and following the player until centered on them again.
-            camera.flightStart = 0;
-            camera.followPaused = Config.mapFollowPlayer;
-            camera.lastRawMouseX = Mouse.getX();
-            camera.lastRawMouseY = Mouse.getY();
+            camera.startPan();
         }
     }
 
@@ -1784,12 +1762,7 @@ public class GuiWorldMap extends ScaledScreen {
         if (button == 0) {
             camera.dragging = false;
         }
-        if (button == drag.claimButton) {
-            drag.finishClaimPaint();
-        }
-        if (button == drag.pickButton) {
-            drag.finishPick();
-        }
+        drag.release(button);
     }
 
     /**
@@ -1824,25 +1797,13 @@ public class GuiWorldMap extends ScaledScreen {
             }
             return;
         }
-        if (menus.dimensionList != null && keyCode == Keyboard.KEY_ESCAPE) {
-            menus.dimensionList = null;
-            return;
-        }
-        if (menus.menu != null && keyCode == Keyboard.KEY_ESCAPE) {
-            menus.menu = null;
-            return;
-        }
-        if (drag.pickButton >= 0 && keyCode == Keyboard.KEY_ESCAPE) {
-            // A drag of the area loading view is let go without doing anything.
-            drag.pickButton = -1;
-            drag.pickMode = -1;
-            drag.pickSelection.clear();
+        if (keyCode == Keyboard.KEY_ESCAPE && (menus.escape() || drag.cancelPick())) {
             return;
         }
         if (keyCode == Keyboard.KEY_F && isCtrlKeyDown()) {
             // Ctrl+F: into the search, its text selected, to type over it at once (only where the field shows).
             if (layers.searchAvailable()) {
-                menus.menu = null;
+                menus.closeMenu();
                 searchField.setFocused(true);
                 searchField.setCursorPositionEnd();
                 searchField.setSelectionPos(0);
@@ -1870,7 +1831,7 @@ public class GuiWorldMap extends ScaledScreen {
         if ((keyCode == Keyboard.KEY_C || keyCode == Keyboard.KEY_V) && isCtrlKeyDown()) {
             int mouseX = Mouse.getX() * width / mc.displayWidth;
             int mouseY = height - Mouse.getY() * height / mc.displayHeight - 1;
-            menus.menu = null;
+            menus.closeMenu();
             if (keyCode == Keyboard.KEY_C) {
                 menus.copyAtMouse(mouseX, mouseY);
             } else {
@@ -1884,12 +1845,12 @@ public class GuiWorldMap extends ScaledScreen {
         }
         // The mod's keys work on the map too: the waypoint list over it, and a new waypoint under the mouse.
         if (keyCode != Keyboard.KEY_NONE && keyCode == KeyHandler.WAYPOINT_LIST.getKeyCode()) {
-            menus.menu = null;
+            menus.closeMenu();
             mc.displayGuiScreen(new GuiWaypointList(this));
             return;
         }
         if (keyCode != Keyboard.KEY_NONE && keyCode == KeyHandler.NEW_WAYPOINT.getKeyCode()) {
-            menus.menu = null;
+            menus.closeMenu();
             menus.newWaypointAtMouse(
                 Mouse.getX() * width / mc.displayWidth,
                 height - Mouse.getY() * height / mc.displayHeight - 1);
@@ -1901,7 +1862,7 @@ public class GuiWorldMap extends ScaledScreen {
             && Mods.isVisualProspectingLoaded()
             && Config.showOreVeins) {
             // Text editing above still receives repeats; a held Del must toggle a vein only once.
-            if (Keyboard.isRepeatEvent() || menus.menu != null || menus.dimensionList != null) {
+            if (Keyboard.isRepeatEvent() || menus.hasMenu() || menus.hasDimensions()) {
                 return;
             }
             int mouseX = Mouse.getX() * width / mc.displayWidth;
@@ -1909,7 +1870,7 @@ public class GuiWorldMap extends ScaledScreen {
             Object vein = ProspectingLayer
                 .getVeinAt(viewDimension(), camera.centerX, camera.centerZ, camera.scale, width, height, mouseX, mouseY);
             if (vein != null) {
-                menus.menu = null;
+                menus.closeMenu();
                 ProspectingLayer.toggleDepleted(vein);
             }
             return;
@@ -1934,7 +1895,7 @@ public class GuiWorldMap extends ScaledScreen {
         if (keyCode == Keyboard.KEY_H) {
             // Hides the waypoints from this map, or shows them again.
             waypointsHidden = !waypointsHidden;
-            menus.menu = null;
+            menus.closeMenu();
             return;
         }
         if (isoShown() && (keyCode == Keyboard.KEY_Q || keyCode == Keyboard.KEY_E

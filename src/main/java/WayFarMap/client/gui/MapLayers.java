@@ -44,7 +44,7 @@ final class MapLayers {
     // ---------------------------------------------------------------- mod layers bar
 
     /** A switch of the bar of mod layers on the left: its button, whether the layer is on, and turning it. */
-    static final class LayerButton {
+    private static final class LayerButton {
 
         final IconButton button;
         final BooleanSupplier shown;
@@ -62,7 +62,29 @@ final class MapLayers {
     }
 
     /** Mod layers (ores, fluids, claims, power failures, nodes), one switch each; empty when none is installed. */
-    final List<LayerButton> layerButtons = new ArrayList<>();
+    private final List<LayerButton> layerButtons = new ArrayList<>();
+
+    void clearButtons() {
+        layerButtons.clear();
+    }
+
+    boolean toggleButton(int id) {
+        int index = id - GuiWorldMap.ID_LAYER;
+        if (index < 0 || index >= layerButtons.size()) {
+            return false;
+        }
+        layerButtons.get(index).toggle.run();
+        return true;
+    }
+
+    boolean overButton(int mouseX, int mouseY) {
+        for (LayerButton layer : layerButtons) {
+            if (layer.button.visible && layer.button.isMouseOver(mouseX, mouseY)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** The bar of mod layers on the left of the map, centered on its height. */
     void addLayerButtons() {
@@ -301,20 +323,22 @@ final class MapLayers {
     /** The flat map and everything drawn on it (not in 3D). */
     void drawFlatLayers(MapDimension dimension, int dimensionId, boolean otherDimension, int mouseX, int mouseY,
         float partialTicks) {
-        MapDrawer.drawMap(dimension, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height);
+        double centerX = screen.camera.centerX, centerZ = screen.camera.centerZ, scale = screen.camera.scale;
+        int width = screen.width, height = screen.height;
+        MapDrawer.drawMap(dimension, centerX, centerZ, scale, 0, 0, width, height);
         if (screen.chunkloadShown()) {
             // Only the map and its chunks (and the grid when it is on, as on the other 2D maps): no layers or mobs.
             screen.drag.updatePick(mouseX, mouseY);
             ChunkLoadView.draw(
                 MapManager.INSTANCE.getViewMap(),
                 dimensionId,
-                screen.camera.centerX,
-                screen.camera.centerZ,
-                screen.camera.scale,
+                centerX,
+                centerZ,
+                scale,
                 0,
                 0,
-                screen.width,
-                screen.height,
+                width,
+                height,
                 screen.drag.pickSelection,
                 screen.drag.pickMode == MapDrag.PICK_DELETE,
                 true,
@@ -322,33 +346,33 @@ final class MapLayers {
                 screen.drag.pickMode == MapDrag.PICK_SAVED,
                 screen.drag.pickMode == MapDrag.PICK_CANCEL);
             if (Config.chunkGrid) {
-                MapDrawer.drawChunkGrid(screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height);
+                MapDrawer.drawChunkGrid(centerX, centerZ, scale, 0, 0, width, height);
             }
             return;
         }
         // Drawn with the view off too: it fades out.
-        Topography.draw(dimension, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false);
+        Topography.draw(dimension, centerX, centerZ, scale, 0, 0, width, height, false);
         boolean prospecting = Mods.isVisualProspectingLoaded();
         // Search: gray over everything that doesn't match; matching biomes keep their color and get an outline.
         if (biomeViewShown() && BiomeHighlight.isActive()) {
-            BiomeHighlight.draw(MapManager.INSTANCE.getViewBiomeMap(), screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height);
+            BiomeHighlight.draw(MapManager.INSTANCE.getViewBiomeMap(), centerX, centerZ, scale, 0, 0, width, height);
         } else if (prospecting && prospectingLayerShown() && ProspectingLayer.isSearchActive()) {
-            Theme.fill(0, 0, screen.width, screen.height, 0xB0202428);
+            Theme.fill(0, 0, width, height, 0xB0202428);
         }
         if (Config.chunkGrid) {
-            MapDrawer.drawChunkGrid(screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height);
+            MapDrawer.drawChunkGrid(centerX, centerZ, scale, 0, 0, width, height);
         }
         if (claimsShown()) {
             screen.drag.updateClaimPaint(mouseX, mouseY);
             Mods.draw(
                 Mods.Addon.CLAIMS,
                 () -> ClaimsLayer
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, screen.drag.claimSelection, screen.drag.claimAction));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, screen.drag.claimSelection, screen.drag.claimAction));
         }
         if (pollutionShown()) {
             Mods.draw(
                 Mods.Addon.POLLUTION,
-                () -> PollutionLayer.draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height));
+                () -> PollutionLayer.draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height));
         }
         if (opisShown()) {
             Mods.draw(
@@ -357,66 +381,66 @@ final class MapLayers {
                     dimensionId,
                     Config.showOpisTimes,
                     Config.showOpisLoaded,
-                    screen.camera.centerX,
-                    screen.camera.centerZ,
-                    screen.camera.scale,
+                    centerX,
+                    centerZ,
+                    scale,
                     0,
                     0,
-                    screen.width,
-                    screen.height));
+                    width,
+                    height));
         }
         if (prospecting && Config.showUndergroundFluids) {
             Mods.draw(
                 Mods.Addon.VISUAL_PROSPECTING,
-                () -> ProspectingLayer.drawFluids(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false));
+                () -> ProspectingLayer.drawFluids(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false));
         }
         if (prospecting && Config.showOreVeins && Mods.isVisualProspectingLoaded()) {
             Mods.draw(
                 Mods.Addon.VISUAL_PROSPECTING,
                 () -> ProspectingLayer
-                    .drawOreVeins(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .drawOreVeins(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         if (nodesShown()) {
             Mods.draw(
                 Mods.Addon.THAUMCRAFT_NODES,
                 () -> ThaumcraftNodes
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         if (flightShown()) {
             Mods.draw(
                 Mods.Addon.FLIGHT,
                 () -> FlightLayer
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         if (guardsShown()) {
             Mods.draw(
                 Mods.Addon.GUARDS,
                 () -> GuardsLayer
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         if (dronesShown()) {
             Mods.draw(
                 Mods.Addon.DRONES,
                 () -> DronesLayer
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         if (chargersShown()) {
             Mods.draw(
                 Mods.Addon.CHARGERS,
                 () -> ChargersLayer
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         if (wirelessShown()) {
             Mods.draw(
                 Mods.Addon.AE2_WIRELESS,
                 () -> WirelessLayer
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         if (powerfailsShown()) {
             Mods.draw(
                 Mods.Addon.POWERFAILS,
                 () -> PowerfailLayer
-                    .draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, false, mouseX, mouseY));
+                    .draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, false, mouseX, mouseY));
         }
         // The coverage circle under the mouse, of the circles the layers offered.
         CoverageDrawer.flush();
@@ -424,10 +448,10 @@ final class MapLayers {
         if (!otherDimension) {
             double px = screen.client().thePlayer.prevPosX + (screen.client().thePlayer.posX - screen.client().thePlayer.prevPosX) * partialTicks;
             double pz = screen.client().thePlayer.prevPosZ + (screen.client().thePlayer.posZ - screen.client().thePlayer.prevPosZ) * partialTicks;
-            PlayerTrail.draw(dimensionId, screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, px, pz);
+            PlayerTrail.draw(dimensionId, centerX, centerZ, scale, 0, 0, width, height, px, pz);
             // Items under the mobs.
-            MapDrawer.drawItems(screen.client(), screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, 8f, mouseX, mouseY);
-            MapDrawer.drawEntities(screen.client(), screen.camera.centerX, screen.camera.centerZ, screen.camera.scale, 0, 0, screen.width, screen.height, partialTicks, 8f, true);
+            MapDrawer.drawItems(screen.client(), centerX, centerZ, scale, 0, 0, width, height, 8f, mouseX, mouseY);
+            MapDrawer.drawEntities(screen.client(), centerX, centerZ, scale, 0, 0, width, height, partialTicks, 8f, true);
         }
     }
 

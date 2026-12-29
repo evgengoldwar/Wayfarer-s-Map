@@ -30,7 +30,7 @@ final class MapDrag {
     final Set<Long> claimSelection = new LinkedHashSet<>();
     /** Most chunks a side of a claim drag takes. */
     private static final int CLAIM_MAX_SIDE = 64;
-    int claimButton = -1;
+    private int claimButton = -1;
     int claimAction;
     /** Chunk where the drag started: the selection is the rectangle from it to the chunk under the mouse. */
     private int claimStartX, claimStartZ, claimEndX = Integer.MIN_VALUE, claimEndZ;
@@ -39,7 +39,7 @@ final class MapDrag {
 
     /** Chunks picked by the drag going on in the area loading view. */
     final Set<Long> pickSelection = new LinkedHashSet<>();
-    int pickButton = -1;
+    private int pickButton = -1;
     /**
      * What the drag going on does, set by the keys held when it started: Ctrl+LMB loads the chunks saved in the world,
      * Shift+LMB generates the chunks, Ctrl+Shift+LMB generates them with every cave layer, Ctrl+RMB deletes them from
@@ -100,7 +100,7 @@ final class MapDrag {
      * The drag ends and does its work at once: loads, deletes from the map (both for the 3D map too while blocks are
      * recorded) or takes the chunks off the queue.
      */
-    void finishPick() {
+    private void finishPick() {
         if (pickButton < 0) {
             return;
         }
@@ -213,7 +213,7 @@ final class MapDrag {
         }
     }
 
-    void finishClaimPaint() {
+    private void finishClaimPaint() {
         if (claimButton < 0) {
             return;
         }
@@ -225,10 +225,37 @@ final class MapDrag {
     /** A covered map has no valid mouse position. Do not finish either selection on release. */
     void cancelDrags() {
         screen.camera.dragging = false;
+        cancelPick();
+        cancelClaim();
+    }
+
+    boolean picking() {
+        return pickButton >= 0;
+    }
+
+    boolean claiming() {
+        return claimButton >= 0;
+    }
+
+    boolean cancelPick() {
+        boolean active = picking();
         pickButton = -1;
         pickMode = -1;
         pickSelection.clear();
+        return active;
+    }
+
+    void cancelClaim() {
         claimButton = -1;
         claimSelection.clear();
+    }
+
+    void release(int button) {
+        if (button == claimButton) {
+            finishClaimPaint();
+        }
+        if (button == pickButton) {
+            finishPick();
+        }
     }
 }

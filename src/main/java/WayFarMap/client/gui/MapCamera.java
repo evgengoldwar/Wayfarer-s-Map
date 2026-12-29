@@ -43,7 +43,7 @@ final class MapCamera {
     private static final double FLIGHT_MAX_SCREENS = 1.5;
     /** Glide of the view to a point: from where it was to where it goes; flightStart is 0 when not gliding. */
     private double flightFromX, flightFromZ, flightToX, flightToZ;
-    long flightStart;
+    private long flightStart;
     private int flightMillis;
 
     boolean dragging;
@@ -52,8 +52,8 @@ final class MapCamera {
      * on the player again (Space, the follow button, reopening the map).
      */
     boolean followPaused;
-    int lastRawMouseX;
-    int lastRawMouseY;
+    private int lastRawMouseX;
+    private int lastRawMouseY;
     long lastFrameNanos;
 
     /** The zoom as "4:1" or "1:8". */
@@ -288,9 +288,17 @@ final class MapCamera {
         }
         zooming = false;
         scale = Config.MAP_ZOOMS[zoomIndex];
-        screen.drag.claimButton = -1;
-        screen.drag.claimSelection.clear();
+        screen.drag.cancelClaim();
         screen.layers.applySearch();
+    }
+
+    /** Grabbing the map stops a glide and pauses following until the player is centered again. */
+    void startPan() {
+        dragging = true;
+        flightStart = 0;
+        followPaused = Config.mapFollowPlayer;
+        lastRawMouseX = Mouse.getX();
+        lastRawMouseY = Mouse.getY();
     }
 
     /** One zoom step in ({@code step > 0}) or out, keeping the block at that screen point in place. */

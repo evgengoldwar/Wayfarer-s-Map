@@ -249,7 +249,7 @@ final class IsoCamera {
             : hovered ? Theme.CONTROL_HOVER : Theme.PANEL;
         Theme.fill(x, top, x + QUALITY_WIDTH, top + QUALITY_ROW - 1, color);
         Theme.centered(screen.font(), "REC", x + QUALITY_WIDTH / 2, top + 3, on ? Theme.TEXT : Theme.TEXT_MUTED);
-        if (hovered && screen.menus.menu == null) {
+        if (hovered && !screen.menus.hasMenu()) {
             String text = Lang.format("wayfarmap.option.map.record3d") + ": "
                 + Lang.format(on ? "wayfarmap.iso.record_on" : "wayfarmap.iso.record_off");
             screen.tooltip(
@@ -284,7 +284,7 @@ final class IsoCamera {
                 y + 3,
                 quality <= Config.isoQuality ? Theme.TEXT : Theme.TEXT_MUTED);
         }
-        if (hovered >= 0 && screen.menus.menu == null) {
+        if (hovered >= 0 && !screen.menus.hasMenu()) {
             String text = Lang.format("wayfarmap.iso.quality") + ": "
                 + Lang.format("wayfarmap.iso.quality_value", 8 << hovered);
             screen.tooltip(Collections.singletonList(text), mouseX, mouseY);
@@ -350,7 +350,7 @@ final class IsoCamera {
         int x = screen.sliderX();
         boolean auto = isoCut == FreeView.NO_CUT;
         int autoTop = cutAutoTop();
-        boolean autoHovered = screen.menus.menu == null && onCutAuto(mouseX, mouseY);
+        boolean autoHovered = !screen.menus.hasMenu() && onCutAuto(mouseX, mouseY);
         Theme.fill(x - 4, autoTop, x + GuiWorldMap.SLIDER_WIDTH + 4, autoTop + 14, auto ? Theme.ACCENT_DIM : Theme.CONTROL);
         Theme.outline(x - 4, autoTop, x + GuiWorldMap.SLIDER_WIDTH + 4, autoTop + 14, autoHovered ? Theme.ACCENT : Theme.BORDER);
         Theme.centered(screen.font(), "A", x + GuiWorldMap.SLIDER_WIDTH / 2, autoTop + 3, Theme.TEXT);

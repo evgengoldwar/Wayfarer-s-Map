@@ -278,7 +278,7 @@ final class AreaLoadPanel {
         int bottom = loadPanelBottom();
         Theme.fill(panel[0] - 5, LOAD_ROW - 4, panel[1] + 5, bottom, Theme.PANEL);
         Theme.outline(panel[0] - 5, LOAD_ROW - 4, panel[1] + 5, bottom, Theme.BORDER);
-        int hovered = screen.menus.menu == null && screen.menus.dimensionList == null ? loadBarSegment(mouseX, mouseY) : -1;
+        int hovered = !screen.menus.hasMenu() && !screen.menus.hasDimensions() ? loadBarSegment(mouseX, mouseY) : -1;
         int y0 = LOAD_ROW, y1 = LOAD_ROW + LOAD_BAR_HEIGHT;
         boolean canStop = canStopLoading();
 
@@ -343,7 +343,7 @@ final class AreaLoadPanel {
             }
         }
         // The hints' toggle: an arrow up to close them, down to open them.
-        boolean overToggle = screen.menus.menu == null && screen.menus.dimensionList == null && overLoadHintToggle(mouseX, mouseY);
+        boolean overToggle = !screen.menus.hasMenu() && !screen.menus.hasDimensions() && overLoadHintToggle(mouseX, mouseY);
         int[] toggle = loadHintToggle();
         Theme.fill(toggle[0], toggle[1], toggle[2], toggle[3], overToggle ? Theme.CONTROL_HOVER : Theme.CONTROL);
         Theme.outline(toggle[0], toggle[1], toggle[2], toggle[3], overToggle ? Theme.ACCENT : Theme.BORDER);
@@ -366,7 +366,7 @@ final class AreaLoadPanel {
             String tip = Lang
                 .format(Config.chunkloadHints ? "wayfarmap.gui.load_hints_hide" : "wayfarmap.gui.load_hints_show");
             screen.tooltip(Collections.singletonList(tip), mouseX, mouseY);
-        } else if (screen.drag.pickButton >= 0 && !screen.drag.pickSelection.isEmpty()) {
+        } else if (screen.drag.picking() && !screen.drag.pickSelection.isEmpty()) {
             drawPickInfo(mouseX, mouseY);
         }
     }

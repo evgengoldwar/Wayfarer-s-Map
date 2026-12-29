@@ -42,18 +42,78 @@ final class MapMenu {
     private static final int MENU_WIDTH = 130, TEAM_MENU_WIDTH = 190, MENU_ROW = 14;
 
     /** Dimension picker under the title; null when closed. */
-    List<MapManager.SavedDimension> dimensionList;
-    int dimensionListX, dimensionListWidth, dimensionOffset;
+    private List<MapManager.SavedDimension> dimensionList;
+    private int dimensionListX, dimensionListWidth, dimensionOffset;
     /** Title bounds in the header, clickable to open the dimension picker. */
     int titleX0, titleX1;
 
     /** Right click menu; null when closed. */
-    List<MenuEntry> menu;
+    private List<MenuEntry> menu;
     private int menuX, menuY;
-    int menuKind;
+    private int menuKind;
     private int menuWidth = MENU_WIDTH;
     /** Waypoint copied with the menu or Ctrl+C, pasted with the map's menu or Ctrl+V; null when nothing is copied. */
     private static Waypoint copiedWaypoint;
+
+    boolean hasMenu() {
+        return menu != null;
+    }
+
+    boolean hasDimensions() {
+        return dimensionList != null;
+    }
+
+    boolean teamMenu() {
+        return menuKind == MENU_TEAM;
+    }
+
+    void closeMenu() {
+        menu = null;
+    }
+
+    void closeAll() {
+        closeMenu();
+        dimensionList = null;
+    }
+
+    boolean escape() {
+        if (hasDimensions()) {
+            dimensionList = null;
+            return true;
+        }
+        if (hasMenu()) {
+            closeMenu();
+            return true;
+        }
+        return false;
+    }
+
+    boolean scrollDimensions(int wheel) {
+        if (!hasDimensions()) {
+            return false;
+        }
+        int max = dimensionList.size() - dimensionRows();
+        dimensionOffset = Math.max(0, Math.min(max, dimensionOffset - Integer.signum(wheel)));
+        return true;
+    }
+
+    boolean click(int mouseX, int mouseY, int button) {
+        if (clickDimensionList(mouseX, mouseY)) {
+            return true;
+        }
+        if (button != 0 && hasMenu() && menuKind == MENU_CONFIRM) {
+            closeMenu();
+            return true;
+        }
+        if (clickMenu(mouseX, mouseY)) {
+            return true;
+        }
+        if (button == 0 && titleX1 > titleX0 && Theme.inside(mouseX, mouseY, titleX0 - 4, 4, titleX1 + 4, 20)) {
+            openDimensionList();
+            return true;
+        }
+        return false;
+    }
 
     /** One line of the right click menu. */
     static final class MenuEntry {
@@ -319,7 +379,7 @@ final class MapMenu {
         menuY = screen.modesButton.yPosition + 18;
     }
 
-    void openDimensionList() {
+    private void openDimensionList() {
         if (dimensionList != null) {
             dimensionList = null;
             return;
@@ -350,7 +410,7 @@ final class MapMenu {
         return "[" + dimension.id + "] " + dimension.name;
     }
 
-    int dimensionRows() {
+    private int dimensionRows() {
         int rows = Math.min(dimensionList.size(), Math.max(1, (screen.height - GuiWorldMap.HEADER_HEIGHT - GuiWorldMap.FOOTER_HEIGHT - 4) / MENU_ROW));
         // A resize can expose more rows below the last visible one.
         dimensionOffset = Math.min(dimensionOffset, dimensionList.size() - rows);
@@ -408,7 +468,7 @@ final class MapMenu {
     }
 
     /** @return true if the click was taken by the dimension list (which then closes) */
-    boolean clickDimensionList(int mouseX, int mouseY) {
+    private boolean clickDimensionList(int mouseX, int mouseY) {
         if (dimensionList == null) {
             return false;
         }
@@ -1056,7 +1116,7 @@ final class MapMenu {
     }
 
     /** @return true if the click was taken by the menu (which then closes) */
-    boolean clickMenu(int mouseX, int mouseY) {
+    private boolean clickMenu(int mouseX, int mouseY) {
         if (menu == null) {
             return false;
         }
