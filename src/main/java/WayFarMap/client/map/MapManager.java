@@ -47,6 +47,7 @@ import WayFarMap.client.map.export.MapExport;
 import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoLog;
 import WayFarMap.client.map.iso.IsoMap;
+import WayFarMap.client.waypoint.Symbols;
 import WayFarMap.client.waypoint.WaypointManager;
 import WayFarMap.share.ChunkRecord;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -716,6 +717,7 @@ public class MapManager implements IResourceManagerReloadListener {
     @Override
     public void onResourceManagerReload(IResourceManager resourceManager) {
         BlockColors.clearCache();
+        Symbols.reload();
         IsoMap.INSTANCE.onResourcesReloaded();
     }
 
