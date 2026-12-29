@@ -614,6 +614,7 @@ wayfarmap.pictures.deleted=已删除
 wayfarmap.pictures.delete_failed=无法删除
 wayfarmap.pictures.deleted_all=已删除：%s
 wayfarmap.pictures.loading=加载中……
+wayfarmap.pictures.counting=正在统计图块…
 wayfarmap.pictures.unreadable=无法读取此图片
 wayfarmap.pictures.view_hint=滚轮：缩放 · 拖动：移动 · 双击：放大 · 左/右：翻页 · Ctrl+C：复制 · 0：适应窗口
 wayfarmap.pictures.layers=保存内容

@@ -3,6 +3,7 @@ package WayFarMap.client.map.iso;
 import java.io.File;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -87,6 +88,9 @@ public final class IsoExport implements TilePyramid.Source {
         for (long region : regions) {
             int rx = (int) (region >> 32), rz = (int) region;
             for (int cz = rz * 32; cz < rz * 32 + 32; cz++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new CancellationException();
+                }
                 for (int cx = rx * 32; cx < rx * 32 + 32; cx++) {
                     int top = dimension.store.top(cx, cz);
                     if (top < 0) {

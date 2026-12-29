@@ -614,6 +614,7 @@ wayfarmap.pictures.deleted=Удалено
 wayfarmap.pictures.delete_failed=Не удалось удалить
 wayfarmap.pictures.deleted_all=Удалено: %s
 wayfarmap.pictures.loading=Загрузка...
+wayfarmap.pictures.counting=Подсчёт тайлов...
 wayfarmap.pictures.unreadable=Не удаётся прочитать снимок
 wayfarmap.pictures.view_hint=Колесо — масштаб · Тянуть — двигать · Двойной клик — приблизить · ←/→ — листать · Ctrl+C — копировать · 0 — вписать
 wayfarmap.pictures.layers=Что сохранить
