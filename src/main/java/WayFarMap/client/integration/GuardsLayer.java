@@ -1,34 +1,19 @@
 package WayFarMap.client.integration;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Queue;
-import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.EmptyChunk;
-
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 
 import WayFarMap.Config;
 import WayFarMap.client.ClientJson;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Icons;
-import WayFarMap.client.map.MapManager;
 import WayFarMap.share.Chargers;
 import WayFarMap.share.GtMeta;
 import WayFarMap.share.MachinePoint;
@@ -46,35 +31,23 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * world's map folder. Everything about a torch is known to the client. A repellator's energy isn't: until a server
  * with this mod tells it ({@code share.MachineServer}), its circle is the range it has without power, grayed.
  */
-public final class GuardsLayer implements MachineScanner.Layer {
+public final class GuardsLayer extends MachineCoverage<GuardsLayer.Seen> {
 
     public static final GuardsLayer INSTANCE = new GuardsLayer();
 
     private static final int REPELLATOR_COLOR = 0x76FF03, TORCH_COLOR = 0xFF6D00, CHANDELIER_COLOR = 0xFFEA00;
     private static final int INACTIVE_COLOR = 0xFF3030;
     private static final int UNKNOWN_COLOR = 0xB0BEC5;
-    private static final long SAVE_DELAY_MS = 5000;
-    /** How long the server's word about a repellator stands over what the client sees. */
-    private static final long SERVER_FRESH_MS = 5000;
-    private static final String FILE_NAME = "guards.json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
-        .create();
 
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "WayFarMap mob protection saver");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    private GuardsLayer() {}
+    private GuardsLayer() {
+        super("guards.json", "WayFarMap mob protection saver", Mods.Addon.GUARDS, Mods::isGuardsAvailable, ShareNetwork.MachineList.GUARDS);
+    }
 
     /**
      * A guard the client saw. A repellator: its tier, switched on ({@code active}) and powered (-1 not known, 0 or
      * 1, from the server). A torch: the radii of its ellipsoid.
      */
-    private static final class Seen {
-
-        final int kind, x, y, z;
+    static final class Seen extends CoverageLayer.Point {
         int tier, powered = -1;
         double horizontal, vertical;
         boolean active = true;
@@ -82,91 +55,18 @@ public final class GuardsLayer implements MachineScanner.Layer {
         long serverAt;
 
         Seen(int kind, int x, int y, int z) {
-            this.kind = kind;
-            this.x = x;
-            this.y = y;
-            this.z = z;
+            super(kind, x, y, z);
         }
-    }
-
-    private final Queue<ShareNetwork.MachineList> inbox = new ConcurrentLinkedQueue<>();
-    /** The server has the mod and answers; what it was last asked. */
-    private boolean serverAnswers;
-    private String asked;
-    private final Map<Integer, Map<Long, Seen>> seen = new HashMap<>();
-    private File worldDirectory;
-    private ClientJson store;
-    private boolean inWorld, dirty;
-    private long dirtySince;
-
-    /** Queued on the client thread and applied on the next client tick. */
-    public void receive(ShareNetwork.MachineList message) {
-        inbox.add(message);
     }
 
     // ---------------------------------------------------------------- client tick
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !Mods.isGuardsAvailable()) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null || mc.thePlayer == null) {
-            if (inWorld) {
-                inWorld = false;
-                saveNow();
-                seen.clear();
-                serverAnswers = false;
-                asked = null;
-                worldDirectory = null;
-                store = null;
-                inbox.clear();
-            }
-            return;
-        }
-        inWorld = true;
-        File directory = MapManager.INSTANCE.getWorldDirectory();
-        if (directory != null && !directory.equals(worldDirectory)) {
-            saveNow();
-            worldDirectory = directory;
-            store = new ClientJson(new File(directory, FILE_NAME));
-        }
-        if (store != null && store.shouldRead()) {
-            load();
-        }
-        if (store != null && store.writeFailed()) markDirty();
-        try {
-            ShareNetwork.MachineList message;
-            while ((message = inbox.poll()) != null) {
-                apply(message);
-            }
-        } catch (Throwable t) {
-            Mods.fail(Mods.Addon.GUARDS, t);
-        }
-        if (dirty && System.currentTimeMillis() - dirtySince > SAVE_DELAY_MS) {
-            saveNow();
-        }
+        tick(event);
     }
 
     // ---------------------------------------------------------------- MachineScanner
-
-    private final Set<Long> present = new HashSet<>();
-
-    @Override
-    public Mods.Addon addon() {
-        return Mods.Addon.GUARDS;
-    }
-
-    @Override
-    public boolean scans() {
-        return inWorld && store != null && store.writable() && Mods.isGuardsAvailable();
-    }
-
-    @Override
-    public void sweepStart() {
-        present.clear();
-    }
 
     @Override
     public void see(int dimension, TileEntity tile, Object gtMachine) {
@@ -175,27 +75,11 @@ public final class GuardsLayer implements MachineScanner.Layer {
         }
     }
 
-    /** Drops the guards whose loaded chunk no longer has them, and asks the server about the repellators seen. */
     @Override
-    public void sweepEnd(World world, int dimension) {
-        Map<Long, Seen> points = seen.get(dimension);
-        if (points != null) {
-            for (Iterator<Map.Entry<Long, Seen>> it = points.entrySet()
-                .iterator(); it.hasNext();) {
-                Map.Entry<Long, Seen> entry = it.next();
-                Seen point = entry.getValue();
-                if (present.contains(entry.getKey()) || !isLoaded(world, point.x, point.z)) {
-                    continue;
-                }
-                TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
-                if (kindAt(tile) != point.kind
-                    && !(point.kind == MobGuards.KIND_REPELLATOR && GtMeta.isPending(tile))) {
-                    it.remove();
-                    markDirty();
-                }
-            }
-        }
-        ask(Minecraft.getMinecraft());
+    boolean missing(World world, Seen point) {
+        TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
+        return kindAt(tile) != point.kind
+            && !(point.kind == MobGuards.KIND_REPELLATOR && GtMeta.isPending(tile));
     }
 
     /** Records the tile entity if it is a guard; false if it isn't one. */
@@ -234,33 +118,16 @@ public final class GuardsLayer implements MachineScanner.Layer {
         return MobGuards.repellator(tile) != null ? MobGuards.KIND_REPELLATOR : MobGuards.torchKind(tile);
     }
 
-    private static boolean isLoaded(World world, int x, int z) {
-        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
-        return !(chunk instanceof EmptyChunk) && chunk.isChunkLoaded;
-    }
-
-    private Seen seenAt(int dimension, int kind, int x, int y, int z) {
-        Map<Long, Seen> points = seen.computeIfAbsent(dimension, d -> new HashMap<>());
-        long key = pack(x, y, z);
-        Seen point = points.get(key);
-        if (point == null || point.kind != kind) {
-            point = new Seen(kind, x, y, z);
-            points.put(key, point);
-            markDirty();
-        }
-        return point;
-    }
-
-    private static long pack(int x, int y, int z) {
-        return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | y & 0xFFF;
+    @Override
+    Seen createPoint(int kind, int x, int y, int z) {
+        return new Seen(kind, x, y, z);
     }
 
     // ---------------------------------------------------------------- the server
 
     /** What the server says about the repellators seen; it is told only about those. */
-    private void apply(ShareNetwork.MachineList message) {
-        boolean first = !serverAnswers;
-        serverAnswers = true;
+    @Override
+    void apply(ShareNetwork.MachineList message) {
         long now = System.currentTimeMillis();
         for (MachinePoint p : message.points) {
             Seen point = seenAt(p.dimension, MobGuards.KIND_REPELLATOR, p.x, p.y, p.z);
@@ -273,41 +140,14 @@ public final class GuardsLayer implements MachineScanner.Layer {
             }
             point.serverAt = now;
         }
-        if (first) {
-            ask(Minecraft.getMinecraft());
-        }
     }
 
-    /** Tells the server where the repellators seen are, the current dimension's first, when that changed. */
-    private void ask(Minecraft mc) {
-        if (!serverAnswers || mc.theWorld == null || mc.thePlayer == null) {
-            return;
-        }
-        NearbyMachines query = new NearbyMachines(mc.theWorld.provider.dimensionId, mc.thePlayer.posX, mc.thePlayer.posY,
-            mc.thePlayer.posZ, ShareNetwork.MachineAsk.MAX);
-        for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
-            for (Seen p : dimension.getValue().values()) {
-                if (p.kind != MobGuards.KIND_REPELLATOR) {
-                    continue;
-                }
-                query.add(dimension.getKey(), p.x, p.y, p.z);
-            }
-        }
-        String key = query.key();
-        if (!key.equals(asked)) {
-            asked = key;
-            ShareNetwork.sendToServer(new ShareNetwork.MachineAsk(ShareNetwork.MachineList.GUARDS, query.positions()));
-        }
+    @Override
+    boolean askAbout(Seen point) {
+        return point.kind == MobGuards.KIND_REPELLATOR;
     }
 
     // ---------------------------------------------------------------- storage
-
-    private void markDirty() {
-        if (!dirty) {
-            dirty = true;
-            dirtySince = System.currentTimeMillis();
-        }
-    }
 
     /**
      * The file: {@code {"guards": [{kind, dimension, x, y, z, tier, powered, active, horizontal, vertical}, ...]}},
@@ -332,8 +172,8 @@ public final class GuardsLayer implements MachineScanner.Layer {
             : kind == MobGuards.KIND_CHANDELIER ? "chandelier" : "repellator";
     }
 
-    private void load() {
-        seen.clear();
+    @Override
+    void load(ClientJson store) {
         Saved saved = store.load(Saved.class);
         if (saved != null && saved.guards != null) {
             for (Saved.Entry e : saved.guards) {
@@ -350,13 +190,10 @@ public final class GuardsLayer implements MachineScanner.Layer {
                 point.vertical = Math.max(0, e.vertical);
             }
         }
-        dirty = false;
     }
 
-    private void saveNow() {
-        if (!dirty || store == null || !store.writable()) {
-            return;
-        }
+    @Override
+    Saved snapshot() {
         Saved saved = new Saved();
         for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
             for (Seen p : dimension.getValue()
@@ -375,8 +212,7 @@ public final class GuardsLayer implements MachineScanner.Layer {
                 saved.guards.add(e);
             }
         }
-        store.saveAsync(WRITER, GSON.toJson(saved));
-        dirty = false;
+        return saved;
     }
 
     // ---------------------------------------------------------------- what is shown

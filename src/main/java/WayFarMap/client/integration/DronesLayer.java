@@ -1,34 +1,19 @@
 package WayFarMap.client.integration;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Queue;
-import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.EmptyChunk;
-
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 
 import WayFarMap.Config;
 import WayFarMap.client.ClientJson;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Icons;
-import WayFarMap.client.map.MapManager;
 import WayFarMap.share.DroneCentres;
 import WayFarMap.share.GtMeta;
 import WayFarMap.share.MachinePoint;
@@ -47,122 +32,38 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * A server with this mod is asked about the centres seen ({@code share.MachineServer}) and tells the level and the
  * state of those in its loaded chunks; its word stands over the client's own look for a few seconds.
  */
-public final class DronesLayer implements MachineScanner.Layer {
+public final class DronesLayer extends MachineCoverage<DronesLayer.Seen> {
 
     public static final DronesLayer INSTANCE = new DronesLayer();
 
     private static final int ACTIVE_COLOR = 0x1DE9B6;
     private static final int INACTIVE_COLOR = 0xFF3030;
     private static final int UNKNOWN_COLOR = 0xB0BEC5;
-    private static final long SAVE_DELAY_MS = 5000;
-    /** How long the server's word about a centre stands over what the client sees. */
-    private static final long SERVER_FRESH_MS = 5000;
-    private static final String FILE_NAME = "drones.json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
-        .create();
 
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "WayFarMap drone centres saver");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    private DronesLayer() {}
+    private DronesLayer() {
+        super("drones.json", "WayFarMap drone centres saver", Mods.Addon.DRONES, Mods::isDronesAvailable, ShareNetwork.MachineList.DRONES);
+    }
 
     /** A centre the client saw itself; {@code known} when this GregTech told it the drone level. */
-    private static final class Seen {
-
-        final int x, y, z;
+    static final class Seen extends CoverageLayer.Point {
         int level, range;
         boolean known, active;
         /** When the server last told about it. */
         long serverAt;
 
-        Seen(int x, int y, int z) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
+        Seen(int kind, int x, int y, int z) {
+            super(kind, x, y, z);
         }
-    }
-
-    private final Queue<ShareNetwork.MachineList> inbox = new ConcurrentLinkedQueue<>();
-    /** The server has the mod and answers; what it was last asked. */
-    private boolean serverAnswers;
-    private String asked;
-    private final Map<Integer, Map<Long, Seen>> seen = new HashMap<>();
-    private File worldDirectory;
-    private ClientJson store;
-    private boolean inWorld, dirty;
-    private long dirtySince;
-
-    /** Queued on the client thread and applied on the next client tick. */
-    public void receive(ShareNetwork.MachineList message) {
-        inbox.add(message);
     }
 
     // ---------------------------------------------------------------- client tick
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !Mods.isDronesAvailable()) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null || mc.thePlayer == null) {
-            if (inWorld) {
-                inWorld = false;
-                saveNow();
-                seen.clear();
-                serverAnswers = false;
-                asked = null;
-                worldDirectory = null;
-                store = null;
-                inbox.clear();
-            }
-            return;
-        }
-        inWorld = true;
-        File directory = MapManager.INSTANCE.getWorldDirectory();
-        if (directory != null && !directory.equals(worldDirectory)) {
-            saveNow();
-            worldDirectory = directory;
-            store = new ClientJson(new File(directory, FILE_NAME));
-        }
-        if (store != null && store.shouldRead()) {
-            load();
-        }
-        if (store != null && store.writeFailed()) markDirty();
-        try {
-            ShareNetwork.MachineList message;
-            while ((message = inbox.poll()) != null) {
-                apply(message);
-            }
-        } catch (Throwable t) {
-            Mods.fail(Mods.Addon.DRONES, t);
-        }
-        if (dirty && System.currentTimeMillis() - dirtySince > SAVE_DELAY_MS) {
-            saveNow();
-        }
+        tick(event);
     }
 
     // ---------------------------------------------------------------- MachineScanner
-
-    private final Set<Long> present = new HashSet<>();
-
-    @Override
-    public Mods.Addon addon() {
-        return Mods.Addon.DRONES;
-    }
-
-    @Override
-    public boolean scans() {
-        return inWorld && store != null && store.writable() && Mods.isDronesAvailable();
-    }
-
-    @Override
-    public void sweepStart() {
-        present.clear();
-    }
 
     @Override
     public void see(int dimension, TileEntity tile, Object gtMachine) {
@@ -171,7 +72,7 @@ public final class DronesLayer implements MachineScanner.Layer {
             return;
         }
         present.add(pack(tile.xCoord, tile.yCoord, tile.zCoord));
-        Seen point = seenAt(dimension, tile.xCoord, tile.yCoord, tile.zCoord);
+        Seen point = seenAt(dimension, 0, tile.xCoord, tile.yCoord, tile.zCoord);
         if (System.currentTimeMillis() - point.serverAt < SERVER_FRESH_MS) {
             return;
         }
@@ -188,58 +89,25 @@ public final class DronesLayer implements MachineScanner.Layer {
         }
     }
 
-    /** Drops the centres whose loaded chunk no longer has them, and asks the server about those seen. */
     @Override
-    public void sweepEnd(World world, int dimension) {
-        Map<Long, Seen> points = seen.get(dimension);
-        if (points != null) {
-            for (Iterator<Map.Entry<Long, Seen>> it = points.entrySet()
-                .iterator(); it.hasNext();) {
-                Map.Entry<Long, Seen> entry = it.next();
-                Seen point = entry.getValue();
-                if (present.contains(entry.getKey()) || !isLoaded(world, point.x, point.z)) {
-                    continue;
-                }
-                TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
-                if (DroneCentres.centre(tile) == null && !GtMeta.isPending(tile)) {
-                    it.remove();
-                    markDirty();
-                }
-            }
-        }
-        ask(Minecraft.getMinecraft());
+    boolean missing(World world, Seen point) {
+        TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
+        return DroneCentres.centre(tile) == null && !GtMeta.isPending(tile);
     }
 
-    private static boolean isLoaded(World world, int x, int z) {
-        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
-        return !(chunk instanceof EmptyChunk) && chunk.isChunkLoaded;
-    }
-
-    private Seen seenAt(int dimension, int x, int y, int z) {
-        Map<Long, Seen> points = seen.computeIfAbsent(dimension, d -> new HashMap<>());
-        long key = pack(x, y, z);
-        Seen point = points.get(key);
-        if (point == null) {
-            point = new Seen(x, y, z);
-            points.put(key, point);
-            markDirty();
-        }
-        return point;
-    }
-
-    private static long pack(int x, int y, int z) {
-        return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | y & 0xFFF;
+    @Override
+    Seen createPoint(int kind, int x, int y, int z) {
+        return new Seen(kind, x, y, z);
     }
 
     // ---------------------------------------------------------------- the server
 
     /** What the server says about the centres seen; it is told only about those. */
-    private void apply(ShareNetwork.MachineList message) {
-        boolean first = !serverAnswers;
-        serverAnswers = true;
+    @Override
+    void apply(ShareNetwork.MachineList message) {
         long now = System.currentTimeMillis();
         for (MachinePoint p : message.points) {
-            Seen point = seenAt(p.dimension, p.x, p.y, p.z);
+            Seen point = seenAt(p.dimension, 0, p.x, p.y, p.z);
             int range = (int) p.range;
             if (point.level != p.tier || point.range != range || !point.known || point.active != p.active) {
                 point.level = p.tier;
@@ -250,38 +118,9 @@ public final class DronesLayer implements MachineScanner.Layer {
             }
             point.serverAt = now;
         }
-        if (first) {
-            ask(Minecraft.getMinecraft());
-        }
-    }
-
-    /** Tells the server where the centres seen are, the current dimension's first, when that changed. */
-    private void ask(Minecraft mc) {
-        if (!serverAnswers || mc.theWorld == null || mc.thePlayer == null) {
-            return;
-        }
-        NearbyMachines query = new NearbyMachines(mc.theWorld.provider.dimensionId, mc.thePlayer.posX, mc.thePlayer.posY,
-            mc.thePlayer.posZ, ShareNetwork.MachineAsk.MAX);
-        for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
-            for (Seen p : dimension.getValue().values()) {
-                query.add(dimension.getKey(), p.x, p.y, p.z);
-            }
-        }
-        String key = query.key();
-        if (!key.equals(asked)) {
-            asked = key;
-            ShareNetwork.sendToServer(new ShareNetwork.MachineAsk(ShareNetwork.MachineList.DRONES, query.positions()));
-        }
     }
 
     // ---------------------------------------------------------------- storage
-
-    private void markDirty() {
-        if (!dirty) {
-            dirty = true;
-            dirtySince = System.currentTimeMillis();
-        }
-    }
 
     /** The file: {@code {"centres": [{dimension, x, y, z, level, range, known, active}, ...]}}. */
     private static final class Saved {
@@ -295,28 +134,25 @@ public final class DronesLayer implements MachineScanner.Layer {
         }
     }
 
-    private void load() {
-        seen.clear();
+    @Override
+    void load(ClientJson store) {
         Saved saved = store.load(Saved.class);
         if (saved != null && saved.centres != null) {
             for (Saved.Entry e : saved.centres) {
                 if (e == null) {
                     continue;
                 }
-                Seen point = seenAt(e.dimension, e.x, e.y, e.z);
+                Seen point = seenAt(e.dimension, 0, e.x, e.y, e.z);
                 point.level = e.level;
                 point.range = Math.max(0, e.range);
                 point.known = e.known;
                 point.active = e.active;
             }
         }
-        dirty = false;
     }
 
-    private void saveNow() {
-        if (!dirty || store == null || !store.writable()) {
-            return;
-        }
+    @Override
+    Saved snapshot() {
         Saved saved = new Saved();
         for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
             for (Seen p : dimension.getValue()
@@ -333,8 +169,7 @@ public final class DronesLayer implements MachineScanner.Layer {
                 saved.centres.add(e);
             }
         }
-        store.saveAsync(WRITER, GSON.toJson(saved));
-        dirty = false;
+        return saved;
     }
 
     // ---------------------------------------------------------------- what is shown
