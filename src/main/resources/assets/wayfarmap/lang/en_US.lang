@@ -573,6 +573,7 @@ wayfarmap.export.preparing=Map picture: preparing...
 wayfarmap.export.progress=Map picture: %s%%
 wayfarmap.export.progress_of=Map picture %s/%s: %s%%
 wayfarmap.export.done=The map picture is ready, click to open:
+wayfarmap.export.partial=Some data is missing in %s areas.
 wayfarmap.export.cancelled=The map picture was stopped.
 wayfarmap.export.failed=Could not save the map: %s
 wayfarmap.pictures.title=Map pictures
@@ -899,6 +900,7 @@ wayfarmap.gui.beam_color=Beam color
 wayfarmap.gui.beam_color_hint=Click: pick a color. Right click: as the outline.
 wayfarmap.gui.beam_color_auto=auto
 wayfarmap.save.damaged=The damaged file %1$s was preserved as %1$s.bad-<timestamp>. A new file will be used.
+wayfarmap.save.restored=Recovered %1$s from %1$s.bak. The damaged original was saved as %1$s.bad-<timestamp>.
 
 wayfarmap.share.button=To chat
 wayfarmap.share.shared=shared a waypoint

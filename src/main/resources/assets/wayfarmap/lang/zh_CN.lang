@@ -573,6 +573,7 @@ wayfarmap.export.preparing=地图图片：准备中……
 wayfarmap.export.progress=地图图片：%s%%
 wayfarmap.export.progress_of=地图图片 %s/%s：%s%%
 wayfarmap.export.done=地图图片已准备完成，点击打开：
+wayfarmap.export.partial=有 %s 个区域的数据不完整。
 wayfarmap.export.cancelled=地图图片生成已停止。
 wayfarmap.export.failed=无法保存地图：%s
 wayfarmap.pictures.title=地图图片
@@ -899,6 +900,7 @@ wayfarmap.gui.beam_color=光柱颜色
 wayfarmap.gui.beam_color_hint=左键：选择颜色。右键：与描边相同。
 wayfarmap.gui.beam_color_auto=自动
 wayfarmap.save.damaged=损坏的文件 %1$s 已另存为 %1$s.bad-<时间戳>。新数据将写入新文件。
+wayfarmap.save.restored=已从 %1$s.bak 恢复 %1$s。损坏的原文件已另存为 %1$s.bad-<时间戳>。
 
 wayfarmap.share.button=发送到聊天
 wayfarmap.share.shared=分享了一个路径点

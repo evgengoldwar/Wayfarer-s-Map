@@ -573,6 +573,7 @@ wayfarmap.export.preparing=Знімок карти: підготовка...
 wayfarmap.export.progress=Знімок карти: %s%%
 wayfarmap.export.progress_of=Знімок карти %s/%s: %s%%
 wayfarmap.export.done=Знімок карти готовий, натисніть, щоб відкрити:
+wayfarmap.export.partial=Ділянок із неповними даними — %s.
 wayfarmap.export.cancelled=Знімок карти зупинено.
 wayfarmap.export.failed=Не вдалося зберегти карту: %s
 wayfarmap.pictures.title=Знімки карти
@@ -899,6 +900,7 @@ wayfarmap.gui.beam_color=Колір променя
 wayfarmap.gui.beam_color_hint=Клік: вибрати колір. ПКМ: як в обведення.
 wayfarmap.gui.beam_color_auto=авто
 wayfarmap.save.damaged=Пошкоджений файл %1$s збережено під назвою %1$s.bad-<час>. Для нових даних буде створено інший файл.
+wayfarmap.save.restored=Файл %1$s відновлено з %1$s.bak. Пошкоджений оригінал збережено як %1$s.bad-<час>.
 
 wayfarmap.share.button=У чат
 wayfarmap.share.shared=поділився міткою
