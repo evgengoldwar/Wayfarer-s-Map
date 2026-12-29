@@ -7,6 +7,8 @@ plugins.withId("java") {
     val sets = extensions.getByType<SourceSetContainer>()
     val main = sets.getByName("main")
     val dev = sets.create("dev") {
+        // Jabel and its compiler dependencies must share the same processor class loader.
+        annotationProcessorPath = main.annotationProcessorPath
         compileClasspath += main.output + main.compileClasspath
         runtimeClasspath += main.output + main.runtimeClasspath
     }
