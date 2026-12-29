@@ -296,8 +296,7 @@ final class ModelQuads {
                     base[i] = base[j];
                     break;
                 }
-                if (layer[j] + 1 > best
-                    && box[j][0] < box[i][1] - touch
+                if (layer[j] + 1 > best && box[j][0] < box[i][1] - touch
                     && box[i][0] < box[j][1] - touch
                     && box[j][2] < box[i][3] - touch
                     && box[i][2] < box[j][3] - touch) {
@@ -308,7 +307,8 @@ final class ModelQuads {
             layer[i] = best;
             if (planes != null) {
                 for (int offset = -8; offset <= 8; offset += 8) {
-                    planes.computeIfAbsent(key + offset, ignored -> new ArrayList<>()).add(i);
+                    planes.computeIfAbsent(key + offset, ignored -> new ArrayList<>())
+                        .add(i);
                 }
             }
             any |= layer[i] > 0 || base[i] != plane[i];

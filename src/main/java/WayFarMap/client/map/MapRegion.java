@@ -1199,7 +1199,11 @@ public class MapRegion implements PixelSource {
             }
         });
         checkSide(part, result, trace);
-        trace.part(name, System.nanoTime() - start, part.length(), result.state == State.OK ? null : result.state.name());
+        trace.part(
+            name,
+            System.nanoTime() - start,
+            part.length(),
+            result.state == State.OK ? null : result.state.name());
         return result.value;
     }
 

@@ -49,7 +49,10 @@ public final class JsonFile {
             }
             if (previous.state == SafeFile.State.OK) {
                 if (!SafeFile.copyAside(file)) {
-                    return new SafeFile.Result<>(state, null, new IOException("Could not preserve " + file, result.error));
+                    return new SafeFile.Result<>(
+                        state,
+                        null,
+                        new IOException("Could not preserve " + file, result.error));
                 }
                 try {
                     // Restore now, even when the player leaves without editing a waypoint.
@@ -62,11 +65,17 @@ public final class JsonFile {
                 if (previous.state == SafeFile.State.DAMAGED) {
                     result.error.addSuppressed(previous.error);
                     if (!SafeFile.setAside(backup)) {
-                        return new SafeFile.Result<>(state, null, new IOException("Could not preserve " + backup, result.error));
+                        return new SafeFile.Result<>(
+                            state,
+                            null,
+                            new IOException("Could not preserve " + backup, result.error));
                     }
                 }
                 if (!SafeFile.setAside(file)) {
-                    return new SafeFile.Result<>(state, null, new IOException("Could not preserve " + file, result.error));
+                    return new SafeFile.Result<>(
+                        state,
+                        null,
+                        new IOException("Could not preserve " + file, result.error));
                 }
             }
         }

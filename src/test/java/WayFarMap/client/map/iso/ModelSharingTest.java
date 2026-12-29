@@ -15,7 +15,10 @@ class ModelSharingTest {
     void proxyHashUsesTheChannelAndReadableBytesWithoutConsumingThePacket() {
         ByteBuf buffer = Unpooled.buffer();
         try {
-            buffer.writeByte(99).writeByte(12).writeByte(34).readerIndex(1);
+            buffer.writeByte(99)
+                .writeByte(12)
+                .writeByte(34)
+                .readerIndex(1);
             FMLProxyPacket packet = new FMLProxyPacket(buffer, "machine");
             long first = ModelCache.descriptionHash(packet);
             assertEquals(1, buffer.readerIndex());

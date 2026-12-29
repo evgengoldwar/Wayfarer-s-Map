@@ -124,7 +124,10 @@ class JsonFileTest {
         JsonFile store = new JsonFile(path.toFile());
         assertEquals(SafeFile.State.DAMAGED, store.load(Saved.class).state);
         assertFalse(Files.exists(path));
-        assertEquals(1, folder.toFile().list((dir, name) -> name.startsWith("presets.json.bad-")).length);
+        assertEquals(
+            1,
+            folder.toFile()
+                .list((dir, name) -> name.startsWith("presets.json.bad-")).length);
         store.saveWithBackup(new Saved());
         assertTrue(Files.isRegularFile(path));
     }
@@ -139,8 +142,14 @@ class JsonFileTest {
         assertEquals(SafeFile.State.DAMAGED, store.load(Saved.class).state);
         store.saveWithBackup(new Saved());
         store.saveWithBackup(new Saved());
-        assertEquals(1, folder.toFile().list((dir, name) -> name.startsWith("presets.json.bak.bad-")).length);
-        assertEquals(1, folder.toFile().list((dir, name) -> name.startsWith("presets.json.bad-")).length);
+        assertEquals(
+            1,
+            folder.toFile()
+                .list((dir, name) -> name.startsWith("presets.json.bak.bad-")).length);
+        assertEquals(
+            1,
+            folder.toFile()
+                .list((dir, name) -> name.startsWith("presets.json.bad-")).length);
         assertTrue(Files.isRegularFile(path));
         assertTrue(Files.isRegularFile(backup));
     }

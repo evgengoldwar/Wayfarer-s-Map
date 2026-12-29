@@ -670,7 +670,8 @@ final class ModelCache {
         java.util.Iterator<Model> oldest = alikeCache.values()
             .iterator();
         while (sharedInts > SHARED_INTS || alikeCache.size() > 50_000) {
-            sharedInts -= oldest.next().releaseShared();
+            sharedInts -= oldest.next()
+                .releaseShared();
             oldest.remove();
         }
     }
@@ -977,7 +978,10 @@ final class ModelCache {
                 tag.removeTag("z");
                 return ModelTagHash.hash(tag);
             }
-            long hash = ModelTagHash.text(0xCBF29CE484222325L, packet.getClass().getName());
+            long hash = ModelTagHash.text(
+                0xCBF29CE484222325L,
+                packet.getClass()
+                    .getName());
             if (packet instanceof FMLProxyPacket) {
                 // Forge's writePacketData is empty. The proxy owns the buffer and its reader index.
                 FMLProxyPacket proxy = (FMLProxyPacket) packet;

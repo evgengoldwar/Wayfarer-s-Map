@@ -175,9 +175,9 @@ class TeamFilesTest {
     @Test
     void distinguishMalformedPlayerNbtFromReadFailures() {
         ByteArrayInputStream malformed = new ByteArrayInputStream(new byte[] { 10, 0, 0 });
-        assertThrows(SafeFile.Damaged.class, () -> TeamFiles.players(malformed, input -> {
-            throw new IOException("invalid NBT type");
-        }));
+        assertThrows(
+            SafeFile.Damaged.class,
+            () -> TeamFiles.players(malformed, input -> { throw new IOException("invalid NBT type"); }));
 
         IOException unavailable = new IOException("temporary disk failure");
         InputStream broken = new InputStream() {

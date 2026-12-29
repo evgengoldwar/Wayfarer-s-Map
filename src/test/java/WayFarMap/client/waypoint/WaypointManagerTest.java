@@ -52,9 +52,21 @@ class WaypointManagerTest {
         assertTrue(backup.contains("Mining")); // The first save creates this group.
         manager.unload();
         manager.load(world.toFile());
-        assertEquals(2, manager.getWaypoints().size());
-        assertEquals("Home", manager.getWaypoints().get(0).name);
-        assertEquals("Mining", manager.getWaypoints().get(1).group);
-        assertEquals(-1, manager.getWaypoints().get(1).dimension);
+        assertEquals(
+            2,
+            manager.getWaypoints()
+                .size());
+        assertEquals(
+            "Home",
+            manager.getWaypoints()
+                .get(0).name);
+        assertEquals(
+            "Mining",
+            manager.getWaypoints()
+                .get(1).group);
+        assertEquals(
+            -1,
+            manager.getWaypoints()
+                .get(1).dimension);
     }
 }

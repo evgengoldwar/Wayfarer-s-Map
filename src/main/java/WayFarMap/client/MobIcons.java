@@ -207,7 +207,8 @@ public final class MobIcons {
         frameStart = System.nanoTime();
         if (pixels == null) {
             if (capture.failure != null && RENDER_FAILURES.failed(entity.getClass())) {
-                WayFarMap.LOG.warn("Five different mob types failed to render off-screen, using skins", capture.failure);
+                WayFarMap.LOG
+                    .warn("Five different mob types failed to render off-screen, using skins", capture.failure);
             }
             FAILED.put(key, now);
             return null;
@@ -849,7 +850,8 @@ public final class MobIcons {
     }
 
     /** The same with all the given parts hidden. */
-    private static int[] shot(EntityLivingBase entity, float cx, float cy, float half, List<ModelRenderer> hide, Capture capture) {
+    private static int[] shot(EntityLivingBase entity, float cx, float cy, float half, List<ModelRenderer> hide,
+        Capture capture) {
         int previous = GL11.glGetInteger(FRAMEBUFFER_BINDING);
         boolean[] hidden = new boolean[hide.size()];
         for (int i = 0; i < hidden.length; i++) {

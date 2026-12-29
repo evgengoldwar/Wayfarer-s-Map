@@ -174,7 +174,9 @@ class BlockStoreTest {
         assertTrue(put(initial, 2));
         initial.save();
         byte[] bytes = Files.readAllBytes(region());
-        ByteBuffer.wrap(bytes).putLong(4 + 16, 123L).putShort(4 + 16 + 10, (short) 63);
+        ByteBuffer.wrap(bytes)
+            .putLong(4 + 16, 123L)
+            .putShort(4 + 16 + 10, (short) 63);
         Files.write(region(), bytes);
 
         BlockStore loaded = store();
@@ -196,7 +198,8 @@ class BlockStoreTest {
     @Test
     void zeroLengthWithUnaccountedPayloadStillPreservesOriginal() throws IOException {
         byte[] bytes = twoChunks();
-        ByteBuffer.wrap(bytes).putInt(4 + 16 + 12, 0);
+        ByteBuffer.wrap(bytes)
+            .putInt(4 + 16 + 12, 0);
         assertSalvaged(bytes);
     }
 

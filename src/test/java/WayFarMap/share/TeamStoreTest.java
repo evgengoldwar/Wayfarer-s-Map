@@ -71,8 +71,12 @@ class TeamStoreTest {
         long since = store.lastSync(player, installation, 0);
         assertEquals(100, since);
         assertEquals(Collections.singletonList(chunk), store.changes(key, player, installation, since));
-        assertTrue(store.changes(key, player, null, since).isEmpty());
-        assertTrue(store.changes(key, player, installation, region.newest).isEmpty());
+        assertTrue(
+            store.changes(key, player, null, since)
+                .isEmpty());
+        assertTrue(
+            store.changes(key, player, installation, region.newest)
+                .isEmpty());
     }
 
     @Test

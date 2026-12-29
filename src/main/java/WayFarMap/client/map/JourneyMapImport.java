@@ -306,8 +306,8 @@ public final class JourneyMapImport {
             } catch (IOException | JsonIOException | SecurityException e) {
                 complete = false;
                 WayFarMap.LOG.warn("Could not read the JourneyMap waypoint {}", file, e);
-            } catch (JsonParseException | IllegalArgumentException | IllegalStateException | UnsupportedOperationException
-                | ClassCastException e) {
+            } catch (JsonParseException | IllegalArgumentException | IllegalStateException
+                | UnsupportedOperationException | ClassCastException e) {
                 WayFarMap.LOG.warn("Skipping invalid JourneyMap waypoint {}", file, e);
             }
         }

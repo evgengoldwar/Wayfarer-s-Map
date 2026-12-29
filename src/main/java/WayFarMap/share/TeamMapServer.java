@@ -165,7 +165,10 @@ public final class TeamMapServer {
                 submit(upload.getKey(), queue, part);
             }
         }
-        uploads.entrySet().removeIf(item -> !capable.contains(item.getKey()) && item.getValue().empty());
+        uploads.entrySet()
+            .removeIf(
+                item -> !capable.contains(item.getKey()) && item.getValue()
+                    .empty());
         if (now - lastFlush >= UPLOAD_FLUSH_MS && now - lastSave < SAVE_INTERVAL_MS) {
             lastFlush = now;
             for (TeamStore store : teams.values()) {
@@ -433,8 +436,9 @@ public final class TeamMapServer {
             valid.add(record);
         }
         if (valid.isEmpty() || valid.size() != message.records.size()) return;
-        UploadQueue queue = uploads.compute(id, (key, previous) ->
-            previous != null && previous.group.equals(teamId) ? previous : new UploadQueue(teamId));
+        UploadQueue queue = uploads.compute(
+            id,
+            (key, previous) -> previous != null && previous.group.equals(teamId) ? previous : new UploadQueue(teamId));
         queue.offer(new UploadQueue.Part(message.dimension, valid, ackCapable.contains(id) ? message.receipt : 0));
     }
 
@@ -544,8 +548,9 @@ public final class TeamMapServer {
         Sync sync = syncs.remove(id);
         if (sync != null) {
             // The logout clock may run ahead of packets still waiting in replies. Only commit delivered data.
-            sync.completed.forEach((dimension, through) ->
-                WRITER.execute(() -> sync.store.setLastSync(id, sync.mapId, dimension, through)));
+            sync.completed.forEach(
+                (dimension, through) -> WRITER
+                    .execute(() -> sync.store.setLastSync(id, sync.mapId, dimension, through)));
         }
     }
 
@@ -879,7 +884,8 @@ public final class TeamMapServer {
                 File file = new File(dir, "players.dat");
                 lastSyncs = TeamFiles.load(
                     file,
-                    stream -> TeamFiles.players(stream, input -> CompressedStreamTools.read(new DataInputStream(input))),
+                    stream -> TeamFiles
+                        .players(stream, input -> CompressedStreamTools.read(new DataInputStream(input))),
                     NBTTagCompound::new);
             }
             return lastSyncs;

@@ -373,7 +373,8 @@ public final class TeamMapClient {
                 try {
                     save.get();
                 } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+                    Thread.currentThread()
+                        .interrupt();
                     cancelled = true;
                     return;
                 } catch (Exception e) {
@@ -499,7 +500,8 @@ public final class TeamMapClient {
                             }
                         } catch (InterruptedException e) {
                             cancelled = true;
-                            Thread.currentThread().interrupt();
+                            Thread.currentThread()
+                                .interrupt();
                             return count;
                         }
                         count++;
@@ -515,7 +517,8 @@ public final class TeamMapClient {
                     Thread.sleep(200);
                 } catch (InterruptedException e) {
                     cancelled = true;
-                    Thread.currentThread().interrupt();
+                    Thread.currentThread()
+                        .interrupt();
                     return count;
                 }
             }

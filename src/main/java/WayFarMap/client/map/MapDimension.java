@@ -610,7 +610,8 @@ public class MapDimension {
             futures.add(executor.submit(() -> {
                 for (MapRegion region : pending) {
                     if (region.saveFailed()) {
-                        throw new IOException("Previous save failed for " + MapRegion.getFile(directory, region.rx, region.rz));
+                        throw new IOException(
+                            "Previous save failed for " + MapRegion.getFile(directory, region.rx, region.rz));
                     }
                 }
                 return null;

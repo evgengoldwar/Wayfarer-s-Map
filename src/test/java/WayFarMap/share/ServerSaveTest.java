@@ -26,7 +26,8 @@ class ServerSaveTest {
             try {
                 if (release.await(5, TimeUnit.SECONDS)) written.add(1);
             } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+                Thread.currentThread()
+                    .interrupt();
             }
         });
         try {

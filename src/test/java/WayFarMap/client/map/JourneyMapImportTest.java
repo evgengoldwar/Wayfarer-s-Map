@@ -41,21 +41,44 @@ class JourneyMapImportTest {
         Files.write(day.resolve("99999999999,0.png"), new byte[0]);
         BufferedImage image = new BufferedImage(MapRegion.SIZE, MapRegion.SIZE, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(1, 2, 0xFF123456);
-        ImageIO.write(image, "png", day.resolve("1,1.png").toFile());
+        ImageIO.write(
+            image,
+            "png",
+            day.resolve("1,1.png")
+                .toFile());
 
         Path waypoints = Files.createDirectories(source.resolve("waypoints"));
         Files.write(waypoints.resolve("broken.json"), "{".getBytes(StandardCharsets.UTF_8));
-        Files.write(waypoints.resolve("invalid.json"), "{x:0,y:1,z:0,dimensions:[{}]}".getBytes(StandardCharsets.UTF_8));
-        Files.write(waypoints.resolve("valid.json"), "{name:'Home',x:-9,y:64,z:17,dimensions:[-1,0]}".getBytes(StandardCharsets.UTF_8));
+        Files
+            .write(waypoints.resolve("invalid.json"), "{x:0,y:1,z:0,dimensions:[{}]}".getBytes(StandardCharsets.UTF_8));
+        Files.write(
+            waypoints.resolve("valid.json"),
+            "{name:'Home',x:-9,y:64,z:17,dimensions:[-1,0]}".getBytes(StandardCharsets.UTF_8));
         WaypointManager manager = WaypointManager.INSTANCE;
         manager.load(target.toFile());
         JourneyMapImport.importFrom(source.toFile(), target.toFile());
 
         assertTrue(Files.isRegularFile(target.resolve("journeymap-imported")));
-        assertEquals(2, manager.getWaypoints().size());
-        assertEquals(-2, manager.getWaypoints().get(0).x);
-        assertEquals(-9, manager.getWaypoints().get(1).x);
-        assertEquals(0xFF123456, MapRegion.read(target.resolve("dim0/r.1.1.png").toFile(), 1, 1).getPixel(1, 2));
+        assertEquals(
+            2,
+            manager.getWaypoints()
+                .size());
+        assertEquals(
+            -2,
+            manager.getWaypoints()
+                .get(0).x);
+        assertEquals(
+            -9,
+            manager.getWaypoints()
+                .get(1).x);
+        assertEquals(
+            0xFF123456,
+            MapRegion.read(
+                target.resolve("dim0/r.1.1.png")
+                    .toFile(),
+                1,
+                1)
+                .getPixel(1, 2));
     }
 
     @ParameterizedTest

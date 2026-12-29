@@ -68,7 +68,8 @@ final class ServerSave {
                 }
             }
         } finally {
-            if (interrupted) Thread.currentThread().interrupt();
+            if (interrupted) Thread.currentThread()
+                .interrupt();
         }
     }
 }

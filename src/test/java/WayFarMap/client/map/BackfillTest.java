@@ -62,10 +62,12 @@ class BackfillTest {
         writeChunk(dimension);
         File biomes = new File(dimension, "biomes");
         Files.createDirectories(biomes.toPath());
-        Files.write(MapRegion.getFile(biomes, 0, 0).toPath(), new byte[32]);
+        Files.write(
+            MapRegion.getFile(biomes, 0, 0)
+                .toPath(),
+            new byte[32]);
 
-        TeamMapClient.Backfill upload =
-            new TeamMapClient.Backfill(world, "test", Collections.emptyList(), true, 456);
+        TeamMapClient.Backfill upload = new TeamMapClient.Backfill(world, "test", Collections.emptyList(), true, 456);
         FutureTask<Void> task = new FutureTask<>(upload, null);
         Thread worker = new Thread(task);
         worker.start();
@@ -90,8 +92,7 @@ class BackfillTest {
         File dimension = new File(world, "dim0");
         writeChunk(dimension);
         writeChunk(new File(dimension, "caves/3"));
-        TeamMapClient.Backfill upload =
-            new TeamMapClient.Backfill(world, "test", Collections.emptyList(), true, 456);
+        TeamMapClient.Backfill upload = new TeamMapClient.Backfill(world, "test", Collections.emptyList(), true, 456);
         FutureTask<Void> task = new FutureTask<>(upload, null);
         Thread worker = new Thread(task);
         worker.start();

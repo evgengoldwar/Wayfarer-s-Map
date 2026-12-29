@@ -50,8 +50,10 @@ final class TeamFiles {
         return null;
     }
 
-    /** NBT can throw plain IOException or a wrapped runtime exception for invalid data. Mark only parser errors
-     * as corruption; a failed disk read must leave players.dat in place and retryable. */
+    /**
+     * NBT can throw plain IOException or a wrapped runtime exception for invalid data. Mark only parser errors
+     * as corruption; a failed disk read must leave players.dat in place and retryable.
+     */
     static <T> T players(InputStream source, SafeFile.Reader<T> decode) throws IOException {
         class TrackedInput extends FilterInputStream {
 

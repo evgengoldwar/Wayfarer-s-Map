@@ -117,7 +117,10 @@ public final class SafeFile {
         }
         // New saves get the usual 0666 minus the process umask. Keep replacements private until fully written.
         Path temp = posix && Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
-            ? Files.createTempFile(parent, prefix, ".tmp",
+            ? Files.createTempFile(
+                parent,
+                prefix,
+                ".tmp",
                 PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-rw-")))
             : Files.createTempFile(parent, prefix, ".tmp");
         try {

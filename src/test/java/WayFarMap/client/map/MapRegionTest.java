@@ -114,7 +114,10 @@ class MapRegionTest {
             assertEquals(0xFF123456, adopted.getPixel(4, 6));
             assertEquals(layer.equals("dat") ? 0 : 64, adopted.getExtra(4, 6));
             assertEquals(layer.equals("light") ? 0 : 7, adopted.getLight(4, 6));
-            assertEquals(layer.equals("time") ? part("png").toFile().lastModified() : 1234L, adopted.getChunkTime(0, 0));
+            assertEquals(
+                layer.equals("time") ? part("png").toFile()
+                    .lastModified() : 1234L,
+                adopted.getChunkTime(0, 0));
             assertEquals(!layer.equals("time"), adopted.isFromTeammate(0, 0));
         } else {
             assertEquals(0, adopted.getPixel(4, 6));
@@ -123,7 +126,8 @@ class MapRegionTest {
             .listFiles()) {
             int split = file.getName()
                 .indexOf(".bad-");
-            String name = split > 0 ? file.getName().substring(0, split) : file.getName();
+            String name = split > 0 ? file.getName()
+                .substring(0, split) : file.getName();
             assertEquals(!side || name.endsWith("." + layer), split > 0);
             assertArrayEquals(originals.remove(name), Files.readAllBytes(file.toPath()));
         }
@@ -135,8 +139,16 @@ class MapRegionTest {
         write();
         Files.write(part("dat"), new byte[0]);
         Files.write(part("light"), new byte[0]);
-        MapDimension other = new MapDimension(0, folder.resolve("other").toFile(), null, folder.toFile());
-        assertEquals(0xFF123456, other.getRegion(-1, 2, false).getPixel(4, 6));
+        MapDimension other = new MapDimension(
+            0,
+            folder.resolve("other")
+                .toFile(),
+            null,
+            folder.toFile());
+        assertEquals(
+            0xFF123456,
+            other.getRegion(-1, 2, false)
+                .getPixel(4, 6));
         assertTrue(Files.exists(part("dat")));
         assertTrue(Files.exists(part("light")));
         MapRegion owner = map().getRegion(-1, 2, false);
@@ -144,7 +156,10 @@ class MapRegionTest {
         assertEquals(1234L, owner.getChunkTime(0, 0));
         assertFalse(Files.exists(part("dat")));
         assertFalse(Files.exists(part("light")));
-        assertEquals(2, folder.toFile().list((dir, name) -> name.contains(".bad-")).length);
+        assertEquals(
+            2,
+            folder.toFile()
+                .list((dir, name) -> name.contains(".bad-")).length);
     }
 
     @Test
@@ -193,7 +208,8 @@ class MapRegionTest {
         ExecutorService writer = Executors.newSingleThreadExecutor();
         try {
             for (int attempt = 0; attempt < 2; attempt++) {
-                Future<?> save = dimension.save(writer).get(0);
+                Future<?> save = dimension.save(writer)
+                    .get(0);
                 assertThrows(ExecutionException.class, save::get);
                 assertArrayEquals(original, Files.readAllBytes(part("png")));
                 assertFalse(region.isSaving());
@@ -235,9 +251,11 @@ class MapRegionTest {
                 gate.await();
                 return null;
             });
-            Future<?> save = dimension.save(writer).get(0);
+            Future<?> save = dimension.save(writer)
+                .get(0);
             assertFalse(region.isSaveDirty());
-            Future<?> barrier = dimension.save(writer, true).get(0);
+            Future<?> barrier = dimension.save(writer, true)
+                .get(0);
             assertFalse(barrier.isDone());
             gate.countDown();
             assertThrows(ExecutionException.class, save::get);
@@ -245,7 +263,9 @@ class MapRegionTest {
             assertTrue(region.isSaveDirty());
             Files.delete(child);
             Files.delete(blocked);
-            dimension.save(writer, true).get(0).get();
+            dimension.save(writer, true)
+                .get(0)
+                .get();
             assertFalse(region.isSaveDirty());
         } finally {
             gate.countDown();

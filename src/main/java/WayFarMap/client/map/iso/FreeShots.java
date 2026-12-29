@@ -48,7 +48,8 @@ public final class FreeShots {
         final int tileSize;
         final boolean night;
 
-        Look(Object world, int dimension, IsoProjection projection, double pixelsPerBlock, int tileSize, boolean night) {
+        Look(Object world, int dimension, IsoProjection projection, double pixelsPerBlock, int tileSize,
+            boolean night) {
             this.world = world;
             this.dimension = dimension;
             this.projection = projection;

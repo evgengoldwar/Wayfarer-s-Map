@@ -38,13 +38,15 @@ class ClientJsonTest {
 
         Path original = Files.move(path, folder.resolve("original"));
         Files.createDirectory(path);
-        writes.remove().run();
+        writes.remove()
+            .run();
         assertTrue(store.writeFailed());
         Files.delete(path);
         Files.move(original, path);
         String replacement = "{\"chargers\":[]}";
         store.saveAsync(writes::add, replacement);
-        writes.remove().run();
+        writes.remove()
+            .run();
         assertFalse(store.writeFailed());
         assertEquals(replacement, new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
         assertFalse(Files.exists(folder.resolve("chargers.json.bak")));
