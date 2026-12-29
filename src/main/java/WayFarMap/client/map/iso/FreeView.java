@@ -2122,8 +2122,8 @@ public final class FreeView {
         if (time == 0) {
             return null;
         }
-        FreeColumns c = p.columns.get(key(cx, cz));
-        if (c != null && c.time == time) {
+        FreeColumns c = p.columnsAt(cx, cz, time);
+        if (c != null) {
             return c;
         }
         c = p.columnsNow(worker, cx, cz);

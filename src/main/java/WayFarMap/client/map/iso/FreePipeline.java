@@ -132,7 +132,7 @@ final class FreePipeline {
                 byte[] blob = blobs[i];
                 int cx = (owner == null ? 0 : owner.rx << 5) + (i & 31);
                 int cz = (owner == null ? 0 : owner.rz << 5) + (i >> 5);
-                b = decode(blob, cx, cz);
+                b = decode(blob, cx, cz, times[i]);
                 blocks[i] = b;
                 blobs[i] = null;
                 long change = (b == null ? 0 : b.weight()) - sizes[i];
@@ -626,7 +626,7 @@ final class FreePipeline {
             worker.access.limit(48);
             ChunkBlocks blocks = worker.access.chunk(cx, cz);
             if (blocks == null) {
-                return null;
+                return columnsAt(cx, cz, time);
             }
             c = FreeColumns.build(worker.access, blocks, cx, cz, time);
             columns.put(key(cx, cz), c);
@@ -936,8 +936,25 @@ final class FreePipeline {
         if (time <= 0) {
             return time == 0;
         }
-        FreeColumns c = columns.get(key(cx, cz));
-        return c != null && c.time == time;
+        return columnsAt(cx, cz, time) != null;
+    }
+
+    /** Decode failures outlive the region and column LRUs, but only for the failed revision. */
+    private final Map<Long, Long> failedDecodes = new ConcurrentHashMap<>();
+
+    FreeColumns columnsAt(int cx, int cz, long time) {
+        long k = key(cx, cz);
+        FreeColumns c = columns.get(k);
+        if (c != null && c.time == time) {
+            return c;
+        }
+        Long failed = failedDecodes.get(k);
+        if (failed == null || failed != time) {
+            return null;
+        }
+        c = FreeColumns.empty(time);
+        columns.put(k, c);
+        return c;
     }
 
     /**
@@ -1215,17 +1232,26 @@ final class FreePipeline {
 
     private final Map<Long, Long> readBefore = new HashMap<>();
 
-    private ChunkBlocks decode(byte[] blob, int cx, int cz) {
-        if (blob == null) {
+    private ChunkBlocks decode(byte[] blob, int cx, int cz, long time) {
+        long k = key(cx, cz);
+        Long failed = failedDecodes.get(k);
+        if (blob == null || failed != null && failed == time) {
             return null;
         }
         long start = System.nanoTime();
         try {
             ChunkBlocks blocks = ChunkBlocks.decode(blob);
+            if (failed != null) {
+                failedDecodes.remove(k, failed);
+            }
             chunksDecoded.incrementAndGet();
             return blocks;
-        } catch (IOException e) {
-            IsoLog.log("DECODE_FAILED " + cx + "," + cz + " " + e);
+        } catch (IOException | RuntimeException e) {
+            Long before = failedDecodes.put(k, time);
+            if (before == null || before != time) {
+                IsoLog.log("DECODE_FAILED " + cx + "," + cz + " time=" + time + " " + e);
+                columns.put(k, FreeColumns.empty(time));
+            }
             return null;
         } finally {
             chunkDecodeNanos.addAndGet(System.nanoTime() - start);

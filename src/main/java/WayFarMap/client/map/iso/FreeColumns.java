@@ -46,6 +46,11 @@ final class FreeColumns {
         this.tints = tints;
     }
 
+    /** Missing data for one corrupt chunk revision. Never save a placeholder to disk. */
+    static FreeColumns empty(long time) {
+        return new FreeColumns(time, 0, -1, new short[257], new int[0], new short[0], false);
+    }
+
     static int top(int run) {
         return run >>> 24;
     }
