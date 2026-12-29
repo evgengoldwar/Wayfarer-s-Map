@@ -39,13 +39,13 @@ dependencies {
 
     // Optional VisualProspecting (GTNH fork) integration: ore veins and underground fluids on the map.
     // Pulls in Navigator, GT5-Unofficial, NEI and GTNHLib for compiling; none of them is needed at runtime.
-    api("com.github.GTNewHorizons:VisualProspecting:1.5.41:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:VisualProspecting:1.5.41:dev")
     // Optional ServerUtilities integration: chunk claims and chunk loading from the map.
-    api("com.github.GTNewHorizons:ServerUtilities:2.4.13:dev")
-    api("it.unimi.dsi:fastutil:8.5.18")
+    devOnlyNonPublishable("com.github.GTNewHorizons:ServerUtilities:2.4.13:dev")
+    devOnlyNonPublishable("it.unimi.dsi:fastutil:8.5.18")
     // Optional TCNodeTracker integration: the Thaumcraft aura nodes it recorded, on the map.
-    api("com.github.GTNewHorizons:TCNodeTracker:1.4.6:dev")
-    api("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:TCNodeTracker:1.4.6:dev")
+    devOnlyNonPublishable("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
     // Optional OpenBlocks integration: a mixin into its grave removes the death waypoint once the grave is gone.
     compileOnly("com.github.GTNewHorizons:OpenBlocks:1.12.22-GTNH:dev") { transitive = false }
     compileOnly("com.github.GTNewHorizons:OpenModsLib:0.10.14:dev") { transitive = false }
