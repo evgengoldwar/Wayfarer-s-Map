@@ -187,6 +187,7 @@ public final class MobIcons {
         }
         takenThisFrame++;
         int[] pixels = make(entity, (RendererLivingEntity) render, null);
+        frameStart = System.nanoTime();
         if (pixels == null) {
             FAILED.put(key, now);
             return null;
