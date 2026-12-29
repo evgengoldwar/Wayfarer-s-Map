@@ -6,10 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -23,6 +20,7 @@ import java.util.zip.Inflater;
 import net.minecraft.client.Minecraft;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
 
@@ -266,47 +264,35 @@ final class FreeColumnsCache {
     private void writeFile(int rx, int rz, Region region) {
         long start = System.nanoTime();
         File f = file(rx, rz);
-        File tmp = new File(directory, f.getName() + ".tmp");
         try {
-            if (!directory.isDirectory() && !directory.mkdirs()) {
-                throw new IOException("no folder " + directory);
-            }
-            int count = 0;
-            for (byte[] blob : region.blobs) {
-                if (blob != null) {
-                    count++;
-                }
-            }
-            try (DataOutputStream out = new DataOutputStream(
-                new BufferedOutputStream(new FileOutputStream(tmp), 65536))) {
-                out.writeInt(MAGIC);
-                out.writeInt(signature);
-                out.writeInt(count);
-                for (int i = 0; i < CHUNKS * CHUNKS; i++) {
-                    byte[] blob = region.blobs[i];
+            SafeFile.replace(f, stream -> {
+                int count = 0;
+                for (byte[] blob : region.blobs) {
                     if (blob != null) {
-                        out.writeShort(i);
-                        out.writeLong(region.times[i]);
-                        out.writeInt(blob.length);
-                        out.write(blob);
+                        count++;
                     }
                 }
-            }
-            try {
-                Files.move(
-                    tmp.toPath(),
-                    f.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException e) {
-                Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
+                try (DataOutputStream out = new DataOutputStream(
+                    new BufferedOutputStream(stream, 65536))) {
+                    out.writeInt(MAGIC);
+                    out.writeInt(signature);
+                    out.writeInt(count);
+                    for (int i = 0; i < CHUNKS * CHUNKS; i++) {
+                        byte[] blob = region.blobs[i];
+                        if (blob != null) {
+                            out.writeShort(i);
+                            out.writeLong(region.times[i]);
+                            out.writeInt(blob.length);
+                            out.write(blob);
+                        }
+                    }
+                }
+            });
             filesWritten++;
         } catch (IOException e) {
             // Not kept then (a full disk, a read-only folder): the view works as without.
             WayFarMap.LOG.warn("Free 3D view: can't write {}: {}; columns are not kept on disk", f, e.toString());
             failed = true;
-            tmp.delete();
         } finally {
             writeNanos += System.nanoTime() - start;
         }

@@ -1,5 +1,6 @@
 package WayFarMap.client.map.iso;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -267,7 +268,9 @@ final class FreePipeline {
             }
             version.incrementAndGet();
             changed = true;
-            cache.remember((int) (key >> 32), (int) key, c);
+            if (persistent) {
+                cache.remember((int) (key >> 32), (int) key, c);
+            }
         }
 
         long bytes() {
@@ -318,6 +321,9 @@ final class FreePipeline {
     private final Object signal = new Object(), loaderSignal = new Object();
     private volatile boolean changed = true;
 
+    private static final Map<File, Thread> WRITERS = new ConcurrentHashMap<>();
+    private final File directory;
+    private final boolean persistent;
     private Thread loader;
     private final List<Worker> workers = new ArrayList<>();
 
@@ -333,19 +339,22 @@ final class FreePipeline {
     private final Map<Long, TileWait> tileWaits = new HashMap<>();
 
     FreePipeline(BlockStore store, Runner runner, long columnsBudget) {
-        this(store, runner, columnsBudget, 0);
+        // Throughput benchmarks run alongside the live view: they may read its files, never publish their own.
+        this(store, runner, columnsBudget, 0, false);
     }
 
     FreePipeline(BlockStore store, Runner runner, long columnsBudget, int generation) {
+        this(store, runner, columnsBudget, generation, true);
+    }
+
+    private FreePipeline(BlockStore store, Runner runner, long columnsBudget, int generation, boolean persistent) {
+        this.persistent = persistent;
         this.generation = generation;
         this.store = store;
         this.runner = runner;
         this.columnsBudget = columnsBudget;
-        this.cache = new FreeColumnsCache(
-            new java.io.File(
-                store.directory()
-                    .getParentFile(),
-                "columns"));
+        this.directory = new File(store.directory().getParentFile(), "columns").getAbsoluteFile();
+        this.cache = new FreeColumnsCache(directory);
     }
 
     static long key(int x, int z) {
@@ -388,10 +397,16 @@ final class FreePipeline {
     // ---------------------------------------------------------------- the view's side (render thread)
 
     void start(int workerCount) {
-        loader = new Thread(this::load, "WayFarMap 3D loader");
-        loader.setDaemon(true);
-        loader.setPriority(Thread.MIN_PRIORITY + 2);
-        loader.start();
+        synchronized (WRITERS) {
+            Thread previous = persistent ? WRITERS.get(directory) : null;
+            loader = new Thread(() -> loadAfter(previous), "WayFarMap 3D loader");
+            loader.setDaemon(true);
+            loader.setPriority(Thread.MIN_PRIORITY + 2);
+            if (persistent) {
+                WRITERS.put(directory, loader);
+            }
+            loader.start();
+        }
         setWorkers(workerCount);
     }
 
@@ -808,6 +823,20 @@ final class FreePipeline {
     }
 
     // ---------------------------------------------------------------- the loader
+
+    /** Join on the new loader thread. The screen can redraw while the old loader flushes its cache. */
+    private void loadAfter(Thread previous) {
+        try {
+            if (previous != null) {
+                previous.join();
+            }
+            load();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            WRITERS.remove(directory, Thread.currentThread());
+        }
+    }
 
     private void load() {
         long lastLog = System.nanoTime();
