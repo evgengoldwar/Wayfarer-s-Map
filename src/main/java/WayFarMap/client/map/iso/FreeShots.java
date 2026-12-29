@@ -31,7 +31,7 @@ public final class FreeShots {
     static final int BLOCK = 4;
     /** Blocks drawn kept, for their tiles still to be asked for (tiles come along a Z curve, near each other). */
     private static final int KEPT = 12;
-    /** The longest a block waits for all of it to be built (ms): drawn as it is then. */
+    /** The longest a block waits for all of it to be built (ms). */
     private static final long MAX_WAIT_MS = 60_000;
     /** Frames a block must be drawn settled before it is read (a frame's uploads show the next one). */
     private static final int SETTLED_FRAMES = 3;
@@ -102,6 +102,14 @@ public final class FreeShots {
     static boolean busy() {
         synchronized (INSTANCE.lock) {
             return INSTANCE.waiting > 0 || INSTANCE.current != null || !INSTANCE.queue.isEmpty();
+        }
+    }
+
+    /** A screen in a different dimension must not tear down the export's builders. */
+    static boolean drawingOtherDimension(int dimension) {
+        synchronized (INSTANCE.lock) {
+            Block block = INSTANCE.current != null ? INSTANCE.current : INSTANCE.queue.peek();
+            return block != null && block.look.dimension != dimension;
         }
     }
 
@@ -193,7 +201,7 @@ public final class FreeShots {
         }
     }
 
-    /** Draws the block once more; reads it once everything in it is built (or waited too long). */
+    /** Draws the block once more; reads it only once everything in it is built. */
     private void step(Block block) {
         Look look = block.look;
         int side = look.tileSize * BLOCK;
@@ -245,18 +253,14 @@ public final class FreeShots {
             block.frames++;
             block.settledFrames = view.settled() ? block.settledFrames + 1 : 0;
             boolean late = System.currentTimeMillis() - block.started > MAX_WAIT_MS;
-            if (block.settledFrames >= SETTLED_FRAMES || late) {
-                if (late) {
-                    WayFarMap.LOG.warn(
-                        "3D map pictures: block {},{} not all built after {} s, drawn as it is",
-                        block.bu,
-                        block.bv,
-                        MAX_WAIT_MS / 1000);
-                }
+            if (late || !view.hasDepth()) {
+                finish(block, null, "3D block " + block.bu + "," + block.bv + (late ? " timed out" : " not drawn"));
+            } else if (block.settledFrames >= SETTLED_FRAMES) {
                 read.clear();
                 GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
                 GL11.glReadPixels(0, 0, side, side, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, read);
-                finish(block, split(read, look.tileSize), null);
+                int[][] tiles = split(read, look.tileSize);
+                finish(block, tiles, tiles == null ? "Empty 3D block " + block.bu + "," + block.bv : null);
             }
         } finally {
             OwnFramebuffer.bind(previous);
@@ -293,12 +297,15 @@ public final class FreeShots {
                 any[t] = true;
             }
         }
+        boolean empty = true;
         for (int i = 0; i < tiles.length; i++) {
-            if (!any[i]) {
+            if (any[i]) {
+                empty = false;
+            } else {
                 tiles[i] = null;
             }
         }
-        return tiles;
+        return empty ? null : tiles;
     }
 
     private void finish(Block block, int[][] tiles, String failed) {

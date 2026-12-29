@@ -33,7 +33,9 @@ import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GLContext;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.ScaledScreen;
+import WayFarMap.client.gui.ui.Theme;
 import WayFarMap.share.DevStress;
 
 /**
@@ -460,6 +462,11 @@ public final class FreeView {
     public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
         int height, int cutY, boolean keepDepth) {
         depthView = null;
+        if (!offscreen && FreeShots.drawingOtherDimension(dimensionId)) {
+            Theme.centered(Minecraft.getMinecraft().fontRenderer, Lang.format("wayfarmap.pictures.making"),
+                width / 2, height / 2 - 4, Theme.TEXT);
+            return;
+        }
         if (!begin(dimensionId)) {
             return;
         }
