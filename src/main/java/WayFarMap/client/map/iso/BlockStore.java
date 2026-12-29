@@ -124,6 +124,15 @@ public final class BlockStore {
 
     /** Regions found to have no file (and none made since), so looking at them again keeps nothing. */
     private final Set<Long> noFile = ConcurrentHashMap.newKeySet();
+    /** Suppress duplicate warnings only while this particular region remains unreadable. */
+    private final Set<Long> readFailures = ConcurrentHashMap.newKeySet();
+
+    private void warnRead(int rx, int rz, File file, String part, Exception error) {
+        if (readFailures.add(key(rx, rz))) {
+            WayFarMap.LOG.warn("Could not read 3D map " + part + " " + file, error);
+        }
+    }
+
     private static final int MAX_NO_FILE = 100_000;
     /** Stands for every region without blocks when only read: never written to. */
     private static final Region EMPTY = new Region(0, 0);
@@ -146,6 +155,7 @@ public final class BlockStore {
             if (read == null) {
                 return null;
             }
+            readFailures.remove(k);
             if (!write && !read.fileExists) {
                 if (noFile.size() >= MAX_NO_FILE) {
                     noFile.clear();
@@ -173,7 +183,7 @@ public final class BlockStore {
             return result.value;
         }
         if (result.state != SafeFile.State.MISSING) {
-            WayFarMap.LOG.warn("Could not read 3D map header " + file, result.error);
+            warnRead(rx, rz, file, "header", result.error);
             if (result.state != SafeFile.State.DAMAGED || !SafeFile.setAside(file)) {
                 return null;
             }
@@ -195,6 +205,13 @@ public final class BlockStore {
             region.yMin[i] = in.readShort();
             region.yMax[i] = in.readShort();
             region.lengths[i] = in.readInt();
+            // Older writers could retain the timestamp of a lost chunk without writing its payload.
+            // There are no bytes to skip. Every following chunk still starts at the correct offset.
+            if (region.lengths[i] == 0) {
+                region.times[i] = 0;
+                region.yMin[i] = 0;
+                region.yMax[i] = -1;
+            }
         }
     }
 
@@ -233,7 +250,7 @@ public final class BlockStore {
                     throw new SafeFile.Damaged("Unexpected trailing 3D chunk data");
                 }
             } catch (IOException e) {
-                WayFarMap.LOG.warn("Could not read 3D map data " + file, e);
+                warnRead(region.rx, region.rz, file, "data", e);
                 if (SafeFile.failure(e) != SafeFile.State.DAMAGED || !SafeFile.setAside(file)) {
                     return false;
                 }
@@ -241,7 +258,7 @@ public final class BlockStore {
                 region.fileExists = false;
                 region.dirty = true;
             } catch (SecurityException e) {
-                WayFarMap.LOG.warn("Could not open 3D map data " + file, e);
+                warnRead(region.rx, region.rz, file, "data", e);
                 return false;
             }
             for (int i = 0; i < blobs.length; i++) {
@@ -252,6 +269,7 @@ public final class BlockStore {
                 region.lengths[i] = blob == null ? 0 : blob.length;
             }
         }
+        readFailures.remove(key(region.rx, region.rz));
         region.blobs = blobs;
         synchronized (this) {
             blobBytes += region.bytes();
@@ -661,6 +679,16 @@ public final class BlockStore {
 
     /** Writes every changed region (saver thread of IsoMap, while its writer keeps storing chunks). */
     void save() {
+        save(SafeFile::replace);
+    }
+
+    @FunctionalInterface
+    interface RegionSink {
+
+        void replace(File file, SafeFile.Writer contents) throws IOException;
+    }
+
+    void save(RegionSink sink) {
         for (Region region : regions.values()) {
             long[] times;
             short[] yMin, yMax;
@@ -684,7 +712,7 @@ public final class BlockStore {
             long writeStart = System.nanoTime();
             boolean saved = false;
             try {
-                write(file, times, yMin, yMax, blobs);
+                write(sink, file, times, yMin, yMax, blobs);
                 saved = true;
             } catch (IOException | RuntimeException e) {
                 WayFarMap.LOG.warn("Could not save 3D map data " + file, e);
@@ -711,8 +739,9 @@ public final class BlockStore {
         trimBlobs(null);
     }
 
-    private static void write(File file, long[] times, short[] yMin, short[] yMax, byte[][] blobs) throws IOException {
-        SafeFile.replace(file, output -> {
+    private static void write(RegionSink sink, File file, long[] times, short[] yMin, short[] yMax, byte[][] blobs)
+        throws IOException {
+        sink.replace(file, output -> {
             try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(output, 1 << 16))) {
                 out.writeInt(MAGIC);
                 for (int i = 0; i < times.length; i++) {

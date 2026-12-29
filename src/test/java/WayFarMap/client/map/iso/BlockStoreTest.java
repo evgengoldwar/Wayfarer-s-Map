@@ -17,6 +17,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import WayFarMap.io.SafeFile;
+
 class BlockStoreTest {
 
     @TempDir
@@ -165,10 +167,36 @@ class BlockStoreTest {
     }
 
     @Test
-    void zeroLengthForRecordedChunkIsRejected() throws IOException {
+    void legacyZeroLengthEntryDoesNotHideFollowingChunks() throws IOException {
+        // A genuine old file contains a timestamp but no bytes for the missing chunk.
+        BlockStore initial = store();
+        assertTrue(put(initial, 0));
+        assertTrue(put(initial, 2));
+        initial.save();
+        byte[] bytes = Files.readAllBytes(region());
+        ByteBuffer.wrap(bytes).putLong(4 + 16, 123L).putShort(4 + 16 + 10, (short) 63);
+        Files.write(region(), bytes);
+
+        BlockStore loaded = store();
+        loaded.loadHeader(0, 0);
+        assertEquals(0, loaded.time(1, 0));
+        assertEquals(-1, loaded.top(1, 0));
+        assertNotNull(loaded.chunk(0, 0));
+        assertNull(loaded.chunk(1, 0));
+        assertNotNull(loaded.chunk(2, 0));
+        assertArrayEquals(bytes, Files.readAllBytes(region()));
+        assertTrue(put(loaded, 3));
+        loaded.save();
+        BlockStore reopened = store();
+        assertNotNull(reopened.chunk(2, 0));
+        assertNotNull(reopened.chunk(3, 0));
+        assertNull(reopened.chunk(1, 0));
+    }
+
+    @Test
+    void zeroLengthWithUnaccountedPayloadStillPreservesOriginal() throws IOException {
         byte[] bytes = twoChunks();
-        ByteBuffer.wrap(bytes)
-            .putInt(4 + 16 + 12, 0);
+        ByteBuffer.wrap(bytes).putInt(4 + 16 + 12, 0);
         assertSalvaged(bytes);
     }
 
@@ -209,6 +237,23 @@ class BlockStoreTest {
         assertNotNull(reopened.chunk(0, 0));
         assertNotNull(reopened.chunk(1, 0));
         assertNotNull(reopened.chunk(2, 0));
+    }
+
+    @Test
+    void uncheckedWriteFailureIsRetriedWithoutAnotherEdit() throws IOException {
+        byte[] original = twoChunks();
+        BlockStore store = store();
+        assertTrue(put(store, 2));
+        boolean[] attempted = { false };
+        store.save((file, contents) -> SafeFile.replace(file, out -> {
+            contents.write(out);
+            attempted[0] = true;
+            throw new IllegalStateException("Injected failure after serialization");
+        }));
+        assertTrue(attempted[0]);
+        assertArrayEquals(original, Files.readAllBytes(region()));
+        store.save();
+        assertNotNull(store().chunk(2, 0));
     }
 
     @Test
