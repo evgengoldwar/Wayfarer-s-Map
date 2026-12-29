@@ -218,6 +218,12 @@ public final class MobIconDump extends CommandBase {
                         }
                     }
                     write(card(mob), new File(new File(folder, "cards"), safe(mob.key) + ".png"));
+                    mob.skin = null;
+                    for (int shot = 0; shot < SHOTS.length; shot++) {
+                        if (mob.shots[shot] != null) {
+                            mob.shots[shot] = shrink(mob.shots[shot], 64);
+                        }
+                    }
                 }
             } finally {
                 if (framebuffer != null) {
