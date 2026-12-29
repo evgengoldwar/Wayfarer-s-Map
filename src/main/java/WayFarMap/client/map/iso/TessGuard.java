@@ -187,6 +187,16 @@ public final class TessGuard {
             GL11.glGetInteger(GL11.GL_MATRIX_MODE) };
     }
 
+    /** Drops our own drawing frame as well as any extra pushes a failed renderer left behind. */
+    public static void popDrawing(int[] saved) {
+        for (int i = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH); i > saved[2]; i--) {
+            GL11.glPopAttrib();
+        }
+        fix(GL11.GL_PROJECTION, GL11.GL_PROJECTION_STACK_DEPTH, saved[1]);
+        fix(GL11.GL_MODELVIEW, GL11.GL_MODELVIEW_STACK_DEPTH, saved[0]);
+        GL11.glMatrixMode(saved[3]);
+    }
+
     /** Puts the stacks back as {@link #stacks()} found them; whether they were not. */
     public static boolean restore(int[] saved, Object what) {
         int attribs = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);

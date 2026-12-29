@@ -384,15 +384,7 @@ public final class MobTextureDump extends CommandBase {
         private Set<ResourceLocation> drawRecording(EntityLivingBase entity) {
             Set<ResourceLocation> bound = new LinkedHashSet<>();
             RenderManager manager = RenderManager.instance;
-            int previous = GL11.glGetInteger(FRAMEBUFFER_BINDING);
-            int modelview = GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH);
-            int projection = GL11.glGetInteger(GL11.GL_PROJECTION_STACK_DEPTH);
-            int attrib = GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH);
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-            GL11.glMatrixMode(GL11.GL_PROJECTION);
-            GL11.glPushMatrix();
-            GL11.glMatrixMode(GL11.GL_MODELVIEW);
-            GL11.glPushMatrix();
+            MobRenderState saved = new MobRenderState(GL11.glGetInteger(FRAMEBUFFER_BINDING));
             float viewY = manager.playerViewY;
             // Bosses put up their health bar when drawn: the one there was (or none) is put back.
             String bossName = BossStatus.bossName;
@@ -415,7 +407,7 @@ public final class MobTextureDump extends CommandBase {
                 recording = bound;
                 manager.renderEntityWithPosYaw(entity, 0, 0, 0, 0f, 1f);
             } catch (Throwable t) {
-                // What was bound before it failed is still worth having.
+                WayFarMap.LOG.debug("Mob texture dump renderer failed", t);
             } finally {
                 recording = null;
                 manager.playerViewY = viewY;
@@ -424,25 +416,7 @@ public final class MobTextureDump extends CommandBase {
                 BossStatus.statusBarTime = bossTime;
                 BossStatus.hasColorModifier = bossColor;
                 RenderHelper.disableStandardItemLighting();
-                Framebuffer game = mc.getFramebuffer();
-                if (game != null && previous != 0 && previous == game.framebufferObject) {
-                    game.bindFramebuffer(false);
-                } else {
-                    framebuffer.unbindFramebuffer();
-                }
-                // Down to the depths before: ours, and whatever a renderer that failed left pushed.
-                GL11.glMatrixMode(GL11.GL_PROJECTION);
-                while (GL11.glGetInteger(GL11.GL_PROJECTION_STACK_DEPTH) > projection) {
-                    GL11.glPopMatrix();
-                }
-                GL11.glMatrixMode(GL11.GL_MODELVIEW);
-                while (GL11.glGetInteger(GL11.GL_MODELVIEW_STACK_DEPTH) > modelview) {
-                    GL11.glPopMatrix();
-                }
-                while (GL11.glGetInteger(GL11.GL_ATTRIB_STACK_DEPTH) > attrib) {
-                    GL11.glPopAttrib();
-                }
-                GL11.glMatrixMode(GL11.GL_MODELVIEW);
+                saved.restore();
             }
             return bound;
         }

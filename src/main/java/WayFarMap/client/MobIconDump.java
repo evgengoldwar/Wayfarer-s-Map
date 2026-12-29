@@ -452,12 +452,7 @@ public final class MobIconDump extends CommandBase {
 
         /** Something drawn into the buffer and read back; null if nothing was drawn or it failed. */
         private BufferedImage shot(Drawing drawing, boolean screen) {
-            int previous = GL11.glGetInteger(FRAMEBUFFER_BINDING);
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-            GL11.glMatrixMode(GL11.GL_PROJECTION);
-            GL11.glPushMatrix();
-            GL11.glMatrixMode(GL11.GL_MODELVIEW);
-            GL11.glPushMatrix();
+            MobRenderState saved = new MobRenderState(GL11.glGetInteger(FRAMEBUFFER_BINDING));
             try {
                 framebuffer.bindFramebuffer(true);
                 GL11.glDisable(GL11.GL_SCISSOR_TEST);
@@ -506,20 +501,11 @@ public final class MobIconDump extends CommandBase {
                 }
                 return drawn ? image : null;
             } catch (Throwable t) {
+                WayFarMap.LOG.debug("Mob icon dump renderer failed", t);
                 return null;
             } finally {
                 RenderHelper.disableStandardItemLighting();
-                Framebuffer game = mc.getFramebuffer();
-                if (game != null && previous != 0 && previous == game.framebufferObject) {
-                    game.bindFramebuffer(false);
-                } else {
-                    framebuffer.unbindFramebuffer();
-                }
-                GL11.glMatrixMode(GL11.GL_PROJECTION);
-                GL11.glPopMatrix();
-                GL11.glMatrixMode(GL11.GL_MODELVIEW);
-                GL11.glPopMatrix();
-                GL11.glPopAttrib();
+                saved.restore();
             }
         }
 
