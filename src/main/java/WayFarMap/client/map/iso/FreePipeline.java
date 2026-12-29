@@ -101,7 +101,8 @@ final class FreePipeline {
         /** The packed chunks not unpacked yet (null once unpacked). */
         private final byte[][] blobs;
         private final int[] sizes;
-        /** Its owner's count of ints in memory; null until it has one. */
+        // A builder finishing an old snapshot can only adjust that snapshot's own weight.
+        final AtomicLong ints = new AtomicLong();
         volatile Unpacked owner;
         private final Object[] locks = new Object[16];
 
@@ -110,6 +111,11 @@ final class FreePipeline {
             this.blocks = blocks;
             this.blobs = blobs;
             this.sizes = sizes;
+            long total = 0;
+            for (int i = 0; i < sizes.length; i++) {
+                total += weight(i);
+            }
+            ints.set(total);
             for (int i = 0; i < locks.length; i++) {
                 locks[i] = new Object();
             }
@@ -136,11 +142,7 @@ final class FreePipeline {
                 blocks[i] = b;
                 blobs[i] = null;
                 long change = (b == null ? 0 : b.weight()) - sizes[i];
-                Unpacked u = owner;
-                if (u != null && u.ints.get() >= 0) {
-                    u.ints.addAndGet(change);
-                    residentInts.addAndGet(change);
-                }
+                ints.addAndGet(change);
                 return b;
             }
         }
@@ -161,14 +163,14 @@ final class FreePipeline {
         }
 
         /** Ints in memory of chunk {@code i}: actual once unpacked, otherwise estimated. */
-        long weight(int i) {
-            synchronized (locks[i & 15]) {
-                return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? sizes[i] : 0;
-            }
+        private long weight(int i) {
+            // Called before publication, or under the chunk lock.
+            return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? sizes[i] : 0;
         }
 
         void set(int i, byte[] blob, int size) {
             synchronized (locks[i & 15]) {
+                ints.addAndGet(size - weight(i));
                 blocks[i] = null;
                 blobs[i] = blob;
                 sizes[i] = size;
@@ -182,8 +184,6 @@ final class FreePipeline {
         final int rx, rz;
         final boolean empty;
         volatile Snapshot data;
-        /** Ints in memory (actual or estimated); -1 once dropped. */
-        final AtomicLong ints = new AtomicLong();
         /** Builders using it now; -1 once dropped (it can't be used any more). */
         final AtomicInteger users = new AtomicInteger();
         volatile long lastUsed = System.nanoTime();
@@ -291,7 +291,6 @@ final class FreePipeline {
     private volatile boolean closed;
 
     private final ConcurrentHashMap<Long, Unpacked> resident = new ConcurrentHashMap<>();
-    private final AtomicLong residentInts = new AtomicLong();
     private final AtomicInteger residentCount = new AtomicInteger();
 
     /** The plan as the view last gave it, and how many times it was given. */
@@ -418,7 +417,6 @@ final class FreePipeline {
         wake();
         wakeWorkers();
         resident.clear();
-        residentInts.set(0);
         residentCount.set(0);
     }
 
@@ -877,7 +875,6 @@ final class FreePipeline {
             long[] times = null;
             Snapshot fresh = null;
             int[] sizes = null;
-            long ints = 0;
             for (int i = 0; i < CHUNKS * CHUNKS; i++) {
                 int cx = (u.rx << 5) + (i & 31), cz = (u.rz << 5) + (i >> 5);
                 long now = store.timeIfKnown(cx, cz);
@@ -895,17 +892,13 @@ final class FreePipeline {
                 }
                 long time = (Long) got[0];
                 byte[] blob = (byte[]) got[1];
-                long old = fresh.weight(i);
                 times[i] = blob == null ? 0 : time;
                 fresh.set(i, blob, blob == null ? 0 : Math.max(sizes[i], blob.length / 4));
-                ints += fresh.weight(i) - old;
                 chunksRefreshed.incrementAndGet();
             }
             if (fresh != null) {
                 fresh.owner = u;
                 u.data = fresh;
-                u.ints.addAndGet(ints);
-                residentInts.addAndGet(ints);
             }
         }
     }
@@ -1168,10 +1161,20 @@ final class FreePipeline {
         return false;
     }
 
+    private long residentInts() {
+        long total = 0;
+        for (Unpacked u : resident.values()) {
+            if (!u.empty) {
+                total += u.data.ints.get();
+            }
+        }
+        return total;
+    }
+
     private boolean makeRoom(Map<Long, Long> regionPriority, long priority, int incoming, long estimate) {
         long budget = regionBudget() / 4;
         int limit = regionLimit();
-        while (residentCount.get() + incoming > limit || residentInts.get() + estimate > budget) {
+        while (residentCount.get() + incoming > limit || residentInts() + estimate > budget) {
             Unpacked victim = null;
             long victimPriority = Long.MIN_VALUE;
             for (Unpacked u : resident.values()) {
@@ -1205,7 +1208,6 @@ final class FreePipeline {
         }
         resident.remove(key(u.rx, u.rz), u);
         if (!u.empty) {
-            residentInts.addAndGet(-u.ints.getAndSet(-1));
             residentCount.decrementAndGet();
             dropped.incrementAndGet();
         }
@@ -1224,7 +1226,6 @@ final class FreePipeline {
         }
         long[] times = got.times.clone();
         byte[][] blobs = new byte[CHUNKS * CHUNKS][];
-        long ints = 0;
         int count = 0;
         for (int i = 0; i < blobs.length; i++) {
             if (times[i] == 0) {
@@ -1236,14 +1237,11 @@ final class FreePipeline {
                 continue;
             }
             sizes[i] = Math.max(sizes[i], blobs[i].length / 4);
-            ints += sizes[i];
             count++;
         }
         Unpacked u = new Unpacked(rx, rz, false, new Snapshot(times, new ChunkBlocks[CHUNKS * CHUNKS], blobs, sizes));
-        u.ints.set(ints);
         long k = key(rx, rz);
         resident.put(k, u);
-        residentInts.addAndGet(ints);
         residentCount.incrementAndGet();
         regionsRead.incrementAndGet();
         readNanos.addAndGet(got.readNanos);
@@ -1265,7 +1263,7 @@ final class FreePipeline {
                 got.readNanos / 1e6,
                 got.bytes / 1048576.0,
                 residentCount.get(),
-                residentInts.get() * 4 / 1048576.0));
+                residentInts() * 4 / 1048576.0));
         return true;
     }
 
@@ -1366,7 +1364,7 @@ final class FreePipeline {
                 chunksRefreshed.get(),
                 dropped.get(),
                 residentCount.get(),
-                residentInts.get() * 4 / 1048576.0,
+                residentInts() * 4 / 1048576.0,
                 columns.bytes() / 1048576.0,
                 (Runtime.getRuntime()
                     .totalMemory()
