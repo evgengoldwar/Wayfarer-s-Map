@@ -1,5 +1,7 @@
 package WayFarMap.client;
 
+import WayFarMap.client.map.ChunkScanner;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -177,8 +179,7 @@ public final class ItemRadar {
                 continue;
             }
             // A leftover whose chunk the client no longer has (the server never said it was picked up).
-            if (!world.getChunkProvider()
-                .chunkExists(MathHelper.floor_double(entity.posX) >> 4, MathHelper.floor_double(entity.posZ) >> 4)) {
+            if (!ChunkScanner.isChunkReady(world, MathHelper.floor_double(entity.posX) >> 4, MathHelper.floor_double(entity.posZ) >> 4)) {
                 continue;
             }
             if (stack != null && !hidden.isEmpty() && isJunk(stack, hidden)) {
