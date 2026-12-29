@@ -2,10 +2,8 @@ package WayFarMap.client.map;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,6 +23,7 @@ import WayFarMap.Config;
 import WayFarMap.WayFarMap;
 import WayFarMap.client.TeamMates;
 import WayFarMap.client.waypoint.TeamWaypoints;
+import WayFarMap.io.SafeFile;
 import WayFarMap.share.ChunkRecord;
 import WayFarMap.share.ShareNetwork;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -77,6 +76,8 @@ public final class TeamMapClient {
         }
     };
     private boolean helloSent;
+    private boolean confirmedUploads;
+    private UploadWindow<ShareNetwork.Chunks> live = new UploadWindow<>();
     private boolean serverShares;
     /**
      * Whose map this one shares, as the server last said: the player's team, or everyone on the server when the
@@ -95,7 +96,7 @@ public final class TeamMapClient {
         return serverShares && !team.isEmpty() && Config.shareMapWithTeam;
     }
 
-    /** From the network thread. */
+    /** Queued by the message handler for the next tick. */
     public void receive(IMessage message) {
         inbox.add(message);
     }
@@ -109,6 +110,8 @@ public final class TeamMapClient {
         if (mc.theWorld == null || mc.thePlayer == null) {
             // Left the server: start over on the next one.
             if (helloSent || serverShares) {
+                live = new UploadWindow<>();
+                confirmedUploads = false;
                 helloSent = false;
                 serverShares = false;
                 team = "";
@@ -138,6 +141,10 @@ public final class TeamMapClient {
         while ((message = inbox.poll()) != null) {
             if (message instanceof ShareNetwork.Hello) {
                 onServerHello((ShareNetwork.Hello) message);
+            } else if (message instanceof ShareNetwork.UploadAck && confirmedUploads) {
+                long receipt = ((ShareNetwork.UploadAck) message).receipt;
+                live.confirm(receipt);
+                if (backfill != null) backfill.confirm(receipt);
             } else if (message instanceof ShareNetwork.Teammates) {
                 TeamMates.INSTANCE.update(((ShareNetwork.Teammates) message).mates);
             } else if (message instanceof ShareNetwork.Waypoints) {
@@ -175,12 +182,22 @@ public final class TeamMapClient {
             return;
         }
         int budget = UPLOADS_PER_TICK;
-        if (!outgoing.isEmpty()) {
+        long now = System.currentTimeMillis();
+        ShareNetwork.Chunks retry = live.retry(now);
+        if (live.takeFailure()) sent.clear();
+        if (retry != null) {
+            // The player may have moved or changed dimension since the scan.
+            retry.backfill = true;
+            ShareNetwork.sendToServer(retry);
+            budget -= retry.records.size();
+        } else if (!outgoing.isEmpty() && !live.full()) {
             List<ChunkRecord> part = new ArrayList<>();
             while (part.size() < UPLOADS_PER_TICK && !outgoing.isEmpty()) {
                 part.add(outgoing.poll());
             }
-            ShareNetwork.sendToServer(new ShareNetwork.Chunks(dimension, part));
+            ShareNetwork.Chunks upload = new ShareNetwork.Chunks(dimension, part);
+            if (confirmedUploads) upload.receipt = live.track(upload, now);
+            ShareNetwork.sendToServer(upload);
             budget -= part.size();
         }
         if (backfill != null) {
@@ -193,6 +210,7 @@ public final class TeamMapClient {
             WayFarMap.LOG.info("This server shares the map between team members");
         }
         serverShares = true;
+        confirmedUploads = hello.protocol >= ShareNetwork.RECEIPTS_PROTOCOL;
         TeamWaypoints.INSTANCE.onTeam(hello.protocol >= ShareNetwork.WAYPOINTS_PROTOCOL, hello.team);
         if (!hello.team.equals(waypointTeam)) {
             waypointTeam = hello.team;
@@ -207,6 +225,8 @@ public final class TeamMapClient {
                     : team.equals("everyone") ? "Team map: this server shares the map with every player"
                         : "Team map: in team " + team);
             stopBackfill();
+            live = new UploadWindow<>();
+            outgoing.clear();
             sent.clear();
         }
     }
@@ -217,7 +237,8 @@ public final class TeamMapClient {
             return;
         }
         // What was mapped so far may still be only in memory: saved first, and the upload reads the files after.
-        backfill = new Backfill(worldDirectory, team, MapManager.INSTANCE.saveAll());
+        long started = System.currentTimeMillis();
+        backfill = new Backfill(worldDirectory, team, MapManager.INSTANCE.saveAll(), confirmedUploads, started);
         Thread thread = new Thread(backfill, "WayFarMap team map upload");
         thread.setDaemon(true);
         thread.setPriority(Thread.MIN_PRIORITY);
@@ -309,10 +330,18 @@ public final class TeamMapClient {
         private final BlockingQueue<Object[]> ready = new ArrayBlockingQueue<>(256);
         volatile boolean cancelled;
 
-        Backfill(File worldDirectory, String team, List<Future<?>> saves) {
+        private final boolean confirmed;
+        private final long started;
+        private final UploadWindow<ShareNetwork.Chunks> pending = new UploadWindow<>();
+        private boolean savesFailed;
+
+        Backfill(File worldDirectory, String team, List<Future<?>> saves, boolean confirmed, long started) {
             this.worldDirectory = worldDirectory;
-            // "v2": the first version could skip chunks that weren't saved yet, so everything is sent once more.
-            this.progressFile = new File(worldDirectory, "team-" + team.replaceAll("[^a-zA-Z0-9_-]", "_") + ".v2.dat");
+            this.confirmed = confirmed;
+            this.started = started;
+            // Do not trust v2 cursors on a confirming server. They may include packets that were dropped.
+            String suffix = confirmed ? ".v3.dat" : ".v2.dat";
+            this.progressFile = new File(worldDirectory, "team-" + team.replaceAll("[^a-zA-Z0-9_-]", "_") + suffix);
             this.saves = saves;
         }
 
@@ -324,7 +353,8 @@ public final class TeamMapClient {
                 try {
                     save.get();
                 } catch (Exception e) {
-                    // A failed save is logged by the saver; its chunks go with the next upload.
+                    savesFailed = true;
+                    WayFarMap.LOG.warn("Team map: save failed, leaving upload cursors unchanged", e);
                 }
             }
             WayFarMap.LOG.info("Team map: uploading the existing map from {}", worldDirectory);
@@ -332,7 +362,8 @@ public final class TeamMapClient {
             if (progressFile.isFile()) {
                 try (InputStream in = new FileInputStream(progressFile)) {
                     progress.load(in);
-                } catch (IOException e) {
+                } catch (IOException | IllegalArgumentException e) {
+                    savesFailed = true;
                     WayFarMap.LOG.warn("Team map: could not read " + progressFile, e);
                 }
             }
@@ -366,7 +397,7 @@ public final class TeamMapClient {
         private int upload(Properties progress, int dimensionId, int layer, File dir, File biomeDir) {
             String key = "dim" + dimensionId + (layer < 0 ? ".surface" : ".cave" + layer);
             long since = parseLong(progress.getProperty(key));
-            long started = System.currentTimeMillis();
+            boolean complete = !savesFailed;
             File[] files = dir.listFiles(
                 file -> file.getName()
                     .startsWith("r.")
@@ -401,6 +432,8 @@ public final class TeamMapClient {
                         biomeRegion = MapRegion.read(biomeFile, rx, rz);
                     }
                 } catch (IOException e) {
+                    complete = false;
+                    WayFarMap.LOG.warn("Team map: cannot read " + file, e);
                     continue;
                 }
                 for (int cz = 0; cz < MapRegion.CHUNKS; cz++) {
@@ -434,8 +467,8 @@ public final class TeamMapClient {
                     }
                 }
             }
-            // Wait until the game thread sent it all before remembering this layer as done.
-            while (!ready.isEmpty()) {
+            // Poll both queues under the same lock as the handoff in sendSome.
+            while (!drained()) {
                 if (cancelled) {
                     return count;
                 }
@@ -445,10 +478,14 @@ public final class TeamMapClient {
                     return count;
                 }
             }
-            synchronized (this) {
+            if (takeFailure()) {
+                complete = false;
+                WayFarMap.LOG.warn("Team map: missing confirmations for {}, retrying next session", key);
+            }
+            if (complete && !cancelled) {
                 progress.setProperty(key, String.valueOf(started));
-                try (OutputStream out = new FileOutputStream(progressFile)) {
-                    progress.store(out, "WayFarMap: map already uploaded to this team, per dimension and layer");
+                try {
+                    SafeFile.replace(progressFile, out -> progress.store(out, "WayFarMap: map uploaded per layer"));
                 } catch (IOException e) {
                     WayFarMap.LOG.warn("Team map: could not save " + progressFile, e);
                 }
@@ -464,8 +501,28 @@ public final class TeamMapClient {
             }
         }
 
+        private synchronized boolean drained() {
+            return ready.isEmpty() && pending.empty();
+        }
+
+        private synchronized boolean takeFailure() {
+            return pending.takeFailure();
+        }
+
+        synchronized void confirm(long receipt) {
+            pending.confirm(receipt);
+        }
+
         /** Game thread: sends a few of the prepared chunks, one dimension per message. */
-        void sendSome(int max) {
+        synchronized void sendSome(int max) {
+            if (max <= 0) return;
+            long now = System.currentTimeMillis();
+            ShareNetwork.Chunks retry = pending.retry(now);
+            if (retry != null) {
+                ShareNetwork.sendToServer(retry);
+                return;
+            }
+            if (pending.full()) return;
             List<ChunkRecord> part = new ArrayList<>();
             int dimensionId = 0;
             while (part.size() < max) {
@@ -478,7 +535,9 @@ public final class TeamMapClient {
                 part.add((ChunkRecord) next[1]);
             }
             if (!part.isEmpty()) {
-                ShareNetwork.sendToServer(new ShareNetwork.Chunks(dimensionId, part, true));
+                ShareNetwork.Chunks upload = new ShareNetwork.Chunks(dimensionId, part, true);
+                if (confirmed) upload.receipt = pending.track(upload, now);
+                ShareNetwork.sendToServer(upload);
             }
         }
     }

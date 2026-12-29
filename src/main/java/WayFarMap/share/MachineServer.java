@@ -71,14 +71,14 @@ public final class MachineServer {
         due.clear();
     }
 
-    /** From the network thread. */
+    /** Queued by the message handler for the next tick. */
     void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
         if (player != null && hello.protocol >= ShareNetwork.MACHINES_PROTOCOL && isActive()) {
             inbox.add(new Object[] { player, hello });
         }
     }
 
-    /** From the network thread. */
+    /** Queued by the message handler for the next tick. */
     void receive(EntityPlayerMP player, ShareNetwork.MachineAsk ask) {
         if (player != null && isActive()) {
             inbox.add(new Object[] { player, ask });

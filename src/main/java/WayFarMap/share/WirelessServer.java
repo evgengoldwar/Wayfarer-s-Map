@@ -40,7 +40,7 @@ public final class WirelessServer {
         return active;
     }
 
-    /** Hellos from the network thread. */
+    /** Hellos to process on the next tick. */
     private final Queue<Object[]> inbox = new ConcurrentLinkedQueue<>();
     private final Set<UUID> capable = new HashSet<>();
     /** What each player was last sent: {infinite, points}. */
@@ -58,7 +58,7 @@ public final class WirelessServer {
         sent.clear();
     }
 
-    /** From the network thread. */
+    /** Queued by the message handler for the next tick. */
     void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
         if (isActive() && player != null && hello.protocol >= ShareNetwork.WIRELESS_PROTOCOL) {
             inbox.add(new Object[] { player, hello });

@@ -32,8 +32,10 @@ import io.netty.buffer.ByteBufOutputStream;
  */
 public final class ShareNetwork {
 
+    public static final int PROTOCOL = 6;
+    /** 6: durable upload acknowledgements. */
+    public static final int RECEIPTS_PROTOCOL = 6;
     /** 3: team waypoints ({@link Waypoints}), sent only when both sides say at least that. */
-    public static final int PROTOCOL = 5;
     public static final int WAYPOINTS_PROTOCOL = 3;
     /** 4: AE2 wireless access points ({@link Wireless}), sent only to clients that say at least that. */
     public static final int WIRELESS_PROTOCOL = 4;
@@ -78,6 +80,7 @@ public final class ShareNetwork {
         channel.registerMessage(SavedScanToServer.class, SavedScan.class, 19, Side.SERVER);
         channel.registerMessage(SavedScanToClient.class, SavedScan.class, 20, Side.CLIENT);
         channel.registerMessage(PollutionToClient.class, PollutionData.class, 21, Side.CLIENT);
+        channel.registerMessage(UploadAckToClient.class, UploadAck.class, 22, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message) {
@@ -149,6 +152,8 @@ public final class ShareNetwork {
         public int dimension;
         /** An upload of the map the player already had (any dimension, anywhere), not of chunks just mapped. */
         public boolean backfill;
+        /** Zero for unconfirmed uploads (legacy peers) and all server broadcasts. */
+        public long receipt;
         public final List<ChunkRecord> records = new ArrayList<>();
         /**
          * The records compressed, made on the first send: the server sends the same message to every teammate,
@@ -174,9 +179,11 @@ public final class ShareNetwork {
             backfill = buf.readBoolean();
             byte[] data = new byte[Math.max(0, Math.min(buf.readInt(), buf.readableBytes()))];
             buf.readBytes(data);
+            receipt = buf.readableBytes() >= 8 ? buf.readLong() : 0;
             try (DataInputStream in = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(data)))) {
                 int count = in.readShort();
-                for (int i = 0; i < count && i < MAX_RECORDS * 2; i++) {
+                if (count < 0 || count > MAX_RECORDS * 2) throw new IOException("Invalid team map record count");
+                for (int i = 0; i < count; i++) {
                     records.add(ChunkRecord.read(in));
                 }
             } catch (IOException e) {
@@ -205,6 +212,29 @@ public final class ShareNetwork {
             buf.writeBoolean(backfill);
             buf.writeInt(data.length);
             buf.writeBytes(data);
+            if (receipt != 0) buf.writeLong(receipt);
+        }
+    }
+
+    /** The server has persisted all chunks in this packet, or a more recent version of them. */
+    public static final class UploadAck implements IMessage {
+
+        public long receipt;
+
+        public UploadAck() {}
+
+        public UploadAck(long receipt) {
+            this.receipt = receipt;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buf) {
+            receipt = buf.readLong();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buf) {
+            buf.writeLong(receipt);
         }
     }
 
@@ -653,7 +683,7 @@ public final class ShareNetwork {
         }
     }
 
-    // Handlers run on the network thread; both sides only queue the message for their own thread.
+    // Forge dispatches on the main thread. Inboxes defer work to the corresponding tick.
 
     public static final class WaypointsToServer implements IMessageHandler<Waypoints, IMessage> {
 
@@ -1060,6 +1090,15 @@ public final class ShareNetwork {
 
         @Override
         public IMessage onMessage(Teammates message, MessageContext context) {
+            WayFarMap.proxy.receiveTeamMap(message);
+            return null;
+        }
+    }
+
+    public static final class UploadAckToClient implements IMessageHandler<UploadAck, IMessage> {
+
+        @Override
+        public IMessage onMessage(UploadAck message, MessageContext context) {
             WayFarMap.proxy.receiveTeamMap(message);
             return null;
         }

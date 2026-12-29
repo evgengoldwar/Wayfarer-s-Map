@@ -88,6 +88,7 @@ public final class TeamMapServer {
     private final Set<UUID> waypointCapable = new HashSet<>();
     private final TeamWaypointServer waypoints = new TeamWaypointServer(this);
     private final Map<String, TeamStore> teams = new HashMap<>();
+    private final Set<UUID> ackCapable = new HashSet<>();
     private final Map<UUID, UUID> mapIds = new HashMap<>();
     private final Map<UUID, Sync> syncs = new HashMap<>();
     /** Server tick owns player state. The writer owns TeamStore data and publishes detached results only. */
@@ -206,6 +207,7 @@ public final class TeamMapServer {
         }
         UUID id = event.player.getUniqueID();
         finishSync(id);
+        ackCapable.remove(id);
         mapIds.remove(id);
         capable.remove(id);
         waypointCapable.remove(id);
@@ -242,6 +244,7 @@ public final class TeamMapServer {
         uploads.clear();
         limits = new UploadLimits();
         syncs.clear();
+        ackCapable.clear();
         mapIds.clear();
         capable.clear();
         waypointCapable.clear();
@@ -278,7 +281,12 @@ public final class TeamMapServer {
     // ---------------------------------------------------------------- messages
 
     private void onHello(EntityPlayerMP player, ShareNetwork.Hello hello) {
-        capable.add(player.getUniqueID());
+        UUID id = player.getUniqueID();
+        capable.add(id);
+        ackCapable.remove(id);
+        if (hello.protocol >= ShareNetwork.RECEIPTS_PROTOCOL) {
+            ackCapable.add(id);
+        }
         if (hello.protocol >= ShareNetwork.WAYPOINTS_PROTOCOL) {
             waypointCapable.add(player.getUniqueID());
         }
@@ -428,7 +436,7 @@ public final class TeamMapServer {
         if (valid.isEmpty() || valid.size() != message.records.size()) return;
         UploadQueue queue = uploads.computeIfAbsent(id, key -> new UploadQueue(teamId));
         if (queue.group.equals(teamId)) {
-            queue.offer(new UploadQueue.Part(message.dimension, valid, 0));
+            queue.offer(new UploadQueue.Part(message.dimension, valid, ackCapable.contains(id) ? message.receipt : 0));
         }
     }
 
@@ -469,6 +477,11 @@ public final class TeamMapServer {
 
     private void uploaded(UUID id, UploadQueue queue, UploadQueue.Part part, boolean saved) {
         queue.finish(part);
+        if (!saved || uploads.get(id) != queue || !ackCapable.contains(id)) return;
+        EntityPlayerMP player = online(id);
+        if (player != null && queue.group.equals(mapGroup(player))) {
+            ShareNetwork.sendTo(new ShareNetwork.UploadAck(part.receipt), player);
+        }
     }
 
     private void broadcast(EntityPlayerMP player, int dimension, List<ChunkRecord> accepted) {
