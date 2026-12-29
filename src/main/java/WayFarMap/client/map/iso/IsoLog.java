@@ -329,8 +329,10 @@ public final class IsoLog {
         TRACES.clear();
         SEEN.clear();
         SETTLED.clear();
-        DONE.clear();
-        DONE_NAMES.clear();
+        synchronized (DONE) {
+            DONE.clear();
+            DONE_NAMES.clear();
+        }
         CHANGED_BY.clear();
         TILE_COUNTS.clear();
         VIEW_TIMES.clear();
@@ -781,9 +783,11 @@ public final class IsoLog {
             .append(" writerBacklogAtSubmit=")
             .append(t.writerBacklog);
         line(b.toString());
-        if (DONE.size() < MAX_DONE) {
-            DONE.add(phases);
-            DONE_NAMES.add(t.cx + "," + t.cz + " " + t.reason);
+        synchronized (DONE) {
+            if (DONE.size() < MAX_DONE) {
+                DONE.add(phases);
+                DONE_NAMES.add(t.cx + "," + t.cz + " " + t.reason);
+            }
         }
         if ("fresh".equals(t.reason)) {
             freshStored.incrementAndGet();
