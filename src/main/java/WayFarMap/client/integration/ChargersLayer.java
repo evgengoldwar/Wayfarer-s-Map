@@ -457,8 +457,8 @@ public final class ChargersLayer implements MachineScanner.Layer {
     }
 
     /**
-     * The file: {@code {"chargers": [{kind, dimension, x, y, z, tier, mode, active, foreign}, ...]}}, mode -1 unknown,
-     * foreign: locked by another player, as the server said.
+     * The file: {@code {"chargers": [{kind, dimension, x, y, z, tier, mode, active}, ...]}}, mode -1 unknown.
+     * Ownership is specific to the current session.
      */
     private static final class Saved {
 
@@ -469,7 +469,7 @@ public final class ChargersLayer implements MachineScanner.Layer {
             String kind;
             int dimension, x, y, z, tier;
             int mode = Chargers.MODE_UNKNOWN;
-            boolean active, foreign;
+            boolean active;
         }
     }
 
@@ -486,7 +486,6 @@ public final class ChargersLayer implements MachineScanner.Layer {
                 point.tier = e.tier;
                 point.mode = e.mode >= 0 && e.mode <= 2 ? e.mode : Chargers.MODE_UNKNOWN;
                 point.active = e.active;
-                point.foreign = e.foreign;
             }
         }
         dirty = false;
@@ -509,7 +508,6 @@ public final class ChargersLayer implements MachineScanner.Layer {
                 e.tier = p.tier;
                 e.mode = p.mode;
                 e.active = p.active;
-                e.foreign = p.foreign;
                 saved.chargers.add(e);
             }
         }
