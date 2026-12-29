@@ -79,7 +79,8 @@ final class FreeBlocks {
     }
 
     static int look(int key) {
-        return kind(key) >> 4 & 15;
+        // Unlike close-up keys, the column palette reserves bits 20..31 for model colours.
+        return kind(key & 0xFFFFF) >> 4 & 15;
     }
 
     /** Whether the block is a whole opaque cube (hides the sides of those next to it). */
@@ -109,8 +110,8 @@ final class FreeBlocks {
     }
 
     private static int kind(int key) {
-        int id = key & 0xFFFF, meta = key >>> 16 & 15;
-        if (id < 4096) {
+        int id = key & 0xFFFF, meta = key >>> 16;
+        if (id < 4096 && meta < 16) {
             int i = id << 4 | meta;
             int d = FAST_DRAW[i];
             if (d != 0) {
@@ -207,7 +208,7 @@ final class FreeBlocks {
     static IIcon icon(int key, int side) {
         try {
             Block block = Block.getBlockById(key & 0xFFFF);
-            return block == null ? null : block.getIcon(side, key >>> 16 & 15);
+            return block == null ? null : block.getIcon(side, key >>> 16);
         } catch (Throwable t) {
             return null;
         }

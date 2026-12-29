@@ -377,7 +377,7 @@ final class FreeColumns {
                 logColor(index, side, "model", value);
                 return value;
             }
-            IIcon icon = FreeBlocks.icon(key(index), side);
+            IIcon icon = FreeBlocks.icon(key(index) & 0xFFFFF, side);
             int value = FreeBlocks.average(icon);
             if (value == 0) {
                 logColor(

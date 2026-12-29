@@ -164,7 +164,8 @@ final class FreeMesher {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         int cell = blocks.cell(x, y, z);
-                        int key = FreeBlocks.key(cell);
+                        int key = blocks.metas == null ? FreeBlocks.key(cell)
+                            : ChunkBlocks.blockId(cell) | blocks.wholeMeta(ChunkBlocks.index(x, y, z, blocks.yMin)) << 16;
                         if ((key & 0xFFFF) == 0) {
                             continue;
                         }
@@ -359,8 +360,11 @@ final class FreeMesher {
         if (block == null) {
             return false;
         }
-        if (FreeBlocks.key(self) == FreeBlocks.key(next) && !FreeBlocks.opaque(FreeBlocks.key(self))
-            && seeThroughJoins(block)) {
+        int selfKey = keyAt(self, x, y, z);
+        if (selfKey != keyAt(next, nx, ny, nz)) {
+            return false;
+        }
+        if (!FreeBlocks.opaque(selfKey) && seeThroughJoins(block)) {
             return true;
         }
         try {
@@ -399,7 +403,7 @@ final class FreeMesher {
         if (cell == FreeAccess.BELOW) {
             return true;
         }
-        int key = FreeBlocks.key(cell);
+        int key = keyAt(cell, ox + nx, ny, oz + nz);
         if ((key & 0xFFFF) == 0) {
             return false;
         }
@@ -428,9 +432,20 @@ final class FreeMesher {
 
     // ---------------------------------------------------------------- cubes
 
+    /** Full id and metadata for face comparisons, without the cell's packed lighting bits. */
+    private int keyAt(int cell, int x, int y, int z) {
+        int id = ChunkBlocks.blockId(cell);
+        if (id == 0) {
+            return 0;
+        }
+        ChunkBlocks blocks = access.chunk(x >> 4, z >> 4);
+        return blocks == null || blocks.metas == null ? FreeBlocks.key(cell)
+            : id | blocks.wholeMeta(ChunkBlocks.index(x & 15, y, z & 15, blocks.yMin)) << 16;
+    }
+
     private boolean opaqueAt(int x, int y, int z) {
         int cell = access.cell(x, y, z);
-        return cell == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(cell));
+        return cell == FreeAccess.BELOW || FreeBlocks.opaque(keyAt(cell, x, y, z));
     }
 
     private void cube(int key, int x, int y, int z) {
@@ -457,11 +472,15 @@ final class FreeMesher {
         for (int side = 0; side < 6; side++) {
             int nx = x + NEXT[side][0], ny = y + NEXT[side][1], nz = z + NEXT[side][2];
             int next = access.cell(nx, ny, nz);
-            if (next == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(next))) {
+            if (next == FreeAccess.BELOW) {
                 continue;
             }
-            if (!selfOpaque) {
-                if (FreeBlocks.key(next) == key && seeThroughJoins(block)) {
+            int nextKey = keyAt(next, nx, ny, nz);
+            if (FreeBlocks.opaque(nextKey)) {
+                continue;
+            }
+            if (!selfOpaque && (ChunkBlocks.blockId(next) != (key & 0xFFFF) || nextKey == key)) {
+                if (nextKey == key && seeThroughJoins(block)) {
                     continue;
                 }
                 try {
@@ -669,7 +688,7 @@ final class FreeMesher {
             cb += (qUv[c * 2] - meanU) * (qPos[c * 3 + b] - meanB);
         }
         int across = Math.abs(ca) >= Math.abs(cb) ? a : b, upDown = across == a ? b : a;
-        int self = access.cell(x, y, z);
+        int self = keyAt(access.cell(x, y, z), x, y, z);
         float[] local = { x - ox, y, z - oz };
         for (int i = 0; i < 2; i++) {
             for (int j = 0; j < 2; j++) {
@@ -702,11 +721,11 @@ final class FreeMesher {
      */
     private boolean joins(int self, int nx, int ny, int nz, int[] n) {
         int next = access.cell(nx, ny, nz);
-        if (next == FreeAccess.BELOW || FreeBlocks.key(next) != FreeBlocks.key(self)) {
+        if (next == FreeAccess.BELOW || keyAt(next, nx, ny, nz) != self) {
             return false;
         }
         int front = access.cell(nx + n[0], ny + n[1], nz + n[2]);
-        return front == FreeAccess.BELOW || FreeBlocks.key(front) != FreeBlocks.key(self);
+        return front == FreeAccess.BELOW || keyAt(front, nx + n[0], ny + n[1], nz + n[2]) != self;
     }
 
     /** Component {@code k} of corners {@code stride} apart, at s (corner 0 to 1) and t (corner 0 to 3). */
@@ -862,7 +881,7 @@ final class FreeMesher {
         for (int side = 0; side < 6; side++) {
             int nx = x + NEXT[side][0], ny = y + NEXT[side][1], nz = z + NEXT[side][2];
             int next = access.cell(nx, ny, nz);
-            if (next == FreeAccess.BELOW || FreeBlocks.opaque(FreeBlocks.key(next))) {
+            if (next == FreeAccess.BELOW || FreeBlocks.opaque(keyAt(next, nx, ny, nz))) {
                 continue;
             }
             Block beside = Block.getBlockById(ChunkBlocks.blockId(next));
