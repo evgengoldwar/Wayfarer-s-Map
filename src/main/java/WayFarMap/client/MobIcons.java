@@ -85,6 +85,15 @@ public final class MobIcons {
     private static Framebuffer framebuffer;
     private static IntBuffer readBuffer;
     private static int failures;
+
+    private static void failed(Throwable failure) {
+        if (++failures == 5) {
+            WayFarMap.LOG.warn("Mob icons can't be drawn off-screen; their faces are cut out of the skins", failure);
+        } else if (failures < 5) {
+            WayFarMap.LOG.debug("Failed to render a mob icon", failure);
+        }
+    }
+
     private static long frameStart;
     private static int takenThisFrame;
     private static Object iconWorld;
@@ -349,9 +358,7 @@ public final class MobIcons {
                 trace.put("error", t.toString());
                 return null;
             }
-            if (++failures >= 5) {
-                WayFarMap.LOG.warn("Mob icons can't be drawn off-screen; their faces are cut out of the skins", t);
-            }
+            failed(t);
             return null;
         } finally {
             pose.restore();
@@ -480,6 +487,7 @@ public final class MobIcons {
             }
             return pixels;
         } catch (Throwable t) {
+            failed(t);
             return null;
         } finally {
             OpenGlHelper.func_153171_g(OpenGlHelper.field_153198_e, previous);
@@ -894,7 +902,7 @@ public final class MobIcons {
         } catch (Throwable t) {
             Mods.finishTessellator();
             TessGuard.restore(stacks, entity.getClass().getName());
-            WayFarMap.LOG.debug("Could not render mob icon for " + entity.getClass().getName(), t);
+            failed(t);
             return null;
         } finally {
             for (int i = 0; i < hidden.length; i++) {
