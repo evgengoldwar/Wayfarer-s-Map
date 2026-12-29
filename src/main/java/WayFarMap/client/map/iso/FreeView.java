@@ -1,13 +1,10 @@
 package WayFarMap.client.map.iso;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,20 +14,13 @@ import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
-import net.minecraft.client.renderer.RenderBlocks;
-import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.init.Blocks;
-import net.minecraft.util.IIcon;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GLContext;
 
-import WayFarMap.WayFarMap;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.ScaledScreen;
 import WayFarMap.client.gui.ui.Theme;
@@ -73,8 +63,6 @@ public final class FreeView {
     private static final long UPLOAD_NANOS = 5_000_000L;
     /** Same, per game tick while the map is open, and while it is closed. */
     private static final long TICK_UPLOAD_NANOS = 12_000_000L, BACKGROUND_NANOS = 2_000_000L;
-    /** Light of the cut's lid, of 15. */
-    private static final int CUT_LIGHT = 11;
     /** Chunks looked for at most this far from the middle of the screen, in chunks. */
     private static final int REACH = 2048;
 
@@ -136,8 +124,6 @@ public final class FreeView {
 
     /** At most this many quads of a chunk or tile are handed to the card at once. */
     private static final int PART_QUADS = 16384;
-    /** Quads of the blocks for the game's renderers handed to the card at once (a list each). */
-    private static final int SPECIAL_PART_INTS = 8192 * 4 * FreeMesher.INTS;
 
     /** A tile drawn from afar. */
     static final class Tile {
@@ -167,7 +153,7 @@ public final class FreeView {
     }
 
     private volatile int generation;
-    private int frame;
+    int frame;
     private int lightmap = -1;
     private final DoubleBuffer plane = BufferUtils.createDoubleBuffer(4);
     private final FloatBuffer matrix = BufferUtils.createFloatBuffer(16);
@@ -241,7 +227,7 @@ public final class FreeView {
         tile.opaque = tile.translucent = -1;
     }
 
-    private static void deleteList(int mesh) {
+    static void deleteList(int mesh) {
         FreeMeshes.delete(mesh);
     }
 
@@ -716,7 +702,7 @@ public final class FreeView {
             .bindTexture(TextureMap.locationBlocksTexture);
     }
 
-    private static void deleteSpecials(int[][] special) {
+    static void deleteSpecials(int[][] special) {
         if (special == null) {
             return;
         }
@@ -725,13 +711,6 @@ public final class FreeView {
                 deleteList(pieces[k]);
             }
         }
-    }
-
-    private static ByteBuffer from(ByteBuffer buffer, int offset) {
-        ByteBuffer view = buffer.duplicate();
-        view.order(ByteOrder.nativeOrder());
-        view.position(offset);
-        return view;
     }
 
     private void at(int x, int z, double centerX, double centerZ) {
@@ -1499,12 +1478,12 @@ public final class FreeView {
                 diagnostics.slow("compile", t);
                 continue;
             }
-            SpecialsJob specials = specialsJob;
+            FreeViewSpecials.Job specials = specialsJob;
             if (specials == null) {
                 Near waiting = session.specialsQueue.poll();
                 if (waiting != null) {
                     if (waiting.pending != null && session.nears.get(key(waiting.cx, waiting.cz)) == waiting) {
-                        specialsJob = new SpecialsJob(waiting);
+                        specialsJob = specialRenderer.start(waiting);
                         // Not freed for the budget while its blocks are drawn.
                         waiting.lastFrame = Math.max(waiting.lastFrame, frame - 1);
                     }
@@ -1676,7 +1655,7 @@ public final class FreeView {
     }
 
     /** Shows a chunk's new drawing. */
-    private void finish(Near near, int[][] special, int specialParts, long specialBytes) {
+    void finish(Near near, int[][] special, int specialParts, long specialBytes) {
         Build build = near.pending;
         near.pending = null;
         deleteList(near.opaque);
@@ -1720,430 +1699,13 @@ public final class FreeView {
     }
 
     /** Quads of vertex arrays ({@link FreeMesher} or {@link FreeLod} vertices) on the card. */
-    private int compile(int[] data, int from, int to, int ints, boolean textured) {
+    int compile(int[] data, int from, int to, int ints, boolean textured) {
         return FreeMeshes.upload(data, from, to, ints, textured);
     }
 
-    /** What one part's blocks drew, taken from the tessellator by texture (0: the block atlas). */
-    private static final class Taken implements BlockModels.Sink {
-
-        final LinkedHashMap<Integer, FreeMesher.Ints> byTexture = new LinkedHashMap<>();
-        int current;
-        boolean failed;
-
-        /** Takes what the tessellator holds (nothing drawn), and starts it again. */
-        void take(Tessellator tessellator) {
-            FreeMesher.Ints target = byTexture.get(current);
-            if (target == null) {
-                target = new FreeMesher.Ints();
-                byTexture.put(current, target);
-            }
-            if (!BlockModels.take(tessellator, target) && !failed) {
-                failed = true;
-                WayFarMap.LOG
-                    .warn("3D map: the blocks drawn by the game's renderers can't be taken from the tessellator");
-            }
-        }
-
-        @Override
-        public void texture(Tessellator tessellator, int glTexture) {
-            take(tessellator);
-            current = glTexture;
-        }
-    }
-
     /** The chunk whose blocks for the game's renderers are being drawn, a few at a time (render thread). */
-    private SpecialsJob specialsJob;
-
-    /**
-     * The blocks the game draws in its own ways, drawn by its renderers on the render thread: as many each frame as
-     * its time allows, going on the next frame where it stopped (a chunk of thousands of them took whole seconds of
-     * one frame).
-     */
-    private final class SpecialsJob {
-
-        final Near near;
-        final Build build;
-        final FreeAccess own;
-        final Taken[] taken = new Taken[SPECIAL_LISTS];
-        final RenderBlocks renderBlocks;
-        final int ox, oz;
-        /** The part being drawn and the next of its blocks. */
-        int list, next;
-        boolean texturesLoaded;
-        /** All its blocks drawn: their lists being made. */
-        boolean drawn;
-
-        SpecialsJob(Near near) {
-            this.near = near;
-            this.build = near.pending;
-            // Read from the chunks the drawing was made from: nothing read from the store here.
-            own = new FreeAccess(session.store, session.pipeline.inMemory, false);
-            if (build.around3 != null) {
-                for (int i = 0; i < 9; i++) {
-                    own.preset(near.cx + i % 3 - 1, near.cz + i / 3 - 1, build.around3[i]);
-                }
-                build.around3 = null;
-            }
-            // Their tile entities from the game's world where it has the same blocks (see FreeAccess#live).
-            net.minecraft.world.World game = Minecraft.getMinecraft().theWorld;
-            own.live = game != null && game.provider.dimensionId == session.dimension ? game : null;
-            renderBlocks = new RenderBlocks(own);
-            ox = near.cx << 4;
-            oz = near.cz << 4;
-            for (int i = 0; i < SPECIAL_LISTS; i++) {
-                taken[i] = new Taken();
-            }
-        }
-
-        /** Still wanted: not dropped nor drawn again meanwhile. */
-        boolean wanted() {
-            return near.pending == build && session.nears.get(key(near.cx, near.cz)) == near;
-        }
-
-        /** Draws blocks until the deadline (one at least); true once all are. */
-        boolean step(long deadline) {
-            FreeAccess saved = session.access;
-            session.access = own;
-            int worldPass = RenderPass.world();
-            Tessellator tessellator = Tessellator.instance;
-            try {
-                if (!texturesLoaded) {
-                    texturesLoaded = true;
-                    BlockModels.loadTextures(own.chunk(near.cx, near.cz));
-                }
-                ChunkBlocks recorded = own.chunk(near.cx, near.cz);
-                boolean first = true;
-                for (; list < SPECIAL_LISTS; list++, next = 0) {
-                    int pass = list & 1;
-                    boolean models = list < 2;
-                    Taken into = taken[list];
-                    RenderPass.setWorld(pass);
-                    if (!TessGuard.drawing(tessellator)) {
-                        tessellator.startDrawingQuads();
-                    }
-                    try {
-                        for (; next < build.specials.length; next++) {
-                            if (!first && System.nanoTime() > deadline) {
-                                return false;
-                            }
-                            first = false;
-                            drawSpecial(build.specials[next], pass, models, recorded, into, tessellator);
-                        }
-                    } finally {
-                        into.take(tessellator);
-                        discardAll(tessellator);
-                        tessellator.setTranslation(0, 0, 0);
-                    }
-                }
-                return true;
-            } finally {
-                RenderPass.setWorld(worldPass);
-                session.access = saved;
-            }
-        }
-
-        private void drawSpecial(int cell, int pass, boolean models, ChunkBlocks recorded, Taken into,
-            Tessellator tessellator) {
-            int x = ox + (cell & 15), z = oz + (cell >> 4 & 15), y = cell >> 8 & 255;
-            boolean texturesOnly = (cell & FreeMesher.SPECIAL_TEXTURES_ONLY) != 0;
-            Block block = own.getBlock(x, y, z);
-            if (block == null || block == Blocks.air || FreeViewDiagnostics.hiddenKinds.contains(block)) {
-                return;
-            }
-            // Drawn from its tile entity: the model the game made of it, if it was recorded.
-            int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
-                : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
-            if (model >= 0 != models) {
-                return;
-            }
-            if (pass == 0) {
-                FreeViewDiagnostics.seen(block, models, x, y, z);
-            }
-            if (!TessGuard.drawing(tessellator)) {
-                tessellator.startDrawingQuads();
-            }
-            // As the chunk's drawing has it, whatever the block before left: a renderer that moved the translation
-            // shifted every block after it (buildings floating where nothing is).
-            tessellator.setTranslation(-ox, 0, -oz);
-            if (model >= 0) {
-                try {
-                    BlockModels.draw(tessellator, recorded, model, pass, x, y, z, own, texturesOnly, into);
-                } catch (RuntimeException e) {
-                    // This block only: the chunk's others are still drawn.
-                    WayFarMap.LOG.debug("Free 3D view: the model at {} {} {} failed", x, y, z, e);
-                    ViewLog.once(
-                        "model " + block,
-                        "MODEL_FAILED",
-                        ViewLog.block(
-                            block,
-                            own.getBlockMetadata(x, y, z)) + " at " + x + " " + y + " " + z + ": " + ViewLog.error(e));
-                    // What it drew before failing is left out.
-                    discardAll(tessellator);
-                    tessellator.startDrawingQuads();
-                }
-                into.texture(tessellator, 0);
-                return;
-            }
-            int brokenBefore = session.broken.size();
-            drawWithMatrix(tessellator, block, x, y, z, pass);
-            if (session.broken.size() != brokenBefore) {
-                // Its renderer failed half way: what it drew is left out, the block drawn as a box instead.
-                discardAll(tessellator);
-                tessellator.startDrawingQuads();
-                tessellator.setTranslation(-ox, 0, -oz);
-                drawWithMatrix(tessellator, block, x, y, z, pass);
-            }
-            // Each block's own vertices taken at once: a renderer that draws the tessellator itself draws only its
-            // own.
-            into.take(tessellator);
-        }
-
-        private void drawWithMatrix(Tessellator tessellator, Block block, int x, int y, int z, int pass) {
-            int start = TessGuard.start(tessellator);
-            // Whatever the renderer does to the matrix (a scale or a move it doesn't undo) is undone after it.
-            float[] before = ViewLog.on() ? modelview() : null;
-            GL11.glPushMatrix();
-            try {
-                drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
-            } finally {
-                if (before != null) {
-                    float[] after = modelview();
-                    if (!Arrays.equals(before, after)) {
-                        ViewLog.once(
-                            "matrix " + block,
-                            "MATRIX",
-                            ViewLog.block(block, own.getBlockMetadata(x, y, z)) + " at "
-                                + x
-                                + " "
-                                + y
-                                + " "
-                                + z
-                                + ": its renderer changed the matrix and left it so (undone)");
-                    }
-                }
-                GL11.glPopMatrix();
-            }
-            if (TessGuard.drawing(tessellator)) {
-                TessGuard.keepNear(tessellator, start, x - ox, y, z - oz);
-            }
-        }
-
-        /** The lists made so far, per part: pairs of texture and list. */
-        private final int[][] special = new int[SPECIAL_LISTS][];
-        private int listsPart, listsGroup, listsFrom;
-        private long listsBytes;
-        /** See-through quads of the block atlas taken so far, to go with the chunk's own (sorted with them). */
-        private FreeMesher.Ints seeThrough = new FreeMesher.Ints();
-
-        /**
-         * Hands what was drawn to the card as the chunk's own blocks are (vertex arrays in lists, by texture), a part
-         * of it per call until the deadline; true once all is, and the chunk is shown. Not the tessellator recorded
-         * into a list: with Angelica that showed nothing, or blocks where there are none.
-         */
-        boolean lists(long deadline) {
-            boolean first = true;
-            for (; listsPart < SPECIAL_LISTS; listsPart++, listsGroup = 0, listsFrom = 0) {
-                List<Map.Entry<Integer, FreeMesher.Ints>> groups = new ArrayList<>(
-                    taken[listsPart].byTexture.entrySet());
-                for (; listsGroup < groups.size(); listsGroup++, listsFrom = 0) {
-                    Map.Entry<Integer, FreeMesher.Ints> e = groups.get(listsGroup);
-                    FreeMesher.Ints ints = e.getValue();
-                    int count = ints.size - ints.size % (FreeMesher.INTS * 4);
-                    if ((listsPart & 1) == 1 && e.getKey() == 0) {
-                        // The see-through ones of the block atlas go with the chunk's own see-through faces, sorted
-                        // with them: drawn after them in a mesh of their own, a patch of mods' glass covered the
-                        // glass in front of it.
-                        for (int k = 0; k < count; k++) {
-                            seeThrough.add(ints.data[k]);
-                        }
-                        continue;
-                    }
-                    while (listsFrom < count) {
-                        if (!first && System.nanoTime() > deadline) {
-                            return false;
-                        }
-                        first = false;
-                        int to = Math.min(count, listsFrom + SPECIAL_PART_INTS);
-                        int list = compile(ints.data, listsFrom, to, FreeMesher.INTS, true);
-                        listsBytes += FreeMeshes.size(list);
-                        listsFrom = to;
-                        if (list < 0) {
-                            continue;
-                        }
-                        int[] pieces = special[listsPart] == null ? new int[0] : special[listsPart];
-                        pieces = Arrays.copyOf(pieces, pieces.length + 2);
-                        pieces[pieces.length - 2] = e.getKey();
-                        pieces[pieces.length - 1] = list;
-                        special[listsPart] = pieces;
-                    }
-                }
-            }
-            if (seeThrough.size > 0) {
-                int[] own = build.keptTranslucent == null ? new int[0] : build.keptTranslucent;
-                int[] all = Arrays.copyOf(own, own.length + seeThrough.size);
-                System.arraycopy(seeThrough.data, 0, all, own.length, seeThrough.size);
-                seeThrough = new FreeMesher.Ints();
-                int mesh = compile(all, 0, all.length, FreeMesher.INTS, true);
-                if (mesh >= 0) {
-                    deleteList(build.translucent);
-                    build.translucent = mesh;
-                    build.keptTranslucent = all;
-                }
-            }
-            int parts = 0;
-            for (int i = 0; i < SPECIAL_LISTS; i++) {
-                parts |= special[i] != null ? 1 << i : 0;
-            }
-            FreeView.this.finish(near, special, parts, listsBytes + 256);
-            return true;
-        }
-
-        /** Its lists made so far, when it is dropped before shown. */
-        void drop() {
-            deleteSpecials(special);
-        }
-    }
-
-    /** Ends the tessellator's drawing, nothing in it drawn. */
-    private static void discardAll(Tessellator tessellator) {
-        if (TessGuard.drawing(tessellator)) {
-            BlockModels.end(tessellator);
-        }
-    }
-
-    private final FloatBuffer modelviewRead = BufferUtils.createFloatBuffer(16);
-
-    /** The modelview matrix as the GL state has it now (for the log: a renderer that moves it). */
-    private float[] modelview() {
-        modelviewRead.clear();
-        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, modelviewRead);
-        float[] m = new float[16];
-        modelviewRead.get(m);
-        return m;
-    }
-
-    /** One block in one pass, as the world draws it, or as a plain box if its renderer can't. */
-    private boolean drawBlock(RenderBlocks renderBlocks, Tessellator tessellator, Block block, int x, int y, int z,
-        int pass) {
-        boolean inPass;
-        try {
-            inPass = block.canRenderInPass(pass);
-        } catch (RuntimeException e) {
-            inPass = pass == 0;
-        }
-        if (!inPass) {
-            return false;
-        }
-        if (!session.broken.contains(block)) {
-            try {
-                int type = block.getRenderType();
-                if (type >= 0 && renderBlocks.renderBlockByRenderType(block, x, y, z)) {
-                    return true;
-                }
-                // Nothing drawn: on purpose, or the block is drawn by its tile entity, which the map doesn't have.
-                boolean byTileEntity = type == 22 || type < 0 || type > 41;
-                boolean box = pass == 0 && byTileEntity
-                    && FreeBlocks.makesTileEntity(block, session.access.getBlockMetadata(x, y, z));
-                if (box) {
-                    // Its tile entity there and drawing nothing of its own (a formed multiblock's hidden part, as
-                    // Thaumcraft's alchemical furnace's, whose box hid the model): nothing, as the game draws it.
-                    net.minecraft.tileentity.TileEntity te = session.access.getTileEntity(x, y, z);
-                    if (te != null && !net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher.instance
-                        .hasSpecialRenderer(te)) {
-                        box = false;
-                    }
-                }
-                if (box) {
-                    ViewLog.once(
-                        "box " + block,
-                        "AS_BOX",
-                        ViewLog.block(block, session.access.getBlockMetadata(x, y, z)) + " at "
-                            + x
-                            + " "
-                            + y
-                            + " "
-                            + z
-                            + ": drawn by its tile entity, no model recorded (render type "
-                            + type
-                            + ")");
-                }
-                return box && drawBox(renderBlocks, tessellator, block, x, y, z);
-            } catch (Throwable t) {
-                session.broken.add(block);
-                WayFarMap.LOG.debug("Free 3D view: {} is drawn as a box", block.getUnlocalizedName(), t);
-                ViewLog.once(
-                    "failed " + block,
-                    "RENDERER_FAILED",
-                    ViewLog.block(block, session.access.getBlockMetadata(x, y, z)) + " at "
-                        + x
-                        + " "
-                        + y
-                        + " "
-                        + z
-                        + ": "
-                        + ViewLog.error(t)
-                        + " (drawn as a box from now on)");
-            }
-        }
-        return pass == 0 && drawBox(renderBlocks, tessellator, block, x, y, z);
-    }
-
-    /** Chests, machines and anything else drawn by its tile entity: a box of its bounds with its side textures. */
-    private boolean drawBox(RenderBlocks renderBlocks, Tessellator tessellator, Block block, int x, int y, int z) {
-        int meta = session.access.getBlockMetadata(x, y, z);
-        renderBlocks.enableAO = false;
-        try {
-            block.setBlockBoundsBasedOnState(session.access, x, y, z);
-            renderBlocks.setRenderBoundsFromBlock(block);
-        } catch (Throwable t) {
-            renderBlocks.setRenderBounds(0, 0, 0, 1, 1, 1);
-        }
-        boolean any = false;
-        for (int side = 0; side < 6; side++) {
-            int[] n = FreeMesher.NEXT[side];
-            try {
-                if (session.access.getBlock(x + n[0], y + n[1], z + n[2])
-                    .isOpaqueCube()) {
-                    continue;
-                }
-            } catch (Throwable ignored) {}
-            IIcon icon;
-            try {
-                icon = block.getIcon(side, meta);
-            } catch (Throwable t) {
-                icon = null;
-            }
-            if (icon == null) {
-                continue;
-            }
-            float shade = FreeMesher.SHADE[side];
-            tessellator.setBrightness(session.access.getLightBrightnessForSkyBlocks(x + n[0], y + n[1], z + n[2], 0));
-            tessellator.setColorOpaque_F(shade, shade, shade);
-            switch (side) {
-                case 0:
-                    renderBlocks.renderFaceYNeg(block, x, y, z, icon);
-                    break;
-                case 1:
-                    renderBlocks.renderFaceYPos(block, x, y, z, icon);
-                    break;
-                case 2:
-                    renderBlocks.renderFaceZNeg(block, x, y, z, icon);
-                    break;
-                case 3:
-                    renderBlocks.renderFaceZPos(block, x, y, z, icon);
-                    break;
-                case 4:
-                    renderBlocks.renderFaceXNeg(block, x, y, z, icon);
-                    break;
-                default:
-                    renderBlocks.renderFaceXPos(block, x, y, z, icon);
-                    break;
-            }
-            any = true;
-        }
-        return any;
-    }
+    private FreeViewSpecials.Job specialsJob;
+    private final FreeViewSpecials specialRenderer = new FreeViewSpecials(this);
 
     /** Frees the drawings not used for longest past the budgets (never those of the last frames). */
     private void evict() {
@@ -2178,630 +1740,7 @@ public final class FreeView {
 
     // ---------------------------------------------------------------- the cut's lid
 
-    private final Lid lid = new Lid();
-
-    /**
-     * The lid of the cut, made once per chunk and tile and never again for another height: the columns of each chunk
-     * drawn block by block (and of one column per cube for each tile from afar) are kept on the card as their runs of
-     * blocks, top first; the lid shader finds the run the cut passes through in each column. Moving the cut changes one
-     * number, so it is at once at any height; the runs are kept while the map is shown, also without a cut, so turning
-     * it on is at once too.
-     */
-    private final class Lid {
-
-        /** The heads: per column of a slot, where its runs are (24 bits) and how many (8 bits). */
-        private static final int HEADS = 2048;
-        private static final int CHUNK_TEXELS = 16, TILE_TEXELS = 64;
-        /** The runs: per run its top, bottom and material (16 bits); in blocks of a row's part. */
-        private static final int RUNS_WIDTH = 2048, RUNS_HEIGHT = 4096, BLOCK = 512;
-        private static final int BLOCKS = RUNS_WIDTH / BLOCK * RUNS_HEIGHT;
-        /** The materials: per material 4 texels in a row: (u0, v0), (du, dv), average color and water, tint. */
-        private static final int MATERIALS_WIDTH = 1024, MATERIALS_HEIGHT = 256;
-        private static final int MAX_MATERIALS = MATERIALS_WIDTH / 4 * MATERIALS_HEIGHT;
-
-        private int chunkHeads = -1, tileHeads = -1, runsTexture = -1, materials = -1;
-        /** Palette index and tint to material. */
-        private final Map<Long, Integer> materialIndex = new HashMap<>();
-        private final Map<Long, Slot> chunkSlots = new HashMap<>(), tileSlots = new HashMap<>();
-        private final ArrayDeque<Integer> freeChunk = new ArrayDeque<>(), freeTile = new ArrayDeque<>();
-        private int nextChunk, nextTile;
-        private final ArrayDeque<Integer> freeBlocks = new ArrayDeque<>();
-        private int nextBlock;
-        private final ByteBuffer heads = BufferUtils.createByteBuffer(TILE_TEXELS * TILE_TEXELS * 4);
-        private final ByteBuffer runs = BufferUtils.createByteBuffer(BLOCK * 4);
-        private final ByteBuffer material = BufferUtils.createByteBuffer(16);
-        private ByteBuffer quads = BufferUtils.createByteBuffer(4096 * 80);
-        /** Whether a slot the frame draws has no runs yet. */
-        private boolean missing;
-        /** Runs of the slot being made, before they go to the card. */
-        private int[] staged = new int[4096];
-        private int stagedCount;
-        private final int[] columnAddress = new int[TILE_TEXELS * TILE_TEXELS];
-        private final int[] columnCount = new int[TILE_TEXELS * TILE_TEXELS];
-        private int[] blockList = new int[64];
-        private int blockCount;
-
-        private final class Slot {
-
-            final int index;
-            long time = Long.MIN_VALUE;
-            int lastFrame;
-            int[] blocks = new int[0];
-
-            Slot(int index) {
-                this.index = index;
-            }
-        }
-
-        void clear() {
-            chunkSlots.clear();
-            tileSlots.clear();
-            freeChunk.clear();
-            freeTile.clear();
-            freeBlocks.clear();
-            nextChunk = 0;
-            nextTile = 0;
-            nextBlock = 0;
-            materialIndex.clear();
-        }
-
-        private int texture(int width, int height) {
-            int id = GL11.glGenTextures();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, id);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
-            GL11.glTexImage2D(
-                GL11.GL_TEXTURE_2D,
-                0,
-                GL11.GL_RGBA8,
-                width,
-                height,
-                0,
-                GL11.GL_RGBA,
-                GL11.GL_UNSIGNED_BYTE,
-                (ByteBuffer) null);
-            return id;
-        }
-
-        private void textures() {
-            if (chunkHeads >= 0) {
-                return;
-            }
-            chunkHeads = texture(HEADS, HEADS);
-            tileHeads = texture(HEADS, HEADS);
-            runsTexture = texture(RUNS_WIDTH, RUNS_HEIGHT);
-            materials = texture(MATERIALS_WIDTH, MATERIALS_HEIGHT);
-        }
-
-        /** The material of a run (its block's icon and the tint it has there), added to the table if new. */
-        private int material(int paletteIndex, int tint565) {
-            long k = (long) paletteIndex << 16 | tint565 & 0xFFFF;
-            Integer known = materialIndex.get(k);
-            if (known != null) {
-                return known;
-            }
-            int index = materialIndex.size();
-            if (index >= MAX_MATERIALS) {
-                return 0;
-            }
-            materialIndex.put(k, index);
-            int key = FreeColumns.Palette.key(paletteIndex);
-            // A block drawn from its model: its model's color (its own icon may be anything).
-            IIcon icon = key >>> 20 != 0 ? null : FreeBlocks.icon(key, 1);
-            int tint = FreeBlocks.from565((short) tint565);
-            boolean water = FreeBlocks.look(key) == FreeBlocks.LOOK_WATER;
-            material.clear();
-            if (icon == null) {
-                material.putInt(0)
-                    .putInt(0);
-            } else {
-                int u0 = word(icon.getMinU()), v0 = word(icon.getMinV());
-                int du = word(icon.getMaxU() - icon.getMinU()), dv = word(icon.getMaxV() - icon.getMinV());
-                material.put((byte) (u0 >> 8))
-                    .put((byte) u0)
-                    .put((byte) (v0 >> 8))
-                    .put((byte) v0);
-                material.put((byte) (du >> 8))
-                    .put((byte) du)
-                    .put((byte) (dv >> 8))
-                    .put((byte) dv);
-            }
-            int average = icon == null ? FreeColumns.Palette.top(paletteIndex) : FreeBlocks.average(icon);
-            material.put((byte) (average >> 16))
-                .put((byte) (average >> 8))
-                .put((byte) average)
-                .put((byte) (water ? 255 : icon == null ? 128 : 0));
-            material.put((byte) (tint >> 16))
-                .put((byte) (tint >> 8))
-                .put((byte) tint)
-                .put((byte) 255);
-            material.flip();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, materials);
-            GL11.glTexSubImage2D(
-                GL11.GL_TEXTURE_2D,
-                0,
-                (index % (MATERIALS_WIDTH / 4)) * 4,
-                index / (MATERIALS_WIDTH / 4),
-                4,
-                1,
-                GL11.GL_RGBA,
-                GL11.GL_UNSIGNED_BYTE,
-                material);
-            return index;
-        }
-
-        private int word(float f) {
-            return Math.max(0, Math.min(65535, Math.round(f * 65535)));
-        }
-
-        /**
-         * Puts on the card the runs of what the frame draws that has none yet (or changed), nearest first, until the
-         * deadline. Not tied to the height of the cut.
-         */
-        void update(Frame f, long deadline) {
-            textures();
-            missing = false;
-            int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-            try {
-                boolean late = false;
-                for (Near near : f.near) {
-                    if (!chunk(near.cx, near.cz, late)) {
-                        missing = true;
-                    }
-                    late = late || System.nanoTime() > deadline;
-                }
-                for (Tile tile : f.tiles) {
-                    if (!tile(tile, late)) {
-                        missing = true;
-                    }
-                    late = late || System.nanoTime() > deadline;
-                }
-            } finally {
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
-            }
-        }
-
-        boolean missing() {
-            return missing;
-        }
-
-        private Slot slot(Map<Long, Slot> slots, ArrayDeque<Integer> free, long k, boolean tile) {
-            Slot slot = slots.get(k);
-            if (slot != null) {
-                return slot;
-            }
-            int max = tile ? (HEADS / TILE_TEXELS) * (HEADS / TILE_TEXELS)
-                : (HEADS / CHUNK_TEXELS) * (HEADS / CHUNK_TEXELS);
-            Integer index = free.poll();
-            if (index == null) {
-                int next = tile ? nextTile : nextChunk;
-                if (next < max) {
-                    index = next;
-                    if (tile) {
-                        nextTile++;
-                    } else {
-                        nextChunk++;
-                    }
-                } else {
-                    // Full: the slot not drawn for longest is taken.
-                    Map.Entry<Long, Slot> oldest = null;
-                    for (Map.Entry<Long, Slot> e : slots.entrySet()) {
-                        if (oldest == null || e.getValue().lastFrame < oldest.getValue().lastFrame) {
-                            oldest = e;
-                        }
-                    }
-                    if (oldest == null || oldest.getValue().lastFrame >= frame - 1) {
-                        return null;
-                    }
-                    slots.remove(oldest.getKey());
-                    release(oldest.getValue());
-                    index = oldest.getValue().index;
-                }
-            }
-            slot = new Slot(index);
-            slots.put(k, slot);
-            return slot;
-        }
-
-        private void release(Slot slot) {
-            for (int b : slot.blocks) {
-                freeBlocks.add(b);
-            }
-            slot.blocks = new int[0];
-            slot.time = Long.MIN_VALUE;
-        }
-
-        /** Whether the chunk's runs are on the card as they are now (made now when {@code late} is false). */
-        private boolean chunk(int cx, int cz, boolean late) {
-            long k = key(cx, cz);
-            long time = time(cx, cz);
-            Slot slot = chunkSlots.get(k);
-            if (slot != null) {
-                slot.lastFrame = frame;
-                if (slot.time == time) {
-                    return true;
-                }
-            }
-            FreeColumns c = session.pipeline.columns.get(k);
-            if (c == null || c.time != time) {
-                askColumns(cx, cz);
-                return slot != null && slot.time != Long.MIN_VALUE;
-            }
-            if (late) {
-                return slot != null && slot.time != Long.MIN_VALUE;
-            }
-            slot = slot(chunkSlots, freeChunk, k, false);
-            if (slot == null) {
-                return false;
-            }
-            slot.lastFrame = frame;
-            stagedCount = 0;
-            for (int column = 0; column < 256; column++) {
-                stage(c, column, column, true);
-            }
-            return store(slot, CHUNK_TEXELS, chunkHeads, time);
-        }
-
-        private boolean tile(Tile tile, boolean late) {
-            long k = key(tile.tx, tile.tz) * 8 + tile.level;
-            Slot slot = tileSlots.get(k);
-            if (slot != null) {
-                slot.lastFrame = frame;
-                if (slot.time == tile.timeHash) {
-                    return true;
-                }
-            }
-            if (late) {
-                return false;
-            }
-            int chunks = FreeLod.tileChunks(tile.level), v = FreeLod.cube(tile.level);
-            // All the tile's chunks' columns first: a tile is made whole or not at all.
-            FreeColumns[] all = new FreeColumns[chunks * chunks];
-            boolean complete = true;
-            for (int j = 0; j < chunks; j++) {
-                for (int i = 0; i < chunks; i++) {
-                    int cx = tile.tx * chunks + i, cz = tile.tz * chunks + j;
-                    long time = time(cx, cz);
-                    if (time == 0) {
-                        continue;
-                    }
-                    FreeColumns c = session.pipeline.columns.get(key(cx, cz));
-                    if (c == null || c.time != time) {
-                        // Not made yet, or made from an older copy of the chunk: a tile of it would show blocks that
-                        // are no longer there (and be kept as if up to date).
-                        askColumns(cx, cz);
-                        complete = false;
-                    }
-                    all[j * chunks + i] = c;
-                }
-            }
-            if (!complete) {
-                return false;
-            }
-            slot = slot(tileSlots, freeTile, k, true);
-            if (slot == null) {
-                return false;
-            }
-            slot.lastFrame = frame;
-            stagedCount = 0;
-            int half = Math.min(8, v / 2);
-            for (int z = 0; z < FreeLod.TILE_CUBES; z++) {
-                int bz = z * v + half;
-                for (int x = 0; x < FreeLod.TILE_CUBES; x++) {
-                    int bx = x * v + half;
-                    FreeColumns c = all[(bz >> 4) * chunks + (bx >> 4)];
-                    stage(c, c == null ? -1 : (bz & 15) * 16 + (bx & 15), z * FreeLod.TILE_CUBES + x, v == 1);
-                }
-            }
-            return store(slot, TILE_TEXELS, tileHeads, tile.timeHash);
-        }
-
-        /** Adds a column's runs (at most 255, top first) to the slot being made. */
-        private void stage(FreeColumns c, int column, int at, boolean whole) {
-            int from = column < 0 ? 0 : c.start[column], to = column < 0 ? 0 : c.start[column + 1];
-            int count = Math.min(255, to - from);
-            columnAddress[at] = stagedCount;
-            columnCount[at] = count;
-            if (staged.length < stagedCount + count) {
-                staged = java.util.Arrays.copyOf(staged, Math.max(staged.length * 2, stagedCount + count));
-            }
-            if (count > 0 && c.lid == null && !whole) {
-                // One column of a chunk for a cube from afar: its runs as they are, the chunk's others never needed.
-                for (int r = from; r < from + count; r++) {
-                    int run = c.runs[r];
-                    int m = material(FreeColumns.index(run), c.tints[r]);
-                    staged[stagedCount++] = FreeColumns.top(run) | FreeColumns.bottom(run) << 8 | m << 16;
-                }
-                return;
-            }
-            if (count > 0 && c.lid == null) {
-                int[] lid = new int[c.runs.length];
-                for (int r = 0; r < lid.length; r++) {
-                    int run = c.runs[r];
-                    int m = material(FreeColumns.index(run), c.tints[r]);
-                    lid[r] = FreeColumns.top(run) | FreeColumns.bottom(run) << 8 | m << 16;
-                }
-                c.lid = lid;
-            }
-            if (count > 0) {
-                System.arraycopy(c.lid, from, staged, stagedCount, count);
-                stagedCount += count;
-            }
-        }
-
-        /**
-         * Sends the staged runs to the card, in blocks of the runs texture (a column never split between two), and
-         * the slot's heads pointing at them. False when the card's runs are full of what the frame draws.
-         */
-        private boolean store(Slot slot, int texels, int headsTexture, long time) {
-            int columns = texels * texels;
-            // Blocks: a new one where the next column doesn't fit in what is left of the current.
-            blockCount = 0;
-            int used = BLOCK;
-            int[] where = columnAddress;
-            for (int i = 0; i < columns; i++) {
-                int count = columnCount[i];
-                if (count == 0) {
-                    continue;
-                }
-                if (used + count > BLOCK) {
-                    if (blockCount == blockList.length) {
-                        blockList = java.util.Arrays.copyOf(blockList, blockCount * 2);
-                    }
-                    blockList[blockCount++] = -1;
-                    used = 0;
-                }
-                used += count;
-            }
-            // The blocks the slot had are given back first.
-            release(slot);
-            int[] blocks = new int[blockCount];
-            for (int b = 0; b < blockCount; b++) {
-                Integer free = freeBlocks.poll();
-                int block = free != null ? free : nextBlock < BLOCKS ? nextBlock++ : -1;
-                if (block < 0) {
-                    block = evictBlock();
-                }
-                if (block < 0) {
-                    for (int i = 0; i < b; i++) {
-                        freeBlocks.add(blocks[i]);
-                    }
-                    return false;
-                }
-                blocks[b] = block;
-            }
-            slot.blocks = blocks;
-            // Copies each column to its block, and points its head at it.
-            heads.clear();
-            int b = -1;
-            used = BLOCK;
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, runsTexture);
-            runs.clear();
-            for (int i = 0; i < columns; i++) {
-                int count = columnCount[i];
-                if (count == 0) {
-                    heads.putInt(0);
-                    continue;
-                }
-                if (used + count > BLOCK) {
-                    if (b >= 0) {
-                        sendRuns(blocks[b]);
-                    }
-                    b++;
-                    used = 0;
-                    runs.clear();
-                }
-                int block = blocks[b];
-                int address = (block / (RUNS_WIDTH / BLOCK)) * RUNS_WIDTH + (block % (RUNS_WIDTH / BLOCK)) * BLOCK
-                    + used;
-                heads.put((byte) (address >> 16))
-                    .put((byte) (address >> 8))
-                    .put((byte) address)
-                    .put((byte) count);
-                int from = where[i];
-                for (int r = from; r < from + count; r++) {
-                    int run = staged[r];
-                    runs.put((byte) run)
-                        .put((byte) (run >> 8))
-                        .put((byte) (run >> 16))
-                        .put((byte) (run >> 24));
-                }
-                used += count;
-            }
-            if (b >= 0) {
-                sendRuns(blocks[b]);
-            }
-            heads.flip();
-            int perRow = HEADS / texels;
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, headsTexture);
-            GL11.glTexSubImage2D(
-                GL11.GL_TEXTURE_2D,
-                0,
-                (slot.index % perRow) * texels,
-                (slot.index / perRow) * texels,
-                texels,
-                texels,
-                GL11.GL_RGBA,
-                GL11.GL_UNSIGNED_BYTE,
-                heads);
-            slot.time = time;
-            return true;
-        }
-
-        private void sendRuns(int block) {
-            int length = runs.position() / 4;
-            runs.flip();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, runsTexture);
-            GL11.glTexSubImage2D(
-                GL11.GL_TEXTURE_2D,
-                0,
-                (block % (RUNS_WIDTH / BLOCK)) * BLOCK,
-                block / (RUNS_WIDTH / BLOCK),
-                length,
-                1,
-                GL11.GL_RGBA,
-                GL11.GL_UNSIGNED_BYTE,
-                runs);
-            runs.clear();
-        }
-
-        /** A block of runs freed from the slots not drawn for longest; -1 when all are drawn now. */
-        private int evictBlock() {
-            Map<Long, Slot> from = null;
-            Map.Entry<Long, Slot> oldest = null;
-            for (Map<Long, Slot> slots : java.util.Arrays.asList(chunkSlots, tileSlots)) {
-                for (Map.Entry<Long, Slot> e : slots.entrySet()) {
-                    Slot s = e.getValue();
-                    if (s.blocks.length > 0 && (oldest == null || s.lastFrame < oldest.getValue().lastFrame)) {
-                        oldest = e;
-                        from = slots;
-                    }
-                }
-            }
-            if (oldest == null || oldest.getValue().lastFrame >= frame - 1) {
-                return -1;
-            }
-            Slot s = oldest.getValue();
-            from.remove(oldest.getKey());
-            (from == chunkSlots ? freeChunk : freeTile).add(s.index);
-            release(s);
-            return freeBlocks.isEmpty() ? -1 : freeBlocks.poll();
-        }
-
-        private final Set<Long> asked = new HashSet<>();
-
-        private void askColumns(int cx, int cz) {
-            if (asked.size() < 4096) {
-                asked.add(key(cx, cz));
-            }
-        }
-
-        /** Asks for the columns the lid misses, with the frame's plan. */
-        void plan(List<long[]> wanted) {
-            for (long k : asked) {
-                wanted.add(new long[] { JOB_COLUMNS, 0, (int) (k >> 32), (int) k, 500 });
-            }
-            asked.clear();
-        }
-
-        /** Draws the lid of what the frame draws: {@code pass} 0 the solid blocks, 1 the water. */
-        void draw(Frame f, double centerX, double centerZ, int pass) {
-            if (chunkHeads < 0) {
-                return;
-            }
-            GL20.glUseProgram(FreeShaders.lid);
-            FreeMeshes.terrain(-1);
-            GL20.glUniform1i(FreeShaders.lAtlas, 0);
-            GL20.glUniform1i(FreeShaders.lHeads, 2);
-            GL20.glUniform1i(FreeShaders.lRuns, 3);
-            GL20.glUniform1i(FreeShaders.lMaterials, 4);
-            GL20.glUniform1f(FreeShaders.lHeadsSize, HEADS);
-            GL20.glUniform2f(FreeShaders.lRunsSize, RUNS_WIDTH, RUNS_HEIGHT);
-            GL20.glUniform2f(FreeShaders.lMaterialsSize, MATERIALS_WIDTH, MATERIALS_HEIGHT);
-            GL20.glUniform1f(FreeShaders.lPass, pass);
-            GL20.glUniform1f(FreeShaders.lLayer, cut - 1);
-            GL20.glUniform1f(FreeShaders.lLight, GameLight.of(CUT_LIGHT, 0, GameLight.gamma()));
-            float y = (float) (cut - 0.005 - IsoProjection.REFERENCE_Y);
-            GL13.glActiveTexture(GL13.GL_TEXTURE3);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, runsTexture);
-            GL13.glActiveTexture(GL13.GL_TEXTURE4);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, materials);
-            // Chunks drawn block by block.
-            if (!f.near.isEmpty()) {
-                heads(chunkHeads);
-                GL20.glUniform1f(FreeShaders.lTextured, 1f);
-                quads.clear();
-                int count = 0;
-                for (Near near : f.near) {
-                    Slot slot = chunkSlots.get(key(near.cx, near.cz));
-                    if (slot == null || slot.time == Long.MIN_VALUE) {
-                        continue;
-                    }
-                    count += quad((near.cx << 4) - centerX, (near.cz << 4) - centerZ, 16, y, slot.index, CHUNK_TEXELS);
-                }
-                flush(count);
-            }
-            if (!f.tiles.isEmpty()) {
-                heads(tileHeads);
-                GL20.glUniform1f(FreeShaders.lTextured, 0f);
-                quads.clear();
-                int count = 0;
-                for (Tile tile : f.tiles) {
-                    Slot slot = tileSlots.get(key(tile.tx, tile.tz) * 8 + tile.level);
-                    if (slot == null || slot.time != tile.timeHash) {
-                        continue;
-                    }
-                    int size = FreeLod.tileChunks(tile.level) * 16;
-                    count += quad(
-                        (double) tile.tx * size - centerX,
-                        (double) tile.tz * size - centerZ,
-                        size,
-                        y,
-                        slot.index,
-                        TILE_TEXELS);
-                }
-                flush(count);
-            }
-            GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        }
-
-        private void heads(int texture) {
-            GL13.glActiveTexture(GL13.GL_TEXTURE2);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-            GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        }
-
-        private int quad(double x, double z, double size, float y, int index, int texelsPerSide) {
-            if (quads.remaining() < 80) {
-                ByteBuffer bigger = BufferUtils.createByteBuffer(quads.capacity() * 2);
-                quads.flip();
-                bigger.put(quads);
-                quads = bigger;
-            }
-            int perRow = HEADS / texelsPerSide;
-            // A hair inside the slot, so its edge never reads the next slot's column.
-            float inset = 1 / 512f;
-            float sx = (index % perRow) * texelsPerSide + inset, sy = (index / perRow) * texelsPerSide + inset;
-            // And a hair over its neighbors, so no crack of what is under shows between two.
-            double over = 0.02;
-            float x0 = (float) (x - over), z0 = (float) (z - over), x1 = (float) (x + size + over),
-                z1 = (float) (z + size + over);
-            float s1 = sx + texelsPerSide - 2 * inset, t1 = sy + texelsPerSide - 2 * inset;
-            vertex(x0, y, z0, sx, sy);
-            vertex(x1, y, z0, s1, sy);
-            vertex(x1, y, z1, s1, t1);
-            vertex(x0, y, z1, sx, t1);
-            return 1;
-        }
-
-        private void vertex(float x, float y, float z, float s, float t) {
-            quads.putFloat(x)
-                .putFloat(y)
-                .putFloat(z)
-                .putFloat(s)
-                .putFloat(t);
-        }
-
-        private void flush(int count) {
-            if (count == 0) {
-                return;
-            }
-            quads.flip();
-            if (GLContext.getCapabilities().OpenGL15) {
-                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
-            }
-            GL11.glVertexPointer(3, GL11.GL_FLOAT, 20, from(quads, 0));
-            GL11.glTexCoordPointer(2, GL11.GL_FLOAT, 20, from(quads, 12));
-            GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
-            GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-            GL11.glDrawArrays(GL11.GL_QUADS, 0, count * 4);
-            GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
-            GL11.glDisableClientState(GL11.GL_VERTEX_ARRAY);
-            quads.clear();
-        }
-    }
+    private final FreeViewLid lid = new FreeViewLid(this);
 
     // ---------------------------------------------------------------- set-up
 
@@ -2937,8 +1876,6 @@ public final class FreeView {
 
     /** Up close: blocks and their models; see-through blocks; what the game's renderers draw. From afar: tiles. */
     public static final int LAYER_BLOCKS = 1, LAYER_SEE_THROUGH = 2, LAYER_GAME = 4, LAYER_FAR = 8, LAYER_MODELS = 16;
-    /** The lists of a chunk's blocks drawn their own way: recorded models (2 passes), the game's renderers (2). */
-    private static final int SPECIAL_LISTS = 4;
     public String searchKinds(boolean gone) {
         return diagnostics.searchKinds(gone);
     }
