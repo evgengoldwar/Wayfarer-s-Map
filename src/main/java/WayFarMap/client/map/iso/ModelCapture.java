@@ -122,14 +122,20 @@ public final class ModelCapture {
     }
 
     /** How deep the 3D map is in making block models ({@link BlockModels}). */
-    private static int making;
+    private static final ThreadLocal<Integer> MAKING = new ThreadLocal<>();
 
     static void makingStarts() {
-        making++;
+        Integer depth = MAKING.get();
+        MAKING.set(depth == null ? 1 : depth + 1);
     }
 
     static void makingEnds() {
-        making = Math.max(0, making - 1);
+        Integer depth = MAKING.get();
+        if (depth == null || depth <= 1) {
+            MAKING.remove();
+        } else {
+            MAKING.set(depth - 1);
+        }
     }
 
     /**
@@ -139,7 +145,7 @@ public final class ModelCapture {
      * the Vending Machine's controller, its casing's tile, came out as GregTech's machine hull.
      */
     public static boolean making() {
-        return making > 0;
+        return MAKING.get() != null;
     }
 
     static void bound(int index) {
