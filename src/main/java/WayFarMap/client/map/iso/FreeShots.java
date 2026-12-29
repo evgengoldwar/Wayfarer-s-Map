@@ -180,8 +180,13 @@ public final class FreeShots {
             block = current;
         }
         if (block == null) {
-            if (framebuffer != null && !busy()) {
-                // Done: the buffer's memory back.
+            synchronized (lock) {
+                if (waiting != 0 || current != null || !queue.isEmpty()) {
+                    return;
+                }
+                blocks.clear();
+            }
+            if (framebuffer != null) {
                 framebuffer.release();
                 framebuffer = null;
                 read = null;
