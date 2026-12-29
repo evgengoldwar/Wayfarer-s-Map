@@ -218,6 +218,16 @@ public final class PowerfailLayer {
 
     private static String[] searchTokens = {};
 
+    public static void reset() {
+        cached = Collections.emptyList();
+        lastRefresh = trackedCheckedAt = 0;
+        trackedName = null;
+        cachedDimension = Integer.MIN_VALUE;
+        tracked = null;
+        searchTokens = new String[0];
+        hovered = null;
+    }
+
     /** Machine name search: powerfails of other machines are dimmed and get no label. */
     public static void setSearch(String text) {
         String q = text == null ? ""

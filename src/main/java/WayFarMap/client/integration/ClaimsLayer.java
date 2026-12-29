@@ -65,6 +65,9 @@ public final class ClaimsLayer {
 
     public static void reset() {
         unclaimed.clear();
+        haveCounts = false;
+        claimed = maxClaimed = loaded = maxLoaded = 0;
+        lastRequest = lastValidate = lastCounts = 0;
     }
 
     public static void register() {
