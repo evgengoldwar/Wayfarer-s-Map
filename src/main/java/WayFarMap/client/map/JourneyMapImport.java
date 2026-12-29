@@ -25,6 +25,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.client.Lang;
 import WayFarMap.client.waypoint.Waypoint;
 import WayFarMap.client.waypoint.WaypointManager;
 
@@ -64,6 +65,10 @@ public final class JourneyMapImport {
         if (source == null) {
             // No JourneyMap data (yet): looked for again next time, in case it is copied in later.
             return;
+        }
+        if (mc.loadingScreen != null) {
+            mc.loadingScreen.displayProgressMessage(Lang.format("wayfarmap.journey.preparing"));
+            mc.loadingScreen.resetProgresAndWorkingMessage("");
         }
         long start = System.nanoTime();
         int regions = 0, waypoints = 0;

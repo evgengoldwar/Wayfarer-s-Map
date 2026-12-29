@@ -1019,6 +1019,7 @@ wayfarmap.data.share=Доля в этом мире
 wayfarmap.clean.clear=Очистить
 wayfarmap.clean.delete=Удалить
 wayfarmap.clean.confirm=Точно? Ещё раз
+wayfarmap.journey.preparing=Импорт карт и точек JourneyMap…
 wayfarmap.clean.busy=Экспорт ещё завершается. Повторите попытку позже.
 wayfarmap.clean.done=Удалено %s.
 wayfarmap.mobicons.done=Иконки мобов сохранены: мобов %s (не удалось нарисовать %s). Отправьте wayfarmap/dumps/%s (нажмите, чтобы открыть папку). /wfmobicons <текст> — только мобы, у которых в mod/имени есть этот текст

@@ -1019,6 +1019,7 @@ wayfarmap.data.share=Share of this world
 wayfarmap.clean.clear=Clear
 wayfarmap.clean.delete=Delete
 wayfarmap.clean.confirm=Sure? Click again
+wayfarmap.journey.preparing=Importing JourneyMap maps and waypoints…
 wayfarmap.clean.busy=Export is still stopping. Try again shortly.
 wayfarmap.clean.done=Deleted %s.
 wayfarmap.mobicons.done=Mob icons dumped: %s mobs (%s could not be drawn). Send wayfarmap/dumps/%s (click to open the folder). /wfmobicons <text> dumps only the mobs whose mod/name has it
