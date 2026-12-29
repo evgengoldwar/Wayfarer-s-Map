@@ -1715,6 +1715,12 @@ final class BlockModels {
             }
             return null;
         } finally {
+            // A TESR can return normally or throw while still building a batch.
+            Tessellator tessellator = Tessellator.instance;
+            if (TessGuard.drawing(tessellator)) {
+                discard(tessellator);
+            }
+            tessellator.setTranslation(0, 0, 0);
             // A renderer that failed half way: what it pushed is not taken for ours.
             TessGuard.restore(
                 stacks,
