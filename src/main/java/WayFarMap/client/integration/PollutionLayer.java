@@ -218,6 +218,9 @@ public final class PollutionLayer {
     /** What the cloud's texture holds: dimension, data version, and its chunks {minX, minZ, maxX, maxZ}. */
     private static int smoothDimension = Integer.MIN_VALUE, smoothVersion = -1;
     private static int[] smoothBox;
+    /** Area checked for sources. The resulting texture can cover much less, or be absent altogether. */
+    private static int[] examined;
+    private static boolean tooLarge;
 
     /**
      * The cloud ({@link PollutionPicture#smooth}): the polluted chunks near the view, with a margin to fade out into,
@@ -228,21 +231,29 @@ public final class PollutionLayer {
         double left, double top, double scale, int x, int y, int width, int height) {
         int pad = PollutionPicture.PAD;
         int[] box = smoothBox;
-        boolean fresh = box != null && smoothDimension == dimension
-            && smoothVersion == INSTANCE.version
-            && box[0] <= cx0 - pad
-            && box[1] <= cz0 - pad
-            && box[2] >= cx1 + pad
-            && box[3] >= cz1 + pad;
+        int margin = Math.max(8, (cx1 - cx0) / 2);
+        // A smaller view may fit even when its parent was too large. Retry on any such change.
+        boolean fresh = examined != null && smoothDimension == dimension && smoothVersion == INSTANCE.version
+            && (tooLarge
+                ? examined[0] == cx0 - margin && examined[1] == cz0 - margin
+                    && examined[2] == cx1 + margin && examined[3] == cz1 + margin
+                : examined[0] <= cx0 - pad && examined[1] <= cz0 - pad
+                    && examined[2] >= cx1 + pad && examined[3] >= cz1 + pad);
+        if (fresh && box == null) {
+            return !tooLarge;
+        }
         if (!fresh) {
             // The chunks in view and a little around, so a pan doesn't make it again at once.
-            int margin = Math.max(8, (cx1 - cx0) / 2);
+            examined = new int[] { cx0 - margin, cz0 - margin, cx1 + margin, cz1 + margin };
+            smoothBox = null;
+            tooLarge = false;
+            smoothDimension = dimension;
+            smoothVersion = INSTANCE.version;
             int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
             for (long key : shown.keySet()) {
                 int chunkX = (int) (key >> 32), chunkZ = (int) key;
-                if (chunkX >= cx0 - margin && chunkX <= cx1 + margin
-                    && chunkZ >= cz0 - margin
-                    && chunkZ <= cz1 + margin) {
+                if (chunkX >= examined[0] && chunkX <= examined[2]
+                    && chunkZ >= examined[1] && chunkZ <= examined[3]) {
                     minX = Math.min(minX, chunkX);
                     minZ = Math.min(minZ, chunkZ);
                     maxX = Math.max(maxX, chunkX);
@@ -255,6 +266,7 @@ public final class PollutionLayer {
             box = new int[] { minX - pad, minZ - pad, maxX + pad, maxZ + pad };
             int w = box[2] - box[0] + 1, h = box[3] - box[1] + 1;
             if (w > MAX_SMOOTH_SIDE || h > MAX_SMOOTH_SIDE) {
+                tooLarge = true;
                 return false;
             }
             int[] pollution = new int[w * h];
@@ -267,8 +279,6 @@ public final class PollutionLayer {
             int[] texels = PollutionPicture.smooth(pollution, w, h);
             upload(texels, w * PollutionPicture.FACTOR, h * PollutionPicture.FACTOR);
             smoothBox = box;
-            smoothDimension = dimension;
-            smoothVersion = INSTANCE.version;
         }
         // The texture spans its chunks' blocks.
         double bx0 = box[0] * 16.0, bz0 = box[1] * 16.0, bx1 = (box[2] + 1) * 16.0, bz1 = (box[3] + 1) * 16.0;
