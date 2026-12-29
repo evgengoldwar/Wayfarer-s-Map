@@ -35,7 +35,7 @@ public final class FlatLog {
     private static final int FILES_KEPT = 8;
     /** Past this the detailed lines stop (the statistics and summaries go on). */
     private static final long MAX_BYTES = 200L << 20;
-    private static final int MAX_SAMPLES = 200_000;
+    private static final int MAX_SAMPLES = 8192;
 
     private static final long START = System.nanoTime();
     private static volatile LinkedBlockingQueue<String> lines = new LinkedBlockingQueue<>(8192);
