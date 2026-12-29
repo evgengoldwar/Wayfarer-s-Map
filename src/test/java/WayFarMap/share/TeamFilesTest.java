@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
@@ -20,6 +23,7 @@ import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import WayFarMap.io.SafeFile;
 import WayFarMap.share.TeamFiles.StoredChunk;
 import WayFarMap.share.TeamFiles.StoredRegion;
 
@@ -166,5 +170,31 @@ class TeamFilesTest {
         Files.write(file.toPath(), bytes.toByteArray());
         assertNull(TeamFiles.readWaypoints(file));
         assertArrayEquals(bytes.toByteArray(), Files.readAllBytes(file.toPath()));
+    }
+
+    @Test
+    void distinguishMalformedPlayerNbtFromReadFailures() {
+        ByteArrayInputStream malformed = new ByteArrayInputStream(new byte[] { 10, 0, 0 });
+        assertThrows(SafeFile.Damaged.class, () -> TeamFiles.players(malformed, input -> {
+            throw new IOException("invalid NBT type");
+        }));
+
+        IOException unavailable = new IOException("temporary disk failure");
+        InputStream broken = new InputStream() {
+
+            private boolean first = true;
+
+            @Override
+            public int read() throws IOException {
+                if (!first) throw unavailable;
+                first = false;
+                return 10;
+            }
+        };
+        IOException failure = assertThrows(IOException.class, () -> TeamFiles.players(broken, input -> {
+            input.read();
+            return input.read();
+        }));
+        assertSame(unavailable, failure);
     }
 }
