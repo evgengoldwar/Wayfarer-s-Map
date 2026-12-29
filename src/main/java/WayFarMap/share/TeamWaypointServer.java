@@ -53,6 +53,7 @@ final class TeamWaypointServer {
         if (store == null) {
             return;
         }
+        prune(teamId, store);
         UUID id = player.getUniqueID();
         ShareNetwork.Waypoints first = new ShareNetwork.Waypoints();
         first.full = true;
@@ -129,28 +130,29 @@ final class TeamWaypointServer {
         }
     }
 
-    /** The player is no longer in the team: what they shared with it is gone for the others. */
-    void removeOwner(String teamId, UUID owner) {
+    /** Includes offline members, whose departure never produced a team-change event on this server. */
+    void prune(String teamId) {
         Store store = store(teamId);
-        if (store == null) {
-            return;
-        }
+        if (store != null) prune(teamId, store);
+    }
+
+    private void prune(String teamId, Store store) {
+        if (store.waypoints.isEmpty()) return;
+        Set<UUID> members = SuTeams.members(teamId);
+        if (members == null) return;
         List<UUID> removed = new ArrayList<>();
-        Iterator<SharedWaypoint> it = store.waypoints.values()
-            .iterator();
+        Iterator<SharedWaypoint> it = store.waypoints.values().iterator();
         while (it.hasNext()) {
             SharedWaypoint waypoint = it.next();
-            if (owner.equals(waypoint.owner)) {
+            if (!members.contains(waypoint.owner)) {
                 it.remove();
                 removed.add(waypoint.id);
             }
         }
-        if (removed.isEmpty()) {
-            return;
-        }
+        if (removed.isEmpty()) return;
         store.dirty = true;
         for (ShareNetwork.Waypoints part : parts(removed, new ArrayList<>())) {
-            server.sendToTeam(teamId, owner, part);
+            server.sendToTeam(teamId, null, part);
         }
     }
 
@@ -192,6 +194,7 @@ final class TeamWaypointServer {
             }
             store = new Store(file, waypoints);
             stores.put(teamId, store);
+            prune(teamId, store);
         }
         return store;
     }

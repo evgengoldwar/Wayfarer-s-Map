@@ -382,7 +382,7 @@ public final class TeamMapServer {
                 finishSync(id);
                 if (old != null && !old.isEmpty()) {
                     // What the player shared stays with the player, not with the team left.
-                    waypoints.removeOwner(old, id);
+                    waypoints.prune(old);
                 }
                 ShareNetwork.sendTo(new ShareNetwork.Hello(team, mapGroup(player)), player);
                 startSync(player);

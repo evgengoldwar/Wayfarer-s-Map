@@ -1,7 +1,10 @@
 package WayFarMap.share;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
@@ -44,6 +47,24 @@ final class SuTeams {
         } catch (RuntimeException | LinkageError e) {
             warn(e);
             return Collections.emptyList();
+        }
+    }
+
+    /** A null result means membership is unknown, never permission to erase a team's waypoints. */
+    static Set<UUID> members(String teamId) {
+        try {
+            Universe universe = Universe.getNullable();
+            if (universe == null) return null;
+            ForgeTeam team = universe.getTeam(teamId);
+            if (team == null || !team.isValid() || !teamId.equals(team.getUIDCode())) return null;
+            Set<UUID> ids = new HashSet<>();
+            for (ForgePlayer player : team.getMembers()) {
+                ids.add(player.getId());
+            }
+            return ids;
+        } catch (RuntimeException | LinkageError e) {
+            warn(e);
+            return null;
         }
     }
 
