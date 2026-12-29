@@ -39,7 +39,6 @@ import WayFarMap.Config;
 import WayFarMap.Perf;
 import WayFarMap.WayFarMap;
 import WayFarMap.io.SafeFile;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
@@ -722,12 +721,10 @@ public final class ChunkLoadServer {
     /** A player just joined: told on the next tick instead of within the next few seconds. */
     private boolean toldAllowedPending;
 
-    @SubscribeEvent
     public void onPlayerLogin(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
         toldAllowedPending = true;
     }
 
-    @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         long perf = Perf.start();
         try {
@@ -1540,6 +1537,14 @@ public final class ChunkLoadServer {
         save();
         jobs.values()
             .forEach(ChunkLoadServer::unwatchAll);
+        reset();
+    }
+
+    void reset() {
+        scans.clear();
+        allowedCheckTicks = 0;
+        toldAllowedPending = false;
+        lastSave = 0;
         jobs.clear();
         picks.clear();
         inbox.clear();

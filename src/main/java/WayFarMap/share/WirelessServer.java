@@ -14,7 +14,6 @@ import net.minecraft.server.MinecraftServer;
 
 import WayFarMap.WayFarMap;
 import cpw.mods.fml.common.Loader;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
@@ -52,6 +51,8 @@ public final class WirelessServer {
     private WirelessServer() {}
 
     public void stop() {
+        tick = 0;
+        broken = false;
         inbox.clear();
         capable.clear();
         sent.clear();
@@ -64,7 +65,6 @@ public final class WirelessServer {
         }
     }
 
-    @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || broken) {
             return;

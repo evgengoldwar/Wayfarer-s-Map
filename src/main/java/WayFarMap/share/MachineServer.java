@@ -16,7 +16,6 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 
 import WayFarMap.WayFarMap;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
@@ -64,6 +63,8 @@ public final class MachineServer {
     private MachineServer() {}
 
     public void stop() {
+        tick = 0;
+        broken = false;
         inbox.clear();
         asked.clear();
         sent.clear();
@@ -84,7 +85,6 @@ public final class MachineServer {
         }
     }
 
-    @SubscribeEvent
     @SuppressWarnings("unchecked")
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || broken) {

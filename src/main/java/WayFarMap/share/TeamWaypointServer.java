@@ -178,8 +178,7 @@ final class TeamWaypointServer {
         }
     }
 
-    void stop() {
-        save();
+    void reset() {
         stores.clear();
     }
 

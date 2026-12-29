@@ -34,7 +34,6 @@ import WayFarMap.io.SafeFile;
 import WayFarMap.share.TeamFiles.StoredChunk;
 import WayFarMap.share.TeamFiles.StoredRegion;
 import cpw.mods.fml.common.Loader;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
@@ -113,7 +112,6 @@ public final class TeamMapServer {
 
     // ---------------------------------------------------------------- events
 
-    @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         long perf = Perf.start();
         try {
@@ -202,7 +200,6 @@ public final class TeamMapServer {
         }
     }
 
-    @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.player instanceof EntityPlayerMP)) {
             return;
@@ -232,7 +229,14 @@ public final class TeamMapServer {
         } catch (Exception e) {
             WayFarMap.LOG.warn("Team map: saving took too long", e);
         }
-        waypoints.stop();
+        waypoints.save();
+        reset();
+    }
+
+    void reset() {
+        tick = 0;
+        lastSave = lastFlush = 0;
+        waypoints.reset();
         teams.clear();
         replies = new ConcurrentLinkedQueue<>();
         uploads.clear();
