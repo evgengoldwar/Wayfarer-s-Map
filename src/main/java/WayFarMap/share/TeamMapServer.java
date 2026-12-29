@@ -89,6 +89,7 @@ public final class TeamMapServer {
     private final Set<UUID> waypointCapable = new HashSet<>();
     private final TeamWaypointServer waypoints = new TeamWaypointServer(this);
     private final Map<String, TeamStore> teams = new HashMap<>();
+    private final Map<UUID, UUID> mapIds = new HashMap<>();
     private final Map<UUID, Sync> syncs = new HashMap<>();
     /** Server tick owns player state. The writer owns TeamStore data and publishes detached results only. */
     private final Map<UUID, UploadQueue> uploads = new HashMap<>();
@@ -208,6 +209,7 @@ public final class TeamMapServer {
         }
         UUID id = event.player.getUniqueID();
         finishSync(id);
+        mapIds.remove(id);
         capable.remove(id);
         waypointCapable.remove(id);
         uploads.remove(id);
@@ -236,6 +238,7 @@ public final class TeamMapServer {
         uploads.clear();
         limits = new UploadLimits();
         syncs.clear();
+        mapIds.clear();
         capable.clear();
         waypointCapable.clear();
         knownTeams.clear();
@@ -513,7 +516,7 @@ public final class TeamMapServer {
         if (sync != null) {
             long now = System.currentTimeMillis();
             for (int dimension : sync.completed) {
-                WRITER.execute(() -> sync.store.setLastSync(id, dimension, now));
+                WRITER.execute(() -> sync.store.setLastSync(id, sync.mapId, dimension, now));
             }
         }
     }
@@ -525,7 +528,7 @@ public final class TeamMapServer {
      */
     private final class Sync {
 
-        final UUID id;
+        final UUID id, mapId;
         final TeamStore store;
         final List<Integer> completed = new ArrayList<>();
         final ArrayDeque<Integer> dimensions = new ArrayDeque<>();
@@ -540,6 +543,7 @@ public final class TeamMapServer {
 
         Sync(EntityPlayerMP player, TeamStore store) {
             this.id = player.getUniqueID();
+            this.mapId = mapIds.get(id);
             this.store = store;
             dimensions.add(player.dimension);
             listing = WRITER.submit(store::dimensions);
@@ -556,7 +560,7 @@ public final class TeamMapServer {
             final int rx = (int) Math.floor(player.posX) >> (4 + REGION_SHIFT);
             final int rz = (int) Math.floor(player.posZ) >> (4 + REGION_SHIFT);
             indexing = WRITER.submit(() -> {
-                since = store.lastSync(id, dimension);
+                since = store.lastSync(id, mapId, dimension);
                 List<RegionKey> keys = store.regionsNewerThan(dimension, since);
                 // Nearest first, surface before caves. Only read the result after Future.get().
                 Collections.sort(keys, (a, b) -> Integer.compare(
@@ -573,7 +577,7 @@ public final class TeamMapServer {
             }
             List<ChunkRecord> result = new ArrayList<>();
             for (StoredChunk chunk : region.chunks.values()) {
-                if (chunk.received > since && !id.equals(chunk.author)) {
+                if (mapId != null && since == 0 || chunk.received > since && !id.equals(chunk.author)) {
                     result.add(chunk.record);
                 }
             }
@@ -625,7 +629,7 @@ public final class TeamMapServer {
                 if (!incomplete) {
                     int finished = dimension;
                     long until = started;
-                    WRITER.execute(() -> store.setLastSync(id, finished, until));
+                    WRITER.execute(() -> store.setLastSync(id, mapId, finished, until));
                     completed.add(dimension);
                 }
                 nextDimension(player);
@@ -940,30 +944,27 @@ public final class TeamMapServer {
         List<RegionKey> regionsNewerThan(int dimension, long since) {
             List<RegionKey> keys = new ArrayList<>();
             for (Map.Entry<RegionKey, Long> entry : index(dimension).entrySet()) {
-                if (entry.getValue() > since) {
+                if (since == 0 || entry.getValue() > since) {
                     keys.add(entry.getKey());
                 }
             }
             return keys;
         }
 
-        long lastSync(UUID player, int dimension) {
+        long lastSync(UUID player, UUID mapId, int dimension) {
             NBTTagCompound players = lastSyncs();
             if (players == null) {
                 return 0;
             }
-            return players.getCompoundTag(player.toString())
-                .getLong("dim" + dimension);
+            return MapSyncHistory.lastSync(players, player, mapId, dimension);
         }
 
-        void setLastSync(UUID player, int dimension, long time) {
+        void setLastSync(UUID player, UUID mapId, int dimension, long time) {
             NBTTagCompound players = lastSyncs();
             if (players == null) {
                 return;
             }
-            NBTTagCompound tag = players.getCompoundTag(player.toString());
-            tag.setLong("dim" + dimension, time);
-            players.setTag(player.toString(), tag);
+            MapSyncHistory.record(players, player, mapId, dimension, time);
             lastSyncsDirty = true;
         }
 
