@@ -80,6 +80,7 @@ public class MapManager implements IResourceManagerReloadListener {
     private final Map<Integer, MapDimension> caveLayers = new HashMap<>();
     /** Cave layer shown and scanned, or -1 while the surface is shown. */
     private int activeCaveLayer = -1;
+    private int candidateLayer = -1, candidateSince;
     /** Cave layer chosen on the world map, or -1 to follow the player. */
     private int caveLayerOverride = -1;
     private boolean underground;
@@ -864,9 +865,20 @@ public class MapManager implements IResourceManagerReloadListener {
         boolean caves = Config.caveMode == Config.CAVES_ON || (Config.caveMode == Config.CAVES_AUTO && underground);
         int playerLayer = Math.max(0, Math.min(15, MathHelper.floor_double(player.boundingBox.minY) >> 4));
         int layer = !caves ? -1 : caveLayerOverride >= 0 ? caveLayerOverride : playerLayer;
+        if (layer != activeCaveLayer && activeCaveLayer >= 0 && caves && caveLayerOverride < 0 && !player.onGround) {
+            if (candidateLayer != layer) {
+                candidateLayer = layer;
+                candidateSince = tick;
+            }
+            double y = player.boundingBox.minY;
+            if (tick - candidateSince < 8 && y > activeCaveLayer * 16 - 2 && y < (activeCaveLayer + 1) * 16 + 2) {
+                return;
+            }
+        }
+        candidateLayer = -1;
         if (layer != activeCaveLayer) {
             activeCaveLayer = layer;
-            caveTracker.reset();
+            caveTracker.changeLayer();
         }
     }
 
@@ -1540,6 +1552,7 @@ public class MapManager implements IResourceManagerReloadListener {
          * their decoration (snow over half the chunk, trees) comes only once the neighbours are made, as the player
          * gets closer, often seconds after. Their changes are picked up as quickly as those next to the player.
          */
+        private final Set<Long> alreadySettled = new HashSet<>();
         private final Set<Long> pendingChanges = new HashSet<>();
         private final Set<Long> incomplete = new HashSet<>();
         private final ArrayDeque<Long> queue = new ArrayDeque<>();
@@ -1555,6 +1568,7 @@ public class MapManager implements IResourceManagerReloadListener {
 
         /** Forgets that a chunk was scanned (it is scanned again as a new one); the tick of its last scan, or -1. */
         int forget(int chunkX, int chunkZ) {
+            alreadySettled.remove(chunkKey(chunkX, chunkZ));
             pendingChanges.remove(chunkKey(chunkX, chunkZ));
             incomplete.remove(chunkKey(chunkX, chunkZ));
             Integer last = lastScanTick.remove(chunkKey(chunkX, chunkZ));
@@ -1567,6 +1581,16 @@ public class MapManager implements IResourceManagerReloadListener {
         }
 
         void reset() {
+            alreadySettled.clear();
+            clearScans();
+        }
+
+        void changeLayer() {
+            alreadySettled.addAll(lastScanTick.keySet());
+            clearScans();
+        }
+
+        private void clearScans() {
             lastScanTick.clear();
             pendingChanges.clear();
             incomplete.clear();
@@ -1936,6 +1960,7 @@ public class MapManager implements IResourceManagerReloadListener {
                 Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
                 scanChunk(world, chunk, map, caveLayer, biomeMap, rx, rz, lastScanTick.containsKey(key));
                 lastScanTick.put(key, tick);
+                alreadySettled.remove(key);
                 settling.remove(key);
                 if (surface) {
                     if (allAroundReady(world, chunk)) {
@@ -1988,6 +2013,7 @@ public class MapManager implements IResourceManagerReloadListener {
                     pendingChanges.remove(key);
                 }
             }
+            alreadySettled.removeIf(key -> !ChunkScanner.isChunkReady(world, (int) (key >> 32), key.intValue()));
             Iterator<Long> waiting = settling.keySet()
                 .iterator();
             while (waiting.hasNext()) {
@@ -2010,7 +2036,7 @@ public class MapManager implements IResourceManagerReloadListener {
                     }
                     loaded++;
                     boolean changed = false;
-                    if (last == null && !settled(world, world.getChunkFromChunkCoords(cx, cz), key)) {
+                    if (last == null && !alreadySettled.contains(key) && !settled(world, world.getChunkFromChunkCoords(cx, cz), key)) {
                         continue;
                     }
                     if (last != null) {
