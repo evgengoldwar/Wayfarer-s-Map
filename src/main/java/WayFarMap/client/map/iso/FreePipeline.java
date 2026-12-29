@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
@@ -424,6 +425,66 @@ final class FreePipeline {
         wake();
     }
 
+    private static final long QUEUE_BYTES = 64L << 20;
+    private final AtomicLong queuedBytes = new AtomicLong();
+    private final ConcurrentLinkedQueue<Finished> results = new ConcurrentLinkedQueue<>();
+
+    private static final class Finished {
+
+        final Job job;
+        final Object mesh;
+        final long bytes;
+
+        Finished(Job job, Object mesh, long bytes) {
+            this.job = job;
+            this.mesh = mesh;
+            this.bytes = bytes;
+        }
+    }
+
+    private boolean wanted(Job job) {
+        for (long[] w : plan) {
+            if (job.id == Job.id(w[0], w[1], w[2], w[3]) && job.hash == (w.length > 5 ? w[5] : 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void finish(Job job, Object mesh, long bytes) {
+        if (closed || !wanted(job)) {
+            done(job.id);
+            return;
+        }
+        queuedBytes.addAndGet(bytes);
+        results.add(new Finished(job, mesh, bytes));
+    }
+
+    /** The consumer always makes progress, including when the queue is over budget. */
+    Object poll() {
+        Finished f;
+        while ((f = results.poll()) != null) {
+            long before = queuedBytes.getAndAdd(-f.bytes);
+            done(f.job.id);
+            if (before >= QUEUE_BYTES && before - f.bytes < QUEUE_BYTES) {
+                changed = true;
+                wake();
+            }
+            if (wanted(f.job)) {
+                return f.mesh;
+            }
+        }
+        return null;
+    }
+
+    int waiting() {
+        return results.size();
+    }
+
+    boolean hasResults() {
+        return !results.isEmpty();
+    }
+
     /** The view is done with a job's result: it may be built again. */
     void done(long jobId) {
         // Not built again for the plan made before its result was taken (a frame can take long): the next plan
@@ -583,6 +644,10 @@ final class FreePipeline {
     /** A builder thread and what it keeps between jobs. */
     final class Worker {
 
+        FreePipeline pipeline() {
+            return FreePipeline.this;
+        }
+
         final int number;
         final Thread thread;
         volatile boolean stop;
@@ -660,6 +725,10 @@ final class FreePipeline {
                     break;
                 }
                 Job job = batch.jobs[i];
+                // Never wait on the render thread or block the jobs making columns.
+                if (job.kind != COLUMNS && queuedBytes.get() >= QUEUE_BYTES) {
+                    continue;
+                }
                 if (inFlight.add(job.id)) {
                     return job;
                 }

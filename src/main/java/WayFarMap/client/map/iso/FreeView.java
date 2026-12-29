@@ -14,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
@@ -242,7 +241,6 @@ public final class FreeView {
             specialsJob = null;
         }
         compiling.clear();
-        results.clear();
         lid.clear();
         broken.clear();
         FreeBlocks.clear();
@@ -1114,7 +1112,7 @@ public final class FreeView {
                     f.plan.size(),
                     compiling.size(),
                     specialsQueue.size() + (specialsJob == null ? 0 : 1),
-                    results.size(),
+                    pipeline == null ? 0 : pipeline.waiting(),
                     nearBytes >> 20,
                     tileBytes >> 20,
                     pending,
@@ -1976,8 +1974,6 @@ public final class FreeView {
 
     private static final int JOB_NEAR = FreePipeline.NEAR, JOB_TILE = FreePipeline.TILE,
         JOB_COLUMNS = FreePipeline.COLUMNS;
-    /** Built and waiting for the render thread: {job, result}. */
-    private final ConcurrentLinkedQueue<Object> results = new ConcurrentLinkedQueue<>();
 
     private void setPlan(List<long[]> wanted) {
         wanted.sort((a, b) -> Long.compare(a[4], b[4]));
@@ -2036,8 +2032,9 @@ public final class FreeView {
     /** Does a job on a builder thread, from the regions unpacked only. */
     private void run(FreePipeline.Job job, FreePipeline.Worker worker) {
         int jobGeneration = generation;
-        FreePipeline p = pipeline;
-        if (p == null || p.store != store) {
+        FreePipeline p = worker.pipeline();
+        if (p != pipeline || p.store != store) {
+            p.done(job.id);
             return;
         }
         int x = job.x, z = job.z;
@@ -2076,7 +2073,18 @@ public final class FreeView {
             if (result.columns != null) {
                 p.columns.put(key(x, z), result.columns);
             }
-            results.add(new Object[] { job, result });
+            result.columns = null;
+            long bytes = 256L + 4L * (result.opaque.length + (long) result.translucent.length + result.specials.length);
+            if (result.specials.length == 0) {
+                result.around3 = null;
+            } else {
+                for (ChunkBlocks chunk : result.around3) {
+                    if (chunk != null) {
+                        bytes += 4L * chunk.weight();
+                    }
+                }
+            }
+            p.finish(job, result, bytes);
         } else if (job.kind == JOB_TILE) {
             if (!FreeBlocks.colorsReady()) {
                 throw new FreeAccess.NotReady(x, z);
@@ -2084,7 +2092,7 @@ public final class FreeView {
             FreeLod.Result result = worker.lod
                 .build(job.level, x, z, (cx, cz) -> tileColumns(p, worker, cx, cz), job.hash);
             result.generation = jobGeneration;
-            results.add(new Object[] { job, result });
+            p.finish(job, result, 256L + 4L * (result.opaque.length + (long) result.translucent.length));
         } else {
             long time = worker.access.time(x, z);
             if (time <= 0) {
@@ -2203,23 +2211,19 @@ public final class FreeView {
                 }
                 continue;
             }
-            Object[] done = (Object[]) results.poll();
+            Object done = pipeline == null ? null : pipeline.poll();
             if (done == null) {
                 break;
             }
-            FreePipeline.Job job = (FreePipeline.Job) done[0];
-            if (pipeline != null) {
-                pipeline.done(job.id);
-            }
-            if (done[1] instanceof FreeMesher.Result) {
-                FreeMesher.Result r = (FreeMesher.Result) done[1];
+            if (done instanceof FreeMesher.Result) {
+                FreeMesher.Result r = (FreeMesher.Result) done;
                 if (r.generation == generation) {
                     long t = System.nanoTime();
                     nearBuilt(r);
                     slow("near", t);
                 }
             } else {
-                FreeLod.Result r = (FreeLod.Result) done[1];
+                FreeLod.Result r = (FreeLod.Result) done;
                 if (r.generation == generation) {
                     long t = System.nanoTime();
                     tileBuilt(r);
@@ -4153,7 +4157,7 @@ public final class FreeView {
 
     /** Whether the frame drew everything as it should be (nothing standing in, nothing missing). */
     public boolean settled() {
-        return !pending && results.isEmpty() && specialsQueue.isEmpty() && specialsJob == null;
+        return !pending && (pipeline == null || !pipeline.hasResults()) && specialsQueue.isEmpty() && specialsJob == null;
     }
 
 }
