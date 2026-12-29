@@ -113,17 +113,18 @@ public class GuiEditWaypoint extends ScaledScreen {
         fields.clear();
         buttonList.clear();
 
-        nameField = field(left, top + 24, 220, edited.name, 48);
-        xField = field(left, top + 58, 70, String.valueOf(edited.x), 9);
-        yField = field(left + 75, top + 58, 70, String.valueOf(edited.y), 4);
-        zField = field(left + 150, top + 58, 70, String.valueOf(edited.z), 9);
+        // Preserve the text as typed, including a partial coordinate or group name.
+        nameField = field(left, top + 24, 220, nameField == null ? edited.name : nameField.getText(), 48);
+        xField = field(left, top + 58, 70, xField == null ? String.valueOf(edited.x) : xField.getText(), 9);
+        yField = field(left + 75, top + 58, 70, yField == null ? String.valueOf(edited.y) : yField.getText(), 4);
+        zField = field(left + 150, top + 58, 70, zField == null ? String.valueOf(edited.z) : zField.getText(), 9);
         if (preset) {
             // A preset has no place: it takes the one clicked on the map.
             fields.remove(xField);
             fields.remove(yField);
             fields.remove(zField);
         }
-        newGroupField = field(left, top + 107, 170, "", 32);
+        newGroupField = field(left, top + 107, 170, newGroupField == null ? "" : newGroupField.getText(), 32);
         ((FlatTextField) newGroupField).setHint(Lang.format("wayfarmap.gui.new_group_hint"));
         nameField.setFocused(true);
 
