@@ -1,5 +1,7 @@
 package WayFarMap.share;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -12,7 +14,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -89,9 +90,6 @@ final class TeamFiles {
         long newest;
         boolean dirty;
         long lastUse;
-        /** Writes queued or running (changed by the writer thread too), and whether the last one failed. */
-        final AtomicInteger writing = new AtomicInteger();
-        volatile boolean failed;
     }
 
     static int index(ChunkRecord record) {
@@ -103,7 +101,7 @@ final class TeamFiles {
     }
 
     static StoredRegion decodeRegion(InputStream stream) throws IOException {
-        try (DataInputStream in = new DataInputStream(new GZIPInputStream(stream))) {
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(stream), 8192))) {
             int version = version(in, REGION_MAGIC, REGION_VERSION);
             StoredRegion region = new StoredRegion();
             region.newest = in.readLong();
@@ -127,7 +125,7 @@ final class TeamFiles {
 
     static long readNewest(File file) throws IOException {
         try (InputStream stream = new FileInputStream(file);
-            DataInputStream in = new DataInputStream(new GZIPInputStream(stream))) {
+            DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(stream), 8192))) {
             version(in, REGION_MAGIC, REGION_VERSION);
             return in.readLong();
         }
@@ -135,7 +133,7 @@ final class TeamFiles {
 
     static void writeRegion(File file, long newest, Collection<StoredChunk> chunks) throws IOException {
         SafeFile.replace(file, stream -> {
-            try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(stream))) {
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(stream), 8192))) {
                 out.writeInt(REGION_MAGIC);
                 out.writeInt(REGION_VERSION);
                 out.writeLong(newest);
@@ -152,7 +150,7 @@ final class TeamFiles {
 
     static Map<UUID, SharedWaypoint> readWaypoints(File file) {
         return load(file, stream -> {
-            try (DataInputStream in = new DataInputStream(new GZIPInputStream(stream))) {
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(stream), 8192))) {
                 version(in, WAYPOINT_MAGIC, WAYPOINT_VERSION);
                 int count = in.readInt();
                 if (count < 0) {
@@ -175,7 +173,7 @@ final class TeamFiles {
 
     static void writeWaypoints(File file, Collection<SharedWaypoint> waypoints) throws IOException {
         SafeFile.replace(file, stream -> {
-            try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(stream))) {
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(stream), 8192))) {
                 out.writeInt(WAYPOINT_MAGIC);
                 out.writeInt(WAYPOINT_VERSION);
                 out.writeInt(waypoints.size());
