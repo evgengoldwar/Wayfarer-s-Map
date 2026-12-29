@@ -347,7 +347,7 @@ public final class ChunkBlocks {
                 h = (h ^ value) * 0x100000001B3L;
             }
         }
-        h = modelHash(h, false);
+        h = modelHash(metadataHash(h), false);
         // 0 stands for "no signature".
         return h == 0 ? 1 : h;
     }
@@ -368,8 +368,18 @@ public final class ChunkBlocks {
                 h = (h ^ value) * 0x100000001B3L;
             }
         }
-        h = modelHash(h, true);
+        h = modelHash(metadataHash(h), true);
         return h == 0 ? 1 : h;
+    }
+
+    private long metadataHash(long h) {
+        if (metas != null) {
+            for (short meta : metas) {
+                // The low nibble is already included in cells, with noise removed in the quiet signature.
+                h = (h ^ (meta & 0xFFF0)) * 0x100000001B3L;
+            }
+        }
+        return h;
     }
 
     /**
@@ -387,6 +397,9 @@ public final class ChunkBlocks {
         }
         for (int i = 0; i < cells.length; i++) {
             int a = old.cells[i], b = cells[i];
+            if ((wholeMeta(i) & 0xFFF0) != (old.wholeMeta(i) & 0xFFF0)) {
+                return false;
+            }
             if (a != b && BlockNoise.quiet(a) != BlockNoise.quiet(b)
                 && !(BlockNoise.airOrLiquid(a) && BlockNoise.airOrLiquid(b))) {
                 return false;
@@ -410,7 +423,7 @@ public final class ChunkBlocks {
         }
         int[] box = { 16, 256, 16, -1, -1, -1 };
         for (int i = 0; i < cells.length; i++) {
-            if (old.cells[i] != cells[i]) {
+            if (old.cells[i] != cells[i] || old.wholeMeta(i) != wholeMeta(i)) {
                 include(box, i);
             }
         }
