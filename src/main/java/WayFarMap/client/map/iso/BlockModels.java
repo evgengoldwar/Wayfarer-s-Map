@@ -734,7 +734,7 @@ final class BlockModels {
                 int place = (stored.yMin + (i >> 8)) << 8 | i & 255;
                 int look = FreeBlocks.key(stored.cells[i]);
                 Model have = made.get(place);
-                if (have != null && have.lookKey == look && (dirty == null || !dirty.get(place))) {
+                if (have != null && have.lookKey == look) {
                     continue;
                 }
                 Model shaped = byShape[stored.shape(n)];
@@ -746,9 +746,12 @@ final class BlockModels {
                     byShape[stored.shape(n)] = shaped;
                 }
                 made.put(place, shaped);
-                if (dirty != null) {
-                    dirty.clear(place);
+                // A saved shape has no current tile context. It can stand in only until we record it.
+                if (dirty == null) {
+                    dirty = new java.util.BitSet();
+                    DIRTY.put(key, dirty);
                 }
+                dirty.set(place);
                 taken++;
             }
             if (DEBUG) {

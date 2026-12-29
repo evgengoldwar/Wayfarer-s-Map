@@ -1097,7 +1097,7 @@ public final class IsoMap implements BlockStore.Listener {
                 if (partial && before != null
                     && before.modelCells.length >= blocks.modelCells.length
                     && !blocks.blocksDiffer(before)) {
-                    // Its models were made before (in an earlier game): kept, and made from that copy.
+                    // Use stored models as placeholders while the current ones are being recorded.
                     BlockModels.seed(cx, cz, before);
                     IsoLog.log(
                         "STORE_KEPT " + cx
