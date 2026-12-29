@@ -1017,6 +1017,7 @@ wayfarmap.data.share=在此世界中的占比
 wayfarmap.clean.clear=清除
 wayfarmap.clean.delete=删除
 wayfarmap.clean.confirm=确定？再次点击
+wayfarmap.clean.busy=地图导出仍在停止中，请稍后重试。
 wayfarmap.clean.done=已删除 %s。
 wayfarmap.mobicons.done=生物图标已导出：%s 个生物（%s 个无法绘制）。请发送 wayfarmap/dumps/%s（点击打开文件夹）。/wfmobicons <文本> 仅导出模组/名称中包含该文本的生物
 wayfarmap.mobicons.failed=无法导出生物图标：%s

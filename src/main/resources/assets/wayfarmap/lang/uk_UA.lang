@@ -1017,6 +1017,7 @@ wayfarmap.data.share=Частка в цьому світі
 wayfarmap.clean.clear=Очистити
 wayfarmap.clean.delete=Видалити
 wayfarmap.clean.confirm=Точно? Ще раз
+wayfarmap.clean.busy=Експорт ще завершується. Спробуйте пізніше.
 wayfarmap.clean.done=Видалено %s.
 wayfarmap.mobicons.done=Іконки мобів збережено: мобів %s (не вдалося намалювати %s). Надішліть wayfarmap/dumps/%s (натисніть, щоб відкрити теку). /wfmobicons <текст> — лише моби, у яких у mod/імені є цей текст
 wayfarmap.mobicons.failed=Не вдалося зберегти іконки мобів: %s

@@ -4037,14 +4037,17 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         File directory = new File(world, "dim" + dimension);
-        ChunkLoadView.clearPending(dimension);
-        MapManager.INSTANCE
+        if (!MapManager.INSTANCE
             .resetMaps((with3d ? "2D and 3D map" : "2D map") + " of dim" + dimension + " (area loading view)", () -> {
+                ChunkLoadView.clearPending(dimension);
                 MapCleaner.delete2d(directory);
                 if (with3d) {
                     MapCleaner.delete3d(directory);
                 }
-            });
+            })) {
+            mc.thePlayer.addChatMessage(Lang.chat("wayfarmap.clean.busy"));
+            return;
+        }
         ChunkLoadView.refresh();
         mc.thePlayer
             .addChatMessage(Lang.chat(with3d ? "wayfarmap.chunkload.wiped_3d" : "wayfarmap.chunkload.wiped_2d"));

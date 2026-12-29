@@ -611,8 +611,8 @@ public class GuiMapData extends ScaledScreen {
             return;
         }
         armed = -1;
-        MapManager.INSTANCE.resetMaps("nothing: map reloaded (Map data screen)", BlockColors::clearCache);
-        toast = Lang.format("wayfarmap.data.reloaded");
+        boolean ready = MapManager.INSTANCE.resetMaps("nothing: map reloaded (Map data screen)", BlockColors::clearCache);
+        toast = Lang.format(ready ? "wayfarmap.data.reloaded" : "wayfarmap.clean.busy");
         toastAt = System.currentTimeMillis();
     }
 
@@ -629,7 +629,7 @@ public class GuiMapData extends ScaledScreen {
                 : (id == ID_DEL_2D ? "2D map" : id == ID_DEL_3D ? "3D map" : "2D and 3D map")
                     + (dimension == null ? " of every dimension" : " of " + dimension.getName())
                     + " (Map data screen)";
-        MapManager.INSTANCE.resetMaps(what, () -> {
+        if (!MapManager.INSTANCE.resetMaps(what, () -> {
             if (id == ID_LOGS) {
                 freed[0] = MapCleaner.clearLogs(logsDirectory);
                 return;
@@ -647,7 +647,11 @@ public class GuiMapData extends ScaledScreen {
             } else {
                 freed[0] = (flat ? MapCleaner.delete2d(dimension) : 0) + (iso ? MapCleaner.delete3d(dimension) : 0);
             }
-        });
+        })) {
+            toast = Lang.format("wayfarmap.clean.busy");
+            toastAt = System.currentTimeMillis();
+            return;
+        }
         FlatLog.note("CLEANED " + what + " freedKB=" + (freed[0] >> 10));
         toast = Lang.format("wayfarmap.clean.done", bytes(freed[0]));
         toastAt = System.currentTimeMillis();

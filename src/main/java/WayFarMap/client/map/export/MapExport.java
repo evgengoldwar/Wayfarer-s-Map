@@ -72,6 +72,7 @@ public final class MapExport {
         volatile boolean cancelled;
         volatile boolean waitingForSave = true;
         volatile boolean over;
+        final java.util.concurrent.CountDownLatch stopped = new java.util.concurrent.CountDownLatch(1);
 
         Batch(int size) {
             this.size = size;
@@ -153,6 +154,22 @@ public final class MapExport {
         return new File(new File(Minecraft.getMinecraft().mcDataDir, "screenshots"), "wayfarmap");
     }
 
+    /** Called before deleting files that may still be read by a picture worker. */
+    public static boolean cancelAndWait() {
+        Batch current = batch;
+        if (current == null || current.over) {
+            return true;
+        }
+        current.cancelled = true;
+        try {
+            return current.stopped.await(2, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            WayFarMap.LOG.warn("Interrupted while stopping the map export", e);
+            return false;
+        }
+    }
+
     /** Stops the running export, and the pictures still waiting. */
     public static void cancel() {
         Batch current = batch;
@@ -213,6 +230,7 @@ public final class MapExport {
             }
         } finally {
             current.over = true;
+            current.stopped.countDown();
         }
     }
 
