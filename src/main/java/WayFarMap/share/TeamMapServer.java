@@ -19,7 +19,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.CompressedStreamTools;
@@ -59,6 +58,7 @@ public final class TeamMapServer {
     private static final int MAX_UPLOAD_DISTANCE = 96;
     /** Messages of teammates' chunks sent per player per tick while catching up. */
     private static final int SYNC_MESSAGES_PER_TICK = 1;
+    private static final long UPLOAD_FLUSH_MS = 5_000;
     private static final long SAVE_INTERVAL_MS = 30_000, IDLE_UNLOAD_MS = 120_000;
 
     private static Boolean active;
@@ -134,14 +134,7 @@ public final class TeamMapServer {
         if (tick % 10 == 0) {
             sendTeammates();
         }
-        Runnable reply;
-        while ((reply = replies.poll()) != null) {
-            try {
-                reply.run();
-            } catch (RuntimeException e) {
-                WayFarMap.LOG.warn("Team map: could not deliver upload result", e);
-            }
-        }
+        deliverReplies();
         Object[] entry;
         while ((entry = inbox.poll()) != null) {
             EntityPlayerMP player = (EntityPlayerMP) entry[0];
@@ -172,7 +165,8 @@ public final class TeamMapServer {
                 submit(upload.getKey(), queue, part);
             }
         }
-        if (now - lastFlush >= 1000L) {
+        uploads.entrySet().removeIf(item -> !capable.contains(item.getKey()) && item.getValue().empty());
+        if (now - lastFlush >= UPLOAD_FLUSH_MS && now - lastSave < SAVE_INTERVAL_MS) {
             lastFlush = now;
             for (TeamStore store : teams.values()) {
                 WRITER.execute(store::flushUploads);
@@ -187,7 +181,7 @@ public final class TeamMapServer {
             }
         }
         if (now - lastSave >= SAVE_INTERVAL_MS) {
-            lastSave = now;
+            lastSave = lastFlush = now;
             List<TeamStore> stores = new ArrayList<>(teams.values());
             UploadLimits current = limits;
             WRITER.execute(() -> {
@@ -201,38 +195,52 @@ public final class TeamMapServer {
         }
     }
 
+    private void deliverReplies() {
+        Runnable reply;
+        while ((reply = replies.poll()) != null) {
+            try {
+                reply.run();
+            } catch (RuntimeException e) {
+                WayFarMap.LOG.warn("Team map: could not deliver upload result", e);
+            }
+        }
+    }
+
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.player instanceof EntityPlayerMP)) {
             return;
         }
         UUID id = event.player.getUniqueID();
         finishSync(id);
-        ackCapable.remove(id);
+        // Old clients have already advanced their cursors. Keep their bounded queue alive until it drains.
+        if (ackCapable.remove(id)) uploads.remove(id);
         mapIds.remove(id);
         capable.remove(id);
         waypointCapable.remove(id);
-        uploads.remove(id);
         knownTeams.remove(id);
         toldAlone.remove(id);
     }
 
     /** Saves everything and forgets the world (server stopping). */
     public void stop() {
+        // Finish accepted live deliveries before retiring players or advancing their cursors.
+        awaitWriter();
+        deliverReplies();
         for (Sync sync : new ArrayList<>(syncs.values())) {
             finishSync(sync.id);
         }
         for (TeamStore store : teams.values()) {
             WRITER.execute(store::save);
         }
-        // Wait for the writes, so the files are complete even if the server exits right after.
-        Future<?> done = WRITER.submit(() -> {});
-        try {
-            done.get(60, TimeUnit.SECONDS);
-        } catch (Exception e) {
-            WayFarMap.LOG.warn("Team map: saving took too long", e);
-        }
+        waypoints.awaitSaves();
         waypoints.save();
+        awaitWriter();
+        deliverReplies();
         reset();
+    }
+
+    private static void awaitWriter() {
+        ServerSave.await(WRITER.submit(() -> {}));
     }
 
     void reset() {
@@ -399,24 +407,12 @@ public final class TeamMapServer {
         return Config.shareMapWithEveryone ? EVERYONE : SuTeams.teamId(player);
     }
 
-    /** The online players who share the player's map (the player too): the team, or everyone. */
-    private static List<EntityPlayerMP> mapSharers(EntityPlayerMP player) {
-        if (!Config.shareMapWithEveryone) {
-            return SuTeams.onlineTeammates(player);
-        }
-        List<EntityPlayerMP> all = new ArrayList<>();
-        for (Object o : MinecraftServer.getServer()
-            .getConfigurationManager().playerEntityList) {
-            all.add((EntityPlayerMP) o);
-        }
-        return all;
-    }
-
     private void onUpload(EntityPlayerMP player, ShareNetwork.Chunks message) {
         UUID id = player.getUniqueID();
         String teamId = mapGroup(player);
         // Chunks just mapped must be in the player's dimension; the map a player already had can be anywhere.
         if (teamId == null || !capable.contains(id)
+            || !Config.shareMapWithEveryone && !teamId.equals(knownTeams.get(id))
             || !DimensionManager.isDimensionRegistered(message.dimension)
             || !message.backfill && message.dimension != player.dimension) {
             return;
@@ -437,10 +433,9 @@ public final class TeamMapServer {
             valid.add(record);
         }
         if (valid.isEmpty() || valid.size() != message.records.size()) return;
-        UploadQueue queue = uploads.computeIfAbsent(id, key -> new UploadQueue(teamId));
-        if (queue.group.equals(teamId)) {
-            queue.offer(new UploadQueue.Part(message.dimension, valid, ackCapable.contains(id) ? message.receipt : 0));
-        }
+        UploadQueue queue = uploads.compute(id, (key, previous) ->
+            previous != null && previous.group.equals(teamId) ? previous : new UploadQueue(teamId));
+        queue.offer(new UploadQueue.Part(message.dimension, valid, ackCapable.contains(id) ? message.receipt : 0));
     }
 
     private void submit(UUID id, UploadQueue queue, UploadQueue.Part part) {
@@ -451,9 +446,24 @@ public final class TeamMapServer {
             List<ChunkRecord> accepted = new ArrayList<>();
             Set<StoredRegion> touched = new HashSet<>();
             boolean complete = false;
+            boolean deferred = false;
             try {
                 for (ChunkRecord record : part.records) {
-                    StoredRegion region = store.put(part.dimension, record, id, current, accepted);
+                    RegionKey key = new RegionKey(
+                        part.dimension,
+                        record.layer,
+                        record.chunkX >> REGION_SHIFT,
+                        record.chunkZ >> REGION_SHIFT);
+                    if (store.needsAllocation(key) && !current.reserve(id, System.currentTimeMillis())) {
+                        if (part.receipt == 0) {
+                            // A legacy peer cannot retry. Replaying a partly accepted packet is idempotent.
+                            long until = current.retryAt(id);
+                            deferred = true;
+                            results.add(() -> queue.defer(part, until));
+                        }
+                        return;
+                    }
+                    StoredRegion region = store.put(key, record, id, accepted);
                     if (region == null) return;
                     touched.add(region);
                 }
@@ -462,16 +472,13 @@ public final class TeamMapServer {
                 WayFarMap.LOG.warn("Team map: upload failed for " + id, e);
             } finally {
                 if (!accepted.isEmpty()) {
-                    results.add(() -> {
-                        EntityPlayerMP sender = online(id);
-                        if (sender != null && queue.group.equals(mapGroup(sender))) {
-                            broadcast(sender, part.dimension, accepted);
-                        }
-                    });
+                    // Preserve a millisecond of overlap so a later write with the same timestamp isn't skipped.
+                    long through = System.currentTimeMillis() - 1;
+                    results.add(() -> broadcast(id, queue.group, part.dimension, accepted, through));
                 }
                 if (complete && part.receipt != 0) {
                     store.awaitSave(touched, ok -> results.add(() -> uploaded(id, queue, part, ok)));
-                } else {
+                } else if (!deferred) {
                     results.add(() -> queue.finish(part));
                 }
             }
@@ -487,21 +494,23 @@ public final class TeamMapServer {
         }
     }
 
-    private void broadcast(EntityPlayerMP player, int dimension, List<ChunkRecord> accepted) {
-        if (accepted.isEmpty()) {
-            return;
-        }
-        // Teammates get it right away, wherever they are: their client files it under its dimension. The messages
-        // are made once for all of them (each is compressed only once).
+    private void broadcast(UUID sender, String group, int dimension, List<ChunkRecord> accepted, long through) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || server.getConfigurationManager() == null) return;
+        // The sender can leave while the writer is working. Route by the group captured at acceptance,
+        // checking each recipient's current membership on the server thread.
         List<ShareNetwork.Chunks> parts = null;
-        for (EntityPlayerMP mate : mapSharers(player)) {
-            if (mate != player && capable.contains(mate.getUniqueID())) {
-                if (parts == null) {
-                    parts = messages(dimension, accepted);
-                }
-                for (ShareNetwork.Chunks part : parts) {
-                    ShareNetwork.sendTo(part, mate);
-                }
+        for (Object onlinePlayer : server.getConfigurationManager().playerEntityList) {
+            EntityPlayerMP mate = (EntityPlayerMP) onlinePlayer;
+            UUID id = mate.getUniqueID();
+            if (id.equals(sender) || !capable.contains(id) || !group.equals(mapGroup(mate))) continue;
+            if (parts == null) parts = messages(dimension, accepted);
+            for (ShareNetwork.Chunks part : parts) {
+                ShareNetwork.sendTo(part, mate);
+            }
+            Sync sync = syncs.get(id);
+            if (sync != null && sync.store == teams.get(group)) {
+                sync.completed.computeIfPresent(dimension, (key, cursor) -> Math.max(cursor, through));
             }
         }
     }
@@ -529,15 +538,14 @@ public final class TeamMapServer {
 
     /**
      * Remembers how far the player got, so next time only newer chunks are sent. Dimensions caught up on were kept
-     * current by live updates until now; the others keep what they had.
+     * current through the last verified delivery. Unfinished dimensions keep their old cursor.
      */
     private void finishSync(UUID id) {
         Sync sync = syncs.remove(id);
         if (sync != null) {
-            long now = System.currentTimeMillis();
-            for (int dimension : sync.completed) {
-                WRITER.execute(() -> sync.store.setLastSync(id, sync.mapId, dimension, now));
-            }
+            // The logout clock may run ahead of packets still waiting in replies. Only commit delivered data.
+            sync.completed.forEach((dimension, through) ->
+                WRITER.execute(() -> sync.store.setLastSync(id, sync.mapId, dimension, through)));
         }
     }
 
@@ -550,7 +558,7 @@ public final class TeamMapServer {
 
         final UUID id, mapId;
         final TeamStore store;
-        final List<Integer> completed = new ArrayList<>();
+        final Map<Integer, Long> completed = new HashMap<>();
         final ArrayDeque<Integer> dimensions = new ArrayDeque<>();
         final ArrayDeque<RegionKey> regions = new ArrayDeque<>();
         final ArrayDeque<ChunkRecord> pending = new ArrayDeque<>();
@@ -576,7 +584,7 @@ public final class TeamMapServer {
             }
             dimension = dimensions.poll();
             incomplete = false;
-            started = System.currentTimeMillis();
+            started = System.currentTimeMillis() - 1;
             final int rx = (int) Math.floor(player.posX) >> (4 + REGION_SHIFT);
             final int rz = (int) Math.floor(player.posZ) >> (4 + REGION_SHIFT);
             indexing = WRITER.submit(() -> {
@@ -590,20 +598,6 @@ public final class TeamMapServer {
                         Math.max(Math.abs(b.rx - rx), Math.abs(b.rz - rz)) * 2 + (b.layer < 0 ? 0 : 1)));
                 return keys;
             });
-        }
-
-        private List<ChunkRecord> read(RegionKey key) {
-            StoredRegion region = store.peek(key);
-            if (region == null) {
-                return null;
-            }
-            List<ChunkRecord> result = new ArrayList<>();
-            for (StoredChunk chunk : region.chunks.values()) {
-                if (mapId != null && since == 0 || chunk.received > since && !id.equals(chunk.author)) {
-                    result.add(chunk.record);
-                }
-            }
-            return result;
         }
 
         void step() throws Exception {
@@ -638,7 +632,7 @@ public final class TeamMapServer {
             if (reading == null && pending.size() < ShareNetwork.MAX_RECORDS * SYNC_MESSAGES_PER_TICK
                 && !regions.isEmpty()) {
                 RegionKey key = regions.poll();
-                reading = WRITER.submit(() -> read(key));
+                reading = WRITER.submit(() -> store.changes(key, id, mapId, since));
             }
             for (int i = 0; i < SYNC_MESSAGES_PER_TICK && !pending.isEmpty(); i++) {
                 List<ChunkRecord> part = new ArrayList<>();
@@ -652,7 +646,7 @@ public final class TeamMapServer {
                     int finished = dimension;
                     long until = started;
                     WRITER.execute(() -> store.setLastSync(id, mapId, finished, until));
-                    completed.add(dimension);
+                    completed.put(finished, until);
                 }
                 nextDimension(player);
             }
@@ -674,7 +668,7 @@ public final class TeamMapServer {
         return store;
     }
 
-    private static final class RegionKey {
+    static final class RegionKey {
 
         final int dimension, layer, rx, rz;
 
@@ -705,7 +699,7 @@ public final class TeamMapServer {
     }
 
     /** One team's map on disk, with its regions loaded on demand. */
-    private static final class TeamStore {
+    static final class TeamStore {
 
         final File dir;
         final Map<RegionKey, StoredRegion> loaded = new HashMap<>();
@@ -724,18 +718,12 @@ public final class TeamMapServer {
                 "r." + key.rx + "." + key.rz + ".bin");
         }
 
+        boolean needsAllocation(RegionKey key) {
+            return !loaded.containsKey(key) && !file(key).isFile();
+        }
+
         /** A repeated packet is complete too, provided the equal or newer version reaches disk. */
-        StoredRegion put(int dimension, ChunkRecord record, UUID author, UploadLimits limits,
-            List<ChunkRecord> accepted) {
-            RegionKey key = new RegionKey(
-                dimension,
-                record.layer,
-                record.chunkX >> REGION_SHIFT,
-                record.chunkZ >> REGION_SHIFT);
-            if (!loaded.containsKey(key) && !file(key).isFile()
-                && !limits.reserve(author, System.currentTimeMillis())) {
-                return null;
-            }
+        StoredRegion put(RegionKey key, ChunkRecord record, UUID author, List<ChunkRecord> accepted) {
             StoredRegion region = region(key);
             if (region == null) {
                 return null;
@@ -749,7 +737,7 @@ public final class TeamMapServer {
             region.chunks.put(index, new StoredChunk(record, author, received));
             region.newest = Math.max(region.newest, received);
             region.dirty = true;
-            index(dimension).put(key, region.newest);
+            index(key.dimension).put(key, region.newest);
             accepted.add(record);
             return region;
         }
@@ -771,6 +759,19 @@ public final class TeamMapServer {
         StoredRegion peek(RegionKey key) {
             StoredRegion region = loaded.get(key);
             return region != null ? region : TeamFiles.readRegion(file(key));
+        }
+
+        /** An identified local map may be missing even its owner's chunks from another installation. */
+        List<ChunkRecord> changes(RegionKey key, UUID id, UUID mapId, long since) {
+            StoredRegion region = peek(key);
+            if (region == null) return null;
+            List<ChunkRecord> result = new ArrayList<>();
+            for (StoredChunk chunk : region.chunks.values()) {
+                if (chunk.received > since && (mapId != null || !id.equals(chunk.author))) {
+                    result.add(chunk.record);
+                }
+            }
+            return result;
         }
 
         Map<RegionKey, Long> index(int dimension) {
@@ -876,13 +877,10 @@ public final class TeamMapServer {
         NBTTagCompound lastSyncs() {
             if (lastSyncs == null) {
                 File file = new File(dir, "players.dat");
-                lastSyncs = TeamFiles.load(file, stream -> {
-                    try {
-                        return CompressedStreamTools.read(new DataInputStream(stream));
-                    } catch (RuntimeException e) {
-                        throw new IOException("Could not read team sync data", e);
-                    }
-                }, NBTTagCompound::new);
+                lastSyncs = TeamFiles.load(
+                    file,
+                    stream -> TeamFiles.players(stream, input -> CompressedStreamTools.read(new DataInputStream(input))),
+                    NBTTagCompound::new);
             }
             return lastSyncs;
         }

@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UTFDataFormatException;
@@ -47,6 +48,41 @@ final class TeamFiles {
         }
         LOG.log(Level.WARNING, "Leaving unreadable team file untouched: " + file, result.error);
         return null;
+    }
+
+    /** NBT can throw plain IOException or a wrapped runtime exception for invalid data. Mark only parser errors
+     * as corruption; a failed disk read must leave players.dat in place and retryable. */
+    static <T> T players(InputStream source, SafeFile.Reader<T> decode) throws IOException {
+        class TrackedInput extends FilterInputStream {
+
+            IOException failed;
+
+            TrackedInput(InputStream input) {
+                super(input);
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                try {
+                    return super.read(b, off, len);
+                } catch (IOException e) {
+                    failed = e;
+                    throw e;
+                }
+            }
+        }
+        TrackedInput raw = new TrackedInput(source);
+        // Buffering funnels even one-byte reads through TrackedInput.read(byte[], int, int).
+        BufferedInputStream in = new BufferedInputStream(raw);
+        in.mark(1);
+        if (in.read() != 10) throw new SafeFile.Damaged("Expected a root compound in players.dat");
+        in.reset();
+        try {
+            return decode.read(in);
+        } catch (IOException | RuntimeException e) {
+            if (raw.failed != null) throw raw.failed;
+            throw new SafeFile.Damaged("Malformed NBT in players.dat", e);
+        }
     }
 
     private static int version(DataInputStream in, int magic, int latest) throws IOException {

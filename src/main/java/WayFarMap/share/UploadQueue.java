@@ -24,6 +24,8 @@ final class UploadQueue {
     }
 
     private final ArrayDeque<Part> pending = new ArrayDeque<>();
+    private final ArrayDeque<Part> delayed = new ArrayDeque<>();
+    private long delayedUntil;
     private int size;
     private long resetAt;
     private int remaining;
@@ -45,10 +47,21 @@ final class UploadQueue {
             resetAt = now + 1000;
             remaining = PER_SECOND;
         }
-        Part part = pending.peek();
+        ArrayDeque<Part> available = !delayed.isEmpty() && now >= delayedUntil ? delayed : pending;
+        Part part = available.peek();
         if (part == null || part.records.size() > remaining) return null;
         remaining -= part.records.size();
-        return pending.remove();
+        return available.remove();
+    }
+
+    /** The part remains charged against CAPACITY, including while its writer result is in transit. */
+    void defer(Part part, long until) {
+        delayed.add(part);
+        delayedUntil = Math.max(delayedUntil, until);
+    }
+
+    boolean empty() {
+        return size == 0;
     }
 
     void finish(Part part) {

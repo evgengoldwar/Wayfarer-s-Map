@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
@@ -30,7 +31,8 @@ final class TeamWaypointServer {
 
         final File file;
         final Map<UUID, SharedWaypoint> waypoints;
-        boolean dirty;
+        final AtomicBoolean dirty = new AtomicBoolean();
+        final ServerSave saves = new ServerSave();
 
         Store(File file, Map<UUID, SharedWaypoint> waypoints) {
             this.file = file;
@@ -122,7 +124,7 @@ final class TeamWaypointServer {
         if (removed.isEmpty() && changed.isEmpty()) {
             return;
         }
-        store.dirty = true;
+        store.dirty.set(true);
         for (ShareNetwork.Waypoints part : ShareNetwork.Waypoints.parts(removed, changed)) {
             server.sendToTeam(teamId, owner, part);
         }
@@ -149,7 +151,7 @@ final class TeamWaypointServer {
             }
         }
         if (removed.isEmpty()) return;
-        store.dirty = true;
+        store.dirty.set(true);
         for (ShareNetwork.Waypoints part : ShareNetwork.Waypoints.parts(removed, new ArrayList<>())) {
             server.sendToTeam(teamId, null, part);
         }
@@ -157,14 +159,22 @@ final class TeamWaypointServer {
 
     void save() {
         for (Store store : stores.values()) {
-            if (store.dirty) {
-                store.dirty = false;
-                write(store);
+            if (store.dirty.getAndSet(false)) {
+                // Stored entries are replaced wholesale on edits. The writer never sees the mutable map.
+                List<SharedWaypoint> snapshot = new ArrayList<>(store.waypoints.values());
+                store.saves.submit(() -> write(store, snapshot));
             }
         }
     }
 
+    void awaitSaves() {
+        for (Store store : stores.values()) {
+            store.saves.await();
+        }
+    }
+
     void reset() {
+        awaitSaves();
         stores.clear();
     }
 
@@ -183,12 +193,12 @@ final class TeamWaypointServer {
         return store;
     }
 
-    private static void write(Store store) {
+    private static void write(Store store, List<SharedWaypoint> snapshot) {
         try {
-            TeamFiles.writeWaypoints(store.file, store.waypoints.values());
-        } catch (IOException e) {
+            TeamFiles.writeWaypoints(store.file, snapshot);
+        } catch (IOException | RuntimeException e) {
             WayFarMap.LOG.warn("Team waypoints: could not save " + store.file, e);
-            store.dirty = true;
+            store.dirty.set(true);
         }
     }
 }

@@ -61,6 +61,7 @@ public final class ChunkLoadServer {
     /** Chunks per packet, as the game sends them. */
     private static final int PER_PACKET = 5;
     private static final String FILE = "wayfarmap_chunkload.dat";
+    private final ServerSave saves = new ServerSave();
 
     /** One player's area being mapped. */
     private static final class Job {
@@ -1543,6 +1544,7 @@ public final class ChunkLoadServer {
     }
 
     void reset() {
+        saves.await();
         scans.clear();
         allowedCheckTicks = 0;
         toldAllowedPending = false;
@@ -1590,11 +1592,14 @@ public final class ChunkLoadServer {
         }
         NBTTagCompound root = new NBTTagCompound();
         root.setTag("jobs", list);
-        try {
-            SafeFile.replace(file, out -> CompressedStreamTools.writeCompressed(root, out));
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not save " + file, e);
-        }
+        // The compound and its arrays are detached from jobs before crossing the thread boundary.
+        saves.submit(() -> {
+            try {
+                SafeFile.replace(file, out -> CompressedStreamTools.writeCompressed(root, out));
+            } catch (IOException | RuntimeException e) {
+                WayFarMap.LOG.warn("Could not save " + file, e);
+            }
+        });
     }
 
     /** The picked chunks saved with a job, or null for a job of the commands. */

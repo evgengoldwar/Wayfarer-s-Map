@@ -27,4 +27,22 @@ class UploadQueueTest {
         assertTrue(queue.offer(part));
         assertSame(part, queue.next(1001));
     }
+
+    @Test
+    void oldClientsKeepThrottledPacketsWhileOtherUpdatesProceed() {
+        UploadQueue queue = new UploadQueue("team");
+        UploadQueue.Part legacy = new UploadQueue.Part(0, Collections.singletonList(new ChunkRecord()), 0);
+        UploadQueue.Part live = new UploadQueue.Part(0, Collections.singletonList(new ChunkRecord()), 0);
+        assertTrue(queue.offer(legacy));
+        assertSame(legacy, queue.next(1));
+        queue.defer(legacy, 60_001);
+        assertFalse(queue.empty());
+        assertTrue(queue.offer(live));
+        assertSame(live, queue.next(2));
+        queue.finish(live);
+        assertNull(queue.next(60_000));
+        assertSame(legacy, queue.next(60_001));
+        queue.finish(legacy);
+        assertTrue(queue.empty());
+    }
 }

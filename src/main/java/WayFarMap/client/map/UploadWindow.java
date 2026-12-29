@@ -10,7 +10,8 @@ final class UploadWindow<T> {
 
     private static final AtomicLong NEXT = new AtomicLong();
     private static final int CAPACITY = 64;
-    static final long RETRY_MS = 5000;
+    // Give the server at least two five-second flush intervals before repeating the same upload.
+    static final long RETRY_MS = 12_000;
     private static final int MAX_RETRIES = 15;
 
     private static final class Pending<T> {
@@ -27,6 +28,8 @@ final class UploadWindow<T> {
 
     private final Map<Long, Pending<T>> pending = new LinkedHashMap<>();
     private boolean failed;
+    private boolean answered;
+    private long firstDeadline;
 
     boolean full() {
         return pending.size() >= CAPACITY;
@@ -34,13 +37,22 @@ final class UploadWindow<T> {
 
     long track(T packet, long now) {
         if (full()) throw new IllegalStateException("Upload window full");
+        if (pending.isEmpty()) firstDeadline = now + 2 * RETRY_MS;
         long receipt = NEXT.incrementAndGet();
         pending.put(receipt, new Pending<>(packet, now));
         return receipt;
     }
 
     void confirm(long receipt) {
-        pending.remove(receipt);
+        if (pending.remove(receipt) != null) answered = true;
+    }
+
+    /** Backfill only. One retry allows for a lost reply. Don't keep filling an unresponsive dimension. */
+    boolean abandonUnanswered(long now) {
+        if (answered || pending.isEmpty() || now < firstDeadline) return false;
+        pending.clear();
+        failed = true;
+        return true;
     }
 
     T retry(long now) {
@@ -68,6 +80,7 @@ final class UploadWindow<T> {
     boolean takeFailure() {
         boolean result = failed;
         failed = false;
+        answered = false;
         return result;
     }
 }

@@ -28,6 +28,11 @@ final class UploadLimits {
         return true;
     }
 
+    /** Earliest time a rejected allocation can be retried on the storage thread. */
+    long retryAt(UUID player) {
+        return created.get(player).getFirst() + 60_000L;
+    }
+
     /** Do not reset the limit on logout: a reconnect within the minute must keep the same budget. */
     void expire(long now) {
         created.values()

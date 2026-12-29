@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import net.minecraft.client.Minecraft;
 
@@ -218,7 +220,7 @@ public final class TeamMapClient {
             budget -= part.size();
         }
         if (backfill != null) {
-            backfill.sendSome(Math.min(BACKFILL_PER_TICK, budget));
+            backfill.sendSome(Math.min(BACKFILL_PER_TICK, budget), now, ShareNetwork::sendToServer);
         }
     }
 
@@ -339,7 +341,7 @@ public final class TeamMapClient {
      * layer on a background thread and hands the chunks newer than what this team already got from us to the
      * game thread, which sends a few per tick. What was sent is remembered per team in {@code team-<id>.dat}.
      */
-    private static final class Backfill implements Runnable {
+    static final class Backfill implements Runnable {
 
         private final File worldDirectory;
         private final File progressFile;
@@ -351,6 +353,7 @@ public final class TeamMapClient {
         private final long started;
         private final UploadWindow<ShareNetwork.Chunks> pending = new UploadWindow<>();
         private boolean savesFailed;
+        private volatile boolean skipLayer;
 
         Backfill(File worldDirectory, String team, List<Future<?>> saves, boolean confirmed, long started) {
             this.worldDirectory = worldDirectory;
@@ -369,6 +372,10 @@ public final class TeamMapClient {
             for (Future<?> save : saves) {
                 try {
                     save.get();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    cancelled = true;
+                    return;
                 } catch (Exception e) {
                     savesFailed = true;
                     WayFarMap.LOG.warn("Team map: save failed, leaving upload cursors unchanged", e);
@@ -424,12 +431,14 @@ public final class TeamMapClient {
                 return 0;
             }
             int count = 0;
-            for (File file : files) {
+            files: for (File file : files) {
+                if (skipLayer) break;
                 if (cancelled) {
                     return count;
                 }
                 // Nothing in a file older than what this team already got can be newer.
-                if (file.lastModified() <= since) {
+                long modified = file.lastModified();
+                if (modified > 0 && modified <= since) {
                     continue;
                 }
                 String[] parts = file.getName()
@@ -444,17 +453,27 @@ public final class TeamMapClient {
                 MapRegion region, biomeRegion = null;
                 try {
                     region = MapRegion.read(file, rx, rz);
-                    File biomeFile = biomeDir != null ? MapRegion.getFile(biomeDir, rx, rz) : null;
-                    if (biomeFile != null && biomeFile.isFile()) {
-                        biomeRegion = MapRegion.read(biomeFile, rx, rz);
-                    }
                 } catch (IOException e) {
-                    complete = false;
+                    if (SafeFile.failure(e) != SafeFile.State.DAMAGED) complete = false;
                     WayFarMap.LOG.warn("Team map: cannot read " + file, e);
                     continue;
                 }
+                File biomeFile = biomeDir != null ? MapRegion.getFile(biomeDir, rx, rz) : null;
+                if (biomeFile != null && !Files.notExists(biomeFile.toPath())) {
+                    try {
+                        biomeRegion = MapRegion.read(biomeFile, rx, rz);
+                    } catch (IOException e) {
+                        WayFarMap.LOG.warn("Team map: cannot read " + biomeFile, e);
+                        // A damaged optional layer must not hide good terrain. Retry temporary failures in full.
+                        if (SafeFile.failure(e) != SafeFile.State.DAMAGED) {
+                            complete = false;
+                            continue;
+                        }
+                    }
+                }
                 for (int cz = 0; cz < MapRegion.CHUNKS; cz++) {
                     for (int cx = 0; cx < MapRegion.CHUNKS; cx++) {
+                        if (skipLayer) break files;
                         long time = region.getChunkTime(cx, cz);
                         // Chunks we got from a team are not ours to upload again.
                         if (time <= since || region.isFromTeammate(cx, cz)) {
@@ -473,11 +492,14 @@ public final class TeamMapClient {
                         record.time = time;
                         try {
                             while (!ready.offer(new Object[] { dimensionId, record }, 1, TimeUnit.SECONDS)) {
+                                if (skipLayer) break files;
                                 if (cancelled) {
                                     return count;
                                 }
                             }
                         } catch (InterruptedException e) {
+                            cancelled = true;
+                            Thread.currentThread().interrupt();
                             return count;
                         }
                         count++;
@@ -492,6 +514,8 @@ public final class TeamMapClient {
                 try {
                     Thread.sleep(200);
                 } catch (InterruptedException e) {
+                    cancelled = true;
+                    Thread.currentThread().interrupt();
                     return count;
                 }
             }
@@ -519,10 +543,13 @@ public final class TeamMapClient {
         }
 
         private synchronized boolean drained() {
+            // An offer may have unblocked just after sendSome discarded the layer.
+            if (skipLayer) ready.clear();
             return ready.isEmpty() && pending.empty();
         }
 
         private synchronized boolean takeFailure() {
+            skipLayer = false;
             return pending.takeFailure();
         }
 
@@ -531,12 +558,16 @@ public final class TeamMapClient {
         }
 
         /** Game thread: sends a few of the prepared chunks, one dimension per message. */
-        synchronized void sendSome(int max) {
+        synchronized void sendSome(int max, long now, Consumer<ShareNetwork.Chunks> send) {
             if (max <= 0) return;
-            long now = System.currentTimeMillis();
+            if (skipLayer || pending.abandonUnanswered(now)) {
+                skipLayer = true;
+                ready.clear();
+                return;
+            }
             ShareNetwork.Chunks retry = pending.retry(now);
             if (retry != null) {
-                ShareNetwork.sendToServer(retry);
+                send.accept(retry);
                 return;
             }
             if (pending.full()) return;
@@ -554,7 +585,7 @@ public final class TeamMapClient {
             if (!part.isEmpty()) {
                 ShareNetwork.Chunks upload = new ShareNetwork.Chunks(dimensionId, part, true);
                 if (confirmed) upload.receipt = pending.track(upload, now);
-                ShareNetwork.sendToServer(upload);
+                send.accept(upload);
             }
         }
     }

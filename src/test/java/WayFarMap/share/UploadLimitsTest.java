@@ -1,5 +1,6 @@
 package WayFarMap.share;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,5 +33,17 @@ class UploadLimitsTest {
         assertFalse(limit.reserve(player, 60000));
         limit.expire(120000);
         assertTrue(limit.reserve(player, 120000));
+    }
+
+    @Test
+    void throttledAllocationWaitsUntilTheOldestReservationExpires() {
+        UploadLimits limits = new UploadLimits();
+        UUID player = UUID.randomUUID();
+        for (int i = 0; i < UploadLimits.NEW_REGIONS_PER_MINUTE; i++) {
+            assertTrue(limits.reserve(player, 1234 + i));
+        }
+        assertFalse(limits.reserve(player, 60_000));
+        assertEquals(61_234, limits.retryAt(player));
+        assertTrue(limits.reserve(player, limits.retryAt(player)));
     }
 }

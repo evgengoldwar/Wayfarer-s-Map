@@ -54,4 +54,27 @@ class UploadWindowTest {
         assertEquals(id, MapIdentity.load(one));
         assertNotEquals(id, MapIdentity.load(new File(root, "second")));
     }
+
+    @Test
+    void onlyACompletelySilentLayerIsAbandoned() {
+        UploadWindow<Object> window = new UploadWindow<>();
+        long old = window.track(new Object(), 0);
+        while (!window.full()) window.track(new Object(), 100);
+        assertFalse(window.abandonUnanswered(UploadWindow.RETRY_MS));
+        assertTrue(window.abandonUnanswered(2 * UploadWindow.RETRY_MS));
+        assertTrue(window.empty());
+        assertTrue(window.takeFailure());
+
+        long next = window.track(new Object(), 100_000);
+        window.confirm(old);
+        assertTrue(window.abandonUnanswered(200_000));
+        assertTrue(window.takeFailure());
+
+        long current = window.track(new Object(), 200_000);
+        window.track(new Object(), 200_001);
+        window.confirm(next);
+        window.confirm(current);
+        assertFalse(window.abandonUnanswered(300_000));
+        assertFalse(window.empty());
+    }
 }
