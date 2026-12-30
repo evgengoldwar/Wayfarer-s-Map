@@ -1,5 +1,6 @@
 package WayFarMap.client;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -207,7 +208,7 @@ public final class AllBlocksTest {
             .displayGuiScreen(new net.minecraft.client.gui.GuiMainMenu());
     }
 
-    private enum State {
+    enum State {
         MENU,
         WAIT_WORLD,
         WAIT_BUILT,
@@ -224,6 +225,25 @@ public final class AllBlocksTest {
 
     private State state = State.MENU;
     private int ticks;
+    private int unavailableTicks;
+    private Closeable activeBench;
+
+    /** Only continuous absence counts. Building a large grid or moving the camera may take arbitrarily long. */
+    boolean waitingForClient(State stage, boolean worldReady, boolean mapReady) throws IOException {
+        boolean needsMap = stage == State.OPEN_MAP || stage == State.BENCH || stage == State.MOTION;
+        boolean needsWorld = needsMap || stage == State.WAIT_WORLD || stage == State.WAIT_BUILT;
+        if ((!needsWorld || worldReady) && (!needsMap || mapReady)) {
+            unavailableTicks = 0;
+            return false;
+        }
+        // Allow five minutes to join a modded world. Once joined, use the in-game camera's 45 s allowance.
+        int limit = stage == State.WAIT_WORLD ? 6000 : 900;
+        if (++unavailableTicks > limit) {
+            throw new IOException("Timed out in " + stage + " waiting for " + (worldReady ? "map" : "world or player"));
+        }
+        return true;
+    }
+
     /** Set by the screen's Start button. */
     private volatile boolean startRequested;
     private volatile boolean buildRequested, built;
@@ -1309,6 +1329,10 @@ public final class AllBlocksTest {
                 endRun(mc);
                 return;
             }
+            boolean worldReady = mc.theWorld != null && mc.thePlayer != null;
+            if (waitingForClient(state, worldReady, mc.currentScreen instanceof GuiWorldMap)) {
+                return;
+            }
             switch (state) {
                 case MENU:
                     if (startRequested && mc.theWorld == null) {
@@ -1488,10 +1512,8 @@ public final class AllBlocksTest {
                     }
                     break;
                 case BENCH:
-                    if (!(mc.currentScreen instanceof GuiWorldMap)) {
-                        break;
-                    }
                     if (field("bench").get(mc.currentScreen) == null) {
+                        closeBench();
                         log("bench finished");
                         motionFrame = 0;
                         state = State.MOTION;
@@ -1534,10 +1556,10 @@ public final class AllBlocksTest {
         state = State.FINISHED;
         try {
             log(runFailure == null ? "Collecting results" : "Test failed: " + runFailure);
-            if (log != null) {
-                log.close();
-                if (log.checkError()) throw new IOException("Cannot close allblocks.log");
-            }
+            if (log != null) log.close();
+            if (runFailure != null && layout != null) layout.close();
+            closeBench();
+            if (log != null && log.checkError()) throw new IOException("Cannot close allblocks.log");
             if (runFailure == null) {
                 collect(mc);
                 System.out.println("[wayfarmap allblocks] DONE");
@@ -1822,6 +1844,7 @@ public final class AllBlocksTest {
     }
 
     private void frameEnd(Minecraft mc) {
+        if (unavailableTicks > 0) return;
         try {
             if (state == State.DONE && hud != null) {
                 hud.frame(mc);
@@ -2038,6 +2061,13 @@ public final class AllBlocksTest {
         }
     }
 
+    private void closeBench() throws IOException {
+        if (activeBench != null) {
+            activeBench.close();
+            activeBench = null;
+        }
+    }
+
     private int motionFrame;
 
     /** Starts the mod's own camera bench (turn, tilt, zoom, pan, cut) on the middle of the test grid. */
@@ -2057,7 +2087,8 @@ public final class AllBlocksTest {
                 java.nio.file.Path keep = java.nio.file.Files.createTempDirectory(out().toPath(), "previous-bench-");
                 java.nio.file.Files.move(previous.toPath(), keep.resolve(previous.getName()));
             }
-            field("bench").set(map, c.newInstance(camera, out()));
+            activeBench = (Closeable) c.newInstance(camera, out());
+            field("bench").set(map, activeBench);
             log("bench started");
             state = State.BENCH;
         } catch (Throwable t) {
@@ -2230,7 +2261,7 @@ public final class AllBlocksTest {
 
     private List<Entry> entries;
     private int placed;
-    private PrintWriter layout;
+    private volatile PrintWriter layout;
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
@@ -2286,6 +2317,11 @@ public final class AllBlocksTest {
                 TestSettings.checkSelection(entries.size());
                 multiCandidates = MULTI_ON ? multiCandidates() : new ArrayList<>();
                 layout = new PrintWriter(new FileWriter(new File(out(), "allblocks-layout.tsv")));
+                // The client may have lost the world while this tick was enumerating a large registry.
+                if (runFailure != null) {
+                    layout.close();
+                    return;
+                }
                 layout.println("x\tz\tmod\tname\tnote");
                 System.out.println("[wayfarmap allblocks] entries: " + entries.size());
             }

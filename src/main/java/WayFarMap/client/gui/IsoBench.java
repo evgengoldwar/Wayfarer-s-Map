@@ -1,6 +1,7 @@
 package WayFarMap.client.gui;
 
 import java.awt.image.BufferedImage;
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -29,7 +30,7 @@ import WayFarMap.io.SafeFile;
  * {@code -Dwayfarmap.bench3d=true}, started with F9 on the 3D map; writes to {@code wayfarmap-bench} in the game
  * directory.
  */
-final class IsoBench {
+final class IsoBench implements Closeable {
 
     static final boolean ENABLED = Boolean.getBoolean("wayfarmap.bench3d");
 
@@ -79,6 +80,12 @@ final class IsoBench {
 
     IsoBench(Camera camera, File gameDir) {
         this.camera = camera;
+        yaw0 = camera.standardYaw();
+        scale0 = camera.scale();
+        x0 = camera.centerX();
+        z0 = camera.centerZ();
+        cut0 = Math.max(10, camera.groundY() - 6);
+        script();
         dir = new File(gameDir, "wayfarmap-bench");
         PrintWriter w;
         try {
@@ -97,13 +104,16 @@ final class IsoBench {
             };
         }
         log = w;
-        yaw0 = camera.standardYaw();
-        scale0 = camera.scale();
-        x0 = camera.centerX();
-        z0 = camera.centerZ();
-        cut0 = Math.max(10, camera.groundY() - 6);
-        script();
         next();
+    }
+
+    /** F9, closing the map and terminating a test can all cancel the same run. */
+    @Override
+    public void close() {
+        if (done) return;
+        done = true;
+        log.println("CANCELLED");
+        log.close();
     }
 
     boolean done() {

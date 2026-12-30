@@ -1944,7 +1944,12 @@ public class GuiWorldMap extends ScaledScreen {
             return;
         }
         if (IsoBench.ENABLED && isoShown() && keyCode == Keyboard.KEY_F9) {
-            bench = bench == null ? new IsoBench(benchCamera(), mc.mcDataDir) : null;
+            if (bench == null) {
+                bench = new IsoBench(benchCamera(), mc.mcDataDir);
+            } else {
+                bench.close();
+                bench = null;
+            }
             return;
         }
         if (isoShown() && keyCode == Keyboard.KEY_N) {
@@ -2041,6 +2046,10 @@ public class GuiWorldMap extends ScaledScreen {
         views.saveView();
         if (!ScaledScreen.isBeingCovered(this)) {
             // Only when really closed: under a screen opened over it, it is still shown.
+            if (bench != null) {
+                bench.close();
+                bench = null;
+            }
             MapManager.INSTANCE.trimAroundPlayer(mc.thePlayer);
         }
     }
