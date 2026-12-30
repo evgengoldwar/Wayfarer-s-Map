@@ -312,7 +312,8 @@ public final class FreeShots {
                 look.pixelsPerBlock,
                 side,
                 side,
-                look.night);
+                look.night,
+                block.started);
             if (!view.hasDepth()) {
                 fail(block, "3D block " + block.bu + "," + block.bv + " not drawn");
             } else if (block.ready(view.settled(), System.nanoTime())) {

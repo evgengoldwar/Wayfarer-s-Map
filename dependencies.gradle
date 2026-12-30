@@ -36,6 +36,8 @@
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")
+    // Headless scene tests create the same NIO buffers as the Minecraft 1.7.10 renderer.
+    testRuntimeOnly("org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209") { transitive = false }
 
     // Optional VisualProspecting (GTNH fork) integration: ore veins and underground fluids on the map.
     // Pulls in Navigator, GT5-Unofficial, NEI and GTNHLib for compiling; none of them is needed at runtime.

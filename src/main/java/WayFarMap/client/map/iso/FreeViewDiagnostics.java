@@ -584,28 +584,44 @@ final class FreeViewDiagnostics {
      */
     private static final String THROUGHPUT = System.getProperty("wayfarmap.pipelineThroughput");
     private boolean throughputStarted;
+    private Thread throughputBench;
 
     void startThroughput(BlockStore s) {
         if (THROUGHPUT != null && !throughputStarted) {
-            throughputStarted = true;
-            Thread bench = new Thread(() -> throughput(s), "WayFarMap 3D throughput bench");
-            bench.setDaemon(true);
-            bench.start();
-        }
-    }
-
-    private void throughput(BlockStore s) {
-        try {
-            Thread.sleep(20_000L);
+            // Snapshot the camera area on the render thread before the benchmark waits for the map to warm up.
             net.minecraft.entity.player.EntityPlayer player = Minecraft.getMinecraft().thePlayer;
             int prx = player == null ? 0 : (int) Math.floor(player.posX) >> 9;
             int prz = player == null ? 0 : (int) Math.floor(player.posZ) >> 9;
+            startThroughput(s, prx, prz);
+        }
+    }
+
+    Thread startThroughput(BlockStore s, int prx, int prz) {
+        throughputStarted = true;
+        throughputBench = new Thread(() -> throughput(s, prx, prz), "WayFarMap 3D throughput bench");
+        throughputBench.setDaemon(true);
+        throughputBench.start();
+        return throughputBench;
+    }
+
+    void stopThroughput() {
+        if (throughputBench != null) {
+            throughputBench.interrupt();
+            throughputBench = null;
+        }
+    }
+
+    private void throughput(BlockStore s, int prx, int prz) {
+        try {
+            Thread.sleep(20_000L);
             List<long[]> plan = new ArrayList<>();
             Set<Long> ids = new HashSet<>();
             Set<Long> tileKeys = new HashSet<>();
             long order = 0;
             for (int rz = prz - 8; rz <= prz + 8; rz++) {
                 for (int rx = prx - 8; rx <= prx + 8; rx++) {
+                    if (Thread.currentThread()
+                        .isInterrupted()) return;
                     if (!s.anyInRegion(rx, rz)) {
                         continue;
                     }
@@ -670,42 +686,48 @@ final class FreeViewDiagnostics {
                 Thread.sleep(2000L);
                 long start = System.nanoTime();
                 long gcStart = FreePipeline.gcNanos();
-                p.start(n);
-                p.setPlan(plan);
-                while (finished.get() < ids.size() && System.nanoTime() - start < 300_000_000_000L) {
-                    Thread.sleep(5L);
+                try {
+                    p.start(n);
+                    p.setPlan(plan);
+                    while (finished.get() < ids.size() && System.nanoTime() - start < 300_000_000_000L) {
+                        Thread.sleep(5L);
+                    }
+                    long elapsed = System.nanoTime() - start;
+                    long[] totals = p.totals(), nanos = p.workerNanos();
+                    long all = Math.max(1, nanos[0] + nanos[1] + nanos[2]);
+                    String line = String.format(
+                        "PIPELINE_THROUGHPUT builders %d: %.0f ms for %d jobs (%d of them done); regions %d, chunks unpacked"
+                            + " %d, near %d (%.0f/s), columns %d, tiles %d; builders busy %d%%, idle %d%%, waiting data %d%%;"
+                            + " builders' processor time %.0f ms (%.0f%% of busy); GC %.0f ms",
+                        n,
+                        elapsed / 1e6,
+                        ids.size(),
+                        finished.get(),
+                        totals[0],
+                        totals[1],
+                        totals[2],
+                        totals[2] / (elapsed / 1e9),
+                        totals[3],
+                        totals[4],
+                        nanos[0] * 100 / all,
+                        nanos[1] * 100 / all,
+                        nanos[2] * 100 / all,
+                        nanos[3] / 1e6,
+                        nanos[3] * 100.0 / Math.max(1, nanos[0]),
+                        (FreePipeline.gcNanos() - gcStart) / 1e6);
+                    WayFarMap.LOG.info(line);
+                    WayFarMap.LOG.info("PIPELINE_THROUGHPUT stats: {}", p.line());
+                    lines.add(line);
+                } finally {
+                    p.close();
                 }
-                long elapsed = System.nanoTime() - start;
-                long[] totals = p.totals(), nanos = p.workerNanos();
-                long all = Math.max(1, nanos[0] + nanos[1] + nanos[2]);
-                String line = String.format(
-                    "PIPELINE_THROUGHPUT builders %d: %.0f ms for %d jobs (%d of them done); regions %d, chunks unpacked"
-                        + " %d, near %d (%.0f/s), columns %d, tiles %d; builders busy %d%%, idle %d%%, waiting data %d%%;"
-                        + " builders' processor time %.0f ms (%.0f%% of busy); GC %.0f ms",
-                    n,
-                    elapsed / 1e6,
-                    ids.size(),
-                    finished.get(),
-                    totals[0],
-                    totals[1],
-                    totals[2],
-                    totals[2] / (elapsed / 1e9),
-                    totals[3],
-                    totals[4],
-                    nanos[0] * 100 / all,
-                    nanos[1] * 100 / all,
-                    nanos[2] * 100 / all,
-                    nanos[3] / 1e6,
-                    nanos[3] * 100.0 / Math.max(1, nanos[0]),
-                    (FreePipeline.gcNanos() - gcStart) / 1e6);
-                WayFarMap.LOG.info(line);
-                WayFarMap.LOG.info("PIPELINE_THROUGHPUT stats: {}", p.line());
-                lines.add(line);
-                p.close();
             }
             for (String line : lines) {
                 WayFarMap.LOG.info("PIPELINE_THROUGHPUT_SUMMARY {}", line);
             }
+        } catch (InterruptedException stopped) {
+            Thread.currentThread()
+                .interrupt();
         } catch (Throwable t) {
             WayFarMap.LOG.warn("Free 3D view: throughput bench failed", t);
         }

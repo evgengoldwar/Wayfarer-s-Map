@@ -147,6 +147,7 @@ public final class FreeView {
         int count, yMax = -1;
         long hash;
         int checked = Integer.MIN_VALUE;
+        long checkedForPicture = Long.MIN_VALUE;
         /** Some of its regions' chunk lists weren't read yet: looked at again next frame. */
         boolean incomplete;
     }
@@ -164,6 +165,7 @@ public final class FreeView {
     /** Drawing off the screen ({@link #drawOffscreen}): window pixels a GUI pixel then, and the light at night. */
     private boolean offscreen, night;
     private double offscreenFactor;
+    private long pictureStarted;
 
     volatile FreeViewSession session = new FreeViewSession(Integer.MIN_VALUE, null);
 
@@ -182,6 +184,7 @@ public final class FreeView {
 
     private void reset(int nextDimension, BlockStore nextStore) {
         generation++;
+        diagnostics.stopThroughput();
         ViewLog.log("RESET", "everything drawn thrown away (resource packs changed, world left or other dimension)");
         if (session.pipeline != null) {
             session.pipeline.close();
@@ -257,7 +260,8 @@ public final class FreeView {
      * ({@link FreeShots}). Render thread.
      */
     void drawOffscreen(int dimensionId, IsoProjection p, double centerX, double centerZ, double pixelsPerBlock,
-        int width, int height, boolean atNight) {
+        int width, int height, boolean atNight, long started) {
+        pictureStarted = started;
         offscreen = true;
         offscreenFactor = 1;
         night = atNight;
@@ -905,7 +909,8 @@ public final class FreeView {
     private void wantNear(Frame f, int cx, int cz, long priority) {
         Near near = session.nears.get(key(cx, cz));
         if (near != null && near.pending != null) {
-            pending |= !near.ready;
+            // The old mesh can still be displayed on screen, but it is not the final picture.
+            pending |= offscreen || !near.ready;
             return;
         }
         if (near == null || !near.ready) {
@@ -934,6 +939,14 @@ public final class FreeView {
                         + near.around
                         + "->"
                         + around(cx, cz));
+            }
+            if (offscreen) {
+                long revision = session.store.timeIfKnown(cx, cz);
+                if (revision > 0) {
+                    missing(
+                        !session.pipeline.exhausted(JOB_NEAR, 0, cx, cz, revision)
+                            && session.pipeline.regionsAvailable(0, cx, cz));
+                }
             }
             f.plan.add(new long[] { JOB_NEAR, 0, cx, cz, priority + 4_000_000L });
         }
@@ -1012,6 +1025,8 @@ public final class FreeView {
 
     /** Asks for a tile to be built if it isn't, or is older than its chunks (checked now and then). */
     private void wantTile(Frame f, int level, int tx, int tz, long priority, boolean needed) {
+        // A picture has a fixed zoom. A fallback's extra headers must not hold up the visible mesh.
+        if (offscreen && !needed) return;
         if (session.compilingTile != null && session.compilingTile.level == level
             && session.compilingTile.tx == tx
             && session.compilingTile.tz == tz) {
@@ -1033,6 +1048,11 @@ public final class FreeView {
         }
         TileMeta meta = meta(level, tx, tz);
         if (meta.hash != tile.timeHash && !meta.incomplete) {
+            if (offscreen && meta.count > 0) {
+                missing(
+                    !session.pipeline.exhausted(JOB_TILE, level, tx, tz, meta.hash)
+                        && session.pipeline.regionsAvailable(level, tx, tz));
+            }
             f.plan.add(new long[] { JOB_TILE, level, tx, tz, priority + 4_000_000L, meta.hash });
         }
     }
@@ -1045,7 +1065,10 @@ public final class FreeView {
             meta = new TileMeta();
             session.metas[level].put(k, meta);
         }
-        if (meta.checked == Integer.MIN_VALUE || frame - meta.checked > 90 && metaChecks < 24) {
+        // An export can settle in three frames, well before the normal screen refresh interval.
+        if (meta.checked == Integer.MIN_VALUE || offscreen && meta.checkedForPicture != pictureStarted
+            || frame - meta.checked > 90 && metaChecks < 24) {
+            if (offscreen) meta.checkedForPicture = pictureStarted;
             metaChecks++;
             meta.checked = frame;
             int chunks = FreeLod.tileChunks(level);
