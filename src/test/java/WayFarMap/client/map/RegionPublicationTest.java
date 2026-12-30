@@ -110,6 +110,8 @@ class RegionPublicationTest {
         assertTrue(Files.exists(pending));
         MapRegion.deleteFiles(folder.toFile(), 0, 0);
         assertTrue(MapRegion.missing(image()));
+        assertFalse(Files.exists(folder.resolve("r.0.0.dat.tmp")));
+        assertFalse(Files.exists(folder.resolve("r.0.0.time.tmp")));
     }
 
     @Test

@@ -753,9 +753,13 @@ public class MapRegion implements PixelSource {
         synchronized (filesLock(image)) {
             try {
                 // Invalidate a pending publication first. A later read must never replay it after deletion.
-                Files.deleteIfExists(journal(image).toPath());
+                boolean abandoned = Files.deleteIfExists(journal(image).toPath());
                 for (File part : parts(image)) {
                     Files.deleteIfExists(part.toPath());
+                    // Without a journal these paths may belong to a live encoder outside the publication lock.
+                    if (abandoned && Files.isRegularFile(staged(part).toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                        Files.deleteIfExists(staged(part).toPath());
+                    }
                 }
             } catch (IOException e) {
                 WayFarMap.LOG.warn("Could not remove complete map region " + image, e);
