@@ -23,9 +23,12 @@ import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.EnumSkyBlock;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -36,6 +39,7 @@ import net.minecraftforge.fluids.FluidRegistry;
 import WayFarMap.Config;
 import WayFarMap.client.gui.GuiWorldMap;
 import WayFarMap.client.gui.ui.ScaledScreen;
+import WayFarMap.client.map.MapRegion;
 import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoProjection;
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -98,8 +102,6 @@ public final class AllBlocksTest {
     }
 
     static final int OX = 2000, OZ = 2000, G = 63, ROW = 120;
-    /** Where the natural patch is placed from: far enough east that it is in no picture of the grid. */
-    static final int LX = 2900, LZ = 2130;
 
     /** The run going on, or the last one; a new one for each run. */
     private static AllBlocksTest current;
@@ -227,7 +229,7 @@ public final class AllBlocksTest {
     private final ConcurrentLinkedQueue<Runnable> serverTasks = new ConcurrentLinkedQueue<>();
 
     /** A region photographed: its middle on the ground, the view's azimuth, tilt, zoom, cut and time of day. */
-    private static final class Shot {
+    static final class Shot {
 
         final String name;
         final double x, z, yaw, scale;
@@ -867,7 +869,7 @@ public final class AllBlocksTest {
             planGrid();
         }
         if (NATURE_ON) {
-            planNature();
+            shots.addAll(natureShots());
         }
         if (MULTI_ON) {
             planMultis();
@@ -886,7 +888,8 @@ public final class AllBlocksTest {
     /**
      * The natural patch's shots: the whole island, then the cave, the ledge, the waterfall, the lake, the snowy top.
      */
-    private void planNature() {
+    static List<Shot> natureShots() {
+        List<Shot> shots = new ArrayList<>();
         double cx = NX + NATURE / 2.0, cz = NZ + NATURE / 2.0;
         shots.add(new Shot("nature-overview-yaw45", cx, cz, 45, 5));
         shots.add(new Shot("nature-overview-yaw225", cx, cz, 225, 5));
@@ -899,10 +902,19 @@ public final class AllBlocksTest {
         shots.add(new Shot("nature-lake-yaw135", NX + 68, NZ + 64, 135, 10));
         shots.add(new Shot("nature-hill-yaw225", NX + 30, NZ + 30, 225, 10));
         shots.add(new Shot("nature-cave-cut69-yaw45", NX + 38, NZ + 38, 45, 12).cut(G + 6));
+        shots.add(new Shot("nature-region-biomes-yaw225", cx, cz, 225, 12).pitch(65));
+        shots.add(
+            new Shot("nature-rooms-cut57", cx - 3, ROOM_Z, 45, 16).pitch(65)
+                .cut(ROOM_TOP));
+        shots.add(
+            new Shot("nature-rooms-cut57-night", cx - 3, ROOM_Z, 45, 16).pitch(65)
+                .cut(ROOM_TOP)
+                .night());
         shots.add(new Shot("nature-overview-night", cx, cz, 45, 5).night());
         shots.add(
             new Shot("nature-cave-cut69-night", NX + 38, NZ + 38, 45, 12).cut(G + 6)
                 .night());
+        return shots;
     }
 
     private void planGrid() {
@@ -1185,7 +1197,8 @@ public final class AllBlocksTest {
         return expected != null && w != null
             && !w.isRemote
             && w.getSaveHandler() != null
-            && expected.equals(
+            && AllBlocksSave.sameSave(
+                expected,
                 w.getSaveHandler()
                     .getWorldDirectory());
     }
@@ -1366,6 +1379,7 @@ public final class AllBlocksTest {
                         if (NO_GRID && !multis.isEmpty()) {
                             teleport((mfMinX + mfMaxX) / 2.0, G + 40, (mfMinZ + mfMaxZ) / 2.0, 0, 90);
                         } else if (NO_GRID) {
+                            settlingNature = NATURE_ON;
                             teleport(NX + NATURE / 2.0, G + 40, NZ + NATURE / 2.0, 0, 90);
                         } else {
                             // A grid wider than the client keeps around the player: gone along in parts, each
@@ -1412,6 +1426,14 @@ public final class AllBlocksTest {
                             settled ? "settled: every chunk recorded after " + ticks + " ticks"
                                 : "settle: not all recorded, went on after " + ticks + " ticks");
                         settleReady = 0;
+                        if (NATURE_ON && !settlingNature) {
+                            // The island lies beyond the grid's view distance. Load and record it separately.
+                            settlingNature = true;
+                            ticks = 0;
+                            teleport(NX + NATURE / 2.0, G + 40, NZ + NATURE / 2.0, 0, 90);
+                            break;
+                        }
+                        if (settlingNature) checkNature(mc.theWorld);
                         plan();
                         shotIndex = -1;
                         state = State.INGAME;
@@ -1510,13 +1532,14 @@ public final class AllBlocksTest {
     }
 
     private int ingameNeed = 20, ingameStuck, ingameReady, ingameFrames, settleReady;
+    private boolean settlingNature;
 
     /**
      * Whether the map has recorded every chunk of what was built: the grid, the patch.
      */
     private boolean builtRecorded(Minecraft mc) {
         WayFarMap.client.map.iso.IsoMap map = WayFarMap.client.map.iso.IsoMap.INSTANCE;
-        if (!NO_GRID) {
+        if (!NO_GRID && !settlingNature) {
             // The player is over the grid from the start: the map copied its chunks empty before the build. Every
             // chunk of the grid has platforms: the client has them all, and the copies are from after the build.
             // Of a wide grid, the part the player is over now (the client has no other).
@@ -1540,7 +1563,7 @@ public final class AllBlocksTest {
                 return true;
             }
         }
-        if (NATURE_ON) {
+        if (settlingNature) {
             map.copyAgain(
                 mc.theWorld,
                 (NX >> 4) - 1,
@@ -1549,11 +1572,11 @@ public final class AllBlocksTest {
                 ((NZ + NATURE - 1) >> 4) + 1,
                 builtAt);
         }
-        if (!multis.isEmpty()
+        if (!settlingNature && !multis.isEmpty()
             && !map.recorded(mc.theWorld, (mfMinX >> 4) - 1, (mfMinZ >> 4) - 1, (mfMaxX >> 4) + 1, (mfMaxZ >> 4) + 1)) {
             return false;
         }
-        return !NATURE_ON || map.recorded(
+        return !settlingNature || map.recorded(
             mc.theWorld,
             (NX >> 4) - 1,
             (NZ >> 4) - 1,
@@ -2928,11 +2951,18 @@ public final class AllBlocksTest {
      * them before the build (the player is over the grid from the start), it has them as built now.
      */
     private void resendGrid(WorldServer w) {
-        if (NO_GRID) {
-            return;
-        }
         List<net.minecraft.world.chunk.Chunk> chunks = new ArrayList<>();
-        for (int cx = (OX >> 4) - 1; cx <= (gridMaxX >> 4) + 1; cx++) {
+        // Without a grid the player was already over the island as it was built. Column writes, including biome
+        // changes, bypass block updates and need a new full chunk packet.
+        if (NO_GRID && NATURE_ON) {
+            for (int cx = NX >> 4; cx < (NX + NATURE) >> 4; cx++) {
+                for (int cz = NZ >> 4; cz < (NZ + NATURE) >> 4; cz++) {
+                    chunks.add(w.getChunkFromChunkCoords(cx, cz));
+                }
+            }
+        }
+        if (NO_GRID && chunks.isEmpty()) return;
+        for (int cx = (OX >> 4) - 1; !NO_GRID && cx <= (gridMaxX >> 4) + 1; cx++) {
             for (int cz = (OZ >> 4) - 1; cz <= (gridMaxZ >> 4) + 1; cz++) {
                 chunks.add(w.getChunkFromChunkCoords(cx, cz));
             }
@@ -3087,8 +3117,50 @@ public final class AllBlocksTest {
         }
     }
 
-    /** The natural patch: an island {@link #NATURE} blocks square east of the grid, on chunk lines. */
-    static final int NATURE = 96, NX = (LX - 32) & ~15, NZ = (LZ + 128) & ~15;
+    /** Each quadrant is a different biome and a different map region, on chunk boundaries. */
+    static final int NATURE = 96, NX = 6 * MapRegion.SIZE - NATURE / 2, NZ = 5 * MapRegion.SIZE - NATURE / 2;
+    private static final int ROOM_X = NX + NATURE / 2, ROOM_Z = NZ + 24, ROOM_BOTTOM = G - 9, ROOM_TOP = G - 6;
+
+    private static BiomeGenBase natureBiome(int u, int v) {
+        if (v < NATURE / 2) return u < NATURE / 2 ? BiomeGenBase.icePlains : BiomeGenBase.desert;
+        return u < NATURE / 2 ? BiomeGenBase.forest : BiomeGenBase.swampland;
+    }
+
+    /** Verify what reached the client, not the server's own copy of the scene. */
+    private void checkNature(World world) throws IOException {
+        int middle = NATURE / 2;
+        for (int u = middle - 1; u <= middle; u++) {
+            for (int v = middle - 1; v <= middle; v++) {
+                int x = NX + u, z = NZ + v;
+                int actual = world.getChunkFromBlockCoords(x, z)
+                    .getBiomeArray()[(z & 15) * 16 + (x & 15)] & 255;
+                int expected = natureBiome(u, v).biomeID;
+                if (actual != expected) {
+                    throw new IOException("Wrong biome at " + x + " " + z + ": " + actual + ", expected " + expected);
+                }
+            }
+        }
+        int x = ROOM_X, y = ROOM_BOTTOM + 1, z = ROOM_Z;
+        int sky = world.getSavedLightValue(EnumSkyBlock.Sky, x - 10, y, z);
+        int dark = world.getSavedLightValue(EnumSkyBlock.Block, x - 10, y, z);
+        int lit = world.getSavedLightValue(EnumSkyBlock.Block, x + 1, y, z);
+        boolean rooms = world.isAirBlock(x - 10, y, z) && world.getBlock(x - 1, y - 1, z) == Blocks.torch
+            && world.getBlock(x, y, z) == Blocks.glass;
+        log(
+            "nature: four biomes across regions at " + x
+                + " "
+                + (NZ + middle)
+                + ", rooms="
+                + rooms
+                + ", dark sky="
+                + sky
+                + ", dark block="
+                + dark
+                + ", through glass="
+                + lit);
+        if (!rooms || sky != 0 || dark != 0 || lit <= 0) throw new IOException("Invalid light or blocks in test rooms");
+    }
+
     /** The patch's lake level. */
     static final int WATER = G - 1;
 
@@ -3128,6 +3200,7 @@ public final class AllBlocksTest {
             for (int v = 0; v < NATURE; v++) {
                 int x = NX + u, z = NZ + v, h = natureHeight(u, v);
                 net.minecraft.world.chunk.Chunk chunk = w.getChunkFromBlockCoords(x, z);
+                chunk.getBiomeArray()[(z & 15) * 16 + (x & 15)] = (byte) natureBiome(u, v).biomeID;
                 boolean shore = h >= WATER - 1 && h <= WATER + 1, under = h < WATER - 1;
                 Block top = h > G + 21 ? Blocks.stone
                     : shore ? Blocks.sand
@@ -3152,6 +3225,12 @@ public final class AllBlocksTest {
                 chunk.isModified = true;
             }
         }
+        // Two sealed chambers below the surface: one completely dark, one lit across a region boundary and glass.
+        int rx = ROOM_X, rz = ROOM_Z;
+        fill(w, rx - 14, ROOM_BOTTOM, rz - 3, rx - 6, ROOM_TOP, rz + 3, Blocks.air, 0);
+        fill(w, rx - 3, ROOM_BOTTOM, rz - 3, rx + 6, ROOM_TOP, rz + 3, Blocks.air, 0);
+        fill(w, rx, ROOM_BOTTOM, rz - 3, rx, ROOM_TOP, rz + 3, Blocks.glass, 0);
+        set(w, rx - 1, ROOM_BOTTOM, rz, Blocks.torch, 5);
         // A ledge overhanging the hill's west side.
         for (int u = 8; u <= 20; u++) {
             for (int v = 26; v <= 34; v++) {

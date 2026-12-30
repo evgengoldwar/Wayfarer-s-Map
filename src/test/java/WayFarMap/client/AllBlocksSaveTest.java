@@ -36,6 +36,30 @@ class AllBlocksSaveTest {
     }
 
     @Test
+    void matchesTheIntegratedServersNormalizedTestDirectoryOnly() {
+        Path expected = game.resolve("./saves")
+            .resolve(AllBlocksSave.NAME);
+        Path actual = game.resolve("saves")
+            .resolve(AllBlocksSave.NAME);
+        assertFalse(
+            expected.toFile()
+                .equals(actual.toFile()));
+        assertTrue(AllBlocksSave.sameSave(expected.toFile(), actual.toFile()));
+        assertFalse(
+            AllBlocksSave.sameSave(
+                expected.toFile(),
+                actual.resolveSibling("ordinary")
+                    .toFile()));
+        assertFalse(
+            AllBlocksSave.sameSave(
+                expected.toFile(),
+                game.resolve("other")
+                    .resolve(AllBlocksSave.NAME)
+                    .toFile()));
+        assertFalse(AllBlocksSave.sameSave(expected.toFile(), null));
+    }
+
+    @Test
     void removesOnlyOwnedWorldAndExactMapFolders() throws IOException {
         Path old = create("saves", "wfall");
         Path sibling = create("wayfarmap/singleplayer", "wfall-home");

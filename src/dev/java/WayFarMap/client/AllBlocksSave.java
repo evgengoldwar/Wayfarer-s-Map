@@ -18,6 +18,17 @@ final class AllBlocksSave {
 
     private AllBlocksSave() {}
 
+    /** The integrated server may have resolved a relative game directory or stripped a trailing dot. */
+    static boolean sameSave(File expected, File actual) {
+        return actual != null && (expected.equals(actual) || expected.toPath()
+            .toAbsolutePath()
+            .normalize()
+            .equals(
+                actual.toPath()
+                    .toAbsolutePath()
+                    .normalize()));
+    }
+
     static boolean canVisit(File game) {
         Path world = game.toPath()
             .resolve("saves")
