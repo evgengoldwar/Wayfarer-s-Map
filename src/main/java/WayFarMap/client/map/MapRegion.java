@@ -186,10 +186,8 @@ public class MapRegion implements PixelSource {
             light = new byte[SIZE * SIZE];
         }
         if (light[index] != (byte) level) {
-            if (((light[index] ^ level) & ~15) != 0) {
-                // The topography flags changed: images derived from them are rebuilt.
-                changes++;
-            }
+            // Reduced tiles depend on both the light level and the topography flags.
+            changes++;
             light[index] = (byte) level;
             markDirty();
             glowDirty = true;
@@ -624,9 +622,7 @@ public class MapRegion implements PixelSource {
                     changes++;
                 }
                 if (light != null && light[index] != 0) {
-                    light[index] = 0;
-                    markDirty();
-                    glowDirty = true;
+                    setLight(lx, lz, 0);
                 }
             }
         }

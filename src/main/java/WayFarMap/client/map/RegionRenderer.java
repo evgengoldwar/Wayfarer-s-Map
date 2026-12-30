@@ -32,15 +32,16 @@ public final class RegionRenderer {
         bottom = top + height / scale;
         rx0 = (int) Math.floor(left) >> MapRegion.SHIFT;
         rz0 = (int) Math.floor(top) >> MapRegion.SHIFT;
-        rx1 = (int) Math.floor(right) >> MapRegion.SHIFT;
-        rz1 = (int) Math.floor(bottom) >> MapRegion.SHIFT;
+        // Half-open bounds: an adjacent row or column must not consume this frame's texture budget.
+        rx1 = (int) Math.ceil(right / MapRegion.SIZE) - 1;
+        rz1 = (int) Math.ceil(bottom / MapRegion.SIZE) - 1;
     }
 
     public int count() {
         return (rx1 - rx0 + 1) * (rz1 - rz0 + 1);
     }
 
-    /** Request even a region on the exact boundary, but never bind or draw a zero-area quad. */
+    /** Only submit non-empty intersections to the layer, including its I/O and texture counters. */
     public void draw(Layer layer) {
         for (int rx = rx0; rx <= rx1; rx++) {
             for (int rz = rz0; rz <= rz1; rz++) {
@@ -60,8 +61,8 @@ public final class RegionRenderer {
                     sy0 = y + (bz0 - top) * scale;
                     sx1 = x + (bx1 - left) * scale;
                     sy1 = y + (bz1 - top) * scale;
+                    layer.draw(rx, rz);
                 }
-                layer.draw(rx, rz);
             }
         }
     }
