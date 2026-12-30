@@ -1,0 +1,239 @@
+Модуль	Статус Git	Путь	Старый путь	+	−
+прочее	M	.github/workflows/release-tags.yml	-	4	2
+прочее	M	3d-map-architecture-report.txt	-	6	0
+прочее	M	3d-map-pipeline-report.txt	-	144	188
+прочее	A	MapDiagnostic/Analysis/Algorithms.md	-	68	0
+прочее	A	MapDiagnostic/Analysis/CodeQuality.md	-	209	0
+прочее	A	MapDiagnostic/Analysis/GitHistory.md	-	208	0
+прочее	A	MapDiagnostic/Analysis/Reflection.md	-	48	0
+прочее	A	MapDiagnostic/Analysis/TechnicalDebt.md	-	72	0
+прочее	A	MapDiagnostic/Analysis/ThreadSafety.md	-	203	0
+прочее	A	MapDiagnostic/Analysis/data/Dependencies.tsv	-	1168	0
+прочее	A	MapDiagnostic/Analysis/data/History.tsv	-	232	0
+прочее	A	MapDiagnostic/Analysis/data/Methods.tsv	-	4475	0
+прочее	A	MapDiagnostic/Analysis/data/ModuleDependencies.tsv	-	45	0
+прочее	A	MapDiagnostic/Analysis/data/Review.tsv	-	7969	0
+прочее	A	MapDiagnostic/Analysis/data/Snapshots.tsv	-	1466	0
+прочее	A	MapDiagnostic/Analysis/data/ThreadSites.tsv	-	722	0
+прочее	A	MapDiagnostic/Analysis/data/Types.tsv	-	524	0
+прочее	A	MapDiagnostic/Architecture/CurrentArchitecture.md	-	206	0
+прочее	A	MapDiagnostic/Architecture/DataOwnership.md	-	68	0
+прочее	A	MapDiagnostic/Architecture/Dependencies.md	-	182	0
+прочее	A	MapDiagnostic/Architecture/Lifecycle.md	-	163	0
+прочее	A	MapDiagnostic/Architecture/TargetArchitecture.md	-	96	0
+прочее	A	MapDiagnostic/Performance/Benchmarks.md	-	35	0
+прочее	A	MapDiagnostic/Performance/CPU.md	-	70	0
+прочее	A	MapDiagnostic/Performance/GPU.md	-	104	0
+прочее	A	MapDiagnostic/Performance/GarbageCollection.md	-	58	0
+прочее	A	MapDiagnostic/Performance/RAM.md	-	39	0
+прочее	A	MapDiagnostic/README.md	-	206	0
+прочее	A	MapDiagnostic/Roadmap/CriticalIssues.md	-	39	0
+прочее	A	MapDiagnostic/Roadmap/MigrationPlan.md	-	33	0
+прочее	A	MapDiagnostic/Roadmap/Optimization.md	-	23	0
+прочее	A	MapDiagnostic/Roadmap/Refactoring.md	-	43	0
+прочее	A	MapDiagnostic/Systems/Configuration.md	-	599	0
+прочее	A	MapDiagnostic/Systems/Diagnostics.md	-	433	0
+прочее	A	MapDiagnostic/Systems/Integrations.md	-	406	0
+прочее	A	MapDiagnostic/Systems/Interface.md	-	550	0
+прочее	A	MapDiagnostic/Systems/Map2D.md	-	527	0
+прочее	A	MapDiagnostic/Systems/Map3D.md	-	645	0
+прочее	A	MapDiagnostic/Systems/Minimap.md	-	206	0
+прочее	A	MapDiagnostic/Systems/Network.md	-	494	0
+прочее	A	MapDiagnostic/Systems/Storage.md	-	356	0
+прочее	A	MapDiagnostic/Testing/ChangeImpact.md	-	68	0
+прочее	A	MapDiagnostic/Testing/Coverage.md	-	90	0
+прочее	A	MapDiagnostic/Testing/RegressionTests.md	-	43	0
+прочее	A	MapDiagnostic/Testing/TestMatrix.md	-	89	0
+прочее	A	MapDiagnostic/site/.gitattributes	-	2	0
+прочее	A	MapDiagnostic/site/BUILD.txt	-	33	0
+прочее	A	MapDiagnostic/site/app.js	-	689	0
+прочее	A	MapDiagnostic/site/assets/Inter-LICENSE.txt	-	93	0
+прочее	A	MapDiagnostic/site/assets/Lucide-LICENSE.txt	-	43	0
+прочее	A	MapDiagnostic/site/assets/inter-cyrillic-wght-normal.woff2	-	-	-
+прочее	A	MapDiagnostic/site/assets/inter-latin-wght-normal.woff2	-	-	-
+прочее	A	MapDiagnostic/site/assets/items.png	-	-	-
+прочее	A	MapDiagnostic/site/assets/lookout.webp	-	-	-
+прочее	A	MapDiagnostic/site/assets/map.png	-	-	-
+прочее	A	MapDiagnostic/site/build.py	-	239	0
+прочее	A	MapDiagnostic/site/content.js	-	2	0
+прочее	A	MapDiagnostic/site/icons.js	-	41	0
+прочее	A	MapDiagnostic/site/index.html	-	71	0
+прочее	A	MapDiagnostic/site/styles.css	-	718	0
+прочее	M	README.md	-	12	0
+прочее	M	build.gradle.kts	-	27	0
+прочее	M	dependencies.gradle	-	10	5
+Тестовый запуск и выбор сценария	A	src/dev/java/WayFarMap/DevelopmentTools.java	-	40	0
+Прогон тестовой карты и отчёты	A	src/dev/java/WayFarMap/client/AllBlocksSave.java	-	90	0
+Прогон тестовой карты и отчёты	R096	src/dev/java/WayFarMap/client/AllBlocksTest.java	src/main/java/WayFarMap/client/AllBlocksTest.java	46	122
+Тестовый запуск и выбор сценария	R100	src/dev/java/WayFarMap/client/GuiMultiMods.java	src/main/java/WayFarMap/client/GuiMultiMods.java	0	0
+Тестовый запуск и выбор сценария	R100	src/dev/java/WayFarMap/client/GuiTestOptions.java	src/main/java/WayFarMap/client/GuiTestOptions.java	0	0
+Тестовый запуск и выбор сценария	R100	src/dev/java/WayFarMap/client/GuiTestSettings.java	src/main/java/WayFarMap/client/GuiTestSettings.java	0	0
+Тестовый мир и сборка мультиблоков	R100	src/dev/java/WayFarMap/client/ModMultiblocks.java	src/main/java/WayFarMap/client/ModMultiblocks.java	0	0
+Тестовый мир и сборка мультиблоков	R100	src/dev/java/WayFarMap/client/Multiblocks.java	src/main/java/WayFarMap/client/Multiblocks.java	0	0
+Прогон тестовой карты и отчёты	R100	src/dev/java/WayFarMap/client/ShotSaver.java	src/main/java/WayFarMap/client/ShotSaver.java	0	0
+Тестовый запуск и выбор сценария	R100	src/dev/java/WayFarMap/client/TestSettings.java	src/main/java/WayFarMap/client/TestSettings.java	0	0
+Прогон тестовой карты и отчёты	R100	src/dev/java/WayFarMap/client/TilesEverywhere.java	src/main/java/WayFarMap/client/TilesEverywhere.java	0	0
+Прогон тестовой карты и отчёты	R094	src/dev/java/WayFarMap/mixins/early/MixinTileEntity.java	src/main/java/WayFarMap/mixins/early/MixinTileEntity.java	1	1
+Тестовый мир и сборка мультиблоков	R100	src/dev/java/WayFarMap/share/AllBlocksWorld.java	src/main/java/WayFarMap/share/AllBlocksWorld.java	0	0
+Тестовый запуск и выбор сценария	A	src/dev/java/WayFarMap/share/BlockTestMode.java	-	36	0
+Нагрузочные тесты чанков	A	src/dev/java/WayFarMap/share/StressTools.java	-	741	0
+Запуск мода и события Forge	M	src/main/java/WayFarMap/ClientProxy.java	-	1	2
+Запуск мода и события Forge	M	src/main/java/WayFarMap/CommonProxy.java	-	14	38
+Настройки мода	M	src/main/java/WayFarMap/Config.java	-	1	1
+Тестовый запуск и выбор сценария	A	src/main/java/WayFarMap/Development.java	-	38	0
+Запуск мода и события Forge	M	src/main/java/WayFarMap/WayFarMap.java	-	6	0
+Запись и восстановление JSON	A	src/main/java/WayFarMap/client/ClientJson.java	-	84	0
+Игроки, мобы и предметы на карте	M	src/main/java/WayFarMap/client/ItemRadar.java	-	5	2
+Экран карты и управление камерой	M	src/main/java/WayFarMap/client/KeyHandler.java	-	22	11
+Отрисовка карты 2D	M	src/main/java/WayFarMap/client/MapDrawer.java	-	79	115
+Игроки, мобы и предметы на карте	M	src/main/java/WayFarMap/client/MapModelRenderer.java	-	11	0
+Выгрузка моделей и текстур мобов	M	src/main/java/WayFarMap/client/MobIconDump.java	-	9	17
+Игроки, мобы и предметы на карте	A	src/main/java/WayFarMap/client/MobIconFailures.java	-	23	0
+Игроки, мобы и предметы на карте	M	src/main/java/WayFarMap/client/MobIcons.java	-	58	39
+Игроки, мобы и предметы на карте	A	src/main/java/WayFarMap/client/MobRenderState.java	-	29	0
+Выгрузка моделей и текстур мобов	M	src/main/java/WayFarMap/client/MobTextureDump.java	-	3	29
+Запуск мода и события Forge	M	src/main/java/WayFarMap/client/WorldCleanup.java	-	13	1
+Загрузка выбранной области мира	A	src/main/java/WayFarMap/client/gui/AreaLoadPanel.java	-	454	0
+Экраны настроек и управления данными	A	src/main/java/WayFarMap/client/gui/ColorInput.java	-	27	0
+Языки, справка и обновления	M	src/main/java/WayFarMap/client/gui/GuiChangelog.java	-	2	0
+Экраны настроек и управления данными	M	src/main/java/WayFarMap/client/gui/GuiColorPicker.java	-	10	16
+Личные метки, группы и шаблоны	M	src/main/java/WayFarMap/client/gui/GuiEditWaypoint.java	-	35	19
+Языки, справка и обновления	M	src/main/java/WayFarMap/client/gui/GuiHelp.java	-	3	0
+Экраны настроек и управления данными	M	src/main/java/WayFarMap/client/gui/GuiMapData.java	-	26	11
+Галерея снимков	M	src/main/java/WayFarMap/client/gui/GuiMapPictures.java	-	176	53
+Экраны настроек и управления данными	M	src/main/java/WayFarMap/client/gui/GuiSettings.java	-	34	11
+Личные метки, группы и шаблоны	M	src/main/java/WayFarMap/client/gui/GuiWaypointImport.java	-	10	1
+Личные метки, группы и шаблоны	M	src/main/java/WayFarMap/client/gui/GuiWaypointList.java	-	29	14
+Экран карты и управление камерой	M	src/main/java/WayFarMap/client/gui/GuiWorldMap.java	-	298	3040
+Экран карты и управление камерой	A	src/main/java/WayFarMap/client/gui/IsoCamera.java	-	394	0
+Экран карты и управление камерой	A	src/main/java/WayFarMap/client/gui/MapCamera.java	-	355	0
+Экран карты и управление камерой	A	src/main/java/WayFarMap/client/gui/MapDrag.java	-	267	0
+Экран карты и управление камерой	A	src/main/java/WayFarMap/client/gui/MapLayers.java	-	477	0
+Экран карты и управление камерой	A	src/main/java/WayFarMap/client/gui/MapMenu.java	-	1188	0
+Экран карты и управление камерой	A	src/main/java/WayFarMap/client/gui/MapViewStore.java	-	103	0
+Языки, справка и обновления	M	src/main/java/WayFarMap/client/gui/WelcomeWindow.java	-	10	8
+Элементы интерфейса и темы	M	src/main/java/WayFarMap/client/gui/ui/ScaledScreen.java	-	2	1
+Элементы интерфейса и темы	M	src/main/java/WayFarMap/client/gui/ui/Skin.java	-	34	4
+Элементы интерфейса и темы	M	src/main/java/WayFarMap/client/gui/ui/Theme.java	-	8	9
+Элементы интерфейса и темы	M	src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java	-	4	4
+Зоны действия машин на клиенте	M	src/main/java/WayFarMap/client/integration/ChargersLayer.java	-	45	231
+Интеграции с модами и приваты	M	src/main/java/WayFarMap/client/integration/ClaimsLayer.java	-	15	10
+Зоны действия машин на клиенте	A	src/main/java/WayFarMap/client/integration/CoverageLayer.java	-	184	0
+Зоны действия машин на клиенте	M	src/main/java/WayFarMap/client/integration/DronesLayer.java	-	39	234
+Зоны действия машин на клиенте	M	src/main/java/WayFarMap/client/integration/FlightLayer.java	-	47	227
+Зоны действия машин на клиенте	M	src/main/java/WayFarMap/client/integration/GuardsLayer.java	-	42	234
+Зоны действия машин на клиенте	A	src/main/java/WayFarMap/client/integration/MachineCoverage.java	-	95	0
+Интеграции с модами и приваты	M	src/main/java/WayFarMap/client/integration/Mods.java	-	12	1
+Зоны действия машин на клиенте	A	src/main/java/WayFarMap/client/integration/NearbyMachines.java	-	67	0
+Ресурсы и загрязнение	M	src/main/java/WayFarMap/client/integration/PollutionLayer.java	-	24	12
+Интеграции с модами и приваты	M	src/main/java/WayFarMap/client/integration/PowerfailLayer.java	-	10	0
+Интеграции с модами и приваты	M	src/main/java/WayFarMap/client/integration/ThaumcraftNodes.java	-	11	0
+Зоны действия машин на клиенте	M	src/main/java/WayFarMap/client/integration/WirelessLayer.java	-	41	168
+Биомы и изолинии высот	M	src/main/java/WayFarMap/client/map/BiomeHighlight.java	-	2	47
+Биомы и изолинии высот	M	src/main/java/WayFarMap/client/map/BiomePalette.java	-	7	0
+Сканирование чанков и цвета блоков	M	src/main/java/WayFarMap/client/map/ChunkScanner.java	-	3	0
+Миникарта 3D (диорама)	M	src/main/java/WayFarMap/client/map/DioramaTerrain.java	-	3	2
+Замеры кадров, тиков и журнал 2D	M	src/main/java/WayFarMap/client/map/FlatLog.java	-	25	12
+Импорт из JourneyMap	M	src/main/java/WayFarMap/client/map/JourneyMapImport.java	-	99	46
+Регионы 2D и их уменьшенные копии	M	src/main/java/WayFarMap/client/map/MapDimension.java	-	148	70
+Сеансы и каталоги миров	A	src/main/java/WayFarMap/client/map/MapFolders.java	-	244	0
+Синхронизация командной карты	A	src/main/java/WayFarMap/client/map/MapIdentity.java	-	45	0
+Сеансы и каталоги миров	M	src/main/java/WayFarMap/client/map/MapManager.java	-	59	800
+Регионы 2D и их уменьшенные копии	M	src/main/java/WayFarMap/client/map/MapRegion.java	-	189	55
+Отрисовка карты 2D	A	src/main/java/WayFarMap/client/map/RegionRenderer.java	-	102	0
+Сканирование чанков и цвета блоков	A	src/main/java/WayFarMap/client/map/ScanTracker.java	-	623	0
+Синхронизация командной карты	M	src/main/java/WayFarMap/client/map/TeamMapClient.java	-	139	29
+Биомы и изолинии высот	M	src/main/java/WayFarMap/client/map/Topography.java	-	2	50
+Синхронизация командной карты	A	src/main/java/WayFarMap/client/map/UploadWindow.java	-	86	0
+Экспорт PNG и веб-карты	M	src/main/java/WayFarMap/client/map/export/MapExport.java	-	52	2
+Галерея снимков	M	src/main/java/WayFarMap/client/map/export/MapPictures.java	-	10	8
+Экспорт PNG и веб-карты	M	src/main/java/WayFarMap/client/map/export/TilePyramid.java	-	120	54
+Захват и кэш моделей	M	src/main/java/WayFarMap/client/map/iso/BlockModels.java	-	17	2894
+Хранение чанков 3D	M	src/main/java/WayFarMap/client/map/iso/BlockStore.java	-	207	125
+Хранение чанков 3D	M	src/main/java/WayFarMap/client/map/iso/ChunkBlocks.java	-	29	5
+Геометрия и уровни детализации	M	src/main/java/WayFarMap/client/map/iso/FreeBlocks.java	-	69	40
+Геометрия и уровни детализации	M	src/main/java/WayFarMap/client/map/iso/FreeColumns.java	-	18	24
+Геометрия и уровни детализации	M	src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java	-	20	35
+Геометрия и уровни детализации	M	src/main/java/WayFarMap/client/map/iso/FreeMesher.java	-	46	26
+Фоновая загрузка карты 3D	M	src/main/java/WayFarMap/client/map/iso/FreePipeline.java	-	361	102
+Фоновая загрузка карты 3D	A	src/main/java/WayFarMap/client/map/iso/FreeRegionRetries.java	-	47	0
+Съёмка сцены 3D для экспорта	M	src/main/java/WayFarMap/client/map/iso/FreeShots.java	-	143	76
+Камера, срезы и отрисовка сцены 3D	M	src/main/java/WayFarMap/client/map/iso/FreeView.java	-	291	2416
+Диагностика карты 3D и тесты камеры	A	src/main/java/WayFarMap/client/map/iso/FreeViewDiagnostics.java	-	1179	0
+Камера, срезы и отрисовка сцены 3D	A	src/main/java/WayFarMap/client/map/iso/FreeViewLid.java	-	657	0
+Камера, срезы и отрисовка сцены 3D	A	src/main/java/WayFarMap/client/map/iso/FreeViewSession.java	-	53	0
+Камера, срезы и отрисовка сцены 3D	A	src/main/java/WayFarMap/client/map/iso/FreeViewSpecials.java	-	459	0
+Съёмка сцены 3D для экспорта	M	src/main/java/WayFarMap/client/map/iso/IsoExport.java	-	35	1
+Диагностика карты 3D и тесты камеры	M	src/main/java/WayFarMap/client/map/iso/IsoLog.java	-	33	16
+Запись мира для карты 3D	M	src/main/java/WayFarMap/client/map/iso/IsoMap.java	-	23	21
+Захват и кэш моделей	A	src/main/java/WayFarMap/client/map/iso/ModelCache.java	-	1046	0
+Захват и кэш моделей	M	src/main/java/WayFarMap/client/map/iso/ModelCapture.java	-	16	19
+Геометрия и уровни детализации	A	src/main/java/WayFarMap/client/map/iso/ModelLod.java	-	272	0
+Захват и кэш моделей	A	src/main/java/WayFarMap/client/map/iso/ModelQuads.java	-	717	0
+Захват и кэш моделей	A	src/main/java/WayFarMap/client/map/iso/ModelRecorder.java	-	868	0
+Захват и кэш моделей	A	src/main/java/WayFarMap/client/map/iso/ModelTagHash.java	-	112	0
+Запись мира для карты 3D	A	src/main/java/WayFarMap/client/map/iso/PendingSaves.java	-	60	0
+Захват и кэш моделей	A	src/main/java/WayFarMap/client/map/iso/SpriteIndex.java	-	116	0
+Миксины и перехват отрисовки	A	src/main/java/WayFarMap/client/map/iso/TessAccess.java	-	150	0
+Миксины и перехват отрисовки	M	src/main/java/WayFarMap/client/map/iso/TessGuard.java	-	24	48
+Диагностика карты 3D и тесты камеры	M	src/main/java/WayFarMap/client/map/iso/ViewLog.java	-	18	5
+Значки и отрисовка меток	M	src/main/java/WayFarMap/client/waypoint/ItemSprites.java	-	2	13
+Значки и отрисовка меток	M	src/main/java/WayFarMap/client/waypoint/Symbols.java	-	7	0
+Командные метки и отправка в чат	M	src/main/java/WayFarMap/client/waypoint/TeamWaypoints.java	-	10	13
+Личные метки, группы и шаблоны	M	src/main/java/WayFarMap/client/waypoint/WaypointManager.java	-	57	52
+Личные метки, группы и шаблоны	M	src/main/java/WayFarMap/client/waypoint/WaypointPresets.java	-	22	56
+Запись и восстановление JSON	A	src/main/java/WayFarMap/io/JsonFile.java	-	117	0
+Запись и восстановление JSON	A	src/main/java/WayFarMap/io/SafeFile.java	-	197	0
+Миксины и перехват отрисовки	M	src/main/java/WayFarMap/mixinplugin/EarlyMixins.java	-	62	5
+Загрузка выбранной области мира	M	src/main/java/WayFarMap/share/ChunkLoadServer.java	-	100	25
+Синхронизация командной карты	M	src/main/java/WayFarMap/share/ChunkRecord.java	-	3	1
+Нагрузочные тесты чанков	M	src/main/java/WayFarMap/share/DevStress.java	-	6	724
+Серверные данные о машинах	M	src/main/java/WayFarMap/share/MachineServer.java	-	33	12
+Синхронизация командной карты	A	src/main/java/WayFarMap/share/MapSyncHistory.java	-	61	0
+Синхронизация командной карты	A	src/main/java/WayFarMap/share/ServerSave.java	-	75	0
+Сетевой протокол и службы сервера	A	src/main/java/WayFarMap/share/ServerServices.java	-	59	0
+Сетевой протокол и службы сервера	M	src/main/java/WayFarMap/share/ShareNetwork.java	-	106	9
+Синхронизация командной карты	M	src/main/java/WayFarMap/share/SuTeams.java	-	53	6
+Синхронизация командной карты	A	src/main/java/WayFarMap/share/TeamFiles.java	-	226	0
+Синхронизация командной карты	M	src/main/java/WayFarMap/share/TeamMapServer.java	-	339	391
+Синхронизация командной карты	A	src/main/java/WayFarMap/share/TeamMerge.java	-	97	0
+Командные метки и отправка в чат	M	src/main/java/WayFarMap/share/TeamWaypointServer.java	-	55	85
+Телепортация по карте	M	src/main/java/WayFarMap/share/TeleportServer.java	-	2	4
+Синхронизация командной карты	A	src/main/java/WayFarMap/share/UploadLimits.java	-	42	0
+Синхронизация командной карты	A	src/main/java/WayFarMap/share/UploadQueue.java	-	70	0
+Серверные данные о машинах	M	src/main/java/WayFarMap/share/WirelessServer.java	-	4	4
+прочее	M	src/main/resources/assets/wayfarmap/export/index.html	-	6	1
+прочее	M	src/main/resources/assets/wayfarmap/lang/en_US.lang	-	10	1
+прочее	M	src/main/resources/assets/wayfarmap/lang/ru_RU.lang	-	10	1
+прочее	M	src/main/resources/assets/wayfarmap/lang/uk_UA.lang	-	10	1
+прочее	M	src/main/resources/assets/wayfarmap/lang/zh_CN.lang	-	10	1
+прочее	M	src/main/resources/mixins.wayfarmap.json	-	0	1
+прочее	A	src/test/java/WayFarMap/client/AllBlocksSaveTest.java	-	57	0
+прочее	A	src/test/java/WayFarMap/client/ClientJsonTest.java	-	54	0
+прочее	A	src/test/java/WayFarMap/client/MobIconFailuresTest.java	-	29	0
+прочее	A	src/test/java/WayFarMap/client/gui/ColorInputTest.java	-	28	0
+прочее	A	src/test/java/WayFarMap/client/map/BackfillTest.java	-	136	0
+прочее	A	src/test/java/WayFarMap/client/map/BiomePaletteTest.java	-	24	0
+прочее	A	src/test/java/WayFarMap/client/map/JourneyMapImportTest.java	-	97	0
+прочее	A	src/test/java/WayFarMap/client/map/MapRegionTest.java	-	325	0
+прочее	A	src/test/java/WayFarMap/client/map/UploadWindowTest.java	-	80	0
+прочее	A	src/test/java/WayFarMap/client/map/export/TilePyramidTest.java	-	150	0
+прочее	A	src/test/java/WayFarMap/client/map/iso/BlockStoreTest.java	-	281	0
+прочее	A	src/test/java/WayFarMap/client/map/iso/ChunkBlocksTest.java	-	43	0
+прочее	A	src/test/java/WayFarMap/client/map/iso/FreeRegionRetriesTest.java	-	31	0
+прочее	A	src/test/java/WayFarMap/client/map/iso/FreeShotsTest.java	-	187	0
+прочее	A	src/test/java/WayFarMap/client/map/iso/ModelSharingTest.java	-	66	0
+прочее	A	src/test/java/WayFarMap/client/map/iso/PendingSavesTest.java	-	60	0
+прочее	A	src/test/java/WayFarMap/client/waypoint/WaypointManagerTest.java	-	72	0
+прочее	A	src/test/java/WayFarMap/io/JsonFileTest.java	-	215	0
+прочее	A	src/test/java/WayFarMap/io/SafeFileTest.java	-	105	0
+прочее	A	src/test/java/WayFarMap/share/BlockTestModeTest.java	-	36	0
+прочее	A	src/test/java/WayFarMap/share/HelloTest.java	-	89	0
+прочее	A	src/test/java/WayFarMap/share/MapSyncHistoryTest.java	-	34	0
+прочее	A	src/test/java/WayFarMap/share/ServerSaveTest.java	-	43	0
+прочее	A	src/test/java/WayFarMap/share/TeamFilesTest.java	-	200	0
+прочее	A	src/test/java/WayFarMap/share/TeamMergeTest.java	-	59	0
+прочее	A	src/test/java/WayFarMap/share/TeamStoreTest.java	-	113	0
+прочее	A	src/test/java/WayFarMap/share/UploadLimitsTest.java	-	49	0
+прочее	A	src/test/java/WayFarMap/share/UploadQueueTest.java	-	48	0
+прочее	A	src/test/java/WayFarMap/share/WaypointPacketsTest.java	-	49	0

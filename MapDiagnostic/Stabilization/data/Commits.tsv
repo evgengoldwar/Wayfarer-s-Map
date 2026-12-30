@@ -1,0 +1,145 @@
+SHA	Назначение по журналу Git	Путей в git show	Связанные модули
+fb44b04bfa20137aea5fdd6264c98cfc6eb215a1	Add durable file replacement and explicit read outcomes with JUnit (1.0)	3	Запись и восстановление JSON
+8f4960e931bff95bed785784da6647eb6dec8b79	Protect 2D regions and their sidecars on read failure (D1)	6	Импорт из JourneyMap, Регионы 2D и их уменьшенные копии, Сеансы и каталоги миров, Сканирование чанков и цвета блоков
+c48be19f22aaccccad0756cef3d7001552488d41	Protect 3D regions with unreadable or damaged headers (D2)	3	Запись мира для карты 3D, Хранение чанков 3D
+bafe5f5086332cdb903f74dc4a31d8fb49bfc209	Salvage complete 3D chunks only after preserving damaged region files (D3)	3	Фоновая загрузка карты 3D, Хранение чанков 3D
+70d43f59ac6179484183b8af16468b9ce5606b23	Replace saved files atomically for waypoints, teams, jobs, coverage and pictures (D7, M1)	11	Загрузка выбранной области мира, Зоны действия машин на клиенте, Командные метки и отправка в чат, Личные метки, группы и шаблоны, Синхронизация командной карты, Экспорт PNG и веб-карты
+1488892f2d56342c7dca9dbd0b983c790f138ff6	Keep waypoint and preset backups, retry failed reads and report damage (D4)	10	Запись и восстановление JSON, Личные метки, группы и шаблоны, Сеансы и каталоги миров
+d97e01b45beeedf2a35270c04277820240b5ef61	Keep unavailable team files intact and reject uploads until recovery (D5)	5	Командные метки и отправка в чат, Синхронизация командной карты
+1a2ca0340fa079d514f6e1683f869531e2a7c087	Keep failed 2D saves dirty, retry and defer eviction (D6)	4	Регионы 2D и их уменьшенные копии, Сеансы и каталоги миров
+886ad56d851ede2da8808fee929f86a4968332b4	Protect the five machine coverage layers from transient or damaged reads (D8)	6	Запись и восстановление JSON, Зоны действия машин на клиенте
+8580c8e87445fc4996f84ba8b5141f712309b828	Invalidate biome palettes when closing or replacing maps (D9)	3	Биомы и изолинии высот, Сеансы и каталоги миров
+95b9607eb290b8d2ecd664291a6d77ee4b88105f	Restrict all-blocks cleanup to its marked save and exact map folders (D10)	3	Прогон тестовой карты и отчёты
+0e63fa1923601fb53bf8a3bac71f558980a00525	Keep 2D regions resident until every queued snapshot finishes (M2)	2	Регионы 2D и их уменьшенные копии
+e8dec59597b10bdb5bae542b8d5840a7d767df8f	Restore 3D region save flags even on unchecked write failures (M3)	2	Хранение чанков 3D
+9d73ea4da5a54d7e811529b2ea40acfed2c11578	Wait for pending 3D saves before reopening or cleaning the same folder (M4)	4	Запись мира для карты 3D, Сеансы и каталоги миров
+bfac341d2d8577eee1610fd8b39d0039387bd48c	Recheck cached 2D misses and preserve incomplete quarantines (D1)	3	Регионы 2D и их уменьшенные копии
+aa47c382aed3604617c5baf9360404adc00e9e08	Discard unfinished TESR batches and reset translation after feedback (C1)	1	Захват и кэш моделей
+c494d82e57bbda2e02cdefc76b45f6bca3a51fbf	Validate pasted color components and allow a leading hash for hex (C2)	3	Экраны настроек и управления данными
+5490b989dfe34c65f7042a1c91ac806de9a493dd	Start each model capture outside any unfinished OBJ draw (M5)	1	Захват и кэш моделей
+7b2c7a2b697f01afd6905ac4e568a7f5b653c3af	Contain mod linkage and recursion failures while inspecting blocks (M6)	2	Запись мира для карты 3D, Захват и кэш моделей
+718d638273df03a1b793d7d6f18e7442b0e88c2e	Restore GL stacks and finish interrupted mob renderer batches (M7)	4	Игроки, мобы и предметы на карте, Интеграции с модами и приваты, Миксины и перехват отрисовки
+7ebc225fcea92f43d7d3ae05cceb907b178d04cb	Publish 3D log samples together with their names (M8)	1	Диагностика карты 3D и тесты камеры
+84b0b192c18fb5b52bbcd5b91a709af5b73f6834	Validate team uploads and limit new regions per player (S1)	3	Синхронизация командной карты
+d21a0162f66a84194b5755b19d00dc82fdb03a84	Move buffered team region reads and indexing onto the storage thread (S4)	2	Синхронизация командной карты
+54fa6c0be154df6b3871d9f1816fc4a30078d03b	Coalesce multipart area selections and cap picked chunk jobs (S5)	1	Загрузка выбранной области мира
+0ba2ca732896af9416d7f79d441a1e9e35977075	Queue uploads per player and retain receipts until all regions have been saved (S2)	3	Синхронизация командной карты
+185db773456243129cd221e2e7dd60fd814fd76d	Track dimension sync progress separately for eight client maps per player (S3)	3	Синхронизация командной карты
+d5fd5115eef775374a395d9005d099864bb78a77	Stream each team into the shared map and checkpoint only complete merges (S6)	3	Синхронизация командной карты
+09403dc8e55800aad6e09f927bb16556cea25a80	Reset and drive all server services from one lifecycle owner (S7)	9	Загрузка выбранной области мира, Запуск мода и события Forge, Командные метки и отправка в чат, Серверные данные о машинах, Сетевой протокол и службы сервера, Синхронизация командной карты, Телепортация по карте
+24ddfa38366cc0e80bb08459a08cb3b58a80f475	Negotiate durable upload receipts and retry lost parts with protocol 6 (S2)	9	Серверные данные о машинах, Сетевой протокол и службы сервера, Синхронизация командной карты, Телепортация по карте
+fd0834389d63d8de64df818c178d38ce3c09ab86	Associate sync marks with the client map announced in Hello (S3)	6	Сетевой протокол и службы сервера, Синхронизация командной карты
+c47603c48e5ec18cec19f13bf8b3c28472bc3cfd	Limit command radius before allocating the chunk loading spiral (M10)	1	Загрузка выбранной области мира
+b950fb3ce34a991764e06b0957c98cd61a46ae76	Throttle duplicate handshakes and answer pollution scans once per second per player (M11)	3	Серверные данные о машинах, Сетевой протокол и службы сервера
+fc69f208f4d6647d56181e9cae6d98103fdc4b92	Treat unavailable ServerUtilities lookups as no team (M12)	1	Синхронизация командной карты
+210143440c7567613b31fb47278c1f863d71dda5	Prune waypoints only on confirmed team departures including offline players (M9)	3	Командные метки и отправка в чат, Синхронизация командной карты
+5ffe131f976c90e2204432969ad6ef52eba03ef7	Batch waypoint updates by encoded UTF-8 bytes within the 32 KB client limit (M13)	4	Командные метки и отправка в чат, Сетевой протокол и службы сервера
+67bb241132a8df0fdbdfbfc51677e547849f9db4	Cancel chunk and claim drags when the map is closed or covered (A1)	1	Экран карты и управление камерой
+e4a6045c21c9f57bc0882e3a4b3c9b457338a23a	Bind picture deletion confirmation to the file and clear it on list changes (A2)	1	Галерея снимков
+2b2899cb004a8fdc1aef58b1941c580b7561f195	Disable a failing optional layer when its tooltip throws (M22)	2	Интеграции с модами и приваты, Экран карты и управление камерой
+9280eabca4042ce2abcc528b40b853be00a600f8	Handle map bindings directly on mouse input (M23)	1	Экран карты и управление камерой
+62ffa2a9b1f881a9da243564fcd693f40af567f4	Consume pending map bindings during F3 debug shortcuts (M24)	1	Экран карты и управление камерой
+c36566dd8eedc9c93fb5aa790b8a342992a86988	Replace background size counts when the map folder changes (M25)	1	Экраны настроек и управления данными
+9f8c3ced3a69a113f130e86f539777cfb9fe38d3	Require a left-click confirmation to remove a waypoint from the map menu (M26)	1	Экран карты и управление камерой
+589b3157e401efbb5a53905f9fb22be69d4bc201	Scroll long dimension menus and limit input and drawing to visible rows (M27)	1	Экран карты и управление камерой
+ac06671101573ed5345b6d55a1d1353117ae5a43	Keep raw waypoint editor fields across window resizes (M29)	1	Личные метки, группы и шаблоны
+8f37693ffe2cf677312b510e406e8650ed30a22f	Focus and outline an invalid coordinate before saving or sharing a waypoint (M30)	1	Личные метки, группы и шаблоны
+57d9b18ed98efa72d3a8bd3f4152b0b1d4a61255	Refresh map settings baselines after leaving for a sub-screen (M31)	1	Экраны настроек и управления данными
+ba5372c5b971b3a7fe2719210f168b6170037eee	Persist explicit theme choices even at the fallback index (M32)	3	Экраны настроек и управления данными, Элементы интерфейса и темы, Языки, справка и обновления
+26ba87828f106e2beaf4d3aec8e44fd56bec528d	Leave welcome theme cards unselected for a custom theme (M33)	1	Языки, справка и обновления
+b91f8fbd6633206cb45774561125a501249cac55	Keep failed waypoint group edits and explain the conflict (M34)	5	Личные метки, группы и шаблоны
+badf0aa2225e9726fc5edb49476806420f49c15c	Limit fixed UI scale to the available window size (M35)	6	Настройки мода, Элементы интерфейса и темы
+04e7bb21cc4682f1d76a3a28e1b7ad9f96a50338	Refresh waypoint symbols and atlas filtering after resource changes (M36)	2	Значки и отрисовка меток, Сеансы и каталоги миров
+e44dbfd2e417433771d496a4f4e69350affb53fa	Check theme atlas dimensions before decoding and report load failures (M37)	2	Элементы интерфейса и темы
+8bc38e2484eaf645164aaadea36ba1140ab14815	Preserve screen scroll and refresh import files and world selection (M38)	4	Личные метки, группы и шаблоны, Языки, справка и обновления
+1c1579969a5c308d371d7faf6c7e85d0ec54ea02	Refresh unchanged machine layers every three seconds before clients discard them (A4)	1	Серверные данные о машинах
+ed251a8ce89b852206311f6c0ca71cc464dded59	Restore difficulty after visiting the block test world (M39)	1	Прогон тестовой карты и отчёты
+04dd55ee6d4e2bbf1113d631bb2ac77feef9a6a4	Restore test settings on automatic shutdown (M40)	1	Прогон тестовой карты и отчёты
+9a4a00099c525e54641f61bcac5ad5568fbdc9d9	Keep charger ownership checks local to the session (M18)	1	Зоны действия машин на клиенте
+b9822fa7bb5149a8277ba252a21e71f18604b2fb	Use the server working state to activate built spires (M19)	1	Зоны действия машин на клиенте
+2f3591cc5425c74e1287a2c1eb845a71778572c0	Wait for tile writers and remove incomplete web exports (M17)	2	Экспорт PNG и веб-карты
+cbd09ebdc6f0b99c7a843a80ec50a51875aa5770	Defer map cleanup while the export still holds files (M28)	8	Сеансы и каталоги миров, Экран карты и управление камерой, Экраны настроек и управления данными, Экспорт PNG и веб-карты
+fb2b48558f4c01190ccca8f9a5e41ece9ff1c9a6	Keep unclaim history separate for each server and dimension (M20)	2	Запуск мода и события Forge, Интеграции с модами и приваты
+ec6f559fbc76f5db55b2c980d6238c529880f957	Forget layer caches, highlights and counts when disconnecting (M21)	4	Запуск мода и события Forge, Интеграции с модами и приваты
+cd0a9879d9206c8ce209114e402491d4d1db4093	Carry consumed block changes over to cave scans (M15)	1	Сеансы и каталоги миров
+70159540e02acde28f74ecfef80df33ebd55019c	Debounce airborne cave transitions and retain settled chunks (M16)	1	Сеансы и каталоги миров
+d17e7dd23e53cd1bc0d739363fcf7753d1920195	Isolate malformed JourneyMap files and retry incomplete imports (M14)	1	Импорт из JourneyMap
+2ad682fe587afbabe685364ccd49b5fb5cd7f7cf	Convert new JourneyMap Nether waypoints from Overworld units (A3)	1	Импорт из JourneyMap
+dddf579dda14287c49bc6e400ab548470cdde74d	Clamp the open dimension picker again when the window is resized (M27)	1	Экран карты и управление камерой
+dbfa207352f339188f627f1b4661d7dbc6205d68	Keep 3D picture rendering in its own dimension and fail incomplete blocks (V1)	2	Камера, срезы и отрисовка сцены 3D, Съёмка сцены 3D для экспорта
+1fe47f2c8a52df26bbc32c22d798db4f957837af	Keep atlas and color caches with their original 3D builders across resets (V2)	4	Геометрия и уровни детализации, Камера, срезы и отрисовка сцены 3D, Фоновая загрузка карты 3D
+04098c113a8fb9d8ae54b765313ada92a7339b65	Budget incoming 3D regions by height and trim after expansion (V3)	2	Фоновая загрузка карты 3D, Хранение чанков 3D
+fad790be481a91cbf7f1cb42a1a8dcb3cd419b81	Throttle mesh producers above 64 MiB and discard obsolete work (V4)	2	Камера, срезы и отрисовка сцены 3D, Фоновая загрузка карты 3D
+3065f58470ba0f8db1336814c9513ec228ea1a68	Use transient empty columns for failed chunk revisions (V5)	3	Геометрия и уровни детализации, Камера, срезы и отрисовка сцены 3D, Фоновая загрузка карты 3D
+2a16b4adac86f5d3980ad61477db396fd506dc9a	Limit connected texture suppression to the recording thread (V6)	1	Захват и кэш моделей
+3047276544f3cc29d5fed29b10a95600a352415f	Keep seeded shapes provisional until recorded in the current world (V7)	2	Запись мира для карты 3D, Захват и кэш моделей
+7fb2fc042169b49dbc69b65271b3c6e711ad7061	Include full typed NBT and description content in model sharing keys (V8)	2	Захват и кэш моделей
+6eaefa355b8da4867243913d8a87973f7e2f72b9	Include extended metadata in 3D change detection (M41)	2	Хранение чанков 3D
+3a0e41375358b64cb53455d48be5a2a2e8f6e665	Freeze region access times before sorting eviction candidates (M42)	1	Хранение чанков 3D
+9627d683b94e8c0308a12e6b7f9f6943d04b10a9	Charge decoded model and metadata arrays to region and block budgets (M43)	2	Хранение чанков 3D
+d53d6e74e9e93dfc2e6b21de433e77d847fdf3f5	Stop retrying failed jobs after three attempts per revision (M44)	1	Фоновая загрузка карты 3D
+787e180c0680c6a5dae61357552e8c27b1a548de	Stamp completed meshes with their originating pipeline generation (M45)	2	Камера, срезы и отрисовка сцены 3D, Фоновая загрузка карты 3D
+8fab1b077b56a63585bbb107298d9f067f50a952	Include adjacent chunk timestamps in far tile invalidation (M46)	1	Камера, срезы и отрисовка сцены 3D
+3d6b612906c419fd4229f3b517115c240a49ac58	Release cached export pixels when the last picture reader leaves (M47)	1	Съёмка сцены 3D для экспорта
+32b25aa1db7907b066c7831c14ec173f05e31d94	Recalculate residency from current snapshots after refresh and eviction (M48)	1	Фоновая загрузка карты 3D
+e41e86db07924f88444e3c3f906c4ac4c7f8b86e	Share a single immutable empty snapshot for absent regions (M49)	1	Фоновая загрузка карты 3D
+984f504a0661242fd94198a891cdeb70a69d3ee3	Respect close and distant graphics budgets during read ahead (M50)	2	Камера, срезы и отрисовка сцены 3D, Фоновая загрузка карты 3D
+af27dde26360bd3e8d2f35ac532f28617b32c2a6	Sequence loader cache writes and publish unique temporary column files (M51)	2	Геометрия и уровни детализации, Фоновая загрузка карты 3D
+69046e0aaedef52546f794bbcb80daf5e04249ba	Upload far meshes in quad batches and restore renderer attributes (M52)	1	Камера, срезы и отрисовка сцены 3D
+1780a1a9126b6674dd0f7d66f392051fa5ecfe81	Compare complete saved metadata for adjacent faces and icon selection (M57)	3	Геометрия и уровни детализации
+3eff80b4766dcbf41e0b0c7b74abd455f8673de6	Verify Angelica injection targets and shadow descriptors before applying mixins (M53)	1	Миксины и перехват отрисовки
+43dfe471a7adc0d0156f8d9977e31823e2992a33	Read block overlays in submission order from the raw vertex buffer (M54)	2	Захват и кэш моделей
+501f6953d2799d5ece3dd3c735a3fad7f377e1d1	Bound the shared model cache by retained quad data (M55)	1	Захват и кэш моделей
+6c8d196d9af3bb3b4ae3a0769c8e997c10069264	Release the model listener and pending model data when closing a world (M56)	2	Захват и кэш моделей, Сеансы и каталоги миров
+0d1c5337df88519378292120e1b76fdd0964dd05	Keep scrolling renderer textures inside their current UV repeat (M58)	1	Захват и кэш моделей
+af1cbb97c56e391aaa18325ed8f899fdd661cbe1	Cap coplanar work on large integer and feedback models (M59)	1	Захват и кэш моделей
+5e96ef227e483319e3863ca2ab03676efe0ff41a	Count 3D export tiles off the render thread and cancel abandoned counts (P1)	6	Галерея снимков, Съёмка сцены 3D для экспорта
+0c4ca8727717cba4108e39c80d34ad3c6f3db38f	Bound single-picture exports and omit oversized page overviews (M65)	8	Галерея снимков, Экспорт PNG и веб-карты
+50e5ca333de5d05dd7b299eda418dd8ec0ab80b7	List the gallery in the background and total listed picture sizes once (M68)	2	Галерея снимков
+4091fe4f9c0dec35827270733481dd70d6df7390	Skip abandoned picture reads and drop late image results (M69)	1	Галерея снимков
+c71735e7d74895dfa76370e01c9d1405983148fb	Cache the examined pollution area including empty and oversized results (P2)	1	Ресурсы и загрязнение
+937d25625877d60fb036caa4d924f0feab3b7f07	Ask about the nearest machines first with stable bounded requests (M67)	5	Зоны действия машин на клиенте
+e242c6a205a2a7e15151dd75078b9f92e53ac84e	Show a loading message before copying JourneyMap data (M60)	5	Импорт из JourneyMap
+a68f7418436fba42c352d4312ebf43011549e8ea	Restore the actual framebuffer after drawing mob and item icons (M61)	2	Значки и отрисовка меток, Игроки, мобы и предметы на карте
+a83c90d7174b7b3e4d2179a5cf8ee3b62140bb45	Measure the mob icon cooldown from the end of rendering (M62)	1	Игроки, мобы и предметы на карте
+7afd3a32f438e23f03acd5dc0ec853df8dbe33c8	Ignore leftover entities in missing client chunks (M63)	2	Игроки, мобы и предметы на карте, Отрисовка карты 2D
+e85d48569dc602e5ef1453e548e818723c910107	Apply minimum grid spacing to chunk-only borders (M64)	1	Отрисовка карты 2D
+c840387e18caba03065208845cf69fd9b546fca6	Count offscreen mob renderer failures toward fallback (M66)	1	Игроки, мобы и предметы на карте
+a273dab5746163516d7d47c0e77cf903b5c9a86b	Bound map log queues and release them when a writer stops (M70)	3	Диагностика карты 3D и тесты камеры, Замеры кадров, тиков и журнал 2D
+00856bfa9d3b7e2704ac3a93cf45a78d6f78fda2	Bound the cost of flat map percentile summaries (M71)	1	Замеры кадров, тиков и журнал 2D
+e6820c5392e428f5a42af948d82e7fbd4497fd8d	Keep only sheet thumbnails once each mob card is saved (M72)	1	Выгрузка моделей и текстур мобов
+4001c6767555aedf7ab270142bd1c2990304b04c	Restore complete GL stack depths in both mob dump commands (M73)	4	Выгрузка моделей и текстур мобов, Игроки, мобы и предметы на карте, Миксины и перехват отрисовки
+0824d49d279f4779e67306479a99697803ff3e07	Pass the active Minecraft instance to the waypoint item renderer (M61)	1	Значки и отрисовка меток
+80a143a5c55870ed8c82c31dc4ca46cbbc8eb309	Group 3D drawing state in a session for each displayed dimension	2	Камера, срезы и отрисовка сцены 3D
+aad41ec14c0833afd41c97acc75a15d63d687e3a	Separate 3D inspection, rendering checks, layers and profiling from the view	2	Диагностика карты 3D и тесты камеры, Камера, срезы и отрисовка сцены 3D
+2624d3d33817d74c8c51e6bbcf6bbc6e549df1d5	Extract cut lid rendering and special block capture from FreeView	3	Камера, срезы и отрисовка сцены 3D
+506453a234cc9fa4abb795af0f4035c0d18439f7	Consolidate Tessellator field and buffer access (block-model-parts)	4	Захват и кэш моделей, Миксины и перехват отрисовки
+43f3111f48faf345a17589fbf42186ed480edc5f	Separate model recording, per-world cache, quads, LOD and sprites (block-model-parts)	12	Геометрия и уровни детализации, Диагностика карты 3D и тесты камеры, Захват и кэш моделей, Камера, срезы и отрисовка сцены 3D, Миксины и перехват отрисовки, Хранение чанков 3D
+4948b70041ad8ef516edf18ba0c063d6ae974b86	Extract map view storage, menus, layers, area controls, cameras and drag state (world-map-parts)	9	Загрузка выбранной области мира, Прогон тестовой карты и отчёты, Экран карты и управление камерой
+92fe94e07c350a598081b8b33c50e95e38de885f	Keep menu input, pan initiation and drag release with their owning classes (world-map-parts)	7	Загрузка выбранной области мира, Экран карты и управление камерой
+3023ac8dd70613ab5a037b2af7903f3abcb66793	Share world state, scanner sweeps, saves and machine requests across five coverage layers (coverage-layer-base)	7	Зоны действия машин на клиенте
+1fa15152a45960af6b675e034adbb24f64a76497	Move scan scheduling and settling checks into ScanTracker (map-manager-parts)	2	Сеансы и каталоги миров, Сканирование чанков и цвета блоков
+8dbf8606d5565ed8b73de8ed0510ffc4cc53b737	Separate world folder resolution and legacy account migration (map-manager-parts)	2	Сеансы и каталоги миров
+f58cd49cfbfbe5d811c3dbec94679458478de4e7	Use one clipped region traversal for maps, biome highlights and topography (map-manager-parts)	4	Биомы и изолинии высот, Отрисовка карты 2D
+5985ea7bb6329e7c112c17bc1ddeb7cc69fea8b1	Gate the test menu and world on launcher opt-in and keep file mode read-only (M74)	5	Запуск мода и события Forge, Прогон тестовой карты и отчёты, Тестовый запуск и выбор сценария
+6353ab9d3bbb4c8811fa2b8df82f8180ca28c15e	Move the block test, world, stress command and mixin to the opt-in source set (dev-only-block-test)	23	Запуск мода и события Forge, Миксины и перехват отрисовки, Нагрузочные тесты чанков, Прогон тестовой карты и отчёты, Тестовый запуск и выбор сценария, Тестовый мир и сборка мультиблоков
+cabdd08066e5142be6e299e2d559900a74decf0c	Keep optional integration dependencies and transitives on dev classpaths only (M75)	1	—
+dd2d76ebac4d81077adb087390ff23cde844af83	Pin reusable tagged release workflow and pass only configured Maven secrets	1	—
+ae454b4137c8b833902c5d16dbcfd584ef8f10ef	Mark the original architecture as history and document current 3D scheduling, rendering and diagnostics	2	—
+5cce467f1a730adc6454a3be8be259c17825e0b4	Apply Eclipse formatting and import order after extraction (stage 7)	71	Биомы и изолинии высот, Галерея снимков, Геометрия и уровни детализации, Диагностика карты 3D и тесты камеры, Загрузка выбранной области мира, Запуск мода и события Forge, Захват и кэш моделей, Зоны действия машин на клиенте, Игроки, мобы и предметы на карте, Импорт из JourneyMap, Камера, срезы и отрисовка сцены 3D, Командные метки и отправка в чат, Личные метки, группы и шаблоны, Миксины и перехват отрисовки, Отрисовка карты 2D, Прогон тестовой карты и отчёты, Ресурсы и загрязнение, Сеансы и каталоги миров, Серверные данные о машинах, Сетевой протокол и службы сервера, Синхронизация командной карты, Сканирование чанков и цвета блоков, Съёмка сцены 3D для экспорта, Тестовый запуск и выбор сценария, Фоновая загрузка карты 3D, Хранение чанков 3D, Экран карты и управление камерой, Экраны настроек и управления данными, Экспорт PNG и веб-карты, Элементы интерфейса и темы, Языки, справка и обновления
+9181e3b4c59e78f68191128ebf5bd29a706f02ae	Give the dev source set the Jabel processor dependencies from main (#1)	1	—
+946a6d13919b07ca584e708395352d44dcf41aa2	Keep later chunks after legacy empty entries, deduplicate read errors and test unchecked writes (#5, #12, #29)	2	Хранение чанков 3D
+b0d486d8bd463489f5040d59c94fb7698e2a4054	Cancel covered sliders, isolate mob render failures and advance the minimap on client ticks (#26–28)	7	Игроки, мобы и предметы на карте, Миникарта 3D (диорама), Экран карты и управление камерой
+ba6517edb4757122d3b2d41c3ca09858f6d5b263	Budget darker variants, compare Forge payloads and index large overlays by plane (#14–16)	4	Захват и кэш моделей
+e5461b886ff4101a04c3ba87aa31a62c3d6e0723	Keep 3D exports active, allow sparse and late tiles, and bound loader retries (#2–5, #11, #13)	10	Камера, срезы и отрисовка сцены 3D, Съёмка сцены 3D для экспорта, Фоновая загрузка карты 3D, Экспорт PNG и веб-карты
+ff91799b585146abfbe2f56e911e8a3c9abe8970	Isolate bad map layers, restore waypoint backups and report outstanding save failures (#6–8, #18, #24–25)	12	Запись и восстановление JSON, Импорт из JourneyMap, Регионы 2D и их уменьшенные копии
+bc3a63909bbae2fee02fe28369b2b307dbe9e0c8	Deliver team chunks across logouts, batch writes and recover upload progress (#9–10, #17–23)	15	Загрузка выбранной области мира, Командные метки и отправка в чат, Синхронизация командной карты
+a5f8e23a08484cb881d5ffa2b6a3822721fd3891	Localize partial export and recovered waypoint notices	4	—
+be8e1d05efc5020a8c90da4d0afddc908a4a4f5a	Exercise damaged and temporarily unreadable player NBT (#22)	1	—
+50ef53e23a83f8a313a354ba88542f6694e00c13	Apply project import order and Java formatting to reviewed files	25	Запись и восстановление JSON, Захват и кэш моделей, Игроки, мобы и предметы на карте, Импорт из JourneyMap, Регионы 2D и их уменьшенные копии, Синхронизация командной карты, Съёмка сцены 3D для экспорта
+21343d3fcef4a303620dedad5f9f2322fd0bed2c	Stop enumerating old 3D regions immediately on a world change	2	Съёмка сцены 3D для экспорта
+2ad84a27a5d3cfcaf79da773ab643be294fad728	Document 44 Wayfarer's Map modules, implementation risks and code metrics	1	—
+db30656357aced14bbdd02e3fb1544b2f5401fc2	Expand the technical audit of all 44 Wayfarer's Map modules	1	—
+4de4d2b6428ba52de407a3bedde187144b45f5c7	Document all 44 Wayfarer's Map modules across 15 audit areas	41	—
+dde11da3df5de245f9b5185caca643ab19a7bc20	Name all 44 modules in the audit and document their dependencies	40	—
+bde7837fcd4d553e7860e2b4f7c9efff09408f1a	Add offline documentation site with searchable reports and module catalog	15	—

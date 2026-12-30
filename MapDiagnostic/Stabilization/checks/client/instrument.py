@@ -3,6 +3,7 @@ import sys,subprocess
 for base in sys.argv[1:]:
  assert base and Path(base).name == base and base not in ('.','..')
  assert base and Path(base).name == base and base not in ('.','..')
+ assert base and Path(base).name == base and base not in ('.','..')
  d=Path('meta'+base)
  subprocess.run(['git','clone','-q','--no-hardlinks',base,str(d)],check=True)
  a=next(d.glob('src/*/java/WayFarMap/client/AllBlocksTest.java'))
