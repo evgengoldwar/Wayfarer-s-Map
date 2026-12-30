@@ -86,7 +86,7 @@ public final class JourneyMapImport {
             WayFarMap.LOG.warn("Could not copy the JourneyMap map from {}", source, e);
         }
         try {
-            waypoints = copyWaypoints(new File(source, "waypoints"));
+            waypoints = copyWaypoints(new File(source, "waypoints"), worldDirectory);
         } catch (IOException | RuntimeException e) {
             complete = false;
             WayFarMap.LOG.warn("Could not copy the JourneyMap waypoints from {}", source, e);
@@ -252,7 +252,7 @@ public final class JourneyMapImport {
     }
 
     /** JourneyMap's waypoints, one file each; returns how many were added. */
-    private static int copyWaypoints(File folder) throws IOException {
+    private static int copyWaypoints(File folder, File worldDirectory) throws IOException {
         boolean complete = true;
         File[] files = folder.listFiles(
             file -> file.getName()
@@ -311,9 +311,9 @@ public final class JourneyMapImport {
                 WayFarMap.LOG.warn("Skipping invalid JourneyMap waypoint {}", file, e);
             }
         }
-        if (!added.isEmpty()) {
-            manager.createGroup(GROUP);
-            manager.addWaypoints(added);
+        // A previous attempt can have added every point in memory but failed to save them.
+        if (!manager.saveImported(worldDirectory, GROUP, added)) {
+            throw new IOException("Could not save imported waypoints in " + worldDirectory);
         }
         if (!complete) {
             throw new IOException("Incomplete waypoint import from " + folder);

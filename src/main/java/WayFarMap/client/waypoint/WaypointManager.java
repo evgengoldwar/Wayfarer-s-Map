@@ -302,6 +302,20 @@ public class WaypointManager {
         return false;
     }
 
+    /** Save the imported group and points together, including any still pending from a failed attempt. */
+    public boolean saveImported(File worldDirectory, String group, Collection<Waypoint> waypoints) {
+        if (!isLoaded() || !store.targets(new File(worldDirectory, "waypoints.json"))) {
+            return false;
+        }
+        if (!waypoints.isEmpty()) {
+            if (getGroup(group) == null) data.groups.add(new WaypointGroup(group));
+            addWaypoints(waypoints);
+        } else if (unsaved) {
+            save();
+        }
+        return !unsaved;
+    }
+
     /** Adds several waypoints with one save (waypoints copied from another map). */
     public void addWaypoints(Collection<Waypoint> waypoints) {
         data.waypoints.addAll(waypoints);
