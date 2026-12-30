@@ -27,7 +27,7 @@ final class TestReport {
 
     static final String ZIP = "wayfarmap-test.zip";
     private static final String[] OUTPUTS = { "allblocks.log", "allblocks-layout.tsv", "checks.tsv", "screenshots",
-        "wayfarmap-bench", "logs", ZIP, "DONE" };
+        "wayfarmap-bench", "logs", HudSweep.REPORT, ZIP, "DONE" };
 
     private TestReport() {}
 
@@ -74,17 +74,34 @@ final class TestReport {
             if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) files.add(path);
         }
         if (!files.contains(root.resolve("allblocks.log"))) throw new IOException("Missing run log");
+        List<String> expected = new ArrayList<>(shots);
+        if (TestSettings.sweep) {
+            Path timings = root.resolve(HudSweep.REPORT);
+            if (!Files.isRegularFile(timings, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing HUD timings");
+            try (java.util.stream.Stream<String> rows = Files.lines(timings, StandardCharsets.UTF_8)) {
+                if (rows.count() != HudSweep.CYCLES * 2 + 1) throw new IOException("Incomplete HUD timings");
+            }
+            files.add(timings);
+            for (int step = 0; step < HudSweep.PICTURES; step++) expected.add(HudSweep.picture(step));
+        }
         for (String sub : new String[] { "logs", "screenshots", "wayfarmap-bench" }) {
             Path path = root.resolve(sub);
             if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) continue;
             if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Invalid output: " + path);
             try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(path)) {
                 for (Path child : entries) {
+                    if (sub.equals("screenshots") && child.getFileName()
+                        .toString()
+                        .startsWith("sweep-")
+                        && !expected.contains(
+                            child.getFileName()
+                                .toString()))
+                        continue;
                     if (Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) files.add(child);
                 }
             }
         }
-        for (String name : shots) {
+        for (String name : expected) {
             Path shot = root.resolve("screenshots")
                 .resolve(name);
             if (!completeShot(shot.toFile())) {

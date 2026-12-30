@@ -67,6 +67,8 @@ final class TestSettings {
     static boolean game = true;
     /** Whether the camera bench and the camera moves run after the grid's shots; off as it starts. */
     static boolean bench;
+    /** Optional HUD and 2D map exercise after a normal scenario. Set only in the file. */
+    static boolean sweep;
     /** Whether a run starts by itself once the game is up, without pressing Start, and closes the game at the end. */
     static boolean auto;
 
@@ -224,6 +226,7 @@ final class TestSettings {
             setRegex("");
         }
         bench = on(p.getProperty("bench"));
+        sweep = on(p.getProperty("sweep"));
         auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
         game = !"false".equalsIgnoreCase(
@@ -258,6 +261,7 @@ final class TestSettings {
         p.setProperty("kinds", String.join(",", kinds));
         p.setProperty("regex", regex);
         p.setProperty("bench", String.valueOf(bench));
+        p.setProperty("sweep", String.valueOf(sweep));
         p.setProperty("auto", String.valueOf(auto));
         p.setProperty("nature", String.valueOf(nature));
         p.setProperty("game", String.valueOf(game));

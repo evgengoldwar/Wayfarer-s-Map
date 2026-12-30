@@ -81,6 +81,7 @@ public final class AllBlocksTest {
 
     private volatile Throwable runFailure;
     private boolean settingsKept;
+    private HudSweep hud;
     private static volatile File testSave;
 
     private long startedAt;
@@ -347,6 +348,9 @@ public final class AllBlocksTest {
                 return I18n.format("wayfarmap.test.stage.bench");
             case MOTION:
                 return I18n.format("wayfarmap.test.stage.motion", motionFrame, MOTION_FRAMES);
+            case DONE:
+                return hud == null ? I18n.format("wayfarmap.test.stage.done")
+                    : I18n.format("wayfarmap.test.stage.map", hud.cycle(), HudSweep.CYCLES);
             default:
                 return I18n.format("wayfarmap.test.stage.done");
         }
@@ -438,7 +442,7 @@ public final class AllBlocksTest {
         if (!inWorld(mc)) {
             return;
         }
-        mc.gameSettings.hideGUI = true;
+        mc.gameSettings.hideGUI = hud == null;
         mc.gameSettings.thirdPersonView = 0;
         if (wasMouse == null) {
             wasMouse = mc.mouseHelper;
@@ -818,6 +822,7 @@ public final class AllBlocksTest {
         testSave = null;
         if (!settingsKept) return;
         settingsKept = false;
+        if (hud != null) hud.restore(mc);
         restoreRandomTicks();
         Config.record3d = wasRecord3d;
         Config.isoWholeChunks = wasWholeChunks;
@@ -1490,7 +1495,25 @@ public final class AllBlocksTest {
                     }
                     break;
                 case DONE:
-                    if (ticks > 20) endRun(mc);
+                    if (ticks <= 20) break;
+                    if (!TestSettings.sweep) {
+                        endRun(mc);
+                        break;
+                    }
+                    if (hud == null) {
+                        // A game shot may have left the player well outside the test area.
+                        double x = NATURE_ON ? NX + NATURE / 2.0
+                            : NO_GRID ? (mfMinX + mfMaxX) / 2.0 : (OX + gridMaxX) / 2.0;
+                        double z = NATURE_ON ? NZ + NATURE / 2.0
+                            : NO_GRID ? (mfMinZ + mfMaxZ) / 2.0 : (OZ + gridMaxZ) / 2.0;
+                        hud = new HudSweep(mc, x, z);
+                        teleport(x, G + 40, z, 0, 65);
+                        log("Starting HUD and 2D map sweep");
+                    }
+                    if (hud.tick(mc)) {
+                        log(hud.summary());
+                        endRun(mc);
+                    }
                     break;
                 default:
                     break;
@@ -1791,6 +1814,10 @@ public final class AllBlocksTest {
 
     private void frameEnd(Minecraft mc) {
         try {
+            if (state == State.DONE && hud != null) {
+                hud.frame(mc);
+                return;
+            }
             if (state == State.INGAME && snapPending && mc.currentScreen == null) {
                 Shot s = shots.get(shotIndex);
                 log(
@@ -2112,11 +2139,11 @@ public final class AllBlocksTest {
         return f;
     }
 
-    private void apply(GuiWorldMap map, Shot s) throws Exception {
+    static void apply(GuiWorldMap map, Shot s) throws Exception {
         apply(map, s, s.pitch);
     }
 
-    private void apply(GuiWorldMap map, Shot s, double finalPitch) throws Exception {
+    private static void apply(GuiWorldMap map, Shot s, double finalPitch) throws Exception {
         Method view = GuiWorldMap.class.getDeclaredMethod(
             "applyTestView",
             double.class,
