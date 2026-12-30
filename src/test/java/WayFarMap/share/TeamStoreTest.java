@@ -110,4 +110,67 @@ class TeamStoreTest {
         assertEquals(789, store.lastSync(player, installation, 0));
         assertTrue(file.isFile());
     }
+
+    @Test
+    void malformedDimensionDoesNotBreakOtherWorlds() throws IOException {
+        Files.createDirectory(new File(root, "dim-7").toPath());
+        Files.createDirectory(new File(root, "dim999999999999999999999").toPath());
+        assertEquals(Collections.singletonList(-7), new TeamStore(root).dimensions());
+    }
+
+    private void writeRegion(TeamStore store, RegionKey region) throws IOException {
+        ChunkRecord chunk = new ChunkRecord();
+        chunk.layer = region.layer;
+        chunk.colors[0] = 0xff556677;
+        TeamFiles.writeRegion(
+            store.file(region),
+            100L,
+            Collections.singletonList(new TeamFiles.StoredChunk(chunk, player, 100L)));
+    }
+
+    @Test
+    void incompleteLayerIndexKeepsItsNeighborsAndRetriesAfterRecovery() throws IOException {
+        TeamStore store = new TeamStore(root);
+        RegionKey cave = new RegionKey(0, 3, 0, 0);
+        writeRegion(store, cave);
+        File surface = store.file(key)
+            .getParentFile();
+        Files.createFile(surface.toPath());
+        assertEquals(Collections.singletonList(cave), store.regionsNewerThan(0, 0));
+        assertFalse(store.index.containsKey(0));
+        Files.delete(surface.toPath());
+        writeRegion(store, key);
+        List<RegionKey> restored = store.regionsNewerThan(0, 0);
+        assertEquals(2, restored.size());
+        assertTrue(restored.containsAll(Arrays.asList(cave, key)));
+        assertTrue(store.index.containsKey(0));
+    }
+
+    @Test
+    void temporarilyUnavailableDimensionDoesNotBecomeAnEmptyIndex() throws IOException {
+        TeamStore store = new TeamStore(root);
+        File dim = new File(root, "dim0");
+        Files.createFile(dim.toPath());
+        assertTrue(
+            store.regionsNewerThan(0, 0)
+                .isEmpty());
+        assertFalse(store.index.containsKey(0));
+        Files.delete(dim.toPath());
+        writeRegion(store, key);
+        assertEquals(Collections.singletonList(key), store.regionsNewerThan(0, 0));
+    }
+
+    @Test
+    void lazyIndexIncludesUploadsNotYetOnDisk() {
+        TeamStore store = new TeamStore(root);
+        ChunkRecord chunk = new ChunkRecord();
+        chunk.layer = -1;
+        store.put(key, chunk, player, new ArrayList<>());
+        assertEquals(Collections.singletonList(0), store.dimensions());
+        assertEquals(Collections.singletonList(key), store.regionsNewerThan(0, 0));
+        assertTrue(
+            store.regionsNewerThan(4, 0)
+                .isEmpty());
+        assertTrue(store.index.containsKey(4));
+    }
 }

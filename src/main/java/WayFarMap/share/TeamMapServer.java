@@ -4,6 +4,8 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -579,6 +581,10 @@ public final class TeamMapServer {
         int dimension;
         long since, started;
         boolean done, incomplete;
+        // A temporary listing failure must neither block other dimensions nor become a successful cursor.
+        final List<Integer> retry = new ArrayList<>();
+        boolean retryListing, retried;
+        long retryAt;
         Future<List<Integer>> listing;
         Future<List<RegionKey>> indexing;
         Future<List<ChunkRecord>> reading;
@@ -593,6 +599,11 @@ public final class TeamMapServer {
 
         private void nextDimension(EntityPlayerMP player) {
             if (dimensions.isEmpty()) {
+                if (!retried && (retryListing || !retry.isEmpty())) {
+                    retried = true;
+                    retryAt = System.currentTimeMillis() + UPLOAD_FLUSH_MS;
+                    return;
+                }
                 done = true;
                 return;
             }
@@ -604,6 +615,8 @@ public final class TeamMapServer {
             indexing = WRITER.submit(() -> {
                 since = store.lastSync(id, mapId, dimension);
                 List<RegionKey> keys = store.regionsNewerThan(dimension, since);
+                // Only complete indexes are cached. Future.get publishes this flag along with the keys.
+                incomplete = !store.index.containsKey(dimension);
                 // Nearest first, surface before caves. Only read the result after Future.get().
                 Collections.sort(
                     keys,
@@ -623,10 +636,26 @@ public final class TeamMapServer {
             }
             // Stop before both delivery and cursor advancement, even between team-change polls.
             if (teams.get(mapGroup(player)) != store) return;
+            if (retryAt != 0) {
+                if (System.currentTimeMillis() < retryAt) return;
+                retryAt = 0;
+                if (retryListing) {
+                    dimensions.add(player.dimension);
+                    listing = WRITER.submit(store::dimensions);
+                } else {
+                    dimensions.addAll(retry);
+                    nextDimension(player);
+                }
+            }
             if (listing != null) {
                 if (!listing.isDone()) return;
-                for (int other : listing.get()) {
-                    if (other != dimensions.getFirst()) dimensions.add(other);
+                List<Integer> available = listing.get();
+                if (available == null) {
+                    retryListing = true;
+                } else {
+                    for (int other : available) {
+                        if (other != dimensions.getFirst()) dimensions.add(other);
+                    }
                 }
                 listing = null;
                 nextDimension(player);
@@ -663,6 +692,8 @@ public final class TeamMapServer {
                     long until = started;
                     WRITER.execute(() -> store.setLastSync(id, mapId, finished, until));
                     completed.put(finished, until);
+                } else if (!retried) {
+                    retry.add(dimension);
                 }
                 nextDimension(player);
             }
@@ -753,7 +784,9 @@ public final class TeamMapServer {
             region.chunks.put(index, new StoredChunk(record, author, received));
             region.newest = Math.max(region.newest, received);
             region.dirty = true;
-            index(key.dimension).put(key, region.newest);
+            // Do not repeatedly rescan an unavailable directory for each incoming chunk.
+            Map<RegionKey, Long> indexed = this.index.get(key.dimension);
+            if (indexed != null) indexed.put(key, region.newest);
             accepted.add(record);
             return region;
         }
@@ -790,11 +823,20 @@ public final class TeamMapServer {
             return result;
         }
 
+        /** A new team or dimension has no directory yet. Failure to enumerate an existing one is different. */
+        private static File[] entries(File folder) {
+            if (Files.notExists(folder.toPath(), LinkOption.NOFOLLOW_LINKS)) return new File[0];
+            File[] files = SafeFile.unlinked(folder) ? folder.listFiles() : null;
+            if (files == null) WayFarMap.LOG.warn("Team map: could not list {}", folder);
+            return files;
+        }
+
         Map<RegionKey, Long> index(int dimension) {
             Map<RegionKey, Long> regions = index.get(dimension);
             if (regions == null) {
                 regions = new HashMap<>();
-                File[] layers = new File(dir, "dim" + dimension).listFiles();
+                File[] layers = entries(new File(dir, "dim" + dimension));
+                boolean complete = layers != null;
                 if (layers != null) {
                     for (File layerDir : layers) {
                         String name = layerDir.getName();
@@ -804,14 +846,16 @@ public final class TeamMapServer {
                         } else if (name.startsWith("cave")) {
                             try {
                                 layer = Integer.parseInt(name.substring(4));
+                                if (layer < 0 || layer > 15 || !name.equals("cave" + layer)) continue;
                             } catch (NumberFormatException e) {
                                 continue;
                             }
                         } else {
                             continue;
                         }
-                        File[] files = layerDir.listFiles();
+                        File[] files = entries(layerDir);
                         if (files == null) {
+                            complete = false;
                             continue;
                         }
                         for (File file : files) {
@@ -827,6 +871,8 @@ public final class TeamMapServer {
                                     Integer.parseInt(parts[1]),
                                     Integer.parseInt(parts[2]));
                                 try {
+                                    if (Files.isSymbolicLink(file.toPath()))
+                                        throw new IOException("Linked team region");
                                     regions.put(key, TeamFiles.readNewest(file));
                                 } catch (IOException e) {
                                     // Keep this key in the index so sync/merge can retry the full read.
@@ -839,28 +885,34 @@ public final class TeamMapServer {
                         }
                     }
                 }
-                index.put(dimension, regions);
+                // Include unsaved uploads even when a sibling layer cannot yet be listed.
+                for (Map.Entry<RegionKey, StoredRegion> entry : loaded.entrySet()) {
+                    if (entry.getKey().dimension == dimension && entry.getValue().newest != 0) {
+                        regions.put(entry.getKey(), entry.getValue().newest);
+                    }
+                }
+                if (complete) index.put(dimension, regions);
             }
             return regions;
         }
 
         /** Every dimension the team has a map of. */
         List<Integer> dimensions() {
-            List<Integer> result = new ArrayList<>(index.keySet());
-            File[] dirs = dir.listFiles(
-                file -> file.isDirectory() && file.getName()
-                    .matches("dim-?\\d+"));
-            if (dirs != null) {
-                for (File dimensionDir : dirs) {
-                    int id = Integer.parseInt(
-                        dimensionDir.getName()
-                            .substring(3));
-                    if (!result.contains(id)) {
-                        result.add(id);
-                    }
+            File[] dirs = entries(dir);
+            if (dirs == null) return null;
+            Set<Integer> result = new java.util.LinkedHashSet<>(index.keySet());
+            for (RegionKey key : loaded.keySet()) result.add(key.dimension);
+            for (File dimensionDir : dirs) {
+                String name = dimensionDir.getName();
+                if (!name.matches("dim-?\\d+")) continue;
+                try {
+                    int id = Integer.parseInt(name.substring(3));
+                    if (name.equals("dim" + id)) result.add(id);
+                } catch (NumberFormatException e) {
+                    WayFarMap.LOG.warn("Team map: skipping invalid dimension " + dimensionDir, e);
                 }
             }
-            return result;
+            return new ArrayList<>(result);
         }
 
         List<RegionKey> regionsNewerThan(int dimension, long since) {

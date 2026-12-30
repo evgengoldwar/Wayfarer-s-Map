@@ -244,4 +244,40 @@ class MembershipProbeTest {
         service.receive(player, new ShareNetwork.Hello());
         assertEquals(1, ((Queue) value(service, "inbox")).size());
     }
+
+    @Test
+    void partialIndexDoesNotAdvanceTheCursorAndRetriesOnlyOnce() throws Exception {
+        File team = new File(root, "red");
+        File dim = new File(team, "dim0");
+        java.nio.file.Files.createDirectories(dim.toPath());
+        File surface = new File(dim, "surface");
+        java.nio.file.Files.createFile(surface.toPath());
+        TeamMapServer.TeamStore store = new TeamMapServer.TeamStore(team);
+        ((Map) value(server, "teams")).put("red", store);
+        Class<?> type = Class.forName("WayFarMap.share.TeamMapServer$Sync");
+        Constructor<?> constructor = type.getDeclaredConstructor(
+            TeamMapServer.class, EntityPlayerMP.class, TeamMapServer.TeamStore.class);
+        constructor.setAccessible(true);
+        Object sync = constructor.newInstance(server, player, store);
+        Method step = type.getDeclaredMethod("step");
+        step.setAccessible(true);
+        for (int i = 0; i < 4; i++) {
+            waitForWrites();
+            step.invoke(sync);
+        }
+        waitForWrites();
+        assertTrue(((Map) value(sync, "completed")).isEmpty());
+        assertEquals(0L, store.lastSync(id, null, 0));
+        assertTrue((Long) value(sync, "retryAt") > 0);
+        // Advance the deadline, not the clock. A persistent failure ends without marking the dimension delivered.
+        field(sync, "retryAt").set(sync, 1L);
+        for (int i = 0; i < 4; i++) {
+            waitForWrites();
+            step.invoke(sync);
+        }
+        waitForWrites();
+        assertEquals(true, value(sync, "done"));
+        assertTrue(((Map) value(sync, "completed")).isEmpty());
+        assertEquals(0L, store.lastSync(id, null, 0));
+    }
 }
