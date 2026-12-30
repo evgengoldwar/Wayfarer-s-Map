@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.IIcon;
+import net.minecraft.world.IBlockAccess;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -35,6 +36,11 @@ final class FreeViewSpecials {
 
     Job start(FreeView.Near near) {
         return new Job(near);
+    }
+
+    static IBlockAccess accessFor(IBlockAccess original, Block block, int x, int y, int z) {
+        if (block != Blocks.lever) return original;
+        return new LeverAccess(original, x, y, z, "vazkii.botania.common.block.BlockFloatingSpecialFlower", Blocks.air);
     }
 
     /** What one part's blocks drew, taken from the tessellator by texture (0: the block atlas). */
@@ -213,10 +219,13 @@ final class FreeViewSpecials {
             int start = TessGuard.start(tessellator);
             // Whatever the renderer does to the matrix (a scale or a move it doesn't undo) is undone after it.
             float[] before = ViewLog.on() ? modelview() : null;
+            IBlockAccess previous = renderBlocks.blockAccess;
             GL11.glPushMatrix();
             try {
+                renderBlocks.blockAccess = accessFor(previous, block, x, y, z);
                 drawBlock(renderBlocks, tessellator, block, x, y, z, pass);
             } finally {
+                renderBlocks.blockAccess = previous;
                 if (before != null) {
                     float[] after = modelview();
                     if (!Arrays.equals(before, after)) {
