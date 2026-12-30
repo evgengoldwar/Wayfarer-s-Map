@@ -238,7 +238,11 @@ public final class AllBlocksTest {
         final double x, z, yaw, scale;
         double pitch = 30;
         int cut = FreeView.NO_CUT;
-        boolean night;
+        boolean night, diagnostic;
+
+        String gameFile(int number) {
+            return String.format("ab-%03d-%s-%s.png", number, diagnostic ? "diagnostic" : "game", name);
+        }
 
         Shot(String name, double x, double z, double yaw, double scale) {
             this.name = name;
@@ -1044,32 +1048,22 @@ public final class AllBlocksTest {
         return time >= 13000 && time < 23000;
     }
 
-    /**
-     * Whether the in-game shot's world is all there and drawn: the client has every chunk within 5 of the shot's middle
-     * and of the camera, and the game has no chunk left to build (Angelica's chunk builder idle with nothing asked of
-     * it, or the game's own list of chunks to draw again empty). False if it can't be told: the fixed waits decide.
-     */
-    private boolean worldDrawn(Minecraft mc) {
-        if (mc.theWorld == null || shotIndex < 0 || shotIndex >= shots.size()) {
-            return false;
-        }
+    /** Null when the intended camera, time, chunks and renderer are all ready, or what is still missing. */
+    private String waitingForGame(Minecraft mc) {
+        if (mc.theWorld == null || mc.thePlayer == null) return "world or player";
+        if (mc.thePlayer.getDistanceSq(eye[0], eye[1], eye[2]) >= 4) return "camera";
         Shot s = shots.get(shotIndex);
-        if (!chunksThere(mc, (int) Math.floor(s.x) >> 4, (int) Math.floor(s.z) >> 4)
-            || !chunksThere(mc, (int) Math.floor(eye[0]) >> 4, (int) Math.floor(eye[2]) >> 4)) {
-            return false;
-        }
+        if (clientIsNight(mc) != s.night) return "time of day";
+        if (!chunksThere(mc, (int) Math.floor(s.x) >> 4, (int) Math.floor(s.z) >> 4)) return "target chunks";
+        if (!chunksThere(mc, (int) Math.floor(eye[0]) >> 4, (int) Math.floor(eye[2]) >> 4)) return "camera chunks";
+        if (drawnCheckFailed) return "renderer probe unavailable";
         try {
-            if (drawnCheck == null) {
-                drawnCheck = drawnCheck();
-            }
-            return drawnCheck.getAsBoolean();
+            if (drawnCheck == null) drawnCheck = drawnCheck();
+            return drawnCheck.getAsBoolean() ? null : "renderer busy";
         } catch (Throwable t) {
-            if (!drawnCheckFailed) {
-                drawnCheckFailed = true;
-                log("can't tell when the world is drawn, fixed waits: " + t);
-            }
-            drawnCheck = () -> false;
-            return false;
+            drawnCheckFailed = true;
+            log("can't tell when the world is drawn: " + t);
+            return "renderer probe unavailable";
         }
     }
 
@@ -1453,7 +1447,8 @@ public final class AllBlocksTest {
                     }
                     // Counted from when the client is where the shot is taken from (the server moves it a tick or
                     // more later); never more than 45 s all told.
-                    if (mc.thePlayer == null) {
+                    if (mc.thePlayer == null || mc.theWorld == null) {
+                        if (++ingameStuck > 900) throw new IOException("Test world or player unavailable");
                         break;
                     }
                     if (mc.thePlayer.getDistanceSq(eye[0], eye[1], eye[2]) < 4) {
@@ -1464,11 +1459,15 @@ public final class AllBlocksTest {
                     // Taken as soon as the world is seen drawn, frame by frame (frameEnd); these fixed waits only if
                     // that can't be told.
                     if (!snapPending && (ingameWait > ingameNeed || ingameStuck > 900)) {
+                        Shot late = shots.get(shotIndex);
+                        late.diagnostic = true;
+                        String reason = waitingForGame(mc);
                         log(
-                            "ingame " + shots.get(shotIndex).name
-                                + ": not seen drawn, took after "
-                                + ingameWait
-                                + " ticks");
+                            "ingame " + late.name
+                                + ": not seen drawn, diagnostic only after "
+                                + (ingameWait + ingameStuck)
+                                + " ticks, waiting for "
+                                + (reason == null ? "15 consecutive ready frames" : reason));
                         mc.gameSettings.hideGUI = true;
                         snapPending = true; // taken at the end of the next frame
                     }
@@ -1694,14 +1693,10 @@ public final class AllBlocksTest {
         // of day reaches the client within a second: 2 s more.
         boolean newArea = !s.area()
             .equals(lastArea);
-        boolean farMove = !newArea && Math.hypot(s.x - lastShotX, s.z - lastShotZ) > FAR_MOVE;
-        ingameNeed = (newArea ? 300 : farMove ? 160 : 40) + (timeChanges && !newArea ? 40 : 0);
         ingameStuck = 0;
         ingameReady = 0;
         ingameFrames = 0;
         lastArea = s.area();
-        lastShotX = s.x;
-        lastShotZ = s.z;
         mc.gameSettings.viewBobbing = false;
         // World blocks the map's screen holds from top to bottom, across the view (the map is a true orthographic
         // view).
@@ -1717,6 +1712,9 @@ public final class AllBlocksTest {
         double a = Math.toRadians(s.yaw), e = Math.toRadians(s.pitch);
         double eyeX = s.x + Math.sin(a) * Math.cos(e) * d, eyeZ = s.z + Math.cos(a) * Math.cos(e) * d;
         double eyeY = IsoProjection.REFERENCE_Y + Math.sin(e) * d;
+        // Two views of the very same blocks from opposite sides move the camera almost 100 blocks.
+        boolean farMove = Math.hypot(eyeX - eye[0], eyeZ - eye[2]) > FAR_MOVE;
+        ingameNeed = (newArea ? 300 : farMove ? 160 : 40) + (timeChanges && !newArea ? 40 : 0);
         log(String.format("ingame %s: fov %.1f, %.1f blocks away", s.name, fov, d));
         eye[0] = eyeX;
         eye[1] = eyeY - 1.62;
@@ -1724,11 +1722,18 @@ public final class AllBlocksTest {
         teleport(eyeX, eyeY - 1.62, eyeZ, (float) (180 - s.yaw), (float) s.pitch);
     }
 
-    /** Where the server has the players, and whether it sends them the grid's first chunk. */
+    /** Called via serverTasks before the next teleport. Never load a remote chunk just for diagnostics. */
     private static String serverPlayers() {
         StringBuilder b = new StringBuilder();
         WorldServer w = MinecraftServer.getServer()
             .worldServerForDimension(0);
+        if (!NO_GRID && w != null) {
+            b.append("; grid origin on server: ")
+                .append(
+                    w.theChunkProviderServer.chunkExists(OX >> 4, OZ >> 4)
+                        ? Block.blockRegistry.getNameForObject(w.getBlock(OX, G + 1, OZ))
+                        : "unloaded");
+        }
         for (Object o : MinecraftServer.getServer()
             .getConfigurationManager().playerEntityList) {
             EntityPlayerMP p = (EntityPlayerMP) o;
@@ -1822,9 +1827,15 @@ public final class AllBlocksTest {
             }
             if (state == State.INGAME && snapPending && mc.currentScreen == null) {
                 Shot s = shots.get(shotIndex);
+                if (!s.diagnostic && waitingForGame(mc) != null) {
+                    snapPending = false;
+                    ingameReady = 0;
+                    return;
+                }
                 log(
                     String.format(
-                        "game %s: player at %.1f %.1f %.1f, yaw %.0f pitch %.0f, eye wanted %.1f %.1f %.1f; client %s",
+                        (s.diagnostic ? "diagnostic " : "game ")
+                            + "%s: player at %.1f %.1f %.1f, yaw %.0f pitch %.0f, eye wanted %.1f %.1f %.1f; client %s",
                         s.name,
                         mc.thePlayer.posX,
                         mc.thePlayer.posY,
@@ -1835,25 +1846,17 @@ public final class AllBlocksTest {
                         eye[1],
                         eye[2],
                         mc.theWorld.getProviderName())
-                        + "; at the grid's first spot: server "
-                        + Block.blockRegistry.getNameForObject(
-                            MinecraftServer.getServer()
-                                .worldServerForDimension(0)
-                                .getBlock(OX, G + 1, OZ))
-                        + ", client "
-                        + Block.blockRegistry.getNameForObject(mc.theWorld.getBlock(OX, G + 1, OZ))
-                        + " te "
-                        + mc.theWorld.getTileEntity(OX, G + 1, OZ)
-                        + ", client chunk "
-                        + (mc.theWorld.getChunkFromBlockCoords(OX, OZ)
-                            .isEmpty() ? "empty" : "there")
-                        + serverPlayers());
-                ShotSaver.save(
-                    out(),
-                    String.format("ab-%03d-game-%s.png", shotIndex + 1, s.name),
-                    mc.displayWidth,
-                    mc.displayHeight,
-                    mc.getFramebuffer());
+                        + (NO_GRID ? ""
+                            : "; grid origin on client: "
+                                + Block.blockRegistry.getNameForObject(mc.theWorld.getBlock(OX, G + 1, OZ))
+                                + " te "
+                                + mc.theWorld.getTileEntity(OX, G + 1, OZ)
+                                + ", client chunk "
+                                + (mc.theWorld.getChunkFromBlockCoords(OX, OZ)
+                                    .isEmpty() ? "empty" : "there")));
+                serverTasks.add(() -> log("server for " + s.name + serverPlayers()));
+                ShotSaver
+                    .save(out(), s.gameFile(shotIndex + 1), mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
                 snapPending = false;
                 nextIngame(mc);
                 return;
@@ -1867,8 +1870,7 @@ public final class AllBlocksTest {
                 // Counted in frames, not ticks: once the client is where the shot is taken from, every chunk round
                 // it there and drawn and the time of day right for 15 frames in a row (after 10 there at least).
                 ingameFrames++;
-                boolean timeRight = clientIsNight(mc) == shots.get(shotIndex).night;
-                ingameReady = timeRight && worldDrawn(mc) ? ingameReady + 1 : 0;
+                ingameReady = waitingForGame(mc) == null ? ingameReady + 1 : 0;
                 if (ingameFrames >= 10 && ingameReady >= 15) {
                     mc.gameSettings.hideGUI = true;
                     snapPending = true; // taken at the end of the next frame
@@ -1942,7 +1944,7 @@ public final class AllBlocksTest {
     private String mapLastArea;
     /** Whether the map shot is in the same place as the one before but farther than {@link #FAR_MOVE}. */
     private boolean mapFarMove;
-    private double mapLastX, mapLastZ, lastShotX, lastShotZ;
+    private double mapLastX, mapLastZ;
     /** A move between two shots of a place farther than this (blocks) brings chunks into view to be drawn. */
     static final double FAR_MOVE = 40;
 
@@ -2128,7 +2130,7 @@ public final class AllBlocksTest {
             Shot shot = shots.get(i);
             expected.add(String.format("ab-%03d-map-%s.png", i + 1, shot.name));
             if (TestSettings.game && shot.scale >= 4 && shot.cut == FreeView.NO_CUT) {
-                expected.add(String.format("ab-%03d-game-%s.png", i + 1, shot.name));
+                expected.add(shot.gameFile(i + 1));
             }
         }
         TestReport.publish(dir, expected);
