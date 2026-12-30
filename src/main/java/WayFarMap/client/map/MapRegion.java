@@ -1257,6 +1257,17 @@ public class MapRegion implements PixelSource {
         }
     }
 
+    private static boolean quarantinedTimes(File times) throws IOException {
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> matches = Files.newDirectoryStream(
+            times.toPath()
+                .toAbsolutePath()
+                .getParent(),
+            times.getName() + ".bad-*")) {
+            return matches.iterator()
+                .hasNext();
+        }
+    }
+
     private static MapRegion readParts(File file, int rx, int rz, IoTrace trace) throws IOException {
         long start = System.nanoTime();
         BufferedImage image = readImage(file);
@@ -1314,12 +1325,16 @@ public class MapRegion implements PixelSource {
             trace.part("time", System.nanoTime() - timesStart, timesFile.length(), times.value);
         } else {
             trace.part("time", 0, -1, "missing, times from the file's date");
-            // Saved before chunk times existed: every explored chunk counts as mapped when the file was written.
+            // A genuine legacy map has no provenance bits. Damage (including a quarantined .time) must
+            // never turn another team's chunks into our own upload. A personal rescan clears the bit.
+            boolean unknownOwner = times.state == State.DAMAGED || quarantinedTimes(timesFile);
             long modified = file.lastModified();
             for (int cz = 0; cz < CHUNKS; cz++) {
                 for (int cx = 0; cx < CHUNKS; cx++) {
                     if (region.hasPixels(cx, cz)) {
-                        region.chunkTimes[cz * CHUNKS + cx] = modified;
+                        int index = cz * CHUNKS + cx;
+                        region.chunkTimes[index] = modified;
+                        if (unknownOwner) region.fromTeam[index >> 6] |= 1L << (index & 63);
                     }
                 }
             }

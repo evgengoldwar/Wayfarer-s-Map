@@ -118,7 +118,8 @@ class MapRegionTest {
                 layer.equals("time") ? part("png").toFile()
                     .lastModified() : 1234L,
                 adopted.getChunkTime(0, 0));
-            assertEquals(!layer.equals("time"), adopted.isFromTeammate(0, 0));
+            // Damaged provenance must never turn a teammate's exploration into our own upload.
+            assertTrue(adopted.isFromTeammate(0, 0));
         } else {
             assertEquals(0, adopted.getPixel(4, 6));
         }
@@ -321,5 +322,29 @@ class MapRegionTest {
             4,
             folder.toFile()
                 .list((dir, name) -> name.contains(".bad-")).length);
+    }
+
+    @Test
+    void damagedOwnershipStaysPrivateUntilPersonalScanEvenAfterQuarantineAndSave() throws Exception {
+        write();
+        Files.write(part("time"), new byte[] { 1, 2, 3 });
+        File image = part("png").toFile();
+        assertTrue(
+            MapRegion.readForUpload(image, -1, 2, false)
+                .isFromTeammate(0, 0));
+        MapRegion loaded = map().getRegion(-1, 2, true);
+        assertTrue(loaded.isFromTeammate(0, 0));
+        assertFalse(Files.exists(part("time")));
+        MapRegion reopened = MapRegion.readForUpload(image, -1, 2, false);
+        assertTrue(reopened.isFromTeammate(0, 0));
+        assertFalse(reopened.isFromTeammate(1, 0));
+        MapRegion.write(image, reopened.snapshotForSave(), new MapRegion.IoTrace());
+        reopened = MapRegion.readForUpload(image, -1, 2, false);
+        assertTrue(reopened.isFromTeammate(0, 0));
+        reopened.setChunkTime(0, 0, 5678L);
+        MapRegion.write(image, reopened.snapshotForSave(), new MapRegion.IoTrace());
+        assertFalse(
+            MapRegion.readForUpload(image, -1, 2, false)
+                .isFromTeammate(0, 0));
     }
 }
