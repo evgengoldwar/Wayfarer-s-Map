@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Устройство Wayfarer’s Map для Minecraft, технический аудит модулей, результаты проверок и план изменений.">
+  <title>Wayfarer’s Map · Документация</title>
+  <link rel="icon" type="image/png" href="assets/map.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('wayfarer:theme') || 'light' }
+    catch { document.documentElement.dataset.theme = 'light' }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#content">Перейти к содержанию</a>
+  <div id="shade" hidden></div>
+  <aside class="sidebar" id="sidebar" aria-label="Навигация">
+    <div class="brand-row">
+      <a class="brand" href="#home"><i class="pixel map"></i>Wayfarer’s Map</a>
+      <button class="tool mobile" data-action="close" aria-label="Закрыть меню" data-icon="X"></button>
+    </div>
+    <nav id="nav" aria-label="Разделы сайта"></nav>
+    <div class="branch">
+      <a href="https://github.com/evgengoldwar/Wayfarer-s-Map/tree/3d-map-reports" target="_blank" rel="noopener noreferrer">
+        <span data-icon="GitBranch"></span>3d-map-reports<span data-icon="ExternalLink"></span>
+      </a>
+    </div>
+  </aside>
+  <header class="topbar">
+    <button class="tool mobile" data-action="menu" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false" data-icon="Menu"></button>
+    <nav id="crumbs" aria-label="Навигационная цепочка"></nav>
+    <div class="tools">
+      <button class="search-trigger" data-action="search" aria-label="Поиск по документации" aria-haspopup="dialog">
+        <span data-icon="Search"></span><span class="placeholder">Поиск по документации</span><kbd>Ctrl K</kbd>
+      </button>
+      <span class="divider"></span>
+      <button class="tool" data-action="theme"></button>
+      <a class="tool repo" href="https://github.com/evgengoldwar/Wayfarer-s-Map" title="Репозиторий на GitHub" aria-label="Репозиторий на GitHub" target="_blank" rel="noopener noreferrer">
+        <svg width="21" height="21" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.23.49-2.7-.94-2.7-.94-.36-.93-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.22.83 1.22.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.88.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .68-.22 2.2.82A7.66 7.66 0 0 1 8 3.86a7.7 7.7 0 0 1 2 .27c1.52-1.04 2.2-.82 2.2-.82.43 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.74-3.65 3.94.29.25.54.73.54 1.48v2.2c0 .22.15.47.55.39A8 8 0 0 0 8 0Z"/></svg>
+      </a>
+    </div>
+  </header>
+  <main id="content" tabindex="-1">
+    <p class="loading">Загрузка документации…</p>
+    <noscript>Для чтения встроенных документов включите JavaScript в браузере.</noscript>
+  </main>
+  <button class="tool to-top" data-action="up" data-icon="ArrowUp" aria-label="К началу страницы" hidden></button>
+  <dialog id="search" aria-label="Поиск по документации">
+    <div class="search-row">
+      <span data-icon="Search"></span>
+      <input id="query" type="text" inputmode="search" aria-label="Поиск по документации" autocomplete="off" placeholder="Название, класс или фраза…" autofocus>
+      <button class="tool" data-action="dismiss" data-icon="X" aria-label="Закрыть поиск"></button>
+    </div>
+    <div id="results"></div>
+    <footer><span><kbd>↑</kbd> <kbd>↓</kbd> Выбор</span><span><kbd>Enter</kbd> Перейти</span><span><kbd>Esc</kbd> Закрыть</span></footer>
+  </dialog>
+  <dialog id="drawing" aria-label="Увеличенная схема">
+    <div class="drawing-tools">
+      <button class="tool" data-action="shrink" data-icon="ZoomOut" aria-label="Уменьшить"></button>
+      <button class="tool" data-action="grow" data-icon="ZoomIn" aria-label="Увеличить"></button>
+      <button class="tool" data-action="dismiss" data-icon="X" aria-label="Закрыть"></button>
+    </div>
+    <div id="canvas"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script src="icons.js"></script>
+  <script src="content.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
