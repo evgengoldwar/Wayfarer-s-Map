@@ -73,10 +73,10 @@ final class FreeShaders {
         + "}\n";
 
     /**
-     * Heads: per column of a slot where its runs start (24 bits in r, g, b) and how many (a). Runs: per run its top
-     * (r), bottom (g) and material (b low, a high byte), the column's top first. Materials: per material 4 texels in a
-     * row: (u0, v0) and (du, dv) as 16-bit fractions, its average color with a = 1 for water, its tint. The run the
-     * layer just under the cut passes through is found by halving: at most 8 steps for up to 255 runs.
+     * Heads: a 23-bit address in RGB and a 9-bit count in A and the high bit of R. Runs: top (r), bottom (g)
+     * and material (b low, a high byte), the column's top first. Materials: four texels in a row for (u0, v0) and
+     * (du, dv) as 16-bit fractions, average color with a = 1 for water, and tint. Eight steps find the run just
+     * under the cut, including all 256 heights of a full column.
      */
     private static final String LID_FRAGMENT = "" //
         + "uniform sampler2D atlas;\n"
@@ -103,10 +103,11 @@ final class FreeShaders {
         + "  vec2 gy = dFdy(vSlot);\n"
         + "  vec2 texel = floor(vSlot);\n"
         + "  vec4 h = texture2D(heads, (texel + 0.5) / headsSize);\n"
-        + "  float count = b(h.a);\n"
-        + "  float start = b(h.r) * 65536.0 + b(h.g) * 256.0 + b(h.b);\n"
+        + "  float count = b(h.a) + floor(b(h.r) / 128.0) * 256.0;\n"
+        + "  float start = mod(b(h.r), 128.0) * 65536.0 + b(h.g) * 256.0 + b(h.b);\n"
         + "  float lo = 0.0;\n"
-        + "  float hi = count;\n"
+        // A 256-run column covers every layer. The last candidate is necessarily the bottom block.
+        + "  float hi = min(count, 255.0);\n"
         + "  for (int i = 0; i < 8; i++) {\n"
         + "    float mid = floor((lo + hi) * 0.5);\n"
         + "    float below = b(run(start + mid).g) <= layer ? 1.0 : 0.0;\n"

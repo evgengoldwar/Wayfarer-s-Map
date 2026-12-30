@@ -43,7 +43,7 @@ final class FreeViewLid {
         return view;
     }
 
-    /** The heads: per column of a slot, where its runs are (24 bits) and how many (8 bits). */
+    /** The heads: per column of a slot, where its runs are (23 bits) and how many (9 bits). */
     private static final int HEADS = 2048;
     private static final int CHUNK_TEXELS = 16, TILE_TEXELS = 64;
     /** The runs: per run its top, bottom and material (16 bits); in blocks of a row's part. */
@@ -352,10 +352,10 @@ final class FreeViewLid {
         return store(slot, TILE_TEXELS, tileHeads, tile.timeHash);
     }
 
-    /** Adds a column's runs (at most 255, top first) to the slot being made. */
+    /** Adds a column's runs (at most 256, top first) to the slot being made. */
     private void stage(FreeColumns c, int column, int at, boolean whole) {
         int from = column < 0 ? 0 : c.start[column], to = column < 0 ? 0 : c.start[column + 1];
-        int count = Math.min(255, to - from);
+        int count = to - from;
         columnAddress[at] = stagedCount;
         columnCount[at] = count;
         if (staged.length < stagedCount + count) {
@@ -449,10 +449,7 @@ final class FreeViewLid {
             }
             int block = blocks[b];
             int address = (block / (RUNS_WIDTH / BLOCK)) * RUNS_WIDTH + (block % (RUNS_WIDTH / BLOCK)) * BLOCK + used;
-            heads.put((byte) (address >> 16))
-                .put((byte) (address >> 8))
-                .put((byte) address)
-                .put((byte) count);
+            putHead(heads, address, count);
             int from = where[i];
             for (int r = from; r < from + count; r++) {
                 int run = staged[r];
@@ -481,6 +478,14 @@ final class FreeViewLid {
             heads);
         slot.time = time;
         return true;
+    }
+
+    /** The 2048 x 4096 texture uses only 23 address bits. Its spare bit marks a 256-run column. */
+    static void putHead(ByteBuffer buffer, int address, int count) {
+        buffer.put((byte) (address >> 16 | (count == 256 ? 128 : 0)))
+            .put((byte) (address >> 8))
+            .put((byte) address)
+            .put((byte) count);
     }
 
     private void sendRuns(int block) {
