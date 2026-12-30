@@ -10,16 +10,19 @@ import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.zip.CRC32;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -127,6 +130,9 @@ public class MapRegion implements PixelSource {
     private long dirtySince;
     /** Only the owning map may quarantine these, after a background read actually gets adopted. */
     private List<File> damagedSides;
+    // Deletion and publication share this lock. Encoding a snapshot never blocks deletion.
+    final Object saveLock = new Object();
+    volatile boolean deleted;
     private volatile boolean saveDirty;
     /** For the log: when the region last went from saved to changed (0 while saved). */
     private volatile long unsavedSince;
@@ -744,8 +750,16 @@ public class MapRegion implements PixelSource {
     /** Deletes the region's files (image, extra, light, times) in the folder. */
     public static void deleteFiles(File dimensionDir, int rx, int rz) {
         File image = getFile(dimensionDir, rx, rz);
-        for (File file : new File[] { image, getExtraFile(image), getLightFile(image), getTimesFile(image) }) {
-            file.delete();
+        synchronized (filesLock(image)) {
+            try {
+                // Invalidate a pending publication first. A later read must never replay it after deletion.
+                Files.deleteIfExists(journal(image).toPath());
+                for (File part : parts(image)) {
+                    Files.deleteIfExists(part.toPath());
+                }
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("Could not remove complete map region " + image, e);
+            }
         }
     }
 
@@ -865,6 +879,159 @@ public class MapRegion implements PixelSource {
     }
 
     public static void write(File file, Snapshot snapshot, IoTrace trace) throws IOException {
+        write(file, snapshot, trace, null);
+    }
+
+    // Fixed stripes avoid retaining paths for every world ever visited. Readers share only the publication
+    // lock with writers, so PNG compression and checksum calculation do not stall the client.
+    private static final Object[] READERS = new Object[64], WRITERS = new Object[64];
+    private static final int JOURNAL_VERSION = 0x57465201; // WFR, version 1
+
+    static {
+        for (int i = 0; i < READERS.length; i++) {
+            READERS[i] = new Object();
+            WRITERS[i] = new Object();
+        }
+    }
+
+    private static int stripe(File image) {
+        return image.getAbsoluteFile()
+            .toPath()
+            .normalize()
+            .hashCode() & (READERS.length - 1);
+    }
+
+    private static Object filesLock(File image) {
+        return READERS[stripe(image)];
+    }
+
+    private static File[] parts(File image) {
+        return new File[] { image, getExtraFile(image), getLightFile(image), getTimesFile(image) };
+    }
+
+    private static File journal(File image) {
+        return new File(image.getPath() + ".pending");
+    }
+
+    private static File staged(File part) {
+        return new File(part.getPath() + ".tmp");
+    }
+
+    private static boolean present(File file) throws IOException {
+        if (Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Cannot safely access " + file);
+        }
+        return true;
+    }
+
+    private static long checksum(File file, byte[] buffer) throws IOException {
+        CRC32 crc = new CRC32();
+        try (InputStream input = Files.newInputStream(file.toPath())) {
+            int n;
+            while ((n = input.read(buffer)) != -1) {
+                crc.update(buffer, 0, n);
+            }
+        }
+        return crc.getValue();
+    }
+
+    static void write(File file, Snapshot snapshot, IoTrace trace, MapRegion owner) throws IOException {
+        synchronized (WRITERS[stripe(file)]) {
+            synchronized (filesLock(file)) {
+                recover(file);
+            }
+            File[] files = parts(file);
+            for (File part : files) {
+                present(part); // Refuse to replace an unreadable path, directory or symbolic link.
+                File tmp = staged(part);
+                if (present(tmp)) {
+                    Files.delete(tmp.toPath());
+                }
+            }
+            try {
+                writeParts(file, snapshot, trace);
+                // The old generation remains visible until every stream, including its gzip trailer, is closed.
+                ByteBuffer manifest = ByteBuffer.allocate(4 + 8 * files.length);
+                manifest.putInt(JOURNAL_VERSION);
+                byte[] buffer = new byte[16384];
+                for (int i = 0; i < files.length; i++) {
+                    boolean absent = i == 1 && snapshot.extra == null || i == 2 && snapshot.light == null;
+                    manifest.putLong(absent ? -1L : checksum(staged(files[i]), buffer));
+                }
+                synchronized (owner == null ? file : owner.saveLock) {
+                    if (owner != null && owner.deleted) {
+                        throw new IOException("Region deleted while saving " + file);
+                    }
+                    synchronized (filesLock(file)) {
+                        SafeFile.replace(journal(file), out -> out.write(manifest.array()));
+                        publish(file, files, manifest, trace);
+                    }
+                }
+            } catch (IOException | RuntimeException failure) {
+                // A journal owns the remaining parts after a partial commit. Before that they are disposable.
+                if (Files.notExists(journal(file).toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    for (File part : files) {
+                        try {
+                            Files.deleteIfExists(staged(part).toPath());
+                        } catch (IOException | SecurityException cleanup) {
+                            failure.addSuppressed(cleanup);
+                        }
+                    }
+                }
+                throw failure;
+            }
+        }
+    }
+
+    /**
+     * Replay a completed staging step, including interruptions between any two moves. Never quarantine a
+     * temporary I/O failure or an unrecognised journal as a corrupt PNG.
+     */
+    private static void recover(File image) throws IOException {
+        File pending = journal(image);
+        if (!present(pending)) {
+            return;
+        }
+        File[] files = parts(image);
+        int length = 4 + 8 * files.length;
+        if (pending.length() != length) {
+            throw new IOException("Incomplete region journal " + pending);
+        }
+        ByteBuffer manifest = ByteBuffer.wrap(Files.readAllBytes(pending.toPath()));
+        if (manifest.remaining() != length || manifest.getInt() != JOURNAL_VERSION) {
+            throw new IOException("Unknown region journal " + pending);
+        }
+        byte[] buffer = new byte[16384];
+        for (int i = 0; i < files.length; i++) {
+            long expected = manifest.getLong();
+            if ((i == 1 || i == 2) && expected == -1L) {
+                continue;
+            }
+            File tmp = staged(files[i]);
+            File source = present(tmp) ? tmp : files[i];
+            if (!present(source) || checksum(source, buffer) != expected) {
+                throw new IOException("Incomplete region snapshot " + source);
+            }
+        }
+        publish(image, files, manifest, new IoTrace());
+    }
+
+    private static void publish(File image, File[] files, ByteBuffer manifest, IoTrace trace) throws IOException {
+        manifest.position(4);
+        for (File part : files) {
+            if (manifest.getLong() == -1L) {
+                Files.deleteIfExists(part.toPath());
+            } else if (present(staged(part))) {
+                replace(staged(part), part, trace);
+            }
+        }
+        Files.delete(journal(image).toPath());
+    }
+
+    private static void writeParts(File file, Snapshot snapshot, IoTrace trace) throws IOException {
         writeImage(file, snapshot.pixels, trace);
         if (snapshot.extra != null) {
             writeGzip(getExtraFile(file), snapshot.extra, "dat", trace);
@@ -879,7 +1046,8 @@ public class MapRegion implements PixelSource {
         long start = System.nanoTime();
         File timesFile = getTimesFile(file);
         File tmp = new File(timesFile.getPath() + ".tmp");
-        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(new FileOutputStream(tmp)))) {
+        try (DataOutputStream out = new DataOutputStream(
+            new GZIPOutputStream(Files.newOutputStream(tmp.toPath(), StandardOpenOption.CREATE_NEW)))) {
             for (long time : snapshot.chunkTimes) {
                 out.writeLong(time);
             }
@@ -889,18 +1057,17 @@ public class MapRegion implements PixelSource {
             }
         }
         long written = tmp.length();
-        replace(tmp, timesFile, trace);
         trace.part("time", System.nanoTime() - start, written, null);
     }
 
     private static void writeGzip(File target, byte[] data, String name, IoTrace trace) throws IOException {
         long start = System.nanoTime();
         File tmp = new File(target.getPath() + ".tmp");
-        try (OutputStream out = new GZIPOutputStream(new FileOutputStream(tmp))) {
+        try (OutputStream out = new GZIPOutputStream(
+            Files.newOutputStream(tmp.toPath(), StandardOpenOption.CREATE_NEW))) {
             out.write(data);
         }
         long written = tmp.length();
-        replace(tmp, target, trace);
         trace.part(name, System.nanoTime() - start, written, ratio(data.length, written));
     }
 
@@ -939,12 +1106,13 @@ public class MapRegion implements PixelSource {
         }
         File tmp = new File(file.getPath() + ".tmp");
         long encodeStart = System.nanoTime();
-        if (!ImageIO.write(image, "png", tmp)) {
-            throw new IOException("No PNG writer available");
+        try (OutputStream out = Files.newOutputStream(tmp.toPath(), StandardOpenOption.CREATE_NEW)) {
+            if (!ImageIO.write(image, "png", out)) {
+                throw new IOException("No PNG writer available");
+            }
         }
         trace.pngNanos = System.nanoTime() - encodeStart;
         long written = tmp.length();
-        replace(tmp, file, trace);
         trace.part(
             "png",
             System.nanoTime() - start,
@@ -958,6 +1126,13 @@ public class MapRegion implements PixelSource {
 
     /** A missing image with surviving sidecars is an incomplete region, not a free slot. */
     static boolean missing(File image) throws IOException {
+        synchronized (filesLock(image)) {
+            recover(image);
+            return missingAfterRecovery(image);
+        }
+    }
+
+    private static boolean missingAfterRecovery(File image) throws IOException {
         if (!Files.notExists(image.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
@@ -1059,6 +1234,13 @@ public class MapRegion implements PixelSource {
     }
 
     public static MapRegion read(File file, int rx, int rz, IoTrace trace) throws IOException {
+        synchronized (filesLock(file)) {
+            recover(file);
+            return readParts(file, rx, rz, trace);
+        }
+    }
+
+    private static MapRegion readParts(File file, int rx, int rz, IoTrace trace) throws IOException {
         long start = System.nanoTime();
         BufferedImage image = readImage(file);
         trace.pngNanos = System.nanoTime() - start;
