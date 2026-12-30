@@ -1,17 +1,19 @@
 package WayFarMap.client;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+
+import WayFarMap.io.SafeFile;
 
 /**
  * What the 3D map test is to do, as its settings screen ({@link GuiTestSettings}) sets it, kept in
@@ -135,6 +137,13 @@ final class TestSettings {
         return !partial() && !nature && !multiOn();
     }
 
+    /** An explicit but unmatched grid selector must not produce a successful empty run. */
+    static void checkSelection(int entries) throws IOException {
+        if (partial() && entries == 0) {
+            throw new IOException("No blocks matched the selected grid. Check the comma-separated lists in " + FILE);
+        }
+    }
+
     /** A block's id without its kind: {@code mod:name} for {@code mod:name@meta}, a fluid's label as it is. */
     static String block(String label) {
         int at = label.lastIndexOf('@');
@@ -193,9 +202,10 @@ final class TestSettings {
         Properties p = new Properties();
         File f = new File(dir, FILE);
         if (f.isFile()) {
-            try (Reader r = new InputStreamReader(new FileInputStream(f), "UTF-8")) {
+            try (Reader r = Files.newBufferedReader(f.toPath(), StandardCharsets.UTF_8)) {
                 p.load(r);
-            } catch (IOException e) {
+            } catch (IOException | IllegalArgumentException e) {
+                p.clear(); // A partial profile must not start a run automatically.
                 System.out.println("[wayfarmap allblocks] could not read " + f + ": " + e);
             }
         }
@@ -235,7 +245,7 @@ final class TestSettings {
             time = Time.valueOf(
                 p.getProperty("time", "BOTH")
                     .trim()
-                    .toUpperCase());
+                    .toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             time = Time.BOTH;
         }
@@ -256,8 +266,12 @@ final class TestSettings {
         p.setProperty("multiRegex", multiRegex);
         p.setProperty("time", time.name());
         File f = new File(dir, FILE);
-        try (Writer w = new OutputStreamWriter(new FileOutputStream(f), "UTF-8")) {
-            p.store(w, "Wayfarer's Map test: set on the test's screen (Test settings), no need to edit");
+        try {
+            SafeFile.replace(f, output -> {
+                try (Writer w = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
+                    p.store(w, "Wayfarer's Map test: set on the test's screen (Test settings), no need to edit");
+                }
+            });
         } catch (IOException e) {
             System.out.println("[wayfarmap allblocks] could not write " + f + ": " + e);
         }
@@ -282,7 +296,7 @@ final class TestSettings {
             return v == null ? Multi.OFF
                 : Multi.valueOf(
                     v.trim()
-                        .toUpperCase());
+                        .toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return Multi.OFF;
         }

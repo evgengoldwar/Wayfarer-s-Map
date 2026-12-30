@@ -54,4 +54,19 @@ class AllBlocksSaveTest {
         assertTrue(Files.exists(sibling));
         assertTrue(Files.exists(similar));
     }
+
+    @Test
+    void refusesLinkedMapParentsBeforeRemovingAnOwnedWorld() throws IOException {
+        AllBlocksSave.prepare(game.toFile());
+        Path previous = create("saves", AllBlocksSave.NAME);
+        Path external = Files.createDirectory(game.resolve("external"));
+        Path keep = create("external", AllBlocksSave.NAME);
+        Files.createSymbolicLink(
+            Files.createDirectory(game.resolve("wayfarmap"))
+                .resolve("singleplayer"),
+            external);
+        assertThrows(IOException.class, () -> AllBlocksSave.prepare(game.toFile()));
+        assertTrue(Files.exists(keep));
+        assertTrue(Files.exists(previous));
+    }
 }

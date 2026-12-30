@@ -9,27 +9,21 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 
+import WayFarMap.share.BlockTestMode;
+
 /** The disposable test world. A folder name alone never authorizes removal of a save. */
 final class AllBlocksSave {
 
-    static final String NAME = "__wayfarmap_allblocks_81b286f0__";
-    private static final String MARKER = ".created-by-wayfarmap-allblocks";
+    static final String NAME = BlockTestMode.WORLD;
 
     private AllBlocksSave() {}
-
-    private static boolean owned(Path world) {
-        return NAME.equals(
-            world.getFileName()
-                .toString())
-            && Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS)
-            && Files.isRegularFile(world.resolve(MARKER), LinkOption.NOFOLLOW_LINKS);
-    }
 
     static boolean canVisit(File game) {
         Path world = game.toPath()
             .resolve("saves")
             .resolve(NAME);
-        return owned(world) && Files.isRegularFile(world.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS);
+        return Files.isDirectory(world.getParent(), LinkOption.NOFOLLOW_LINKS) && BlockTestMode.owns(world.toFile())
+            && Files.isRegularFile(world.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS);
     }
 
     /** Reserve a fresh directory or clean up a previous run. Do not follow links inside a save. */
@@ -43,7 +37,14 @@ final class AllBlocksSave {
         Path journey = game.toPath()
             .resolve("journeymap/data/sp")
             .resolve(NAME);
-        if (owned(world)) {
+        // Check every parent before removing anything, including the two map trees outside saves.
+        for (Path path : new Path[] { world, maps, journey }) {
+            for (Path parent = path.getParent(); parent != null
+                && !parent.equals(game.toPath()); parent = parent.getParent()) {
+                if (Files.isSymbolicLink(parent)) throw new IOException("Linked test path: " + parent);
+            }
+        }
+        if (BlockTestMode.owns(world.toFile())) {
             remove(maps);
             remove(journey);
             remove(world);
@@ -56,7 +57,7 @@ final class AllBlocksSave {
         }
         Files.createDirectories(world.getParent());
         Files.createDirectory(world);
-        Files.createFile(world.resolve(MARKER));
+        Files.createFile(world.resolve(BlockTestMode.MARKER));
     }
 
     private static void remove(Path root) throws IOException {

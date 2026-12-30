@@ -1,5 +1,6 @@
 package WayFarMap.share;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +84,32 @@ public final class StressTools {
             detail);
     }
 
+    /** Only the disposable automated save or the explicit developer world type, in the Overworld. */
+    static void checkWorld(File save, String type, int dimension) {
+        if (dimension != 0 || !("wfm_allblocks".equals(type) || BlockTestMode.owns(save))) {
+            throw new WrongUsageException("Use an isolated WayFarMap test world for this command");
+        }
+    }
+
+    /** Check the entire cleared area (one extra chunk on every side) before the first world edit. */
+    static void checkArea(int cx, int cz, int wide, int deep) {
+        int limit = 30000000 / 16;
+        if (wide < 1 || deep < 1
+            || wide > 32
+            || deep > 32
+            || cx <= -limit
+            || cz <= -limit
+            || cx >= limit - wide
+            || cz >= limit - deep) {
+            throw new WrongUsageException("Choose 1 to 32 chunks per side inside the world border");
+        }
+    }
+
+    static int gridWidth(int columns) {
+        if (columns == 0) throw new WrongUsageException("No matching blocks");
+        return (int) Math.ceil(Math.sqrt((columns + 255L) / 256));
+    }
+
     public static final class Command extends CommandBase {
 
         @Override
@@ -107,6 +134,16 @@ public final class StressTools {
                 throw new WrongUsageException(getCommandUsage(sender));
             }
             World world = sender.getEntityWorld();
+            if (world == null) throw new WrongUsageException("No world available");
+            if (args[0].equals("fill") || args[0].equals("build") || args[0].equals("allblocks")) {
+                checkWorld(
+                    world.getSaveHandler()
+                        .getWorldDirectory(),
+                    world.getWorldInfo()
+                        .getTerrainType()
+                        .getWorldTypeName(),
+                    world.provider.dimensionId);
+            }
             if (args[0].equals("list") && args.length == 7) {
                 list(sender, world, args);
             } else if (args[0].equals("fill") && args.length >= 4) {
@@ -117,6 +154,10 @@ public final class StressTools {
                 build(sender, world, args);
             } else if (args[0].equals("pick") && args.length == 4) {
                 // What the 3D map has at a block, written to its view log (as I over it does): on the client.
+                if (net.minecraft.server.MinecraftServer.getServer()
+                    .isDedicatedServer()) {
+                    throw new WrongUsageException("The 3D view is available only in the integrated client");
+                }
                 int dimension = world.provider.dimensionId;
                 int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
                 net.minecraft.client.Minecraft.getMinecraft()
@@ -140,6 +181,15 @@ public final class StressTools {
         private static void list(ICommandSender sender, World world, String[] a) {
             int x0 = parseInt(sender, a[1]), y0 = parseInt(sender, a[2]), z0 = parseInt(sender, a[3]);
             int x1 = parseInt(sender, a[4]), y1 = parseInt(sender, a[5]), z1 = parseInt(sender, a[6]);
+            if (Math.abs((long) x0) >= 30000000 || Math.abs((long) x1) >= 30000000
+                || Math.abs((long) z0) >= 30000000
+                || Math.abs((long) z1) >= 30000000
+                || Math.min(y0, y1) < 0
+                || Math.max(y0, y1) > 255
+                || (Math.abs((long) x1 - x0) + 1) * (Math.abs((long) z1 - z0) + 1) * (Math.abs((long) y1 - y0) + 1)
+                    > 65536) {
+                throw new WrongUsageException("List up to one chunk of blocks at a time inside world bounds");
+            }
             for (int x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
                 for (int y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) {
                     for (int z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) {
@@ -175,6 +225,7 @@ public final class StressTools {
         private static void build(ICommandSender sender, World world, String[] a) {
             int cx0 = parseInt(sender, a[1]), cz0 = parseInt(sender, a[2]);
             int size = a.length > 3 ? parseInt(sender, a[3]) : 4;
+            checkArea(cx0, cz0, size, size);
             java.util.Random random = new java.util.Random(1);
             List<Block> special = new ArrayList<>(), whole = new ArrayList<>();
             for (Object o : Block.blockRegistry) {
@@ -195,6 +246,7 @@ public final class StressTools {
                 } catch (Throwable ignored) {}
             }
             Micro micro = new Micro();
+            if (whole.isEmpty() && special.isEmpty() && !micro.ok) throw new WrongUsageException("No building blocks");
             for (int cz = cz0 - 1; cz <= cz0 + size; cz++) {
                 for (int cx = cx0 - 1; cx <= cx0 + size; cx++) {
                     for (int y = 255; y >= 1; y--) {
@@ -397,8 +449,8 @@ public final class StressTools {
          */
         private static void allBlocks(ICommandSender sender, World world, String[] a) {
             int cx0 = parseInt(sender, a[1]), cz0 = parseInt(sender, a[2]);
-            int height = a.length > 3 ? parseInt(sender, a[3]) : 128;
-            int teHeight = a.length > 4 ? parseInt(sender, a[4]) : 32;
+            int height = a.length > 3 ? parseIntBounded(sender, a[3], 1, 256) : 128;
+            int teHeight = a.length > 4 ? parseIntBounded(sender, a[4], 1, 256) : 32;
             String filter = a.length > 5 ? a[5] : null;
             EntityPlayer player = sender instanceof EntityPlayer ? (EntityPlayer) sender : null;
             List<Object[]> columns = new ArrayList<>();
@@ -453,9 +505,10 @@ public final class StressTools {
                 }
             }
             long t0 = System.nanoTime();
-            int chunks = (columns.size() + 255) / 256;
+            int chunks = (int) ((columns.size() + 255L) / 256);
             // A square of chunks (all in sight of a player in the middle), emptied with a ring around.
-            int wide = (int) Math.ceil(Math.sqrt(chunks)), deep = (chunks + wide - 1) / wide;
+            int wide = gridWidth(columns.size()), deep = (chunks + wide - 1) / wide;
+            checkArea(cx0, cz0, wide, deep);
             for (int cz = cz0 - 1; cz <= cz0 + deep; cz++) {
                 for (int cx = cx0 - 1; cx <= cx0 + wide; cx++) {
                     for (int y = 255; y >= 0; y--) {
@@ -607,6 +660,7 @@ public final class StressTools {
 
         private static void fill(ICommandSender sender, World world, String[] a) {
             int cx = parseInt(sender, a[1]), cz = parseInt(sender, a[2]);
+            checkArea(cx, cz, 1, 1);
             Block block;
             int meta;
             NBTTagCompound sample = null;
@@ -634,8 +688,8 @@ public final class StressTools {
             } else {
                 throw new WrongUsageException("/wfstress fill cx cz (sample x y z | littletiles | block name meta)");
             }
-            if (block == null) {
-                throw new WrongUsageException("no such block");
+            if (block == null || block == Blocks.air) {
+                throw new WrongUsageException("no such non-air block");
             }
             long t0 = System.nanoTime();
             int ox = cx << 4, oz = cz << 4, tiles = 0;
