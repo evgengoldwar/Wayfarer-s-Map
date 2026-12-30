@@ -259,7 +259,7 @@ final class TestSettings {
         }
     }
 
-    static void save(File dir) {
+    static Properties settings() {
         Properties p = new Properties();
         p.setProperty("mods", String.join(",", mods));
         p.setProperty("blocks", String.join(",", blocks));
@@ -274,6 +274,11 @@ final class TestSettings {
         p.setProperty("multiMods", String.join(",", multiMods));
         p.setProperty("multiRegex", multiRegex);
         p.setProperty("time", time.name());
+        return p;
+    }
+
+    static void save(File dir) {
+        Properties p = settings();
         File f = new File(dir, FILE);
         try {
             SafeFile.replace(f, output -> {

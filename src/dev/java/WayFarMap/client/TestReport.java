@@ -12,9 +12,14 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Properties;
+import java.util.TreeSet;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -27,8 +32,10 @@ import WayFarMap.share.BlockTestMode;
 final class TestReport {
 
     static final String ZIP = "wayfarmap-test.zip";
-    private static final String[] OUTPUTS = { "allblocks.log", "allblocks-layout.tsv", "checks.tsv", "screenshots",
-        "wayfarmap-bench", "logs", HudSweep.REPORT, ZIP, "DONE" };
+    static final String NEW_LAYOUT = "allblocks-building.tsv";
+    private static final String PLAN = "resume-plan.sha256";
+    private static final String[] OUTPUTS = { "allblocks.log", NEW_LAYOUT, PLAN, "allblocks-layout.tsv", "checks.tsv",
+        "screenshots", "wayfarmap-bench", "logs", HudSweep.REPORT, ZIP, "DONE" };
 
     private TestReport() {}
 
@@ -50,6 +57,59 @@ final class TestReport {
             Path path = root.resolve(name);
             if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) Files.move(path, previous.resolve(name));
         }
+    }
+
+    /** Filenames alone repeat across different selections. Bind reusable frames to this actual, completed layout. */
+    static void bindPlan(File dir, int width, int height, int scale, List<AllBlocksTest.Shot> shots)
+        throws IOException {
+        Path root = dir.toPath(), layout = root.resolve(NEW_LAYOUT), plan = root.resolve(PLAN);
+        if (!SafeFile.unlinked(layout.toFile()) || !SafeFile.unlinked(plan.toFile())) {
+            throw new IOException("Linked resume data");
+        }
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+        field(digest, "1 " + width + " " + height + " " + scale);
+        Properties settings = TestSettings.settings();
+        for (String key : new TreeSet<>(settings.stringPropertyNames())) {
+            field(digest, key);
+            field(digest, settings.getProperty(key));
+        }
+        field(digest, Integer.toString(shots.size()));
+        for (AllBlocksTest.Shot s : shots) {
+            field(digest, s.name);
+            field(digest, s.x + " " + s.z + " " + s.yaw + " " + s.pitch + " " + s.scale + " " + s.cut + " " + s.night);
+        }
+        try (InputStream input = Files.newInputStream(layout, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] buffer = new byte[16384];
+            int n;
+            while ((n = input.read(buffer)) != -1) digest.update(buffer, 0, n);
+        }
+        byte[] current = digest.digest();
+        boolean same = Files.isRegularFile(plan, LinkOption.NOFOLLOW_LINKS) && Files.size(plan) == current.length
+            && Arrays.equals(Files.readAllBytes(plan), current);
+        if (!same) {
+            Path previous = null;
+            // Keep the new layout and the open session log. Move the old marker before any old frames.
+            for (String name : OUTPUTS) {
+                if (name.equals(NEW_LAYOUT) || name.equals("allblocks.log")) continue;
+                Path path = root.resolve(name);
+                if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) continue;
+                if (previous == null) previous = Files.createTempDirectory(root, "previous-");
+                Files.move(path, previous.resolve(name));
+            }
+        }
+        Files.move(layout, root.resolve("allblocks-layout.tsv"), StandardCopyOption.REPLACE_EXISTING);
+        if (!same) SafeFile.replace(plan.toFile(), output -> output.write(current));
+    }
+
+    private static void field(MessageDigest digest, String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        for (int shift = 24; shift >= 0; shift -= 8) digest.update((byte) (bytes.length >>> shift));
+        digest.update(bytes);
     }
 
     /** Check the PNG stream before resuming or publishing, without decoding another full frame into heap. */

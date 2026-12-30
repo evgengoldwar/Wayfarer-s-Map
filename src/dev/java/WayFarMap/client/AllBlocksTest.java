@@ -1462,6 +1462,7 @@ public final class AllBlocksTest {
                         }
                         if (settlingNature) checkNature(mc.theWorld);
                         plan();
+                        TestReport.bindPlan(out(), mc.displayWidth, mc.displayHeight, ScaledScreen.factor(mc), shots);
                         shotIndex = -1;
                         state = State.INGAME;
                         nextIngame(mc);
@@ -2316,7 +2317,7 @@ public final class AllBlocksTest {
                 entries = NO_GRID ? new ArrayList<>() : collect();
                 TestSettings.checkSelection(entries.size());
                 multiCandidates = MULTI_ON ? multiCandidates() : new ArrayList<>();
-                layout = new PrintWriter(new FileWriter(new File(out(), "allblocks-layout.tsv")));
+                layout = new PrintWriter(new FileWriter(new File(out(), TestReport.NEW_LAYOUT)));
                 // The client may have lost the world while this tick was enumerating a large registry.
                 if (runFailure != null) {
                     layout.close();

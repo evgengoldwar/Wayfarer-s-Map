@@ -195,6 +195,72 @@ class TestReportTest {
         }
     }
 
+    private void bind(int width, int scale, double yaw, String layout) throws IOException {
+        Files.write(folder.resolve(TestReport.NEW_LAYOUT), layout.getBytes(StandardCharsets.UTF_8));
+        TestReport.bindPlan(
+            folder.toFile(),
+            width,
+            720,
+            scale,
+            Collections.singletonList(new AllBlocksTest.Shot("grid", 0, 0, yaw, 8)));
+    }
+
+    @Test
+    void resumeRequiresMatchingSelectionLayoutCameraAndScreen() throws IOException {
+        TestSettings.blocks.add("minecraft:stone");
+        bind(1280, 2, 45, "first");
+        Path shot = Files.createDirectories(folder.resolve("screenshots"))
+            .resolve("ab-map.png");
+        ShotSaver.write(new int[1], 1, 1, 1, shot.toFile());
+        TestReport.prepare(folder.toFile());
+        bind(1280, 2, 45, "first");
+        assertTrue(TestReport.completeShot(shot.toFile()));
+        TestSettings.blocks.clear();
+        TestSettings.blocks.add("minecraft:glass");
+        bind(1280, 2, 45, "first");
+        assertFalse(Files.exists(shot));
+        try (java.nio.file.DirectoryStream<Path> old = Files.newDirectoryStream(folder, "previous-*")) {
+            Path previous = old.iterator()
+                .next();
+            assertTrue(
+                TestReport.completeShot(
+                    previous.resolve("screenshots/ab-map.png")
+                        .toFile()));
+            assertTrue(Files.isRegularFile(previous.resolve("allblocks-layout.tsv")));
+        }
+        Path checks = folder.resolve("checks.tsv");
+        Files.createFile(checks);
+        bind(1280, 2, 45, "second");
+        assertFalse(Files.exists(checks));
+        Files.createFile(checks);
+        bind(1280, 2, 90, "second");
+        assertFalse(Files.exists(checks));
+        Files.createFile(checks);
+        bind(1920, 2, 90, "second");
+        assertFalse(Files.exists(checks));
+        Files.createFile(checks);
+        bind(1920, 3, 90, "second");
+        assertFalse(Files.exists(checks));
+    }
+
+    @Test
+    void incompleteLegacyOrDamagedPlanPreservesButDoesNotReuseScreenshots() throws IOException {
+        Path shot = folder.resolve("screenshots/legacy.png");
+        for (int i = 0; i < 2; i++) {
+            Files.createDirectories(shot.getParent());
+            ShotSaver.write(new int[1], 1, 1, 1, shot.toFile());
+            if (i == 1) Files.write(folder.resolve("resume-plan.sha256"), new byte[32]);
+            bind(1280, 2, 45, "grid");
+            assertFalse(Files.exists(shot));
+        }
+        try (java.util.stream.Stream<Path> files = Files.walk(folder)) {
+            assertEquals(
+                2,
+                files.filter(path -> path.endsWith("legacy.png"))
+                    .count());
+        }
+    }
+
     @Test
     void damagedPixelsBehindAnIntactHeaderAndTrailerPreventCompletion() throws IOException {
         Files.createFile(folder.resolve("allblocks.log"));
