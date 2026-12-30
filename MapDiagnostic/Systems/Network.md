@@ -4,7 +4,7 @@
 
 Для диагностики сначала определите, **какая служба должна ответить**. Командная карта и метки требуют ServerUtilities на сервере. AE2 и машинные слои объявляют возможности отдельно. Права на загрузку областей и телепортацию сервер сообщает при входе независимо от командной карты. Отсутствие ответа `Hello` само по себе ничего не говорит о работе этих служб.
 
-В конце раздела собраны карточки [E1. Протокол](#e1), [E2. Карта команды](#e2), [E3. Метки](#e3), [E4. Загрузка области](#e4) и [E5. Телепортация](#e5).
+**Модули** · [Сетевой протокол и службы сервера](#network-protocol) · [Синхронизация командной карты](#team-map-sync) · [Командные метки и отправка в чат](#team-waypoints) · [Загрузка выбранной области мира](#area-loading) · [Телепортация по карте](#teleportation)
 
 <a id="packets"></a>
 
@@ -162,9 +162,9 @@
 
 ## Карточки модулей
 
-<a id="e1"></a>
+<a id="network-protocol"></a>
 
-### E1. Сетевой протокол и службы сервера
+### Сетевой протокол и службы сервера
 
 **1. Структура**
 
@@ -201,15 +201,15 @@
 
 **test** · [HelloTest.java](../../src/test/java/WayFarMap/share/HelloTest.java) (78)
 
-<a id="audit-e1"></a>
+<a id="audit-network-protocol"></a>
 
-**Технический аудит E1**
+**Технический аудит модуля «Сетевой протокол и службы сервера»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 104, p90 по CC — 4, максимум **8** у [Waypoints.parts](../../src/main/java/WayFarMap/share/ShareNetwork.java#L662). Наибольшая сумма по классу — **17** у [Hello](../../src/main/java/WayFarMap/share/ShareNetwork.java#L99). |
-| 9. Граф зависимостей | Исходящих связей — 6 (A1, E2, E3, E4, E5, E9). Входящих связей — 8 (A1, E2, E3, E4, E5, E7, E8, E9). |
-| 10. Циклы | Кратчайший пример [E1](#e1) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E1](#e1). Взаимных пар с участием модуля — 6. |
+| 9. Граф зависимостей | Исходящих связей — 6, входящих — 8. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-network-protocol). |
+| 10. Циклы | Кратчайший пример [Сетевой протокол и службы сервера](#network-protocol) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Сетевой протокол и службы сервера](#network-protocol). Взаимных пар с участием модуля — 6. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 1, из них `volatile` — 0. Контейнеров `static final` — 1, ссылок `INSTANCE` — 1. |
 | 13. Потокобезопасность | Код рассчитывает, что Forge вызывает обработчики на основном потоке соответствующей стороны. У `HelloToServer.NEXT` нет блокировки, поэтому проверка интервала в 3 с, обновление и сброс при смене мира должны оставаться на серверном потоке. |
@@ -225,11 +225,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
-<a id="e2"></a>
+<a id="team-map-sync"></a>
 
-### E2. Синхронизация командной карты
+### Синхронизация командной карты
 
 **1. Структура**
 
@@ -266,15 +266,15 @@
 
 **test** · [TeamFilesTest.java](../../src/test/java/WayFarMap/share/TeamFilesTest.java) (180) · [BackfillTest.java](../../src/test/java/WayFarMap/client/map/BackfillTest.java) (122) · [TeamStoreTest.java](../../src/test/java/WayFarMap/share/TeamStoreTest.java) (100) · [UploadWindowTest.java](../../src/test/java/WayFarMap/client/map/UploadWindowTest.java) (70) · [TeamMergeTest.java](../../src/test/java/WayFarMap/share/TeamMergeTest.java) (48) · [UploadLimitsTest.java](../../src/test/java/WayFarMap/share/UploadLimitsTest.java) (42) · [UploadQueueTest.java](../../src/test/java/WayFarMap/share/UploadQueueTest.java) (42) · [ServerSaveTest.java](../../src/test/java/WayFarMap/share/ServerSaveTest.java) (38) · [MapSyncHistoryTest.java](../../src/test/java/WayFarMap/share/MapSyncHistoryTest.java) (28)
 
-<a id="audit-e2"></a>
+<a id="audit-team-map-sync"></a>
 
-**Технический аудит E2**
+**Технический аудит модуля «Синхронизация командной карты»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 137, p90 по CC — 8, максимум **41** у [TeamMapClient.onClientTick](../../src/main/java/WayFarMap/client/map/TeamMapClient.java#L109). Наибольшая сумма по классу — **138** у [TeamMapServer](../../src/main/java/WayFarMap/share/TeamMapServer.java#L52). |
-| 9. Граф зависимостей | Исходящих связей — 9 (A1, A2, A3, A4, B2, B3, E1, E3, F1). Входящих связей — 12 (A1, A4, B1, B4, B6, D1, D7, E1, E3, E4, E5, E9). |
-| 10. Циклы | Кратчайший пример [E2](#e2) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E2](#e2). Взаимных пар с участием модуля — 4. |
+| 9. Граф зависимостей | Исходящих связей — 9, входящих — 12. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-team-map-sync). |
+| 10. Циклы | Кратчайший пример [Синхронизация командной карты](#team-map-sync) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Синхронизация командной карты](#team-map-sync). Взаимных пар с участием модуля — 4. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 2, из них `volatile` — 0. Контейнеров `static final` — 4, ссылок `INSTANCE` — 3. |
 | 13. Потокобезопасность | Серверный тик передаёт записи одному потоку `WRITER`, а ответы получает через очередь. Подтверждение после сохранения допустимо только для прежней очереди игрока и той же группы. На клиенте отдельный поток читает старую карту и передаёт записи через ограниченную очередь. |
@@ -290,11 +290,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
-<a id="e3"></a>
+<a id="team-waypoints"></a>
 
-### E3. Командные метки и отправка в чат
+### Командные метки и отправка в чат
 
 **1. Структура**
 
@@ -331,15 +331,15 @@
 
 **test** · [WaypointPacketsTest.java](../../src/test/java/WayFarMap/share/WaypointPacketsTest.java) (42)
 
-<a id="audit-e3"></a>
+<a id="audit-team-waypoints"></a>
 
-**Технический аудит E3**
+**Технический аудит модуля «Командные метки и отправка в чат»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 38, p90 по CC — 11, максимум **20** у [TeamWaypointServer.receive](../../src/main/java/WayFarMap/share/TeamWaypointServer.java#L74). Наибольшая сумма по классу — **46** у [TeamWaypointServer](../../src/main/java/WayFarMap/share/TeamWaypointServer.java#L28). |
-| 9. Граф зависимостей | Исходящих связей — 5 (A1, D4, D5, E1, E2). Входящих связей — 5 (A1, D1, D5, E1, E2). |
-| 10. Циклы | Кратчайший пример [E3](#e3) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E3](#e3). Взаимных пар с участием модуля — 4. |
+| 9. Граф зависимостей | Исходящих связей — 5, входящих — 5. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-team-waypoints). |
+| 10. Циклы | Кратчайший пример [Командные метки и отправка в чат](#team-waypoints) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Командные метки и отправка в чат](#team-waypoints). Взаимных пар с участием модуля — 4. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 0, из них `volatile` — 0. Контейнеров `static final` — 0, ссылок `INSTANCE` — 2. |
 | 13. Потокобезопасность | Серверный тик заменяет метки целиком и передаёт фоновому писателю копию списка ссылок. Сохранение зависит от неизменности самих записей, а при ошибке писатель снова выставляет атомарный флаг `dirty`. Клиент применяет изменения после загрузки личных точек. |
@@ -349,17 +349,17 @@
 | CPU в игре | На каждый пакет сервер заново пересчитывает точки владельца обходом всех `W` меток команды. Для `P` пакетов это до `O(P × W)` проверок владельца. Измерять этот обход и чтение файла при первом входе. |
 | RAM в игре | До 512 меток на владельца. При максимальной длине `iconNbt` это 1 536 000 кодовых единиц на владельца, около 2,93 МиБ при двух байтах на единицу и отдельных строках. Снимок добавляет `W` ссылок. |
 | GPU в игре | Модуль передаёт данные значков и компоненты чата. Текстуры здесь не создаются. |
-| 17. Трудоёмкость | **4–7 чел.-дн.** Очередь II. Для больших команд передавать полный снимок частями с одним номером версии, применять после получения всех частей. Согласовать формат с E1 и предусмотреть совместимость. Проверить 8 191, 8 192 и 8 193 метки, повтор, перестановку и пропуск части. При неполном наборе остаётся прежняя версия. |
+| 17. Трудоёмкость | **4–7 чел.-дн.** Очередь II. Для больших команд передавать полный снимок частями с одним номером версии, применять после получения всех частей. Согласовать формат с [сетевым протоколом](#network-protocol) и предусмотреть совместимость. Проверить 8 191, 8 192 и 8 193 метки, повтор, перестановку и пропуск части. При неполном наборе остаётся прежняя версия. |
 
 Проверенные участки — [TeamWaypointServer L51](../../src/main/java/WayFarMap/share/TeamWaypointServer.java#L51) · [ShareNetwork L695](../../src/main/java/WayFarMap/share/ShareNetwork.java#L695) · [ShareNetwork L715](../../src/main/java/WayFarMap/share/ShareNetwork.java#L715) · [TeamWaypointServer L103](../../src/main/java/WayFarMap/share/TeamWaypointServer.java#L103) · [TeamWaypointServer L139](../../src/main/java/WayFarMap/share/TeamWaypointServer.java#L139).
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
-<a id="e4"></a>
+<a id="area-loading"></a>
 
-### E4. Загрузка выбранной области мира
+### Загрузка выбранной области мира
 
 **1. Структура**
 
@@ -397,15 +397,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-e4"></a>
+<a id="audit-area-loading"></a>
 
-**Технический аудит E4**
+**Технический аудит модуля «Загрузка выбранной области мира»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 168, p90 по CC — 11, максимум **44** у [AreaLoadPanel.drawLoadBar](../../src/main/java/WayFarMap/client/gui/AreaLoadPanel.java#L277). Наибольшая сумма по классу — **268** у [ChunkLoadServer](../../src/main/java/WayFarMap/share/ChunkLoadServer.java#L55). |
-| 9. Граф зависимостей | Исходящих связей — 15 (A1, A2, A3, A4, B1, B2, C1, D1, D3, D4, E1, E2, E5, F1, F2). Входящих связей — 5 (A1, A4, D1, E1, E5). |
-| 10. Циклы | Кратчайший пример [E4](#e4) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E4](#e4). Взаимных пар с участием модуля — 5. |
+| 9. Граф зависимостей | Исходящих связей — 15, входящих — 5. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-area-loading). |
+| 10. Циклы | Кратчайший пример [Загрузка выбранной области мира](#area-loading) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Загрузка выбранной области мира](#area-loading). Взаимных пар с участием модуля — 5. |
 | 11. Дублирование | Пар фрагментов — 2, затронуто строк в модуле — 35. Максимум 407 токенов у [ChunkLoadView L746](../../src/main/java/WayFarMap/client/map/ChunkLoadView.java#L746) и [ClaimsLayer L502](../../src/main/java/WayFarMap/client/integration/ClaimsLayer.java#L502). |
 | 12. Глобальное состояние | Изменяемых полей `static` — 23, из них `volatile` — 0. Контейнеров `static final` — 8, ссылок `INSTANCE` — 2. |
 | 13. Потокобезопасность | Сервер разбирает запросы в конце тика и принимает `LoadDone` только при совпадении задания и номера партии. В фоновую запись уходит отдельная копия данных NBT. Клиент обрабатывает полученную партию на своём тике и выделяет для захвата 3D дополнительное время. |
@@ -421,11 +421,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
-<a id="e5"></a>
+<a id="teleportation"></a>
 
-### E5. Телепортация по карте
+### Телепортация по карте
 
 **1. Структура**
 
@@ -463,15 +463,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-e5"></a>
+<a id="audit-teleportation"></a>
 
-**Технический аудит E5**
+**Технический аудит модуля «Телепортация по карте»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 38, p90 по CC — 9, максимум **22** у [Teleport.isoTarget](../../src/main/java/WayFarMap/client/Teleport.java#L133). Наибольшая сумма по классу — **67** у [Teleport](../../src/main/java/WayFarMap/client/Teleport.java#L31). |
-| 9. Граф зависимостей | Исходящих связей — 7 (A1, A4, D3, D4, E1, E2, E4). Входящих связей — 5 (A1, D1, D5, E1, E4). |
-| 10. Циклы | Кратчайший пример [E5](#e5) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E5](#e5). Взаимных пар с участием модуля — 3. |
+| 9. Граф зависимостей | Исходящих связей — 7, входящих — 5. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-teleportation). |
+| 10. Циклы | Кратчайший пример [Телепортация по карте](#teleportation) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Телепортация по карте](#teleportation). Взаимных пар с участием модуля — 3. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 1, из них `volatile` — 0. Контейнеров `static final` — 1, ссылок `INSTANCE` — 2. |
 | 13. Потокобезопасность | Клиентский тик посылает запросы автодополнения, а обработчик Netty читает ответ по нескольким полям `volatile` без общего снимка. Через 1 с второй запрос может сменить `probe`, хотя первая проверка допускает ожидание до 5 с. Сервер повторно проверяет права при выполнении переноса. |
@@ -487,7 +487,7 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
 ---
 

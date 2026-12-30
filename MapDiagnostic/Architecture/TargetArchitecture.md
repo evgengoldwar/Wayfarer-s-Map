@@ -8,20 +8,20 @@
 
 ```mermaid
 flowchart TD
-    Start["lifecycle · Forge и точка сборки"] --> Ui["ui · minimap"]
-    Start --> S["server"]
+    Start["lifecycle · Forge и точка сборки"] --> Ui["ui · интерфейс и миникарта"]
+    Start --> Server["server · службы сервера"]
     Start --> World["world · границы сеанса"]
-    Ui --> A["api · операции карты и события"]
-    S --> A
-    World --> A
-    Scan["scanning · map2d · map3d.capture"] --> Core["core · ключи и неизменяемые данные"]
-    Work["map3d.pipeline"] --> Mesh["map3d.geometry"]
+    Ui --> Api["api · операции карты и события"]
+    Server --> Api
+    World --> Api
+    Scan["scanning · сканирование и запись мира"] --> Core["core · ключи и неизменяемые данные"]
+    Work["map3d.pipeline · фоновая загрузка"] --> Mesh["map3d.geometry · геометрия"]
     Mesh --> Core
-    Draw["rendering · map3d.rendering"] --> Core
-    Work --> A
-    Store["storage · export"] --> A
-    Adapter["integration · network"] --> A
-    A --> Core
+    Draw["rendering · отрисовка карты и сцены"] --> Core
+    Work --> Api
+    Store["storage · хранение и экспорт"] --> Api
+    Adapter["integration · внешние моды и сеть"] --> Api
+    Api --> Core
 ```
 
 Стрелка означает допустимую зависимость исходного кода. Передачу управления в обратную сторону обеспечивает переданный при создании обработчик. Например, GUI отправляет запрос через интерфейс чтения, адаптер хранения реализует его, а результат поступает в очередь владельца сеанса.
@@ -44,52 +44,52 @@ flowchart TD
 
 Это предлагаемые пространства имён под корнем `WayFarMap`. Они показывают основную ответственность. При разделении клиентской и серверной частей одного модуля адаптеры останутся по разные стороны сети.
 
-| Сейчас | Основной пакет | Что должно остаться стабильным при переносе |
+| Модуль | Основной пакет | Что должно остаться стабильным при переносе |
 | --- | --- | --- |
-| [A1](CurrentArchitecture.md#a1) Загрузка мода и события Forge | `lifecycle` | События → A4, D7, E6 |
-| [A2](../Systems/Configuration.md#a2) Настройки мода | `config` | Ключи → B5, C7, D2 |
-| [A3](../Systems/Storage.md#a3) Безопасная запись и восстановление JSON | `storage` | Подтверждение → D5, E2, E4 |
-| [A4](Lifecycle.md#a4) Сеанс карты и каталоги миров | `world` | Идентичность → B2, C1, D5, E2 |
-| [B1](../Systems/Map2D.md#b1) Сканирование чанков и цвета блоков | `scanning` | Цвет и высота → B2, B3, B6 |
-| [B2](../Systems/Map2D.md#b2) Регионы 2D и уменьшенные копии | `map2d` | Пиксели → B3, B4, B5, B8, E2 |
-| [B3](../Systems/Map2D.md#b3) Биомы, подсветка и изолинии | `map2d` | Контуры → B4, B8 |
-| [B4](../Systems/Map2D.md#b4) Общая отрисовка плоских карт | `rendering` | Бюджет → B5, D1, B8 |
-| [B5](../Systems/Minimap.md#b5) Квадратная и круглая миникарта | `minimap` | Маска → D2, D6, D7 |
-| [B6](../Systems/Minimap.md#b6) Объёмная миникарта — диорама | `minimap` | Глубина → B5, D7 |
-| [B7](../Systems/Map2D.md#b7) Импорт из JourneyMap | `storage.importer` | Импорт → B2, D5, A4 |
-| [B8](../Systems/Map2D.md#b8) Подготовка снимков, PNG и веб-карты | `export` | Пирамида → B9, C8, веб-карта |
-| [B9](../Systems/Map2D.md#b9) Экран снимков и галерея | `ui.gallery` | Удаление → B8, D2, пользовательские файлы |
-| [C1](../Systems/Map3D.md#c1) Запись 3D-карты и смена миров | `map3d.capture` | Версии → C2, C5, C6 |
-| [C2](../Systems/Map3D.md#c2) Формат и хранение 3D-чанков | `map3d.cache` | Хранилище → C1, C5, C6 |
-| [C3](../Systems/Map3D.md#c3) Захват и повторное использование моделей | `map3d.capture` | Ключ модели → C5, C7, D7 |
-| [C4](../Systems/Map3D.md#c4) Перехват рендера и миксины | `integration.render` | Перехват → C3, D7, внешние рендеры |
-| [C5](../Systems/Map3D.md#c5) Сетки, столбцы и уровни детализации | `map3d.geometry` | Формат → C6, C7, C8 |
-| [C6](../Systems/Map3D.md#c6) Планировщик фоновой загрузки 3D | `map3d.pipeline` | Порядок → C7, C8, F2 |
-| [C7](../Systems/Map3D.md#c7) Камера, срезы и вывод 3D-сцены | `map3d.rendering` | Сцена → C8, D1, F2 |
-| [C8](../Systems/Map3D.md#c8) Съёмка 3D-карты для экспорта | `export.scene` | Снимок → B8, B9 |
-| [D1](../Systems/Interface.md#d1) Экран мира, ввод и управление камерой | `ui.map` | Ввод → B4, C7, D5, E4 |
-| [D2](../Systems/Interface.md#d2) Экраны настроек и управления данными | `ui.settings` | Очистка → A2, A4, B9 |
-| [D3](../Systems/Interface.md#d3) Компоненты интерфейса и темы | `ui.theme` | Спрайты → D1, D2, D5 |
-| [D4](../Systems/Interface.md#d4) Языки, справка и обновления | `ui.help` | Локаль и версия → D1, D2, D5 |
-| [D5](../Systems/Interface.md#d5) Личные точки, группы и пресеты | `waypoints` | Владелец и ID → B7, D6, E3, E5 |
-| [D6](../Systems/Interface.md#d6) Символы и отрисовка меток | `waypoints.rendering` | Символ → B5, D1, D5 |
-| [D7](../Systems/Interface.md#d7) Игроки, мобы и предметы на карте | `entities` | Метки → B5, C7, D8 |
-| [D8](../Systems/Interface.md#d8) Выгрузка моделей и текстур мобов | `diagnostics.entities` | Выгрузка → D7, GL |
-| [E1](../Systems/Network.md#e1) Сетевой протокол и службы сервера | `network` | ID и длины → E2–E5, E9 |
-| [E2](../Systems/Network.md#e2) Синхронизация командной карты | `server.team` | Команда → B2, E3, E4 |
-| [E3](../Systems/Network.md#e3) Командные метки и отправка в чат | `waypoints.team` | Снимок → D5, D6, E1 |
-| [E4](../Systems/Network.md#e4) Загрузка выбранной области мира | `server.loading` | Область → B1, C1, D1 |
-| [E5](../Systems/Network.md#e5) Телепортация по карте | `server.teleport` | Назначение → D1, D5, E4 |
-| [E6](../Systems/Integrations.md#e6) Обнаружение модов, приваты и служебные слои | `integration.overlays` | Внешние права → D1, D6 |
-| [E7](../Systems/Integrations.md#e7) Ресурсы и загрязнение | `integration.resources` | Поле → E9, D1, B4 |
-| [E8](../Systems/Integrations.md#e8) Покрытие машин на клиенте | `integration.machines` | Зоны → E9, D1, A4 |
-| [E9](../Systems/Integrations.md#e9) Серверные данные о машинах | `server.machines` | Ответ → E1, E7, E8 |
-| [F1](../Systems/Diagnostics.md#f1) Время кадров, тики и журнал плоской карты | `diagnostics` | Время → B1, B5, F2 |
-| [F2](../Systems/Diagnostics.md#f2) Диагностика 3D и испытания камеры | `diagnostics.scene` | Профиль → C5, C6, C7 |
-| [F3](../Systems/Diagnostics.md#f3) Запуск среды разработки и выбор сценария | `diagnostics.dev` | Режим → F4, F5, F6 |
-| [F4](../Systems/Diagnostics.md#f4) Прогон тестовой карты и сохранение результатов | `diagnostics.scenarios` | Доказательства → F3, F5, отчёт ZIP |
-| [F5](../Systems/Diagnostics.md#f5) Тестовый мир и сборка мультиблоков | `diagnostics.fixtures` | Стенд → F4, тестовый мир |
-| [F6](../Systems/Diagnostics.md#f6) Нагрузочные испытания чанков | `diagnostics.stress` | Изменение мира → F3, F5, сервер |
+| [Запуск мода и события Forge](CurrentArchitecture.md#forge-events) | `lifecycle` | События Forge → [Сеансы и каталоги миров](Lifecycle.md#world-sessions), [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers), [Интеграции с модами и приваты](../Systems/Integrations.md#mod-overlays) |
+| [Настройки мода](../Systems/Configuration.md#mod-settings) | `config` | Ключи конфигурации → [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d), [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering), [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens) |
+| [Запись и восстановление JSON](../Systems/Storage.md#json-storage) | `storage` | Подтверждение записи → [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints), [Синхронизация командной карты](../Systems/Network.md#team-map-sync), [Загрузка выбранной области мира](../Systems/Network.md#area-loading) |
+| [Сеансы и каталоги миров](Lifecycle.md#world-sessions) | `world` | Идентификатор мира → [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#regions-2d), [Запись мира для карты 3D](../Systems/Map3D.md#world-recording-3d), [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints), [Синхронизация командной карты](../Systems/Network.md#team-map-sync) |
+| [Сканирование чанков и цвета блоков](../Systems/Map2D.md#chunk-scanning) | `scanning` | Цвет и высота блока → [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#regions-2d), [Биомы и изолинии высот](../Systems/Map2D.md#biomes-and-contours), [Миникарта 3D (диорама)](../Systems/Minimap.md#minimap-3d) |
+| [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#regions-2d) | `map2d` | Пиксели региона → [Биомы и изолинии высот](../Systems/Map2D.md#biomes-and-contours), [Отрисовка карты 2D](../Systems/Map2D.md#rendering-2d), [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d), [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export), [Синхронизация командной карты](../Systems/Network.md#team-map-sync) |
+| [Биомы и изолинии высот](../Systems/Map2D.md#biomes-and-contours) | `map2d` | Изолинии высот → [Отрисовка карты 2D](../Systems/Map2D.md#rendering-2d), [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export) |
+| [Отрисовка карты 2D](../Systems/Map2D.md#rendering-2d) | `rendering` | Лимит загрузки текстур → [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d), [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export) |
+| [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d) | `minimap` | Маска миникарты → [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens), [Значки и отрисовка меток](../Systems/Interface.md#waypoint-rendering), [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers) |
+| [Миникарта 3D (диорама)](../Systems/Minimap.md#minimap-3d) | `minimap` | Глубина диорамы → [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d), [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers) |
+| [Импорт из JourneyMap](../Systems/Map2D.md#journeymap-import) | `storage.importer` | Результат импорта → [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#regions-2d), [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints), [Сеансы и каталоги миров](Lifecycle.md#world-sessions) |
+| [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export) | `export` | Пирамида плиток → [Галерея снимков](../Systems/Map2D.md#screenshot-gallery), [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#scene-capture), веб-карта |
+| [Галерея снимков](../Systems/Map2D.md#screenshot-gallery) | `ui.gallery` | Очистка снимков → [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export), [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens), пользовательские файлы |
+| [Запись мира для карты 3D](../Systems/Map3D.md#world-recording-3d) | `map3d.capture` | Версия снимка чанка → [Хранение чанков 3D](../Systems/Map3D.md#chunk-storage-3d), [Геометрия и уровни детализации](../Systems/Map3D.md#terrain-geometry), [Фоновая загрузка карты 3D](../Systems/Map3D.md#background-loading-3d) |
+| [Хранение чанков 3D](../Systems/Map3D.md#chunk-storage-3d) | `map3d.cache` | Формат чанка → [Запись мира для карты 3D](../Systems/Map3D.md#world-recording-3d), [Геометрия и уровни детализации](../Systems/Map3D.md#terrain-geometry), [Фоновая загрузка карты 3D](../Systems/Map3D.md#background-loading-3d) |
+| [Захват и кэш моделей](../Systems/Map3D.md#model-capture) | `map3d.capture` | Ключ модели → [Геометрия и уровни детализации](../Systems/Map3D.md#terrain-geometry), [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering), [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers) |
+| [Миксины и перехват отрисовки](../Systems/Map3D.md#render-hooks) | `integration.render` | Перехват отрисовки → [Захват и кэш моделей](../Systems/Map3D.md#model-capture), [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers), внешние рендеры |
+| [Геометрия и уровни детализации](../Systems/Map3D.md#terrain-geometry) | `map3d.geometry` | Формат геометрии → [Фоновая загрузка карты 3D](../Systems/Map3D.md#background-loading-3d), [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering), [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#scene-capture) |
+| [Фоновая загрузка карты 3D](../Systems/Map3D.md#background-loading-3d) | `map3d.pipeline` | Порядок заданий → [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering), [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#scene-capture), [Диагностика карты 3D и тесты камеры](../Systems/Diagnostics.md#scene-diagnostics) |
+| [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering) | `map3d.rendering` | Вывод сцены → [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#scene-capture), [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Диагностика карты 3D и тесты камеры](../Systems/Diagnostics.md#scene-diagnostics) |
+| [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#scene-capture) | `export.scene` | Захват кадра → [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export), [Галерея снимков](../Systems/Map2D.md#screenshot-gallery) |
+| [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen) | `ui.map` | Обработка ввода → [Отрисовка карты 2D](../Systems/Map2D.md#rendering-2d), [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering), [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints), [Загрузка выбранной области мира](../Systems/Network.md#area-loading) |
+| [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens) | `ui.settings` | Очистка данных → [Настройки мода](../Systems/Configuration.md#mod-settings), [Сеансы и каталоги миров](Lifecycle.md#world-sessions), [Галерея снимков](../Systems/Map2D.md#screenshot-gallery) |
+| [Элементы интерфейса и темы](../Systems/Interface.md#interface-themes) | `ui.theme` | Спрайты интерфейса → [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens), [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints) |
+| [Языки, справка и обновления](../Systems/Interface.md#localization-and-help) | `ui.help` | Язык и версия → [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens), [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints) |
+| [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints) | `waypoints` | Владелец и идентификатор метки → [Импорт из JourneyMap](../Systems/Map2D.md#journeymap-import), [Значки и отрисовка меток](../Systems/Interface.md#waypoint-rendering), [Командные метки и отправка в чат](../Systems/Network.md#team-waypoints), [Телепортация по карте](../Systems/Network.md#teleportation) |
+| [Значки и отрисовка меток](../Systems/Interface.md#waypoint-rendering) | `waypoints.rendering` | Значок метки → [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d), [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints) |
+| [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers) | `entities` | Отображение сущностей → [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d), [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering), [Выгрузка моделей и текстур мобов](../Systems/Interface.md#mob-assets-export) |
+| [Выгрузка моделей и текстур мобов](../Systems/Interface.md#mob-assets-export) | `diagnostics.entities` | Выгрузка моделей → [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers), состояние OpenGL |
+| [Сетевой протокол и службы сервера](../Systems/Network.md#network-protocol) | `network` | Идентификаторы и размеры пакетов → [Синхронизация командной карты](../Systems/Network.md#team-map-sync), [Командные метки и отправка в чат](../Systems/Network.md#team-waypoints), [Загрузка выбранной области мира](../Systems/Network.md#area-loading), [Телепортация по карте](../Systems/Network.md#teleportation), [Серверные данные о машинах](../Systems/Integrations.md#server-machine-data) |
+| [Синхронизация командной карты](../Systems/Network.md#team-map-sync) | `server.team` | Состав команды → [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#regions-2d), [Командные метки и отправка в чат](../Systems/Network.md#team-waypoints), [Загрузка выбранной области мира](../Systems/Network.md#area-loading) |
+| [Командные метки и отправка в чат](../Systems/Network.md#team-waypoints) | `waypoints.team` | Снимок командных меток → [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints), [Значки и отрисовка меток](../Systems/Interface.md#waypoint-rendering), [Сетевой протокол и службы сервера](../Systems/Network.md#network-protocol) |
+| [Загрузка выбранной области мира](../Systems/Network.md#area-loading) | `server.loading` | Границы загрузки → [Сканирование чанков и цвета блоков](../Systems/Map2D.md#chunk-scanning), [Запись мира для карты 3D](../Systems/Map3D.md#world-recording-3d), [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen) |
+| [Телепортация по карте](../Systems/Network.md#teleportation) | `server.teleport` | Цель телепортации → [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints), [Загрузка выбранной области мира](../Systems/Network.md#area-loading) |
+| [Интеграции с модами и приваты](../Systems/Integrations.md#mod-overlays) | `integration.overlays` | Права внешнего мода → [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Значки и отрисовка меток](../Systems/Interface.md#waypoint-rendering) |
+| [Ресурсы и загрязнение](../Systems/Integrations.md#resources-and-pollution) | `integration.resources` | Поле загрязнения → [Серверные данные о машинах](../Systems/Integrations.md#server-machine-data), [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Отрисовка карты 2D](../Systems/Map2D.md#rendering-2d) |
+| [Зоны действия машин на клиенте](../Systems/Integrations.md#machine-coverage) | `integration.machines` | Границы зон → [Серверные данные о машинах](../Systems/Integrations.md#server-machine-data), [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen), [Сеансы и каталоги миров](Lifecycle.md#world-sessions) |
+| [Серверные данные о машинах](../Systems/Integrations.md#server-machine-data) | `server.machines` | Ответ сервера → [Сетевой протокол и службы сервера](../Systems/Network.md#network-protocol), [Ресурсы и загрязнение](../Systems/Integrations.md#resources-and-pollution), [Зоны действия машин на клиенте](../Systems/Integrations.md#machine-coverage) |
+| [Замеры кадров, тиков и журнал 2D](../Systems/Diagnostics.md#frame-and-tick-metrics) | `diagnostics` | Время кадра и тика → [Сканирование чанков и цвета блоков](../Systems/Map2D.md#chunk-scanning), [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d), [Диагностика карты 3D и тесты камеры](../Systems/Diagnostics.md#scene-diagnostics) |
+| [Диагностика карты 3D и тесты камеры](../Systems/Diagnostics.md#scene-diagnostics) | `diagnostics.scene` | Профиль сцены → [Геометрия и уровни детализации](../Systems/Map3D.md#terrain-geometry), [Фоновая загрузка карты 3D](../Systems/Map3D.md#background-loading-3d), [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering) |
+| [Тестовый запуск и выбор сценария](../Systems/Diagnostics.md#test-launch) | `diagnostics.dev` | Режим запуска → [Прогон тестовой карты и отчёты](../Systems/Diagnostics.md#test-reports), [Тестовый мир и сборка мультиблоков](../Systems/Diagnostics.md#test-world), [Нагрузочные тесты чанков](../Systems/Diagnostics.md#chunk-stress-tests) |
+| [Прогон тестовой карты и отчёты](../Systems/Diagnostics.md#test-reports) | `diagnostics.scenarios` | Результаты прогона → [Тестовый запуск и выбор сценария](../Systems/Diagnostics.md#test-launch), [Тестовый мир и сборка мультиблоков](../Systems/Diagnostics.md#test-world), отчёт ZIP |
+| [Тестовый мир и сборка мультиблоков](../Systems/Diagnostics.md#test-world) | `diagnostics.fixtures` | Тестовая площадка → [Прогон тестовой карты и отчёты](../Systems/Diagnostics.md#test-reports), тестовый мир |
+| [Нагрузочные тесты чанков](../Systems/Diagnostics.md#chunk-stress-tests) | `diagnostics.stress` | Изменение мира → [Тестовый запуск и выбор сценария](../Systems/Diagnostics.md#test-launch), [Тестовый мир и сборка мультиблоков](../Systems/Diagnostics.md#test-world), сервер |
 
 ---
 

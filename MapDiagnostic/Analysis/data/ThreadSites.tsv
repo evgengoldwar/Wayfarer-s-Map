@@ -1,722 +1,722 @@
 module	file	line	token
-A3	SafeFile	150	AtomicMoveNotSupportedException
-A3	ClientJson	19	volatile
-A3	ClientJson	58	Executor
-A3	ClientJson	61	execute
-A4	MapManager	67	ExecutorService
-A4	MapManager	69	ExecutorService
-A4	MapManager	99	ExecutorService
-A4	MapManager	101	Thread
-A4	MapManager	101	Thread
-A4	MapManager	391	Future
-A4	MapManager	392	Future
-A4	MapManager	397	submit
-A4	MapManager	398	Future
-A4	MapManager	737	cancel
-A4	MapManager	1192	submit
-A4	MapManager	1195	interrupt
-A4	MapManager	1201	Future
-A4	MapManager	1208	Future
-B2	MapRegion	130	volatile
-B2	MapRegion	132	volatile
-B2	MapRegion	134	volatile
-B2	MapRegion	136	volatile
-B2	MapRegion	665	synchronized
-B2	MapRegion	699	synchronized
-B2	MapRegion	703	synchronized
-B2	MapDimension	36	ExecutorService
-B2	MapDimension	39	Future
-B2	MapDimension	46	Future
-B2	MapDimension	57	AtomicInteger
-B2	MapDimension	57	AtomicInteger
-B2	MapDimension	57	AtomicInteger
-B2	MapDimension	59	ExecutorService
-B2	MapDimension	64	ExecutorService
-B2	MapDimension	227	Future
-B2	MapDimension	270	Future
-B2	MapDimension	272	cancel
-B2	MapDimension	288	Future
-B2	MapDimension	315	Future
-B2	MapDimension	335	submit
-B2	MapDimension	379	Future
-B2	MapDimension	385	submit
-B2	MapDimension	423	Future
-B2	MapDimension	428	interrupt
-B2	MapDimension	510	Future
-B2	MapDimension	510	ExecutorService
-B2	MapDimension	514	Future
-B2	MapDimension	514	ExecutorService
-B2	MapDimension	515	Future
-B2	MapDimension	599	submit
-B2	MapDimension	610	submit
-B2	MapDimension	637	interrupt
-B2	MapDimension	647	Future
-B2	MapDimension	649	cancel
-B2	MapDimension	651	Future
-B2	MapDimension	653	cancel
-B2	MapDimension	721	Future
-B2	MapDimension	722	Future
-B2	MapDimension	725	Future
-B2	MapDimension	727	cancel
-B3	BiomePalette	45	synchronized
-B3	BiomePalette	53	synchronized
-B3	BiomePalette	59	synchronized
-B3	BiomePalette	84	synchronized
-B8	TilePyramid	154	AtomicLong
-B8	TilePyramid	154	AtomicLong
-B8	TilePyramid	235	AtomicLong
-B8	TilePyramid	235	AtomicLong
-B8	TilePyramid	261	AtomicLong
-B8	TilePyramid	307	ExecutorService
-B8	TilePyramid	308	Thread
-B8	TilePyramid	308	Thread
-B8	TilePyramid	314	Future
-B8	TilePyramid	316	submit
-B8	TilePyramid	323	Future
-B8	TilePyramid	327	interrupt
-B8	TilePyramid	336	shutdownNow
-B8	TilePyramid	341	awaitTermination
-B8	TilePyramid	347	interrupt
-B8	MapExport	55	volatile
-B8	MapExport	56	volatile
-B8	MapExport	58	volatile
-B8	MapExport	59	volatile
-B8	MapExport	72	volatile
-B8	MapExport	73	volatile
-B8	MapExport	74	volatile
-B8	MapExport	75	volatile
-B8	MapExport	76	volatile
-B8	MapExport	77	CountDownLatch
-B8	MapExport	77	CountDownLatch
-B8	MapExport	84	volatile
-B8	MapExport	86	Queue
-B8	MapExport	86	ConcurrentLinkedQueue
-B8	MapExport	88	volatile
-B8	MapExport	169	interrupt
-B8	MapExport	206	Future
-B8	MapExport	208	Thread
-B8	MapExport	208	Thread
-B8	MapExport	214	Future
-B8	MapExport	216	Future
-B8	FlatExport	147	synchronized
-B8	FlatExport	159	synchronized
-B9	GuiMapPictures	103	ExecutorService
-B9	GuiMapPictures	104	Thread
-B9	GuiMapPictures	104	Thread
-B9	GuiMapPictures	201	volatile
-B9	GuiMapPictures	202	volatile
-B9	GuiMapPictures	220	synchronized
-B9	GuiMapPictures	227	synchronized
-B9	GuiMapPictures	251	Future
-B9	GuiMapPictures	261	Future
-B9	GuiMapPictures	287	volatile
-B9	GuiMapPictures	288	volatile
-B9	GuiMapPictures	289	volatile
-B9	GuiMapPictures	422	submit
-B9	GuiMapPictures	436	cancel
-B9	GuiMapPictures	441	Future
-B9	GuiMapPictures	445	interrupt
-B9	GuiMapPictures	721	submit
-B9	GuiMapPictures	726	cancel
-B9	GuiMapPictures	881	submit
-B9	GuiMapPictures	1012	cancel
-B9	MapPictures	190	Thread
-B9	MapPictures	190	Thread
-B9	MapPictures	292	interrupt
-C1	IsoMap	65	volatile
-C1	IsoMap	77	ExecutorService
-C1	IsoMap	82	ExecutorService
-C1	IsoMap	129	Queue
-C1	IsoMap	129	ConcurrentLinkedQueue
-C1	IsoMap	149	ConcurrentHashMap
-C1	IsoMap	154	ConcurrentHashMap
-C1	IsoMap	158	Queue
-C1	IsoMap	158	ConcurrentLinkedQueue
-C1	IsoMap	196	ExecutorService
-C1	IsoMap	198	Thread
-C1	IsoMap	198	Thread
-C1	IsoMap	217	shutdown
-C1	IsoMap	218	awaitTermination
-C1	IsoMap	219	submit
-C1	IsoMap	1007	submit
-C1	IsoMap	1092	submit
-C1	IsoMap	1156	submit
-C1	IsoMap	1243	submit
-C1	IsoMap	1274	Future
-C1	IsoMap	1278	submit
-C1	PendingSaves	14	ExecutorService
-C1	PendingSaves	16	ExecutorService
-C1	PendingSaves	17	shutdown
-C1	PendingSaves	19	awaitTermination
-C1	PendingSaves	25	interrupt
-C1	PendingSaves	35	ExecutorService
-C1	PendingSaves	37	awaitTermination
-C1	PendingSaves	43	ExecutorService
-C1	PendingSaves	47	awaitTermination
-C1	PendingSaves	56	interrupt
-C2	BlockStore	67	ConcurrentHashMap
-C2	BlockStore	95	volatile
-C2	BlockStore	274	synchronized
-C2	BlockStore	287	synchronized
-C2	BlockStore	299	synchronized
-C2	BlockStore	327	synchronized
-C2	BlockStore	332	synchronized
-C2	BlockStore	336	synchronized
-C2	BlockStore	403	synchronized
-C2	BlockStore	435	synchronized
-C2	BlockStore	450	synchronized
-C2	BlockStore	461	synchronized
-C2	BlockStore	502	synchronized
-C2	BlockStore	513	synchronized
-C2	BlockStore	540	synchronized
-C2	BlockStore	558	synchronized
-C2	BlockStore	594	synchronized
-C2	BlockStore	613	synchronized
-C2	BlockStore	627	synchronized
-C2	BlockStore	647	synchronized
-C2	BlockStore	663	synchronized
-C2	BlockStore	670	synchronized
-C2	BlockStore	699	synchronized
-C2	BlockStore	720	synchronized
-C2	ChunkBlocks	66	volatile
-C2	ChunkBlocks	68	volatile
-C2	ChunkBlocks	70	volatile
-C3	ModelCache	680	ConcurrentLinkedQueue
-C3	ModelCache	680	ConcurrentLinkedQueue
-C3	ModelCapture	125	ThreadLocal
-C3	ModelCapture	125	ThreadLocal
-C3	ConnectedTextures	31	volatile
-C3	BlockModels	31	volatile
-C5	FreeColumns	309	ConcurrentHashMap
-C5	FreeColumns	309	ConcurrentHashMap
-C5	FreeColumns	314	volatile
-C5	FreeColumns	324	synchronized
-C5	FreeColumns	364	AtomicIntegerArray
-C5	FreeBlocks	66	ConcurrentHashMap
-C5	FreeBlocks	66	ConcurrentHashMap
-C5	FreeBlocks	222	volatile
-C5	FreeBlocks	225	ConcurrentHashMap
-C5	FreeBlocks	225	ConcurrentHashMap
-C5	FreeBlocks	227	AtomicIntegerArray
-C5	FreeBlocks	227	AtomicIntegerArray
-C5	FreeBlocks	228	AtomicIntegerArray
-C5	FreeBlocks	228	AtomicIntegerArray
-C5	FreeBlocks	235	volatile
-C5	FreeBlocks	236	ThreadLocal
-C5	FreeBlocks	236	ThreadLocal
-C5	FreeColumnsCache	63	ThreadLocal
-C5	FreeColumnsCache	103	synchronized
-C5	FreeColumnsCache	221	synchronized
-C5	FreeColumnsCache	235	synchronized
-C5	FreeColumnsCache	245	synchronized
-C5	ModelLod	20	ConcurrentHashMap
-C5	ModelLod	20	ConcurrentHashMap
-C5	ModelLod	59	ConcurrentHashMap
-C5	ModelLod	59	ConcurrentHashMap
-C5	ModelLod	60	volatile
-C5	ModelLod	251	synchronized
-C6	FreePipeline	76	AtomicInteger
-C6	FreePipeline	76	AtomicInteger
-C6	FreePipeline	106	AtomicLong
-C6	FreePipeline	106	AtomicLong
-C6	FreePipeline	107	volatile
-C6	FreePipeline	134	synchronized
-C6	FreePipeline	153	synchronized
-C6	FreePipeline	157	synchronized
-C6	FreePipeline	173	synchronized
-C6	FreePipeline	187	volatile
-C6	FreePipeline	189	AtomicInteger
-C6	FreePipeline	189	AtomicInteger
-C6	FreePipeline	190	volatile
-C6	FreePipeline	226	ReentrantLock
-C6	FreePipeline	226	ReentrantLock
-C6	FreePipeline	229	AtomicLong
-C6	FreePipeline	229	AtomicLong
-C6	FreePipeline	296	volatile
-C6	FreePipeline	304	ConcurrentHashMap
-C6	FreePipeline	304	ConcurrentHashMap
-C6	FreePipeline	305	AtomicInteger
-C6	FreePipeline	305	AtomicInteger
-C6	FreePipeline	308	volatile
-C6	FreePipeline	309	AtomicLong
-C6	FreePipeline	309	AtomicLong
-C6	FreePipeline	317	volatile
-C6	FreePipeline	318	volatile
-C6	FreePipeline	320	volatile
-C6	FreePipeline	323	volatile
-C6	FreePipeline	325	Thread
-C6	FreePipeline	325	ConcurrentHashMap
-C6	FreePipeline	328	Thread
-C6	FreePipeline	404	synchronized
-C6	FreePipeline	405	Thread
-C6	FreePipeline	406	Thread
-C6	FreePipeline	418	synchronized
-C6	FreePipeline	433	synchronized
-C6	FreePipeline	438	synchronized
-C6	FreePipeline	460	AtomicLong
-C6	FreePipeline	460	AtomicLong
-C6	FreePipeline	461	ConcurrentLinkedQueue
-C6	FreePipeline	461	ConcurrentLinkedQueue
-C6	FreePipeline	476	volatile
-C6	FreePipeline	562	synchronized
-C6	FreePipeline	563	notifyAll
-C6	FreePipeline	570	synchronized
-C6	FreePipeline	571	notifyAll
-C6	FreePipeline	702	ConcurrentHashMap
-C6	FreePipeline	745	Thread
-C6	FreePipeline	746	volatile
-C6	FreePipeline	750	AtomicLong
-C6	FreePipeline	750	AtomicLong
-C6	FreePipeline	750	AtomicLong
-C6	FreePipeline	750	AtomicLong
-C6	FreePipeline	751	AtomicLong
-C6	FreePipeline	751	AtomicLong
-C6	FreePipeline	753	AtomicLong
-C6	FreePipeline	753	AtomicLong
-C6	FreePipeline	757	Thread
-C6	FreePipeline	845	synchronized
-C6	FreePipeline	848	wait
-C6	FreePipeline	861	Thread
-C6	FreePipeline	864	join
-C6	FreePipeline	868	interrupt
-C6	FreePipeline	904	synchronized
-C6	FreePipeline	907	wait
-C6	FreePipeline	1070	ConcurrentHashMap
-C6	FreePipeline	1395	AtomicLong
-C6	FreePipeline	1395	AtomicLong
-C6	FreePipeline	1395	AtomicLong
-C6	FreePipeline	1396	AtomicLong
-C6	FreePipeline	1396	AtomicLong
-C6	FreePipeline	1396	AtomicLong
-C6	FreePipeline	1397	AtomicLong
-C6	FreePipeline	1397	AtomicLong
-C6	FreePipeline	1398	AtomicLong
-C6	FreePipeline	1398	AtomicLong
-C6	FreePipeline	1398	AtomicLong
-C6	FreePipeline	1399	AtomicLong
-C6	FreePipeline	1399	AtomicLong
-C6	FreePipeline	1399	AtomicLong
-C6	FreePipeline	1400	AtomicLong
-C6	FreePipeline	1400	AtomicLong
-C6	FreePipeline	1400	AtomicLong
-C6	FreePipeline	1401	AtomicLong
-C6	FreePipeline	1402	AtomicLong
-C6	FreePipeline	1402	AtomicLong
-C6	FreePipeline	1402	AtomicLong
-C6	FreePipeline	1402	AtomicLong
-C6	FreePipeline	1413	synchronized
-C6	FreePipeline	1435	synchronized
-C6	FreeRegionRetries	22	ConcurrentHashMap
-C7	FreeView	154	volatile
-C7	FreeView	168	volatile
-C7	FreeView	1655	join
-C7	FreeViewSession	21	ConcurrentHashMap
-C7	FreeViewSession	21	ConcurrentHashMap
-C8	FreeShots	103	synchronized
-C8	FreeShots	113	synchronized
-C8	FreeShots	124	synchronized
-C8	FreeShots	138	notifyAll
-C8	FreeShots	142	synchronized
-C8	FreeShots	148	synchronized
-C8	FreeShots	157	synchronized
-C8	FreeShots	164	synchronized
-C8	FreeShots	191	synchronized
-C8	FreeShots	203	wait
-C8	FreeShots	207	interrupt
-C8	FreeShots	230	synchronized
-C8	FreeShots	363	synchronized
-C8	FreeShots	372	synchronized
-C8	FreeShots	382	notifyAll
-D1	GuiWorldMap	535	join
-D2	GuiMapData	150	volatile
-D2	GuiMapData	152	volatile
-D2	GuiMapData	152	Thread
-D2	GuiMapData	380	Thread
-D2	GuiMapData	380	Thread
-D2	GuiMapData	382	synchronized
-D2	GuiMapData	390	synchronized
-D4	UpdateChecker	53	volatile
-D4	UpdateChecker	54	volatile
-D4	UpdateChecker	98	synchronized
-D4	UpdateChecker	103	Thread
-D4	UpdateChecker	103	Thread
-D4	Lang	87	synchronized
-D4	Lang	108	synchronized
-D8	MobIconDump	140	join
-D8	MobTextureDump	146	join
-E2	TeamMapServer	70	ExecutorService
-E2	TeamMapServer	71	Thread
-E2	TeamMapServer	71	Thread
-E2	TeamMapServer	84	Queue
-E2	TeamMapServer	84	ConcurrentLinkedQueue
-E2	TeamMapServer	95	UploadQueue
-E2	TeamMapServer	96	Queue
-E2	TeamMapServer	96	ConcurrentLinkedQueue
-E2	TeamMapServer	161	UploadQueue
-E2	TeamMapServer	162	UploadQueue
-E2	TeamMapServer	163	UploadQueue
-E2	TeamMapServer	165	submit
-E2	TeamMapServer	175	execute
-E2	TeamMapServer	190	execute
-E2	TeamMapServer	236	execute
-E2	TeamMapServer	246	submit
-E2	TeamMapServer	254	ConcurrentLinkedQueue
-E2	TeamMapServer	439	UploadQueue
-E2	TeamMapServer	441	UploadQueue
-E2	TeamMapServer	442	UploadQueue
-E2	TeamMapServer	445	UploadQueue
-E2	TeamMapServer	445	UploadQueue
-E2	TeamMapServer	447	Queue
-E2	TeamMapServer	449	execute
-E2	TeamMapServer	492	UploadQueue
-E2	TeamMapServer	492	UploadQueue
-E2	TeamMapServer	552	execute
-E2	TeamMapServer	573	Future
-E2	TeamMapServer	574	Future
-E2	TeamMapServer	575	Future
-E2	TeamMapServer	582	submit
-E2	TeamMapServer	595	submit
-E2	TeamMapServer	640	submit
-E2	TeamMapServer	653	execute
-E2	TeamMapServer	670	execute
-E2	TeamMapClient	71	Queue
-E2	TeamMapClient	71	ConcurrentLinkedQueue
-E2	TeamMapClient	144	join
-E2	TeamMapClient	261	Thread
-E2	TeamMapClient	261	Thread
-E2	TeamMapClient	348	Future
-E2	TeamMapClient	349	BlockingQueue
-E2	TeamMapClient	349	ArrayBlockingQueue
-E2	TeamMapClient	350	volatile
-E2	TeamMapClient	356	volatile
-E2	TeamMapClient	358	Future
-E2	TeamMapClient	372	Future
-E2	TeamMapClient	376	interrupt
-E2	TeamMapClient	503	interrupt
-E2	TeamMapClient	520	interrupt
-E2	TeamMapClient	548	synchronized
-E2	TeamMapClient	554	synchronized
-E2	TeamMapClient	559	synchronized
-E2	TeamMapClient	564	synchronized
-E2	TeamMerge	47	join
-E2	UploadWindow	11	AtomicLong
-E2	UploadWindow	11	AtomicLong
-E2	ServerSave	13	ExecutorService
-E2	ServerSave	14	Thread
-E2	ServerSave	14	Thread
-E2	ServerSave	20	Future
-E2	ServerSave	22	synchronized
-E2	ServerSave	24	submit
-E2	ServerSave	30	synchronized
-E2	ServerSave	48	Future
-E2	ServerSave	49	synchronized
-E2	ServerSave	56	Future
-E2	ServerSave	71	interrupt
-E3	WaypointShare	230	join
-E3	TeamWaypointServer	34	AtomicBoolean
-E3	TeamWaypointServer	34	AtomicBoolean
-E3	TeamWaypointServer	165	submit
-E4	ChunkLoadServer	292	Queue
-E4	ChunkLoadServer	292	ConcurrentLinkedQueue
-E4	ChunkLoadServer	1596	submit
-E4	ChunkLoadClient	45	Queue
-E4	ChunkLoadClient	45	ConcurrentLinkedQueue
-E5	Teleport	44	volatile
-E5	Teleport	48	volatile
-E5	Teleport	50	volatile
-E5	Teleport	51	volatile
-E5	Teleport	52	volatile
-E5	Teleport	54	volatile
-E5	TeleportServer	27	Queue
-E5	TeleportServer	27	ConcurrentLinkedQueue
-E6	OpisLayer	66	volatile
-E6	OpisLayer	67	volatile
-E6	OpisLayer	70	volatile
-E6	OpisLayer	72	volatile
-E6	OpisLayer	216	synchronized
-E6	OpisLayer	226	synchronized
-E6	OpisLayer	274	volatile
-E6	OpisLayer	276	volatile
-E6	OpisLayer	277	volatile
-E6	OpisLayer	482	join
-E7	PollutionLayer	44	Queue
-E7	PollutionLayer	44	ConcurrentLinkedQueue
-E8	WirelessLayer	60	Queue
-E8	WirelessLayer	60	ConcurrentLinkedQueue
-E8	CoverageLayer	47	ExecutorService
-E8	CoverageLayer	62	Thread
-E8	CoverageLayer	62	Thread
-E8	MachineCoverage	19	Queue
-E8	MachineCoverage	19	ConcurrentLinkedQueue
-E8	NearbyMachines	18	PriorityQueue
-E8	NearbyMachines	30	PriorityQueue
-E9	MachineServer	56	Queue
-E9	MachineServer	56	ConcurrentLinkedQueue
-E9	Chargers	43	volatile
-E9	Chargers	55	synchronized
-E9	Chargers	180	volatile
-E9	Chargers	192	synchronized
-E9	Chargers	253	ConcurrentHashMap
-E9	FlightZones	36	volatile
-E9	FlightZones	63	synchronized
-E9	FlightZones	82	synchronized
-E9	MobGuards	33	volatile
-E9	MobGuards	58	synchronized
-E9	MobGuards	83	synchronized
-E9	DroneCentres	30	volatile
-E9	DroneCentres	35	ConcurrentHashMap
-E9	DroneCentres	46	synchronized
-E9	WirelessServer	44	Queue
-E9	WirelessServer	44	ConcurrentLinkedQueue
-E9	GtMeta	17	ConcurrentHashMap
-F1	FlatLog	41	volatile
-F1	FlatLog	41	LinkedBlockingQueue
-F1	FlatLog	41	LinkedBlockingQueue
-F1	FlatLog	42	volatile
-F1	FlatLog	43	volatile
-F1	FlatLog	44	AtomicLong
-F1	FlatLog	44	AtomicLong
-F1	FlatLog	45	volatile
-F1	FlatLog	45	Thread
-F1	FlatLog	48	ConcurrentHashMap
-F1	FlatLog	53	ConcurrentHashMap
-F1	FlatLog	55	ConcurrentHashMap
-F1	FlatLog	57	ConcurrentHashMap
-F1	FlatLog	59	ConcurrentHashMap
-F1	FlatLog	64	ConcurrentHashMap
-F1	FlatLog	65	ConcurrentHashMap
-F1	FlatLog	67	ConcurrentHashMap
-F1	FlatLog	74	ConcurrentHashMap
-F1	FlatLog	99	AtomicLong
-F1	FlatLog	99	AtomicLong
-F1	FlatLog	99	AtomicLong
-F1	FlatLog	100	AtomicLong
-F1	FlatLog	100	AtomicLong
-F1	FlatLog	100	AtomicLong
-F1	FlatLog	101	AtomicLong
-F1	FlatLog	101	AtomicLong
-F1	FlatLog	101	AtomicLong
-F1	FlatLog	102	AtomicLong
-F1	FlatLog	102	AtomicLong
-F1	FlatLog	102	AtomicLong
-F1	FlatLog	103	AtomicLong
-F1	FlatLog	103	AtomicLong
-F1	FlatLog	103	AtomicLong
-F1	FlatLog	104	AtomicLong
-F1	FlatLog	104	AtomicLong
-F1	FlatLog	104	AtomicLong
-F1	FlatLog	105	AtomicLong
-F1	FlatLog	105	AtomicLong
-F1	FlatLog	105	AtomicLong
-F1	FlatLog	106	AtomicLong
-F1	FlatLog	106	AtomicLong
-F1	FlatLog	106	AtomicLong
-F1	FlatLog	107	AtomicLong
-F1	FlatLog	107	AtomicLong
-F1	FlatLog	107	AtomicLong
-F1	FlatLog	108	AtomicLong
-F1	FlatLog	108	AtomicLong
-F1	FlatLog	108	AtomicLong
-F1	FlatLog	109	AtomicLong
-F1	FlatLog	109	AtomicLong
-F1	FlatLog	109	AtomicLong
-F1	FlatLog	110	AtomicLong
-F1	FlatLog	110	AtomicLong
-F1	FlatLog	110	AtomicLong
-F1	FlatLog	111	AtomicLong
-F1	FlatLog	111	AtomicLong
-F1	FlatLog	111	AtomicLong
-F1	FlatLog	112	AtomicLong
-F1	FlatLog	112	AtomicLong
-F1	FlatLog	112	AtomicLong
-F1	FlatLog	113	AtomicLong
-F1	FlatLog	115	AtomicLong
-F1	FlatLog	122	AtomicLong
-F1	FlatLog	122	ConcurrentHashMap
-F1	FlatLog	124	AtomicLong
-F1	FlatLog	124	AtomicLong
-F1	FlatLog	135	synchronized
-F1	FlatLog	167	LinkedBlockingQueue
-F1	FlatLog	167	LinkedBlockingQueue
-F1	FlatLog	182	AtomicLong
-F1	FlatLog	191	AtomicLong
-F1	FlatLog	195	Thread
-F1	FlatLog	195	Thread
-F1	FlatLog	236	synchronized
-F1	FlatLog	256	synchronized
-F1	FlatLog	257	Thread
-F1	FlatLog	262	interrupt
-F1	FlatLog	265	join
-F1	FlatLog	267	interrupt
-F1	FlatLog	286	LinkedBlockingQueue
-F1	FlatLog	488	AtomicLong
-F1	FlatLog	488	AtomicLong
-F1	FlatLog	488	AtomicLong
-F1	FlatLog	489	AtomicLong
-F1	FlatLog	489	AtomicLong
-F1	FlatLog	489	AtomicLong
-F1	FlatLog	490	AtomicLong
-F1	FlatLog	490	AtomicLong
-F1	FlatLog	490	AtomicLong
-F1	FlatLog	491	AtomicLong
-F1	FlatLog	491	AtomicLong
-F1	FlatLog	491	AtomicLong
-F1	FlatLog	492	AtomicLong
-F1	FlatLog	492	AtomicLong
-F1	FlatLog	493	AtomicLong
-F1	FlatLog	810	AtomicLong
-F1	FlatLog	810	AtomicLong
-F1	FlatLog	810	AtomicLong
-F1	FlatLog	811	AtomicLong
-F1	FlatLog	811	AtomicLong
-F1	FlatLog	977	AtomicLong
-F1	FlatLog	1087	volatile
-F1	FlatLog	1088	volatile
-F1	FlatLog	1291	synchronized
-F1	FlatLog	1327	AtomicLong
-F1	Perf	46	AtomicLong
-F1	Perf	46	AtomicLong
-F1	Perf	46	AtomicLong
-F1	Perf	46	AtomicLong
-F1	Perf	47	AtomicLong
-F1	Perf	47	AtomicLong
-F1	Perf	71	volatile
-F1	Perf	137	synchronized
-F1	Perf	149	synchronized
-F1	Perf	159	synchronized
-F1	Perf	163	synchronized
-F2	IsoLog	42	volatile
-F2	IsoLog	42	LinkedBlockingQueue
-F2	IsoLog	42	LinkedBlockingQueue
-F2	IsoLog	43	volatile
-F2	IsoLog	44	volatile
-F2	IsoLog	45	AtomicLong
-F2	IsoLog	45	AtomicLong
-F2	IsoLog	46	volatile
-F2	IsoLog	46	Thread
-F2	IsoLog	82	ConcurrentHashMap
-F2	IsoLog	84	ConcurrentHashMap
-F2	IsoLog	85	ConcurrentHashMap
-F2	IsoLog	87	ConcurrentHashMap
-F2	IsoLog	95	AtomicLong
-F2	IsoLog	95	AtomicLong
-F2	IsoLog	95	AtomicLong
-F2	IsoLog	96	AtomicLong
-F2	IsoLog	96	AtomicLong
-F2	IsoLog	96	AtomicLong
-F2	IsoLog	97	AtomicLong
-F2	IsoLog	97	AtomicLong
-F2	IsoLog	97	AtomicLong
-F2	IsoLog	98	AtomicLong
-F2	IsoLog	98	AtomicLong
-F2	IsoLog	98	AtomicLong
-F2	IsoLog	99	AtomicLong
-F2	IsoLog	99	AtomicLong
-F2	IsoLog	99	AtomicLong
-F2	IsoLog	100	AtomicLong
-F2	IsoLog	100	AtomicLong
-F2	IsoLog	100	AtomicLong
-F2	IsoLog	101	AtomicLong
-F2	IsoLog	101	AtomicLong
-F2	IsoLog	102	volatile
-F2	IsoLog	103	volatile
-F2	IsoLog	106	volatile
-F2	IsoLog	111	AtomicLong
-F2	IsoLog	111	AtomicLong
-F2	IsoLog	111	AtomicLong
-F2	IsoLog	112	AtomicLong
-F2	IsoLog	146	synchronized
-F2	IsoLog	178	LinkedBlockingQueue
-F2	IsoLog	178	LinkedBlockingQueue
-F2	IsoLog	180	Thread
-F2	IsoLog	180	Thread
-F2	IsoLog	194	synchronized
-F2	IsoLog	314	synchronized
-F2	IsoLog	315	Thread
-F2	IsoLog	323	interrupt
-F2	IsoLog	326	join
-F2	IsoLog	328	interrupt
-F2	IsoLog	336	synchronized
-F2	IsoLog	347	LinkedBlockingQueue
-F2	IsoLog	637	AtomicLong
-F2	IsoLog	637	AtomicLong
-F2	IsoLog	657	AtomicLong
-F2	IsoLog	657	AtomicLong
-F2	IsoLog	799	synchronized
-F2	IsoLog	807	synchronized
-F2	IsoLog	812	synchronized
-F2	IsoLog	823	ConcurrentHashMap
-F2	IsoLog	825	AtomicLong
-F2	IsoLog	825	AtomicLong
-F2	IsoLog	825	AtomicLong
-F2	IsoLog	826	AtomicLong
-F2	IsoLog	826	AtomicLong
-F2	IsoLog	826	AtomicLong
-F2	IsoLog	847	synchronized
-F2	IsoLog	1022	ConcurrentHashMap
-F2	IsoLog	1023	ConcurrentHashMap
-F2	IsoLog	1057	ThreadLocal
-F2	IsoLog	1057	ThreadLocal
-F2	IsoLog	1059	AtomicLong
-F2	IsoLog	1059	ConcurrentHashMap
-F2	IsoLog	1064	AtomicLong
-F2	IsoLog	1282	AtomicLong
-F2	IsoLog	1282	AtomicLong
-F2	IsoLog	1282	AtomicLong
-F2	IsoLog	1283	AtomicLong
-F2	IsoLog	1426	ConcurrentHashMap
-F2	IsoLog	1427	ConcurrentHashMap
-F2	IsoLog	1429	AtomicLong
-F2	IsoLog	1429	AtomicLong
-F2	IsoLog	1429	AtomicLong
-F2	IsoLog	1431	AtomicLong
-F2	IsoLog	1431	AtomicLong
-F2	IsoLog	1431	AtomicLong
-F2	IsoLog	1514	synchronized
-F2	IsoLog	1886	synchronized
-F2	IsoLog	1927	synchronized
-F2	IsoLog	1940	synchronized
-F2	IsoLog	1971	synchronized
-F2	FreeViewDiagnostics	591	Thread
-F2	FreeViewDiagnostics	591	Thread
-F2	FreeViewDiagnostics	633	AtomicInteger
-F2	FreeViewDiagnostics	633	AtomicInteger
-F2	ViewLog	40	LinkedBlockingQueue
-F2	ViewLog	40	LinkedBlockingQueue
-F2	ViewLog	41	AtomicLong
-F2	ViewLog	41	AtomicLong
-F2	ViewLog	44	volatile
-F2	ViewLog	45	volatile
-F2	ViewLog	46	Thread
-F2	ViewLog	120	synchronized
-F2	ViewLog	144	Thread
-F3	GuiTestSettings	261	join
-F3	TestSettings	161	join
-F3	TestSettings	246	join
-F3	TestSettings	247	join
-F3	TestSettings	248	join
-F3	TestSettings	255	join
-F4	AllBlocksTest	219	volatile
-F4	AllBlocksTest	220	volatile
-F4	AllBlocksTest	221	volatile
-F4	AllBlocksTest	223	ConcurrentLinkedQueue
-F4	AllBlocksTest	223	ConcurrentLinkedQueue
-F4	AllBlocksTest	686	shutdown
-F4	AllBlocksTest	842	ConcurrentHashMap
-F4	AllBlocksTest	1468	shutdown
-F4	ShotSaver	29	ExecutorService
-F4	ShotSaver	54	execute
-F4	ShotSaver	72	synchronized
-F4	ShotSaver	72	ExecutorService
-F4	ShotSaver	81	Thread
-F4	ShotSaver	81	Thread
-F4	ShotSaver	91	synchronized
-F4	ShotSaver	95	shutdown
-F4	ShotSaver	97	awaitTermination
-F4	ShotSaver	99	interrupt
-F4	TilesEverywhere	11	volatile
-F4	TilesEverywhere	11	Thread
-F5	ModMultiblocks	75	synchronized
-F5	AllBlocksWorld	464	synchronized
-F6	StressTools	35	ConcurrentHashMap
-F6	StressTools	37	ConcurrentHashMap
+Запись и восстановление JSON	SafeFile	150	AtomicMoveNotSupportedException
+Запись и восстановление JSON	ClientJson	19	volatile
+Запись и восстановление JSON	ClientJson	58	Executor
+Запись и восстановление JSON	ClientJson	61	execute
+Сеансы и каталоги миров	MapManager	67	ExecutorService
+Сеансы и каталоги миров	MapManager	69	ExecutorService
+Сеансы и каталоги миров	MapManager	99	ExecutorService
+Сеансы и каталоги миров	MapManager	101	Thread
+Сеансы и каталоги миров	MapManager	101	Thread
+Сеансы и каталоги миров	MapManager	391	Future
+Сеансы и каталоги миров	MapManager	392	Future
+Сеансы и каталоги миров	MapManager	397	submit
+Сеансы и каталоги миров	MapManager	398	Future
+Сеансы и каталоги миров	MapManager	737	cancel
+Сеансы и каталоги миров	MapManager	1192	submit
+Сеансы и каталоги миров	MapManager	1195	interrupt
+Сеансы и каталоги миров	MapManager	1201	Future
+Сеансы и каталоги миров	MapManager	1208	Future
+Регионы 2D и их уменьшенные копии	MapRegion	130	volatile
+Регионы 2D и их уменьшенные копии	MapRegion	132	volatile
+Регионы 2D и их уменьшенные копии	MapRegion	134	volatile
+Регионы 2D и их уменьшенные копии	MapRegion	136	volatile
+Регионы 2D и их уменьшенные копии	MapRegion	665	synchronized
+Регионы 2D и их уменьшенные копии	MapRegion	699	synchronized
+Регионы 2D и их уменьшенные копии	MapRegion	703	synchronized
+Регионы 2D и их уменьшенные копии	MapDimension	36	ExecutorService
+Регионы 2D и их уменьшенные копии	MapDimension	39	Future
+Регионы 2D и их уменьшенные копии	MapDimension	46	Future
+Регионы 2D и их уменьшенные копии	MapDimension	57	AtomicInteger
+Регионы 2D и их уменьшенные копии	MapDimension	57	AtomicInteger
+Регионы 2D и их уменьшенные копии	MapDimension	57	AtomicInteger
+Регионы 2D и их уменьшенные копии	MapDimension	59	ExecutorService
+Регионы 2D и их уменьшенные копии	MapDimension	64	ExecutorService
+Регионы 2D и их уменьшенные копии	MapDimension	227	Future
+Регионы 2D и их уменьшенные копии	MapDimension	270	Future
+Регионы 2D и их уменьшенные копии	MapDimension	272	cancel
+Регионы 2D и их уменьшенные копии	MapDimension	288	Future
+Регионы 2D и их уменьшенные копии	MapDimension	315	Future
+Регионы 2D и их уменьшенные копии	MapDimension	335	submit
+Регионы 2D и их уменьшенные копии	MapDimension	379	Future
+Регионы 2D и их уменьшенные копии	MapDimension	385	submit
+Регионы 2D и их уменьшенные копии	MapDimension	423	Future
+Регионы 2D и их уменьшенные копии	MapDimension	428	interrupt
+Регионы 2D и их уменьшенные копии	MapDimension	510	Future
+Регионы 2D и их уменьшенные копии	MapDimension	510	ExecutorService
+Регионы 2D и их уменьшенные копии	MapDimension	514	Future
+Регионы 2D и их уменьшенные копии	MapDimension	514	ExecutorService
+Регионы 2D и их уменьшенные копии	MapDimension	515	Future
+Регионы 2D и их уменьшенные копии	MapDimension	599	submit
+Регионы 2D и их уменьшенные копии	MapDimension	610	submit
+Регионы 2D и их уменьшенные копии	MapDimension	637	interrupt
+Регионы 2D и их уменьшенные копии	MapDimension	647	Future
+Регионы 2D и их уменьшенные копии	MapDimension	649	cancel
+Регионы 2D и их уменьшенные копии	MapDimension	651	Future
+Регионы 2D и их уменьшенные копии	MapDimension	653	cancel
+Регионы 2D и их уменьшенные копии	MapDimension	721	Future
+Регионы 2D и их уменьшенные копии	MapDimension	722	Future
+Регионы 2D и их уменьшенные копии	MapDimension	725	Future
+Регионы 2D и их уменьшенные копии	MapDimension	727	cancel
+Биомы и изолинии высот	BiomePalette	45	synchronized
+Биомы и изолинии высот	BiomePalette	53	synchronized
+Биомы и изолинии высот	BiomePalette	59	synchronized
+Биомы и изолинии высот	BiomePalette	84	synchronized
+Экспорт PNG и веб-карты	TilePyramid	154	AtomicLong
+Экспорт PNG и веб-карты	TilePyramid	154	AtomicLong
+Экспорт PNG и веб-карты	TilePyramid	235	AtomicLong
+Экспорт PNG и веб-карты	TilePyramid	235	AtomicLong
+Экспорт PNG и веб-карты	TilePyramid	261	AtomicLong
+Экспорт PNG и веб-карты	TilePyramid	307	ExecutorService
+Экспорт PNG и веб-карты	TilePyramid	308	Thread
+Экспорт PNG и веб-карты	TilePyramid	308	Thread
+Экспорт PNG и веб-карты	TilePyramid	314	Future
+Экспорт PNG и веб-карты	TilePyramid	316	submit
+Экспорт PNG и веб-карты	TilePyramid	323	Future
+Экспорт PNG и веб-карты	TilePyramid	327	interrupt
+Экспорт PNG и веб-карты	TilePyramid	336	shutdownNow
+Экспорт PNG и веб-карты	TilePyramid	341	awaitTermination
+Экспорт PNG и веб-карты	TilePyramid	347	interrupt
+Экспорт PNG и веб-карты	MapExport	55	volatile
+Экспорт PNG и веб-карты	MapExport	56	volatile
+Экспорт PNG и веб-карты	MapExport	58	volatile
+Экспорт PNG и веб-карты	MapExport	59	volatile
+Экспорт PNG и веб-карты	MapExport	72	volatile
+Экспорт PNG и веб-карты	MapExport	73	volatile
+Экспорт PNG и веб-карты	MapExport	74	volatile
+Экспорт PNG и веб-карты	MapExport	75	volatile
+Экспорт PNG и веб-карты	MapExport	76	volatile
+Экспорт PNG и веб-карты	MapExport	77	CountDownLatch
+Экспорт PNG и веб-карты	MapExport	77	CountDownLatch
+Экспорт PNG и веб-карты	MapExport	84	volatile
+Экспорт PNG и веб-карты	MapExport	86	Queue
+Экспорт PNG и веб-карты	MapExport	86	ConcurrentLinkedQueue
+Экспорт PNG и веб-карты	MapExport	88	volatile
+Экспорт PNG и веб-карты	MapExport	169	interrupt
+Экспорт PNG и веб-карты	MapExport	206	Future
+Экспорт PNG и веб-карты	MapExport	208	Thread
+Экспорт PNG и веб-карты	MapExport	208	Thread
+Экспорт PNG и веб-карты	MapExport	214	Future
+Экспорт PNG и веб-карты	MapExport	216	Future
+Экспорт PNG и веб-карты	FlatExport	147	synchronized
+Экспорт PNG и веб-карты	FlatExport	159	synchronized
+Галерея снимков	GuiMapPictures	103	ExecutorService
+Галерея снимков	GuiMapPictures	104	Thread
+Галерея снимков	GuiMapPictures	104	Thread
+Галерея снимков	GuiMapPictures	201	volatile
+Галерея снимков	GuiMapPictures	202	volatile
+Галерея снимков	GuiMapPictures	220	synchronized
+Галерея снимков	GuiMapPictures	227	synchronized
+Галерея снимков	GuiMapPictures	251	Future
+Галерея снимков	GuiMapPictures	261	Future
+Галерея снимков	GuiMapPictures	287	volatile
+Галерея снимков	GuiMapPictures	288	volatile
+Галерея снимков	GuiMapPictures	289	volatile
+Галерея снимков	GuiMapPictures	422	submit
+Галерея снимков	GuiMapPictures	436	cancel
+Галерея снимков	GuiMapPictures	441	Future
+Галерея снимков	GuiMapPictures	445	interrupt
+Галерея снимков	GuiMapPictures	721	submit
+Галерея снимков	GuiMapPictures	726	cancel
+Галерея снимков	GuiMapPictures	881	submit
+Галерея снимков	GuiMapPictures	1012	cancel
+Галерея снимков	MapPictures	190	Thread
+Галерея снимков	MapPictures	190	Thread
+Галерея снимков	MapPictures	292	interrupt
+Запись мира для карты 3D	IsoMap	65	volatile
+Запись мира для карты 3D	IsoMap	77	ExecutorService
+Запись мира для карты 3D	IsoMap	82	ExecutorService
+Запись мира для карты 3D	IsoMap	129	Queue
+Запись мира для карты 3D	IsoMap	129	ConcurrentLinkedQueue
+Запись мира для карты 3D	IsoMap	149	ConcurrentHashMap
+Запись мира для карты 3D	IsoMap	154	ConcurrentHashMap
+Запись мира для карты 3D	IsoMap	158	Queue
+Запись мира для карты 3D	IsoMap	158	ConcurrentLinkedQueue
+Запись мира для карты 3D	IsoMap	196	ExecutorService
+Запись мира для карты 3D	IsoMap	198	Thread
+Запись мира для карты 3D	IsoMap	198	Thread
+Запись мира для карты 3D	IsoMap	217	shutdown
+Запись мира для карты 3D	IsoMap	218	awaitTermination
+Запись мира для карты 3D	IsoMap	219	submit
+Запись мира для карты 3D	IsoMap	1007	submit
+Запись мира для карты 3D	IsoMap	1092	submit
+Запись мира для карты 3D	IsoMap	1156	submit
+Запись мира для карты 3D	IsoMap	1243	submit
+Запись мира для карты 3D	IsoMap	1274	Future
+Запись мира для карты 3D	IsoMap	1278	submit
+Запись мира для карты 3D	PendingSaves	14	ExecutorService
+Запись мира для карты 3D	PendingSaves	16	ExecutorService
+Запись мира для карты 3D	PendingSaves	17	shutdown
+Запись мира для карты 3D	PendingSaves	19	awaitTermination
+Запись мира для карты 3D	PendingSaves	25	interrupt
+Запись мира для карты 3D	PendingSaves	35	ExecutorService
+Запись мира для карты 3D	PendingSaves	37	awaitTermination
+Запись мира для карты 3D	PendingSaves	43	ExecutorService
+Запись мира для карты 3D	PendingSaves	47	awaitTermination
+Запись мира для карты 3D	PendingSaves	56	interrupt
+Хранение чанков 3D	BlockStore	67	ConcurrentHashMap
+Хранение чанков 3D	BlockStore	95	volatile
+Хранение чанков 3D	BlockStore	274	synchronized
+Хранение чанков 3D	BlockStore	287	synchronized
+Хранение чанков 3D	BlockStore	299	synchronized
+Хранение чанков 3D	BlockStore	327	synchronized
+Хранение чанков 3D	BlockStore	332	synchronized
+Хранение чанков 3D	BlockStore	336	synchronized
+Хранение чанков 3D	BlockStore	403	synchronized
+Хранение чанков 3D	BlockStore	435	synchronized
+Хранение чанков 3D	BlockStore	450	synchronized
+Хранение чанков 3D	BlockStore	461	synchronized
+Хранение чанков 3D	BlockStore	502	synchronized
+Хранение чанков 3D	BlockStore	513	synchronized
+Хранение чанков 3D	BlockStore	540	synchronized
+Хранение чанков 3D	BlockStore	558	synchronized
+Хранение чанков 3D	BlockStore	594	synchronized
+Хранение чанков 3D	BlockStore	613	synchronized
+Хранение чанков 3D	BlockStore	627	synchronized
+Хранение чанков 3D	BlockStore	647	synchronized
+Хранение чанков 3D	BlockStore	663	synchronized
+Хранение чанков 3D	BlockStore	670	synchronized
+Хранение чанков 3D	BlockStore	699	synchronized
+Хранение чанков 3D	BlockStore	720	synchronized
+Хранение чанков 3D	ChunkBlocks	66	volatile
+Хранение чанков 3D	ChunkBlocks	68	volatile
+Хранение чанков 3D	ChunkBlocks	70	volatile
+Захват и кэш моделей	ModelCache	680	ConcurrentLinkedQueue
+Захват и кэш моделей	ModelCache	680	ConcurrentLinkedQueue
+Захват и кэш моделей	ModelCapture	125	ThreadLocal
+Захват и кэш моделей	ModelCapture	125	ThreadLocal
+Захват и кэш моделей	ConnectedTextures	31	volatile
+Захват и кэш моделей	BlockModels	31	volatile
+Геометрия и уровни детализации	FreeColumns	309	ConcurrentHashMap
+Геометрия и уровни детализации	FreeColumns	309	ConcurrentHashMap
+Геометрия и уровни детализации	FreeColumns	314	volatile
+Геометрия и уровни детализации	FreeColumns	324	synchronized
+Геометрия и уровни детализации	FreeColumns	364	AtomicIntegerArray
+Геометрия и уровни детализации	FreeBlocks	66	ConcurrentHashMap
+Геометрия и уровни детализации	FreeBlocks	66	ConcurrentHashMap
+Геометрия и уровни детализации	FreeBlocks	222	volatile
+Геометрия и уровни детализации	FreeBlocks	225	ConcurrentHashMap
+Геометрия и уровни детализации	FreeBlocks	225	ConcurrentHashMap
+Геометрия и уровни детализации	FreeBlocks	227	AtomicIntegerArray
+Геометрия и уровни детализации	FreeBlocks	227	AtomicIntegerArray
+Геометрия и уровни детализации	FreeBlocks	228	AtomicIntegerArray
+Геометрия и уровни детализации	FreeBlocks	228	AtomicIntegerArray
+Геометрия и уровни детализации	FreeBlocks	235	volatile
+Геометрия и уровни детализации	FreeBlocks	236	ThreadLocal
+Геометрия и уровни детализации	FreeBlocks	236	ThreadLocal
+Геометрия и уровни детализации	FreeColumnsCache	63	ThreadLocal
+Геометрия и уровни детализации	FreeColumnsCache	103	synchronized
+Геометрия и уровни детализации	FreeColumnsCache	221	synchronized
+Геометрия и уровни детализации	FreeColumnsCache	235	synchronized
+Геометрия и уровни детализации	FreeColumnsCache	245	synchronized
+Геометрия и уровни детализации	ModelLod	20	ConcurrentHashMap
+Геометрия и уровни детализации	ModelLod	20	ConcurrentHashMap
+Геометрия и уровни детализации	ModelLod	59	ConcurrentHashMap
+Геометрия и уровни детализации	ModelLod	59	ConcurrentHashMap
+Геометрия и уровни детализации	ModelLod	60	volatile
+Геометрия и уровни детализации	ModelLod	251	synchronized
+Фоновая загрузка карты 3D	FreePipeline	76	AtomicInteger
+Фоновая загрузка карты 3D	FreePipeline	76	AtomicInteger
+Фоновая загрузка карты 3D	FreePipeline	106	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	106	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	107	volatile
+Фоновая загрузка карты 3D	FreePipeline	134	synchronized
+Фоновая загрузка карты 3D	FreePipeline	153	synchronized
+Фоновая загрузка карты 3D	FreePipeline	157	synchronized
+Фоновая загрузка карты 3D	FreePipeline	173	synchronized
+Фоновая загрузка карты 3D	FreePipeline	187	volatile
+Фоновая загрузка карты 3D	FreePipeline	189	AtomicInteger
+Фоновая загрузка карты 3D	FreePipeline	189	AtomicInteger
+Фоновая загрузка карты 3D	FreePipeline	190	volatile
+Фоновая загрузка карты 3D	FreePipeline	226	ReentrantLock
+Фоновая загрузка карты 3D	FreePipeline	226	ReentrantLock
+Фоновая загрузка карты 3D	FreePipeline	229	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	229	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	296	volatile
+Фоновая загрузка карты 3D	FreePipeline	304	ConcurrentHashMap
+Фоновая загрузка карты 3D	FreePipeline	304	ConcurrentHashMap
+Фоновая загрузка карты 3D	FreePipeline	305	AtomicInteger
+Фоновая загрузка карты 3D	FreePipeline	305	AtomicInteger
+Фоновая загрузка карты 3D	FreePipeline	308	volatile
+Фоновая загрузка карты 3D	FreePipeline	309	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	309	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	317	volatile
+Фоновая загрузка карты 3D	FreePipeline	318	volatile
+Фоновая загрузка карты 3D	FreePipeline	320	volatile
+Фоновая загрузка карты 3D	FreePipeline	323	volatile
+Фоновая загрузка карты 3D	FreePipeline	325	Thread
+Фоновая загрузка карты 3D	FreePipeline	325	ConcurrentHashMap
+Фоновая загрузка карты 3D	FreePipeline	328	Thread
+Фоновая загрузка карты 3D	FreePipeline	404	synchronized
+Фоновая загрузка карты 3D	FreePipeline	405	Thread
+Фоновая загрузка карты 3D	FreePipeline	406	Thread
+Фоновая загрузка карты 3D	FreePipeline	418	synchronized
+Фоновая загрузка карты 3D	FreePipeline	433	synchronized
+Фоновая загрузка карты 3D	FreePipeline	438	synchronized
+Фоновая загрузка карты 3D	FreePipeline	460	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	460	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	461	ConcurrentLinkedQueue
+Фоновая загрузка карты 3D	FreePipeline	461	ConcurrentLinkedQueue
+Фоновая загрузка карты 3D	FreePipeline	476	volatile
+Фоновая загрузка карты 3D	FreePipeline	562	synchronized
+Фоновая загрузка карты 3D	FreePipeline	563	notifyAll
+Фоновая загрузка карты 3D	FreePipeline	570	synchronized
+Фоновая загрузка карты 3D	FreePipeline	571	notifyAll
+Фоновая загрузка карты 3D	FreePipeline	702	ConcurrentHashMap
+Фоновая загрузка карты 3D	FreePipeline	745	Thread
+Фоновая загрузка карты 3D	FreePipeline	746	volatile
+Фоновая загрузка карты 3D	FreePipeline	750	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	750	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	750	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	750	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	751	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	751	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	753	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	753	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	757	Thread
+Фоновая загрузка карты 3D	FreePipeline	845	synchronized
+Фоновая загрузка карты 3D	FreePipeline	848	wait
+Фоновая загрузка карты 3D	FreePipeline	861	Thread
+Фоновая загрузка карты 3D	FreePipeline	864	join
+Фоновая загрузка карты 3D	FreePipeline	868	interrupt
+Фоновая загрузка карты 3D	FreePipeline	904	synchronized
+Фоновая загрузка карты 3D	FreePipeline	907	wait
+Фоновая загрузка карты 3D	FreePipeline	1070	ConcurrentHashMap
+Фоновая загрузка карты 3D	FreePipeline	1395	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1395	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1395	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1396	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1396	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1396	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1397	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1397	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1398	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1398	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1398	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1399	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1399	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1399	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1400	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1400	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1400	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1401	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1402	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1402	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1402	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1402	AtomicLong
+Фоновая загрузка карты 3D	FreePipeline	1413	synchronized
+Фоновая загрузка карты 3D	FreePipeline	1435	synchronized
+Фоновая загрузка карты 3D	FreeRegionRetries	22	ConcurrentHashMap
+Камера, срезы и отрисовка сцены 3D	FreeView	154	volatile
+Камера, срезы и отрисовка сцены 3D	FreeView	168	volatile
+Камера, срезы и отрисовка сцены 3D	FreeView	1655	join
+Камера, срезы и отрисовка сцены 3D	FreeViewSession	21	ConcurrentHashMap
+Камера, срезы и отрисовка сцены 3D	FreeViewSession	21	ConcurrentHashMap
+Съёмка сцены 3D для экспорта	FreeShots	103	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	113	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	124	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	138	notifyAll
+Съёмка сцены 3D для экспорта	FreeShots	142	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	148	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	157	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	164	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	191	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	203	wait
+Съёмка сцены 3D для экспорта	FreeShots	207	interrupt
+Съёмка сцены 3D для экспорта	FreeShots	230	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	363	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	372	synchronized
+Съёмка сцены 3D для экспорта	FreeShots	382	notifyAll
+Экран карты и управление камерой	GuiWorldMap	535	join
+Экраны настроек и управления данными	GuiMapData	150	volatile
+Экраны настроек и управления данными	GuiMapData	152	volatile
+Экраны настроек и управления данными	GuiMapData	152	Thread
+Экраны настроек и управления данными	GuiMapData	380	Thread
+Экраны настроек и управления данными	GuiMapData	380	Thread
+Экраны настроек и управления данными	GuiMapData	382	synchronized
+Экраны настроек и управления данными	GuiMapData	390	synchronized
+Языки, справка и обновления	UpdateChecker	53	volatile
+Языки, справка и обновления	UpdateChecker	54	volatile
+Языки, справка и обновления	UpdateChecker	98	synchronized
+Языки, справка и обновления	UpdateChecker	103	Thread
+Языки, справка и обновления	UpdateChecker	103	Thread
+Языки, справка и обновления	Lang	87	synchronized
+Языки, справка и обновления	Lang	108	synchronized
+Выгрузка моделей и текстур мобов	MobIconDump	140	join
+Выгрузка моделей и текстур мобов	MobTextureDump	146	join
+Синхронизация командной карты	TeamMapServer	70	ExecutorService
+Синхронизация командной карты	TeamMapServer	71	Thread
+Синхронизация командной карты	TeamMapServer	71	Thread
+Синхронизация командной карты	TeamMapServer	84	Queue
+Синхронизация командной карты	TeamMapServer	84	ConcurrentLinkedQueue
+Синхронизация командной карты	TeamMapServer	95	UploadQueue
+Синхронизация командной карты	TeamMapServer	96	Queue
+Синхронизация командной карты	TeamMapServer	96	ConcurrentLinkedQueue
+Синхронизация командной карты	TeamMapServer	161	UploadQueue
+Синхронизация командной карты	TeamMapServer	162	UploadQueue
+Синхронизация командной карты	TeamMapServer	163	UploadQueue
+Синхронизация командной карты	TeamMapServer	165	submit
+Синхронизация командной карты	TeamMapServer	175	execute
+Синхронизация командной карты	TeamMapServer	190	execute
+Синхронизация командной карты	TeamMapServer	236	execute
+Синхронизация командной карты	TeamMapServer	246	submit
+Синхронизация командной карты	TeamMapServer	254	ConcurrentLinkedQueue
+Синхронизация командной карты	TeamMapServer	439	UploadQueue
+Синхронизация командной карты	TeamMapServer	441	UploadQueue
+Синхронизация командной карты	TeamMapServer	442	UploadQueue
+Синхронизация командной карты	TeamMapServer	445	UploadQueue
+Синхронизация командной карты	TeamMapServer	445	UploadQueue
+Синхронизация командной карты	TeamMapServer	447	Queue
+Синхронизация командной карты	TeamMapServer	449	execute
+Синхронизация командной карты	TeamMapServer	492	UploadQueue
+Синхронизация командной карты	TeamMapServer	492	UploadQueue
+Синхронизация командной карты	TeamMapServer	552	execute
+Синхронизация командной карты	TeamMapServer	573	Future
+Синхронизация командной карты	TeamMapServer	574	Future
+Синхронизация командной карты	TeamMapServer	575	Future
+Синхронизация командной карты	TeamMapServer	582	submit
+Синхронизация командной карты	TeamMapServer	595	submit
+Синхронизация командной карты	TeamMapServer	640	submit
+Синхронизация командной карты	TeamMapServer	653	execute
+Синхронизация командной карты	TeamMapServer	670	execute
+Синхронизация командной карты	TeamMapClient	71	Queue
+Синхронизация командной карты	TeamMapClient	71	ConcurrentLinkedQueue
+Синхронизация командной карты	TeamMapClient	144	join
+Синхронизация командной карты	TeamMapClient	261	Thread
+Синхронизация командной карты	TeamMapClient	261	Thread
+Синхронизация командной карты	TeamMapClient	348	Future
+Синхронизация командной карты	TeamMapClient	349	BlockingQueue
+Синхронизация командной карты	TeamMapClient	349	ArrayBlockingQueue
+Синхронизация командной карты	TeamMapClient	350	volatile
+Синхронизация командной карты	TeamMapClient	356	volatile
+Синхронизация командной карты	TeamMapClient	358	Future
+Синхронизация командной карты	TeamMapClient	372	Future
+Синхронизация командной карты	TeamMapClient	376	interrupt
+Синхронизация командной карты	TeamMapClient	503	interrupt
+Синхронизация командной карты	TeamMapClient	520	interrupt
+Синхронизация командной карты	TeamMapClient	548	synchronized
+Синхронизация командной карты	TeamMapClient	554	synchronized
+Синхронизация командной карты	TeamMapClient	559	synchronized
+Синхронизация командной карты	TeamMapClient	564	synchronized
+Синхронизация командной карты	TeamMerge	47	join
+Синхронизация командной карты	UploadWindow	11	AtomicLong
+Синхронизация командной карты	UploadWindow	11	AtomicLong
+Синхронизация командной карты	ServerSave	13	ExecutorService
+Синхронизация командной карты	ServerSave	14	Thread
+Синхронизация командной карты	ServerSave	14	Thread
+Синхронизация командной карты	ServerSave	20	Future
+Синхронизация командной карты	ServerSave	22	synchronized
+Синхронизация командной карты	ServerSave	24	submit
+Синхронизация командной карты	ServerSave	30	synchronized
+Синхронизация командной карты	ServerSave	48	Future
+Синхронизация командной карты	ServerSave	49	synchronized
+Синхронизация командной карты	ServerSave	56	Future
+Синхронизация командной карты	ServerSave	71	interrupt
+Командные метки и отправка в чат	WaypointShare	230	join
+Командные метки и отправка в чат	TeamWaypointServer	34	AtomicBoolean
+Командные метки и отправка в чат	TeamWaypointServer	34	AtomicBoolean
+Командные метки и отправка в чат	TeamWaypointServer	165	submit
+Загрузка выбранной области мира	ChunkLoadServer	292	Queue
+Загрузка выбранной области мира	ChunkLoadServer	292	ConcurrentLinkedQueue
+Загрузка выбранной области мира	ChunkLoadServer	1596	submit
+Загрузка выбранной области мира	ChunkLoadClient	45	Queue
+Загрузка выбранной области мира	ChunkLoadClient	45	ConcurrentLinkedQueue
+Телепортация по карте	Teleport	44	volatile
+Телепортация по карте	Teleport	48	volatile
+Телепортация по карте	Teleport	50	volatile
+Телепортация по карте	Teleport	51	volatile
+Телепортация по карте	Teleport	52	volatile
+Телепортация по карте	Teleport	54	volatile
+Телепортация по карте	TeleportServer	27	Queue
+Телепортация по карте	TeleportServer	27	ConcurrentLinkedQueue
+Интеграции с модами и приваты	OpisLayer	66	volatile
+Интеграции с модами и приваты	OpisLayer	67	volatile
+Интеграции с модами и приваты	OpisLayer	70	volatile
+Интеграции с модами и приваты	OpisLayer	72	volatile
+Интеграции с модами и приваты	OpisLayer	216	synchronized
+Интеграции с модами и приваты	OpisLayer	226	synchronized
+Интеграции с модами и приваты	OpisLayer	274	volatile
+Интеграции с модами и приваты	OpisLayer	276	volatile
+Интеграции с модами и приваты	OpisLayer	277	volatile
+Интеграции с модами и приваты	OpisLayer	482	join
+Ресурсы и загрязнение	PollutionLayer	44	Queue
+Ресурсы и загрязнение	PollutionLayer	44	ConcurrentLinkedQueue
+Зоны действия машин на клиенте	WirelessLayer	60	Queue
+Зоны действия машин на клиенте	WirelessLayer	60	ConcurrentLinkedQueue
+Зоны действия машин на клиенте	CoverageLayer	47	ExecutorService
+Зоны действия машин на клиенте	CoverageLayer	62	Thread
+Зоны действия машин на клиенте	CoverageLayer	62	Thread
+Зоны действия машин на клиенте	MachineCoverage	19	Queue
+Зоны действия машин на клиенте	MachineCoverage	19	ConcurrentLinkedQueue
+Зоны действия машин на клиенте	NearbyMachines	18	PriorityQueue
+Зоны действия машин на клиенте	NearbyMachines	30	PriorityQueue
+Серверные данные о машинах	MachineServer	56	Queue
+Серверные данные о машинах	MachineServer	56	ConcurrentLinkedQueue
+Серверные данные о машинах	Chargers	43	volatile
+Серверные данные о машинах	Chargers	55	synchronized
+Серверные данные о машинах	Chargers	180	volatile
+Серверные данные о машинах	Chargers	192	synchronized
+Серверные данные о машинах	Chargers	253	ConcurrentHashMap
+Серверные данные о машинах	FlightZones	36	volatile
+Серверные данные о машинах	FlightZones	63	synchronized
+Серверные данные о машинах	FlightZones	82	synchronized
+Серверные данные о машинах	MobGuards	33	volatile
+Серверные данные о машинах	MobGuards	58	synchronized
+Серверные данные о машинах	MobGuards	83	synchronized
+Серверные данные о машинах	DroneCentres	30	volatile
+Серверные данные о машинах	DroneCentres	35	ConcurrentHashMap
+Серверные данные о машинах	DroneCentres	46	synchronized
+Серверные данные о машинах	WirelessServer	44	Queue
+Серверные данные о машинах	WirelessServer	44	ConcurrentLinkedQueue
+Серверные данные о машинах	GtMeta	17	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	41	volatile
+Замеры кадров, тиков и журнал 2D	FlatLog	41	LinkedBlockingQueue
+Замеры кадров, тиков и журнал 2D	FlatLog	41	LinkedBlockingQueue
+Замеры кадров, тиков и журнал 2D	FlatLog	42	volatile
+Замеры кадров, тиков и журнал 2D	FlatLog	43	volatile
+Замеры кадров, тиков и журнал 2D	FlatLog	44	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	44	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	45	volatile
+Замеры кадров, тиков и журнал 2D	FlatLog	45	Thread
+Замеры кадров, тиков и журнал 2D	FlatLog	48	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	53	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	55	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	57	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	59	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	64	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	65	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	67	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	74	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	99	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	99	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	99	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	100	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	100	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	100	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	101	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	101	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	101	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	102	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	102	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	102	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	103	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	103	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	103	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	104	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	104	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	104	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	105	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	105	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	105	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	106	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	106	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	106	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	107	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	107	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	107	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	108	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	108	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	108	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	109	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	109	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	109	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	110	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	110	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	110	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	111	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	111	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	111	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	112	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	112	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	112	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	113	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	115	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	122	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	122	ConcurrentHashMap
+Замеры кадров, тиков и журнал 2D	FlatLog	124	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	124	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	135	synchronized
+Замеры кадров, тиков и журнал 2D	FlatLog	167	LinkedBlockingQueue
+Замеры кадров, тиков и журнал 2D	FlatLog	167	LinkedBlockingQueue
+Замеры кадров, тиков и журнал 2D	FlatLog	182	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	191	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	195	Thread
+Замеры кадров, тиков и журнал 2D	FlatLog	195	Thread
+Замеры кадров, тиков и журнал 2D	FlatLog	236	synchronized
+Замеры кадров, тиков и журнал 2D	FlatLog	256	synchronized
+Замеры кадров, тиков и журнал 2D	FlatLog	257	Thread
+Замеры кадров, тиков и журнал 2D	FlatLog	262	interrupt
+Замеры кадров, тиков и журнал 2D	FlatLog	265	join
+Замеры кадров, тиков и журнал 2D	FlatLog	267	interrupt
+Замеры кадров, тиков и журнал 2D	FlatLog	286	LinkedBlockingQueue
+Замеры кадров, тиков и журнал 2D	FlatLog	488	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	488	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	488	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	489	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	489	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	489	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	490	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	490	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	490	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	491	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	491	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	491	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	492	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	492	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	493	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	810	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	810	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	810	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	811	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	811	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	977	AtomicLong
+Замеры кадров, тиков и журнал 2D	FlatLog	1087	volatile
+Замеры кадров, тиков и журнал 2D	FlatLog	1088	volatile
+Замеры кадров, тиков и журнал 2D	FlatLog	1291	synchronized
+Замеры кадров, тиков и журнал 2D	FlatLog	1327	AtomicLong
+Замеры кадров, тиков и журнал 2D	Perf	46	AtomicLong
+Замеры кадров, тиков и журнал 2D	Perf	46	AtomicLong
+Замеры кадров, тиков и журнал 2D	Perf	46	AtomicLong
+Замеры кадров, тиков и журнал 2D	Perf	46	AtomicLong
+Замеры кадров, тиков и журнал 2D	Perf	47	AtomicLong
+Замеры кадров, тиков и журнал 2D	Perf	47	AtomicLong
+Замеры кадров, тиков и журнал 2D	Perf	71	volatile
+Замеры кадров, тиков и журнал 2D	Perf	137	synchronized
+Замеры кадров, тиков и журнал 2D	Perf	149	synchronized
+Замеры кадров, тиков и журнал 2D	Perf	159	synchronized
+Замеры кадров, тиков и журнал 2D	Perf	163	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	42	volatile
+Диагностика карты 3D и тесты камеры	IsoLog	42	LinkedBlockingQueue
+Диагностика карты 3D и тесты камеры	IsoLog	42	LinkedBlockingQueue
+Диагностика карты 3D и тесты камеры	IsoLog	43	volatile
+Диагностика карты 3D и тесты камеры	IsoLog	44	volatile
+Диагностика карты 3D и тесты камеры	IsoLog	45	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	45	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	46	volatile
+Диагностика карты 3D и тесты камеры	IsoLog	46	Thread
+Диагностика карты 3D и тесты камеры	IsoLog	82	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	84	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	85	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	87	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	95	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	95	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	95	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	96	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	96	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	96	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	97	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	97	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	97	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	98	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	98	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	98	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	99	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	99	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	99	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	100	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	100	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	100	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	101	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	101	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	102	volatile
+Диагностика карты 3D и тесты камеры	IsoLog	103	volatile
+Диагностика карты 3D и тесты камеры	IsoLog	106	volatile
+Диагностика карты 3D и тесты камеры	IsoLog	111	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	111	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	111	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	112	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	146	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	178	LinkedBlockingQueue
+Диагностика карты 3D и тесты камеры	IsoLog	178	LinkedBlockingQueue
+Диагностика карты 3D и тесты камеры	IsoLog	180	Thread
+Диагностика карты 3D и тесты камеры	IsoLog	180	Thread
+Диагностика карты 3D и тесты камеры	IsoLog	194	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	314	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	315	Thread
+Диагностика карты 3D и тесты камеры	IsoLog	323	interrupt
+Диагностика карты 3D и тесты камеры	IsoLog	326	join
+Диагностика карты 3D и тесты камеры	IsoLog	328	interrupt
+Диагностика карты 3D и тесты камеры	IsoLog	336	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	347	LinkedBlockingQueue
+Диагностика карты 3D и тесты камеры	IsoLog	637	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	637	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	657	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	657	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	799	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	807	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	812	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	823	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	825	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	825	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	825	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	826	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	826	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	826	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	847	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	1022	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	1023	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	1057	ThreadLocal
+Диагностика карты 3D и тесты камеры	IsoLog	1057	ThreadLocal
+Диагностика карты 3D и тесты камеры	IsoLog	1059	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1059	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	1064	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1282	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1282	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1282	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1283	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1426	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	1427	ConcurrentHashMap
+Диагностика карты 3D и тесты камеры	IsoLog	1429	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1429	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1429	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1431	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1431	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1431	AtomicLong
+Диагностика карты 3D и тесты камеры	IsoLog	1514	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	1886	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	1927	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	1940	synchronized
+Диагностика карты 3D и тесты камеры	IsoLog	1971	synchronized
+Диагностика карты 3D и тесты камеры	FreeViewDiagnostics	591	Thread
+Диагностика карты 3D и тесты камеры	FreeViewDiagnostics	591	Thread
+Диагностика карты 3D и тесты камеры	FreeViewDiagnostics	633	AtomicInteger
+Диагностика карты 3D и тесты камеры	FreeViewDiagnostics	633	AtomicInteger
+Диагностика карты 3D и тесты камеры	ViewLog	40	LinkedBlockingQueue
+Диагностика карты 3D и тесты камеры	ViewLog	40	LinkedBlockingQueue
+Диагностика карты 3D и тесты камеры	ViewLog	41	AtomicLong
+Диагностика карты 3D и тесты камеры	ViewLog	41	AtomicLong
+Диагностика карты 3D и тесты камеры	ViewLog	44	volatile
+Диагностика карты 3D и тесты камеры	ViewLog	45	volatile
+Диагностика карты 3D и тесты камеры	ViewLog	46	Thread
+Диагностика карты 3D и тесты камеры	ViewLog	120	synchronized
+Диагностика карты 3D и тесты камеры	ViewLog	144	Thread
+Тестовый запуск и выбор сценария	GuiTestSettings	261	join
+Тестовый запуск и выбор сценария	TestSettings	161	join
+Тестовый запуск и выбор сценария	TestSettings	246	join
+Тестовый запуск и выбор сценария	TestSettings	247	join
+Тестовый запуск и выбор сценария	TestSettings	248	join
+Тестовый запуск и выбор сценария	TestSettings	255	join
+Прогон тестовой карты и отчёты	AllBlocksTest	219	volatile
+Прогон тестовой карты и отчёты	AllBlocksTest	220	volatile
+Прогон тестовой карты и отчёты	AllBlocksTest	221	volatile
+Прогон тестовой карты и отчёты	AllBlocksTest	223	ConcurrentLinkedQueue
+Прогон тестовой карты и отчёты	AllBlocksTest	223	ConcurrentLinkedQueue
+Прогон тестовой карты и отчёты	AllBlocksTest	686	shutdown
+Прогон тестовой карты и отчёты	AllBlocksTest	842	ConcurrentHashMap
+Прогон тестовой карты и отчёты	AllBlocksTest	1468	shutdown
+Прогон тестовой карты и отчёты	ShotSaver	29	ExecutorService
+Прогон тестовой карты и отчёты	ShotSaver	54	execute
+Прогон тестовой карты и отчёты	ShotSaver	72	synchronized
+Прогон тестовой карты и отчёты	ShotSaver	72	ExecutorService
+Прогон тестовой карты и отчёты	ShotSaver	81	Thread
+Прогон тестовой карты и отчёты	ShotSaver	81	Thread
+Прогон тестовой карты и отчёты	ShotSaver	91	synchronized
+Прогон тестовой карты и отчёты	ShotSaver	95	shutdown
+Прогон тестовой карты и отчёты	ShotSaver	97	awaitTermination
+Прогон тестовой карты и отчёты	ShotSaver	99	interrupt
+Прогон тестовой карты и отчёты	TilesEverywhere	11	volatile
+Прогон тестовой карты и отчёты	TilesEverywhere	11	Thread
+Тестовый мир и сборка мультиблоков	ModMultiblocks	75	synchronized
+Тестовый мир и сборка мультиблоков	AllBlocksWorld	464	synchronized
+Нагрузочные тесты чанков	StressTools	35	ConcurrentHashMap
+Нагрузочные тесты чанков	StressTools	37	ConcurrentHashMap

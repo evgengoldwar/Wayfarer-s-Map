@@ -1,232 +1,232 @@
 module	file	commits	added	deleted	fix_subject	format_subject	last_100	prev_100
-A1	ClientProxy	42	229	28	2	0	2	4
-A1	WorldCleanup	6	81	3	1	1	3	0
-A1	WayFarMap	5	66	2	1	0	0	1
-A1	CommonProxy	18	140	77	3	1	3	2
-A2	Config	148	3815	764	8	0	1	2
-A3	SafeFile	3	200	3	0	1	2	1
-A3	JsonFile	3	125	8	0	1	2	1
-A3	ClientJson	3	85	1	0	0	1	2
-A4	MapManager	106	2504	1217	12	1	8	5
-A4	MapFolders	1	244	0	0	0	1	0
-A4	MapCleaner	2	147	2	1	0	0	0
-B1	ScanTracker	2	637	14	0	1	2	0
-B1	ChunkScanner	27	698	223	3	0	0	1
-B1	BlockColors	6	316	24	0	0	0	0
-B2	MapRegion	31	1461	235	2	1	2	4
-B2	MapDimension	30	960	171	5	1	2	3
-B2	LodTile	8	314	20	0	0	0	0
-B2	PixelSource	2	20	0	0	0	0	0
-B3	Topography	11	643	204	2	1	2	0
-B3	BiomeHighlight	5	288	72	0	0	1	0
-B3	BiomePalette	2	185	0	0	0	0	1
-B4	MapDrawer	75	2165	753	10	1	4	0
-B4	RegionRenderer	2	102	0	0	1	2	0
-B4	GlTextures	1	35	0	0	0	0	0
-B5	MinimapRenderer	63	1259	449	8	0	0	1
-B6	DioramaMesh	7	631	140	0	0	0	1
-B6	DioramaTerrain	8	558	128	0	0	1	1
-B6	DioramaRenderer	7	414	58	0	0	0	1
-B7	JourneyMapImport	9	427	79	0	2	6	1
-B8	TilePyramid	10	660	95	2	1	4	1
-B8	MapExport	10	421	73	2	1	4	0
-B8	FlatExport	5	191	27	1	0	0	0
-B8	PngStream	1	143	0	0	0	0	0
-B9	GuiMapPictures	16	2647	466	2	1	6	0
-B9	MapPictures	5	410	24	0	1	2	0
-C1	IsoMap	83	2499	1209	11	0	1	9
-C1	BlockCapture	17	345	53	3	0	0	3
-C1	PendingSaves	1	60	0	0	0	0	1
-C1	OldPictures	1	47	0	0	0	0	1
-C1	LiveWorld	2	31	0	0	0	0	2
-C2	BlockStore	24	936	175	3	0	3	4
-C2	ChunkBlocks	33	1317	549	2	1	4	6
-C2	BlockNoise	1	74	0	0	0	0	0
-C3	ModelCache	4	1080	34	0	2	4	0
-C3	ModelRecorder	2	876	8	0	1	2	0
-C3	ModelQuads	4	742	25	0	2	4	0
-C3	ModelCapture	9	438	31	0	1	3	6
-C3	SpriteIndex	2	119	3	0	1	2	0
-C3	ConnectedTextures	2	139	1	0	1	0	2
-C3	ModelTagHash	2	112	0	0	0	2	0
-C3	MultipartParts	1	50	0	0	0	0	0
-C3	BlockModels	44	3440	3375	1	2	9	21
-C3	GameLight	1	36	0	0	0	0	1
-C4	TessGuard	8	262	51	0	0	3	2
-C4	AngelicaFeedback	2	195	7	0	1	0	2
-C4	TessAccess	2	151	1	0	1	2	0
-C4	EarlyMixins	6	126	16	0	2	3	3
-C4	RenderPass	3	96	3	1	0	0	1
-C4	MixinRenderOverlay	2	58	1	0	0	0	2
-C4	MixinAngelicaFeedback	1	43	0	0	0	0	1
-C4	LateMixins	2	36	0	0	0	0	1
-C4	MixinCTMUtils	1	32	0	0	0	0	1
-C4	MixinModelRenderer	1	32	0	0	0	0	1
-C4	MixinWavefrontObject	1	31	0	0	0	0	1
-C4	MixinTileEntityGrave	1	29	0	0	0	0	0
-C4	MixinGroupObject	1	27	0	0	0	0	1
-C4	MixinTessellatorCapture	1	26	0	0	0	0	1
-C4	MixinTextureManager	1	24	0	0	0	0	0
-C5	FreeMesher	18	1100	88	0	2	3	7
-C5	FreeColumns	11	466	57	0	0	4	1
-C5	FreeLod	2	369	5	0	0	0	0
-C5	FreeBlocks	8	459	68	0	1	2	3
-C5	FreeMeshes	4	359	14	0	0	0	2
-C5	FreeAccess	7	379	6	0	1	0	5
-C5	FreeColumnsCache	3	336	37	0	1	2	1
-C5	ModelLod	2	274	2	0	1	2	0
-C6	FreePipeline	17	1661	160	0	1	12	2
-C6	FreeRegionRetries	1	47	0	0	0	1	0
-C7	FreeView	53	7222	5196	2	2	13	10
-C7	FreeViewLid	2	660	3	0	1	2	0
-C7	FreeViewSpecials	3	465	6	0	1	3	0
-C7	FreeShaders	4	237	5	0	0	0	2
-C7	OwnFramebuffer	3	181	3	0	0	0	1
-C7	IsoProjection	6	167	18	2	0	0	0
-C7	FreeViewSession	1	53	0	0	0	1	0
-C8	FreeShots	6	485	100	0	1	5	1
-C8	IsoExport	11	222	61	1	1	3	1
-D1	GuiWorldMap	210	8219	6082	26	1	10	2
-D1	MapMenu	3	1237	49	0	1	3	0
-D1	KeyHandler	22	607	71	3	1	3	0
-D1	MapLayers	3	515	38	0	1	3	0
-D1	IsoCamera	4	404	10	0	1	4	0
-D1	MapCamera	3	364	9	0	1	3	0
-D1	MapDrag	4	279	12	0	1	4	0
-D1	MapViewStore	2	104	1	0	1	2	0
-D1	IsoCompass	5	158	61	0	0	0	0
-D2	GuiSettings	47	2861	613	6	0	2	0
-D2	GuiMapData	19	1960	413	4	1	3	0
-D2	GuiColorPicker	11	692	193	1	1	1	1
-D2	GuiMinimapPosition	4	222	17	0	0	0	0
-D2	ImportNoticeWindow	3	191	2	1	0	0	0
-D2	ColorInput	1	27	0	0	0	0	1
-D3	ThemeLoader	3	826	4	0	1	2	0
-D3	Theme	9	844	69	1	0	1	0
-D3	Skin	2	410	4	0	0	1	0
-D3	Icons	54	402	58	3	0	0	0
-D3	ScaledScreen	9	274	18	2	0	1	0
-D3	FlatButton	9	178	23	0	0	0	0
-D3	IconTemplate	1	91	0	0	0	0	0
-D3	WindowHeader	6	125	15	1	0	0	0
-D3	FlatTextField	4	86	4	0	0	0	0
-D3	Flags	1	59	0	0	0	0	0
-D3	IconButton	4	59	11	0	0	0	0
-D3	Smooth	1	39	0	0	0	0	0
-D4	WelcomeWindow	15	1470	287	2	1	3	0
-D4	GuiHelp	22	859	185	2	0	1	0
-D4	GuiChangelog	4	625	7	0	0	1	0
-D4	GuiAbout	20	840	311	2	0	0	0
-D4	UpdateChecker	2	396	66	0	0	0	0
-D4	Changelog	2	296	0	1	0	0	0
-D4	Lang	2	191	0	0	0	0	0
-D5	GuiWaypointList	26	2618	663	5	0	2	0
-D5	GuiEditWaypoint	20	751	158	3	1	3	0
-D5	WaypointManager	17	704	118	0	0	0	2
-D5	GuiWaypointImport	2	233	1	0	0	1	0
-D5	Waypoint	10	216	7	0	0	0	0
-D5	DeathMarker	8	127	11	1	0	0	0
-D5	WaypointPresets	3	164	62	0	0	0	2
-D5	WaypointGroup	2	20	0	0	0	0	0
-D6	WaypointRenderer	50	1255	342	7	0	0	0
-D6	GuiItemPicker	17	444	102	2	0	0	0
-D6	ItemSprites	12	342	44	1	0	2	0
-D6	Symbols	4	202	3	1	0	1	0
-D7	MobIcons	16	1219	166	2	2	6	1
-D7	EntityIcons	4	452	17	0	0	0	0
-D7	IsoEntityDrawer	12	651	291	2	0	0	1
-D7	PlayerTrail	4	366	40	1	0	0	0
-D7	ItemRadar	3	246	5	0	1	2	0
-D7	MapModelRenderer	5	185	2	0	1	1	2
-D7	PlayerMarkerTexture	3	169	5	1	0	0	0
-D7	MobIconOutline	1	147	0	0	0	0	0
-D7	MobPreview	6	155	21	2	0	0	0
-D7	MobMapIcons	4	116	13	1	0	0	0
-D7	MobRenderState	1	29	0	0	0	1	0
-D7	MobIconFailures	1	23	0	0	0	1	0
-D8	MobIconDump	10	1315	206	1	0	2	0
-D8	MobTextureDump	6	1359	669	0	0	1	0
-E1	ShareNetwork	35	1277	104	5	1	2	3
-E1	ServerServices	2	59	0	0	0	0	2
-E2	TeamMapServer	26	1589	634	2	2	4	11
-E2	TeamMapClient	16	680	85	2	2	3	2
-E2	TeamFiles	5	239	13	0	2	3	2
-E2	TeamMerge	2	100	3	0	1	1	1
-E2	TeamMates	1	107	0	0	0	0	0
-E2	SuTeams	3	90	6	0	0	1	1
-E2	UploadWindow	3	89	3	0	1	2	1
-E2	ServerSave	2	76	1	0	1	2	0
-E2	ChunkRecord	2	79	1	0	0	0	1
-E2	UploadQueue	2	72	2	0	0	1	1
-E2	MapSyncHistory	1	61	0	0	0	0	1
-E2	MapIdentity	1	45	0	0	0	0	1
-E2	UploadLimits	4	44	2	0	2	3	1
-E3	WaypointShare	4	267	13	1	0	0	0
-E3	TeamWaypointServer	8	307	103	0	1	4	3
-E3	TeamWaypoints	2	178	13	0	0	1	0
-E3	SharedWaypoint	1	96	0	0	0	0	0
-E4	ChunkLoadServer	27	1802	181	5	1	2	4
-E4	ChunkLoadView	21	997	211	5	0	0	0
-E4	AreaLoadPanel	3	469	15	0	1	3	0
-E4	ChunkLoadClient	22	521	65	2	0	0	0
-E4	ChunkLoadMissing	1	167	0	0	0	0	0
-E5	Teleport	7	291	12	3	0	0	0
-E5	GuiTeleportY	7	171	21	1	0	0	0
-E5	TeleportServer	4	133	4	2	0	0	2
-E6	PowerfailLayer	8	549	22	2	0	1	0
-E6	ClaimsLayer	17	709	166	2	0	2	0
-E6	ThaumcraftNodes	16	527	55	4	1	1	0
-E6	OpisLayer	1	501	0	0	0	0	0
-E6	Mods	17	368	41	1	0	1	1
-E7	ProspectingLayer	26	1247	242	7	1	0	0
-E7	PollutionLayer	8	524	150	0	1	2	0
-E7	PollutionPicture	4	286	74	0	0	0	0
-E7	GtPollution	2	130	19	0	0	0	0
-E7	OreLabels	1	22	0	0	0	0	0
-E8	ChargersLayer	10	969	389	1	1	4	2
-E8	CoverageDrawer	3	541	14	0	0	0	0
-E8	FlightLayer	7	759	253	0	1	4	2
-E8	GuardsLayer	7	761	308	0	1	3	2
-E8	WirelessLayer	8	640	257	1	1	2	2
-E8	DronesLayer	8	709	350	1	1	3	2
-E8	CoverageLayer	2	186	2	0	1	2	0
-E8	MachineScanner	2	183	1	0	0	0	0
-E8	MachineCoverage	2	98	3	0	1	2	0
-E8	NearbyMachines	2	69	2	0	1	2	0
-E8	Ae2WirelessClient	2	77	26	0	0	0	0
-E8	CoverageHover	2	63	3	0	0	0	0
-E9	MachineServer	9	394	24	1	1	2	3
-E9	Chargers	3	310	38	1	0	0	0
-E9	FlightZones	1	198	0	0	0	0	0
-E9	Ae2Wireless	1	156	0	0	0	0	0
-E9	MobGuards	2	178	24	0	0	0	0
-E9	DroneCentres	2	150	16	0	0	0	0
-E9	WirelessServer	3	121	4	0	0	0	2
-E9	MachinePoint	2	77	2	0	0	0	0
-E9	WirelessPoint	1	57	0	0	0	0	0
-E9	GtMeta	1	59	0	0	0	0	0
-F1	FlatLog	16	1460	122	4	0	2	0
-F1	Perf	6	221	2	1	0	0	0
-F1	ArrivalCheck	2	131	6	1	0	0	0
-F1	PerfTicks	1	52	0	0	0	0	0
-F2	IsoLog	37	3316	1226	4	0	1	3
-F2	FreeViewDiagnostics	3	1188	9	0	1	3	0
-F2	IsoBench	1	410	0	0	0	0	0
-F2	ViewLog	7	217	12	0	0	1	1
-F3	Development	2	40	2	0	1	2	0
-F3	GuiTestSettings	1	677	0	0	0	1	0
-F3	TestSettings	1	299	0	0	0	1	0
-F3	GuiMultiMods	1	152	0	0	0	1	0
-F3	GuiTestOptions	1	138	0	0	0	1	0
-F3	DevelopmentTools	1	40	0	0	0	1	0
-F3	BlockTestMode	2	38	2	0	1	2	0
-F4	AllBlocksTest	2	3875	1	0	1	2	0
-F4	ShotSaver	1	104	0	0	0	1	0
-F4	AllBlocksSave	1	90	0	0	0	1	0
-F4	MixinTileEntity	1	25	0	0	0	1	0
-F4	TilesEverywhere	1	28	0	0	0	1	0
-F5	ModMultiblocks	1	720	0	0	0	1	0
-F5	AllBlocksWorld	1	667	0	0	0	1	0
-F5	Multiblocks	1	84	0	0	0	1	0
-F6	DevStress	5	749	726	0	0	1	0
-F6	StressTools	1	741	0	0	0	1	0
+Запуск мода и события Forge	ClientProxy	42	229	28	2	0	2	4
+Запуск мода и события Forge	WorldCleanup	6	81	3	1	1	3	0
+Запуск мода и события Forge	WayFarMap	5	66	2	1	0	0	1
+Запуск мода и события Forge	CommonProxy	18	140	77	3	1	3	2
+Настройки мода	Config	148	3815	764	8	0	1	2
+Запись и восстановление JSON	SafeFile	3	200	3	0	1	2	1
+Запись и восстановление JSON	JsonFile	3	125	8	0	1	2	1
+Запись и восстановление JSON	ClientJson	3	85	1	0	0	1	2
+Сеансы и каталоги миров	MapManager	106	2504	1217	12	1	8	5
+Сеансы и каталоги миров	MapFolders	1	244	0	0	0	1	0
+Сеансы и каталоги миров	MapCleaner	2	147	2	1	0	0	0
+Сканирование чанков и цвета блоков	ScanTracker	2	637	14	0	1	2	0
+Сканирование чанков и цвета блоков	ChunkScanner	27	698	223	3	0	0	1
+Сканирование чанков и цвета блоков	BlockColors	6	316	24	0	0	0	0
+Регионы 2D и их уменьшенные копии	MapRegion	31	1461	235	2	1	2	4
+Регионы 2D и их уменьшенные копии	MapDimension	30	960	171	5	1	2	3
+Регионы 2D и их уменьшенные копии	LodTile	8	314	20	0	0	0	0
+Регионы 2D и их уменьшенные копии	PixelSource	2	20	0	0	0	0	0
+Биомы и изолинии высот	Topography	11	643	204	2	1	2	0
+Биомы и изолинии высот	BiomeHighlight	5	288	72	0	0	1	0
+Биомы и изолинии высот	BiomePalette	2	185	0	0	0	0	1
+Отрисовка карты 2D	MapDrawer	75	2165	753	10	1	4	0
+Отрисовка карты 2D	RegionRenderer	2	102	0	0	1	2	0
+Отрисовка карты 2D	GlTextures	1	35	0	0	0	0	0
+Квадратная и круглая миникарта	MinimapRenderer	63	1259	449	8	0	0	1
+Миникарта 3D (диорама)	DioramaMesh	7	631	140	0	0	0	1
+Миникарта 3D (диорама)	DioramaTerrain	8	558	128	0	0	1	1
+Миникарта 3D (диорама)	DioramaRenderer	7	414	58	0	0	0	1
+Импорт из JourneyMap	JourneyMapImport	9	427	79	0	2	6	1
+Экспорт PNG и веб-карты	TilePyramid	10	660	95	2	1	4	1
+Экспорт PNG и веб-карты	MapExport	10	421	73	2	1	4	0
+Экспорт PNG и веб-карты	FlatExport	5	191	27	1	0	0	0
+Экспорт PNG и веб-карты	PngStream	1	143	0	0	0	0	0
+Галерея снимков	GuiMapPictures	16	2647	466	2	1	6	0
+Галерея снимков	MapPictures	5	410	24	0	1	2	0
+Запись мира для карты 3D	IsoMap	83	2499	1209	11	0	1	9
+Запись мира для карты 3D	BlockCapture	17	345	53	3	0	0	3
+Запись мира для карты 3D	PendingSaves	1	60	0	0	0	0	1
+Запись мира для карты 3D	OldPictures	1	47	0	0	0	0	1
+Запись мира для карты 3D	LiveWorld	2	31	0	0	0	0	2
+Хранение чанков 3D	BlockStore	24	936	175	3	0	3	4
+Хранение чанков 3D	ChunkBlocks	33	1317	549	2	1	4	6
+Хранение чанков 3D	BlockNoise	1	74	0	0	0	0	0
+Захват и кэш моделей	ModelCache	4	1080	34	0	2	4	0
+Захват и кэш моделей	ModelRecorder	2	876	8	0	1	2	0
+Захват и кэш моделей	ModelQuads	4	742	25	0	2	4	0
+Захват и кэш моделей	ModelCapture	9	438	31	0	1	3	6
+Захват и кэш моделей	SpriteIndex	2	119	3	0	1	2	0
+Захват и кэш моделей	ConnectedTextures	2	139	1	0	1	0	2
+Захват и кэш моделей	ModelTagHash	2	112	0	0	0	2	0
+Захват и кэш моделей	MultipartParts	1	50	0	0	0	0	0
+Захват и кэш моделей	BlockModels	44	3440	3375	1	2	9	21
+Захват и кэш моделей	GameLight	1	36	0	0	0	0	1
+Миксины и перехват отрисовки	TessGuard	8	262	51	0	0	3	2
+Миксины и перехват отрисовки	AngelicaFeedback	2	195	7	0	1	0	2
+Миксины и перехват отрисовки	TessAccess	2	151	1	0	1	2	0
+Миксины и перехват отрисовки	EarlyMixins	6	126	16	0	2	3	3
+Миксины и перехват отрисовки	RenderPass	3	96	3	1	0	0	1
+Миксины и перехват отрисовки	MixinRenderOverlay	2	58	1	0	0	0	2
+Миксины и перехват отрисовки	MixinAngelicaFeedback	1	43	0	0	0	0	1
+Миксины и перехват отрисовки	LateMixins	2	36	0	0	0	0	1
+Миксины и перехват отрисовки	MixinCTMUtils	1	32	0	0	0	0	1
+Миксины и перехват отрисовки	MixinModelRenderer	1	32	0	0	0	0	1
+Миксины и перехват отрисовки	MixinWavefrontObject	1	31	0	0	0	0	1
+Миксины и перехват отрисовки	MixinTileEntityGrave	1	29	0	0	0	0	0
+Миксины и перехват отрисовки	MixinGroupObject	1	27	0	0	0	0	1
+Миксины и перехват отрисовки	MixinTessellatorCapture	1	26	0	0	0	0	1
+Миксины и перехват отрисовки	MixinTextureManager	1	24	0	0	0	0	0
+Геометрия и уровни детализации	FreeMesher	18	1100	88	0	2	3	7
+Геометрия и уровни детализации	FreeColumns	11	466	57	0	0	4	1
+Геометрия и уровни детализации	FreeLod	2	369	5	0	0	0	0
+Геометрия и уровни детализации	FreeBlocks	8	459	68	0	1	2	3
+Геометрия и уровни детализации	FreeMeshes	4	359	14	0	0	0	2
+Геометрия и уровни детализации	FreeAccess	7	379	6	0	1	0	5
+Геометрия и уровни детализации	FreeColumnsCache	3	336	37	0	1	2	1
+Геометрия и уровни детализации	ModelLod	2	274	2	0	1	2	0
+Фоновая загрузка карты 3D	FreePipeline	17	1661	160	0	1	12	2
+Фоновая загрузка карты 3D	FreeRegionRetries	1	47	0	0	0	1	0
+Камера, срезы и отрисовка сцены 3D	FreeView	53	7222	5196	2	2	13	10
+Камера, срезы и отрисовка сцены 3D	FreeViewLid	2	660	3	0	1	2	0
+Камера, срезы и отрисовка сцены 3D	FreeViewSpecials	3	465	6	0	1	3	0
+Камера, срезы и отрисовка сцены 3D	FreeShaders	4	237	5	0	0	0	2
+Камера, срезы и отрисовка сцены 3D	OwnFramebuffer	3	181	3	0	0	0	1
+Камера, срезы и отрисовка сцены 3D	IsoProjection	6	167	18	2	0	0	0
+Камера, срезы и отрисовка сцены 3D	FreeViewSession	1	53	0	0	0	1	0
+Съёмка сцены 3D для экспорта	FreeShots	6	485	100	0	1	5	1
+Съёмка сцены 3D для экспорта	IsoExport	11	222	61	1	1	3	1
+Экран карты и управление камерой	GuiWorldMap	210	8219	6082	26	1	10	2
+Экран карты и управление камерой	MapMenu	3	1237	49	0	1	3	0
+Экран карты и управление камерой	KeyHandler	22	607	71	3	1	3	0
+Экран карты и управление камерой	MapLayers	3	515	38	0	1	3	0
+Экран карты и управление камерой	IsoCamera	4	404	10	0	1	4	0
+Экран карты и управление камерой	MapCamera	3	364	9	0	1	3	0
+Экран карты и управление камерой	MapDrag	4	279	12	0	1	4	0
+Экран карты и управление камерой	MapViewStore	2	104	1	0	1	2	0
+Экран карты и управление камерой	IsoCompass	5	158	61	0	0	0	0
+Экраны настроек и управления данными	GuiSettings	47	2861	613	6	0	2	0
+Экраны настроек и управления данными	GuiMapData	19	1960	413	4	1	3	0
+Экраны настроек и управления данными	GuiColorPicker	11	692	193	1	1	1	1
+Экраны настроек и управления данными	GuiMinimapPosition	4	222	17	0	0	0	0
+Экраны настроек и управления данными	ImportNoticeWindow	3	191	2	1	0	0	0
+Экраны настроек и управления данными	ColorInput	1	27	0	0	0	0	1
+Элементы интерфейса и темы	ThemeLoader	3	826	4	0	1	2	0
+Элементы интерфейса и темы	Theme	9	844	69	1	0	1	0
+Элементы интерфейса и темы	Skin	2	410	4	0	0	1	0
+Элементы интерфейса и темы	Icons	54	402	58	3	0	0	0
+Элементы интерфейса и темы	ScaledScreen	9	274	18	2	0	1	0
+Элементы интерфейса и темы	FlatButton	9	178	23	0	0	0	0
+Элементы интерфейса и темы	IconTemplate	1	91	0	0	0	0	0
+Элементы интерфейса и темы	WindowHeader	6	125	15	1	0	0	0
+Элементы интерфейса и темы	FlatTextField	4	86	4	0	0	0	0
+Элементы интерфейса и темы	Flags	1	59	0	0	0	0	0
+Элементы интерфейса и темы	IconButton	4	59	11	0	0	0	0
+Элементы интерфейса и темы	Smooth	1	39	0	0	0	0	0
+Языки, справка и обновления	WelcomeWindow	15	1470	287	2	1	3	0
+Языки, справка и обновления	GuiHelp	22	859	185	2	0	1	0
+Языки, справка и обновления	GuiChangelog	4	625	7	0	0	1	0
+Языки, справка и обновления	GuiAbout	20	840	311	2	0	0	0
+Языки, справка и обновления	UpdateChecker	2	396	66	0	0	0	0
+Языки, справка и обновления	Changelog	2	296	0	1	0	0	0
+Языки, справка и обновления	Lang	2	191	0	0	0	0	0
+Личные метки, группы и шаблоны	GuiWaypointList	26	2618	663	5	0	2	0
+Личные метки, группы и шаблоны	GuiEditWaypoint	20	751	158	3	1	3	0
+Личные метки, группы и шаблоны	WaypointManager	17	704	118	0	0	0	2
+Личные метки, группы и шаблоны	GuiWaypointImport	2	233	1	0	0	1	0
+Личные метки, группы и шаблоны	Waypoint	10	216	7	0	0	0	0
+Личные метки, группы и шаблоны	DeathMarker	8	127	11	1	0	0	0
+Личные метки, группы и шаблоны	WaypointPresets	3	164	62	0	0	0	2
+Личные метки, группы и шаблоны	WaypointGroup	2	20	0	0	0	0	0
+Значки и отрисовка меток	WaypointRenderer	50	1255	342	7	0	0	0
+Значки и отрисовка меток	GuiItemPicker	17	444	102	2	0	0	0
+Значки и отрисовка меток	ItemSprites	12	342	44	1	0	2	0
+Значки и отрисовка меток	Symbols	4	202	3	1	0	1	0
+Игроки, мобы и предметы на карте	MobIcons	16	1219	166	2	2	6	1
+Игроки, мобы и предметы на карте	EntityIcons	4	452	17	0	0	0	0
+Игроки, мобы и предметы на карте	IsoEntityDrawer	12	651	291	2	0	0	1
+Игроки, мобы и предметы на карте	PlayerTrail	4	366	40	1	0	0	0
+Игроки, мобы и предметы на карте	ItemRadar	3	246	5	0	1	2	0
+Игроки, мобы и предметы на карте	MapModelRenderer	5	185	2	0	1	1	2
+Игроки, мобы и предметы на карте	PlayerMarkerTexture	3	169	5	1	0	0	0
+Игроки, мобы и предметы на карте	MobIconOutline	1	147	0	0	0	0	0
+Игроки, мобы и предметы на карте	MobPreview	6	155	21	2	0	0	0
+Игроки, мобы и предметы на карте	MobMapIcons	4	116	13	1	0	0	0
+Игроки, мобы и предметы на карте	MobRenderState	1	29	0	0	0	1	0
+Игроки, мобы и предметы на карте	MobIconFailures	1	23	0	0	0	1	0
+Выгрузка моделей и текстур мобов	MobIconDump	10	1315	206	1	0	2	0
+Выгрузка моделей и текстур мобов	MobTextureDump	6	1359	669	0	0	1	0
+Сетевой протокол и службы сервера	ShareNetwork	35	1277	104	5	1	2	3
+Сетевой протокол и службы сервера	ServerServices	2	59	0	0	0	0	2
+Синхронизация командной карты	TeamMapServer	26	1589	634	2	2	4	11
+Синхронизация командной карты	TeamMapClient	16	680	85	2	2	3	2
+Синхронизация командной карты	TeamFiles	5	239	13	0	2	3	2
+Синхронизация командной карты	TeamMerge	2	100	3	0	1	1	1
+Синхронизация командной карты	TeamMates	1	107	0	0	0	0	0
+Синхронизация командной карты	SuTeams	3	90	6	0	0	1	1
+Синхронизация командной карты	UploadWindow	3	89	3	0	1	2	1
+Синхронизация командной карты	ServerSave	2	76	1	0	1	2	0
+Синхронизация командной карты	ChunkRecord	2	79	1	0	0	0	1
+Синхронизация командной карты	UploadQueue	2	72	2	0	0	1	1
+Синхронизация командной карты	MapSyncHistory	1	61	0	0	0	0	1
+Синхронизация командной карты	MapIdentity	1	45	0	0	0	0	1
+Синхронизация командной карты	UploadLimits	4	44	2	0	2	3	1
+Командные метки и отправка в чат	WaypointShare	4	267	13	1	0	0	0
+Командные метки и отправка в чат	TeamWaypointServer	8	307	103	0	1	4	3
+Командные метки и отправка в чат	TeamWaypoints	2	178	13	0	0	1	0
+Командные метки и отправка в чат	SharedWaypoint	1	96	0	0	0	0	0
+Загрузка выбранной области мира	ChunkLoadServer	27	1802	181	5	1	2	4
+Загрузка выбранной области мира	ChunkLoadView	21	997	211	5	0	0	0
+Загрузка выбранной области мира	AreaLoadPanel	3	469	15	0	1	3	0
+Загрузка выбранной области мира	ChunkLoadClient	22	521	65	2	0	0	0
+Загрузка выбранной области мира	ChunkLoadMissing	1	167	0	0	0	0	0
+Телепортация по карте	Teleport	7	291	12	3	0	0	0
+Телепортация по карте	GuiTeleportY	7	171	21	1	0	0	0
+Телепортация по карте	TeleportServer	4	133	4	2	0	0	2
+Интеграции с модами и приваты	PowerfailLayer	8	549	22	2	0	1	0
+Интеграции с модами и приваты	ClaimsLayer	17	709	166	2	0	2	0
+Интеграции с модами и приваты	ThaumcraftNodes	16	527	55	4	1	1	0
+Интеграции с модами и приваты	OpisLayer	1	501	0	0	0	0	0
+Интеграции с модами и приваты	Mods	17	368	41	1	0	1	1
+Ресурсы и загрязнение	ProspectingLayer	26	1247	242	7	1	0	0
+Ресурсы и загрязнение	PollutionLayer	8	524	150	0	1	2	0
+Ресурсы и загрязнение	PollutionPicture	4	286	74	0	0	0	0
+Ресурсы и загрязнение	GtPollution	2	130	19	0	0	0	0
+Ресурсы и загрязнение	OreLabels	1	22	0	0	0	0	0
+Зоны действия машин на клиенте	ChargersLayer	10	969	389	1	1	4	2
+Зоны действия машин на клиенте	CoverageDrawer	3	541	14	0	0	0	0
+Зоны действия машин на клиенте	FlightLayer	7	759	253	0	1	4	2
+Зоны действия машин на клиенте	GuardsLayer	7	761	308	0	1	3	2
+Зоны действия машин на клиенте	WirelessLayer	8	640	257	1	1	2	2
+Зоны действия машин на клиенте	DronesLayer	8	709	350	1	1	3	2
+Зоны действия машин на клиенте	CoverageLayer	2	186	2	0	1	2	0
+Зоны действия машин на клиенте	MachineScanner	2	183	1	0	0	0	0
+Зоны действия машин на клиенте	MachineCoverage	2	98	3	0	1	2	0
+Зоны действия машин на клиенте	NearbyMachines	2	69	2	0	1	2	0
+Зоны действия машин на клиенте	Ae2WirelessClient	2	77	26	0	0	0	0
+Зоны действия машин на клиенте	CoverageHover	2	63	3	0	0	0	0
+Серверные данные о машинах	MachineServer	9	394	24	1	1	2	3
+Серверные данные о машинах	Chargers	3	310	38	1	0	0	0
+Серверные данные о машинах	FlightZones	1	198	0	0	0	0	0
+Серверные данные о машинах	Ae2Wireless	1	156	0	0	0	0	0
+Серверные данные о машинах	MobGuards	2	178	24	0	0	0	0
+Серверные данные о машинах	DroneCentres	2	150	16	0	0	0	0
+Серверные данные о машинах	WirelessServer	3	121	4	0	0	0	2
+Серверные данные о машинах	MachinePoint	2	77	2	0	0	0	0
+Серверные данные о машинах	WirelessPoint	1	57	0	0	0	0	0
+Серверные данные о машинах	GtMeta	1	59	0	0	0	0	0
+Замеры кадров, тиков и журнал 2D	FlatLog	16	1460	122	4	0	2	0
+Замеры кадров, тиков и журнал 2D	Perf	6	221	2	1	0	0	0
+Замеры кадров, тиков и журнал 2D	ArrivalCheck	2	131	6	1	0	0	0
+Замеры кадров, тиков и журнал 2D	PerfTicks	1	52	0	0	0	0	0
+Диагностика карты 3D и тесты камеры	IsoLog	37	3316	1226	4	0	1	3
+Диагностика карты 3D и тесты камеры	FreeViewDiagnostics	3	1188	9	0	1	3	0
+Диагностика карты 3D и тесты камеры	IsoBench	1	410	0	0	0	0	0
+Диагностика карты 3D и тесты камеры	ViewLog	7	217	12	0	0	1	1
+Тестовый запуск и выбор сценария	Development	2	40	2	0	1	2	0
+Тестовый запуск и выбор сценария	GuiTestSettings	1	677	0	0	0	1	0
+Тестовый запуск и выбор сценария	TestSettings	1	299	0	0	0	1	0
+Тестовый запуск и выбор сценария	GuiMultiMods	1	152	0	0	0	1	0
+Тестовый запуск и выбор сценария	GuiTestOptions	1	138	0	0	0	1	0
+Тестовый запуск и выбор сценария	DevelopmentTools	1	40	0	0	0	1	0
+Тестовый запуск и выбор сценария	BlockTestMode	2	38	2	0	1	2	0
+Прогон тестовой карты и отчёты	AllBlocksTest	2	3875	1	0	1	2	0
+Прогон тестовой карты и отчёты	ShotSaver	1	104	0	0	0	1	0
+Прогон тестовой карты и отчёты	AllBlocksSave	1	90	0	0	0	1	0
+Прогон тестовой карты и отчёты	MixinTileEntity	1	25	0	0	0	1	0
+Прогон тестовой карты и отчёты	TilesEverywhere	1	28	0	0	0	1	0
+Тестовый мир и сборка мультиблоков	ModMultiblocks	1	720	0	0	0	1	0
+Тестовый мир и сборка мультиблоков	AllBlocksWorld	1	667	0	0	0	1	0
+Тестовый мир и сборка мультиблоков	Multiblocks	1	84	0	0	0	1	0
+Нагрузочные тесты чанков	DevStress	5	749	726	0	0	1	0
+Нагрузочные тесты чанков	StressTools	1	741	0	0	0	1	0

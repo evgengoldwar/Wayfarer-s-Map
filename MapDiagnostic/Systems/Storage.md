@@ -2,7 +2,7 @@
 
 [Оглавление](../README.md) · [Справочник настроек](Configuration.md)
 
-**Карточки** · [A3](#a3)
+**Модуль** · [Запись и восстановление JSON](#json-storage)
 
 Для переноса разведанной карты сохраните **весь каталог учётной записи** вместе с палитрой, метками и отметками времени. Общие метки команды и задания загрузки чанков лежат в сохранении сервера. В одиночной игре обе группы файлов находятся на одном компьютере, в разных каталогах.
 
@@ -14,20 +14,20 @@
 
 | Обозначение | Путь | Что его определяет |
 | --- | --- | --- |
-| `G` | Каталог экземпляра игры | У клиента это `Minecraft.mcDataDir`. Для конфигурации сервера используйте корень его экземпляра. |
-| `W` | Корень сохранения мира на стороне сервера | В одиночной игре обычно `G/saves/<папка мира>`. |
-| `A` в одиночной игре | `G/wayfarmap/singleplayer/<папка мира>/player-<id>` | Имя каталога сохранения. [Пробелы и кириллица сохраняются](../../src/main/java/WayFarMap/client/map/MapFolders.java#L125). |
-| `A` в сети | `G/wayfarmap/multiplayer/<адрес>/player-<id>` | [Адрес из serverIP](../../src/main/java/WayFarMap/client/map/MapFolders.java#L29), запасное значение `unknown`. Порт входит в имя, если был указан в адресе. |
-| `D` | `A/dim<номер>` | Целый ID измерения со знаком, например `dim-1`. |
+| `<игра>` | Каталог экземпляра игры | У клиента это `Minecraft.mcDataDir`. Для конфигурации сервера используйте корень его экземпляра. |
+| `<мир>` | Корень сохранения мира на стороне сервера | В одиночной игре обычно `<игра>/saves/<папка мира>`. |
+| `<карта игрока>` в одиночной игре | `<игра>/wayfarmap/singleplayer/<папка мира>/player-<id>` | Имя каталога сохранения. [Пробелы и кириллица сохраняются](../../src/main/java/WayFarMap/client/map/MapFolders.java#L125). |
+| `<карта игрока>` в сети | `<игра>/wayfarmap/multiplayer/<адрес>/player-<id>` | [Адрес из serverIP](../../src/main/java/WayFarMap/client/map/MapFolders.java#L29), запасное значение `unknown`. Порт входит в имя, если был указан в адресе. |
+| `<измерение>` | `<карта игрока>/dim<номер>` | Целый ID измерения со знаком, например `dim-1`. |
 
 [Клиент берёт playerID из сессии](../../src/main/java/WayFarMap/client/map/MapFolders.java#L46), при пустом ID использует имя игрока. В адресе и ID каждый символ вне `[a-zA-Z0-9._-]` становится `_`. Два разных адреса могут совпасть после замены. При смене лаунчера, адреса или учётной записи сначала найдите в журнале строку `Map data for dimension … is stored in …`. Она указывает каталог, который действительно открыл [MapManager](../../src/main/java/WayFarMap/client/map/MapManager.java#L1165).
 
 ### Что меняется при первом открытии
 
 1. Если папки текущего аккаунта ещё нет, [accountDirectory](../../src/main/java/WayFarMap/client/map/MapFolders.java#L54) пытается перенести в неё всё из старого общего каталога мира, кроме имён с префиксом `player-`. Данные попадают к первому игроку. Файлы перемещаются по одному через `renameTo`. При частичном отказе проверьте обе папки.
-2. Клиент ждёт незавершённых сохранений 3D. Для старого имени одиночного мира с подчёркиваниями [migrateOldSingleplayerFolder](../../src/main/java/WayFarMap/client/map/MapFolders.java#L145) выбирает прежнюю папку при равном или неизвестном seed. Если она не подошла, ищет самую свежую отложенную копию с тем же seed. Переносится и старый кэш под `G/wayfarmap/cache/singleplayer`, если это возможно. Уже существующий целевой аккаунт исключает эту миграцию.
-3. [checkSameWorld](../../src/main/java/WayFarMap/client/map/MapFolders.java#L76) сверяет `A/world.txt` с десятичной записью seed первого мира сервера. При расхождении старую карту перемещает в соседнюю `player-<id>-seed<старый seed>-<мс>` и создаёт новую. При ошибке переименования остаётся предупреждение. В сети этой проверки нет. Равный seed сам по себе не подтверждает совпадение миров.
-4. [Клиент пишет](../../src/main/java/WayFarMap/client/map/MapManager.java#L243) `D/dimension.txt` с именем измерения и `hasNoSky` на отдельных строках. Оба текстовых файла записываются напрямую в UTF-8. Затем загружаются метки, при успешной загрузке запускается импорт JourneyMap, открываются поверхность, биомы и 3D.
+2. Клиент ждёт незавершённых сохранений 3D. Для старого имени одиночного мира с подчёркиваниями [migrateOldSingleplayerFolder](../../src/main/java/WayFarMap/client/map/MapFolders.java#L145) выбирает прежнюю папку при равном или неизвестном seed. Если она не подошла, ищет самую свежую отложенную копию с тем же seed. Переносится и старый кэш под `<игра>/wayfarmap/cache/singleplayer`, если это возможно. Уже существующий целевой аккаунт исключает эту миграцию.
+3. [checkSameWorld](../../src/main/java/WayFarMap/client/map/MapFolders.java#L76) сверяет `<карта игрока>/world.txt` с десятичной записью seed первого мира сервера. При расхождении старую карту перемещает в соседнюю `player-<id>-seed<старый seed>-<мс>` и создаёт новую. При ошибке переименования остаётся предупреждение. В сети этой проверки нет. Равный seed сам по себе не подтверждает совпадение миров.
+4. [Клиент пишет](../../src/main/java/WayFarMap/client/map/MapManager.java#L243) `<измерение>/dimension.txt` с именем измерения и `hasNoSky` на отдельных строках. Оба текстовых файла записываются напрямую в UTF-8. Затем загружаются метки, при успешной загрузке запускается импорт JourneyMap, открываются поверхность, биомы и 3D.
 
 <a id="storage-safety"></a>
 
@@ -56,9 +56,9 @@
 
 | Каталог | Содержимое |
 | --- | --- |
-| `D/`, `D/bare/` | [Поверхность](../../src/main/java/WayFarMap/client/map/MapManager.java#L1180) с растительностью и без неё. Для ещё отсутствующей версии без растительности [используется родительский слой](../../src/main/java/WayFarMap/client/map/MapDimension.java#L173). |
-| `D/biomes/` | Цвета и коды биомов. Для расшифровки сохраните `biome-palette.txt` из этого же каталога. |
-| `D/caves/<слой>/`, `D/caves/<слой>/bare/` | [Подземные слои](../../src/main/java/WayFarMap/client/map/MapManager.java#L661) с номерами от 0 до 15 и их версии без растительности. |
+| `<измерение>/`, `<измерение>/bare/` | [Поверхность](../../src/main/java/WayFarMap/client/map/MapManager.java#L1180) с растительностью и без неё. Для ещё отсутствующей версии без растительности [используется родительский слой](../../src/main/java/WayFarMap/client/map/MapDimension.java#L173). |
+| `<измерение>/biomes/` | Цвета и коды биомов. Для расшифровки сохраните `biome-palette.txt` из этого же каталога. |
+| `<измерение>/caves/<слой>/`, `<измерение>/caves/<слой>/bare/` | [Подземные слои](../../src/main/java/WayFarMap/client/map/MapManager.java#L661) с номерами от 0 до 15 и их версии без растительности. |
 
 Отдельного номера версии у набора нет. [MapRegion.write](../../src/main/java/WayFarMap/client/map/MapRegion.java#L871) публикует части в порядке таблицы.
 
@@ -78,12 +78,11 @@
 - При отсутствии корректной таблицы времени код может взять время изменения PNG для уже разведанных чанков. Маска происхождения теряется. Копирование с изменением даты способно изменить порядок командного слияния и вызвать повторную отправку принятого ранее чанка.
 - [Снимки](../../src/main/java/WayFarMap/client/map/MapDimension.java#L514) обрабатывает один [поток записи](../../src/main/java/WayFarMap/client/map/MapManager.java#L67). После неудачи регион остаётся изменённым, [задержка повторов](../../src/main/java/WayFarMap/client/map/MapRegion.java#L703) со второго отказа растёт с 10 до 300 секунд. Принудительное сохранение обходит задержку. При [закрытии](../../src/main/java/WayFarMap/client/map/MapManager.java#L1188) клиент ждёт прежние задачи и собирает оставшиеся изменения. Для резервного копирования завершите клиент и проверьте журнал на ошибки записи.
 
-
 <a id="storage-3d"></a>
 
 ## Блоки и кэш 3D
 
-### Основные данные в `D/blocks/r.<rx>.<rz>.wfb`
+### Основные данные в `<измерение>/blocks/r.<rx>.<rz>.wfb`
 
 В [каталоге blocks](../../src/main/java/WayFarMap/client/map/iso/BlockStore.java#L74) у [региона](../../src/main/java/WayFarMap/client/map/iso/BlockStore.java#L121), сжатого чанка и моделей независимые версии. [Формат WFB1](../../src/main/java/WayFarMap/client/map/iso/BlockStore.java#L742) объединяет 1 024 чанка. Весь файл снаружи не сжимается.
 
@@ -113,15 +112,14 @@
 
 Длина считается в `int`, ограничена `64 << 20`, должна совпасть с последним смещением и делиться на [17](../../src/main/java/WayFarMap/client/map/iso/BlockModels.java#L22). Верхняя граница только для этого массива близка к 256 МиБ. [До версии 7](../../src/main/java/WayFarMap/client/map/iso/ChunkBlocks.java#L656) код поправляет наложение граней небольших форм. Начиная с версии 4 при наличии флага расширенных метаданных читаются ещё две плоскости по `N` байт, сначала старшие байты. Неизвестная версия или обрыв необязательной секции могут оставить чанк без моделей. Проверки не охватывают все промежуточные смещения, индексы ячеек и конец потока.
 
-### Производный кэш `D/columns/c.<rx>.<rz>.wfc`
+### Производный кэш `<измерение>/columns/c.<rx>.<rz>.wfc`
 
 [Свободный вид](../../src/main/java/WayFarMap/client/map/iso/FreePipeline.java#L357) строит столбцы из WFB. Кэш можно пересобрать. [Сигнатура окружения](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L74) зависит от ID и версий модов и списка ресурс-паков. Изменение содержимого пакета при том же имени может остаться незамеченным. Для попадания в кэш нужно и [совпадение времени чанка](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L99).
 
 - [Заголовок](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L140) состоит из трёх `i32` — `WFC1` или `0x57464331`, сигнатуры окружения и числа записей. Далее индекс чанка `u16 < 1024`, время `i64`, длина `i32` до 4 МиБ и байты записи. Первые 4 байта записи задают распакованную длину от 1 байта до 16 МиБ, затем идёт zlib уровня 1.
 - [Внутри записи](../../src/main/java/WayFarMap/client/map/iso/FreeColumns.java#L207) два Y по `i16`, число отрезков `i32`, 257 начальных смещений по `i16` и локальная палитра с размером `u16`. На ключ `i32` с ненулевыми старшими 12 битами добавляются два цвета `i32`. Каждый отрезок хранит верх и низ по байту, индекс палитры и оттенок по два байта.
 - [Распаковка](../../src/main/java/WayFarMap/client/map/iso/FreeColumns.java#L253) проверяет число отрезков 0…65 536, последнее смещение и индексы палитры. Последнее смещение читается как знаковый `short`, поэтому значения свыше 32 767 сравнение с числом отрезков не пройдут. Внешний файл не имеет строгой проверки числа записей, повторов и хвоста. Длина записи меньше четырёх формально допускается проверкой длины, что создаёт риск исключения [при распаковке](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L174).
-- [Публикация](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L229) отложена до паузы более 3 секунд либо принудительной записи. Используется `SafeFile.replace`. [Отказ записи](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L292) отключает сохранение для этого экземпляра кэша. [При открытии мира](../../src/main/java/WayFarMap/client/map/iso/OldPictures.java#L16) удаляются прежние `A/iso-sprites.dat` и `G/wayfarmap/cache/<путь аккаунта от wayfarmap>/3d-pictures.dat`.
-
+- [Публикация](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L229) отложена до паузы более 3 секунд либо принудительной записи. Используется `SafeFile.replace`. [Отказ записи](../../src/main/java/WayFarMap/client/map/iso/FreeColumnsCache.java#L292) отключает сохранение для этого экземпляра кэша. [При открытии мира](../../src/main/java/WayFarMap/client/map/iso/OldPictures.java#L16) удаляются прежние `<карта игрока>/iso-sprites.dat` и `<игра>/wayfarmap/cache/<путь аккаунта от wayfarmap>/3d-pictures.dat`.
 
 <a id="storage-json"></a>
 
@@ -129,18 +127,18 @@
 
 | Файл | Назначение, чтение и запись |
 | --- | --- |
-| `G/config/Wayfarmap/client.cfg`, `server.cfg` | [Конфигурация Forge](../../src/main/java/WayFarMap/Config.java#L2077). 192 клиентских и 4 серверных ключа. На клиенте создаются обе части, на выделенном сервере только вторая. Список ключей и границы вынесены в [справочник настроек](Configuration.md). |
-| `G/config/wayfarmap.cfg` | Старый общий файл используется для отсутствующих частей. После переноса код пробует заменить прежний `.old`, сначала удаляя его. [Миграция](../../src/main/java/WayFarMap/Config.java#L2125) переводит `minimap.zoom` в `zoomLevel` с ограничением старого значения до 0…3 и сдвигом на 2, а `corner` в `positionX` и `positionY`. Запись через Forge, без гарантий `SafeFile`. |
-| `G/wayfarmap/welcome-shown` | [Последняя показанная версия](../../src/main/java/WayFarMap/client/gui/GuiWorldMap.java#L754) в UTF-8. Ошибка чтения трактуется как текущая версия. [Прямая запись](../../src/main/java/WayFarMap/client/gui/GuiWorldMap.java#L808) `Tags.VERSION`. |
-| `A/map-view.properties` | [Java Properties](../../src/main/java/WayFarMap/client/gui/MapViewStore.java#L51). Ключ `dim<измерение игрока>`, значение `<просматриваемое измерение>;<X>;<Z>;<индекс масштаба>`. Индекс ограничивается допустимыми уровнями. Неизвестное измерение или ошибка разбора значения отменяет восстановление. [Прямая перезапись](../../src/main/java/WayFarMap/client/gui/MapViewStore.java#L87) без резервной копии. |
-| `G/wayfarmap/CustomThemes/` | [Пользовательские темы](../../src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java#L191) `<имя>.json` или `<имя>/theme.json` и указанный PNG-атлас. [Материалы для автора](../../src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java#L385) включают `README.md`, `example/`, `_icons/`. [Диагностика](../../src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java#L796) в `errors.txt`. Темы ресурс-паков перечисляются в `assets/wayfarmap/themes/themes.json`. |
+| `<игра>/config/Wayfarmap/client.cfg`, `server.cfg` | [Конфигурация Forge](../../src/main/java/WayFarMap/Config.java#L2077). 192 клиентских и 4 серверных ключа. На клиенте создаются обе части, на выделенном сервере только вторая. Список ключей и границы вынесены в [справочник настроек](Configuration.md). |
+| `<игра>/config/wayfarmap.cfg` | Старый общий файл используется для отсутствующих частей. После переноса код пробует заменить прежний `.old`, сначала удаляя его. [Миграция](../../src/main/java/WayFarMap/Config.java#L2125) переводит `minimap.zoom` в `zoomLevel` с ограничением старого значения до 0…3 и сдвигом на 2, а `corner` в `positionX` и `positionY`. Запись через Forge, без гарантий `SafeFile`. |
+| `<игра>/wayfarmap/welcome-shown` | [Последняя показанная версия](../../src/main/java/WayFarMap/client/gui/GuiWorldMap.java#L754) в UTF-8. Ошибка чтения трактуется как текущая версия. [Прямая запись](../../src/main/java/WayFarMap/client/gui/GuiWorldMap.java#L808) `Tags.VERSION`. |
+| `<карта игрока>/map-view.properties` | [Java Properties](../../src/main/java/WayFarMap/client/gui/MapViewStore.java#L51). Ключ `dim<измерение игрока>`, значение `<просматриваемое измерение>;<X>;<Z>;<индекс масштаба>`. Индекс ограничивается допустимыми уровнями. Неизвестное измерение или ошибка разбора значения отменяет восстановление. [Прямая перезапись](../../src/main/java/WayFarMap/client/gui/MapViewStore.java#L87) без резервной копии. |
+| `<игра>/wayfarmap/CustomThemes/` | [Пользовательские темы](../../src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java#L191) `<имя>.json` или `<имя>/theme.json` и указанный PNG-атлас. [Материалы для автора](../../src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java#L385) включают `README.md`, `example/`, `_icons/`. [Диагностика](../../src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java#L796) в `errors.txt`. Темы ресурс-паков перечисляются в `assets/wayfarmap/themes/themes.json`. |
 
 ### Личные метки и шаблоны
 
-- [`A/waypoints.json`](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L40) — объект с массивами `groups`, `waypoints` и флагом `ungroupedVisible`. В [группе](../../src/main/java/WayFarMap/client/waypoint/WaypointGroup.java#L4) есть имя `name`, видимость `visible`, автопубликация новых меток `shareNew` и режим входящих `incoming`, где 0 берёт общую настройку, 1 показывает, 2 скрывает.
+- [`<карта игрока>/waypoints.json`](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L40) — объект с массивами `groups`, `waypoints` и флагом `ungroupedVisible`. В [группе](../../src/main/java/WayFarMap/client/waypoint/WaypointGroup.java#L4) есть имя `name`, видимость `visible`, автопубликация новых меток `shareNew` и режим входящих `incoming`, где 0 берёт общую настройку, 1 показывает, 2 скрывает.
 - [Метка](../../src/main/java/WayFarMap/client/waypoint/Waypoint.java#L14) хранит `name`, `x/y/z`, `dimension`, `group`, `enabled`, `outlineColor`, `iconItem`, `iconMeta`, `iconNbt`, `symbol`, `beam`, `beamColor`, `death`, `diedAt`. В `iconNbt` может быть сжатый NBT в Base64. Для совместных меток и копий есть `shareId`, `owner`, `ownerName`, `ownerGroup`, `copyOf`, `copyOfOwner`. Объекты кэша с признаком `transient` не записываются.
 - [При чтении](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L72) удаляются пустые объекты и безымянные группы, отсутствующие группы меток сбрасываются. Локальные изменения за период недоступности диска добавляются после успешного чтения. После [удачного сохранения](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L115) уведомляется командный обмен. Для неудачной записи предусмотрен повтор через 5 секунд.
-- [`G/wayfarmap/waypoint_presets.json`](../../src/main/java/WayFarMap/client/waypoint/WaypointPresets.java#L29) — массив тех же объектов меток, общий для миров. Читается при первом обращении. При установке метки по шаблону назначаются текущие координаты и измерение, очищаются признаки смерти и чужой собственности.
+- [`<игра>/wayfarmap/waypoint_presets.json`](../../src/main/java/WayFarMap/client/waypoint/WaypointPresets.java#L29) — массив тех же объектов меток, общий для миров. Читается при первом обращении. При установке метки по шаблону назначаются текущие координаты и измерение, очищаются признаки смерти и чужой собственности.
 
 Оба JSON хранятся без сжатия и явного номера версии. [Читатель](../../src/main/java/WayFarMap/io/JsonFile.java#L86) требует UTF-8, один ненулевой документ и конец потока. Здесь нет общего лимита байтов и полной проверки смысла полей. Допустимый пустой объект может пройти разбор. При [сохранении](../../src/main/java/WayFarMap/io/JsonFile.java#L103) только успешно прочитанное или записанное предыдущее содержимое сначала копируется в `<файл>.bak`. Затем через `SafeFile.replace` публикуется новый JSON. Это две отдельные операции.
 
@@ -148,7 +146,7 @@
 
 ### Сохранения слоёв интеграций
 
-Все пять файлов лежат непосредственно в `A`. Каждая запись массива содержит `dimension, x, y, z`. [Слой](../../src/main/java/WayFarMap/client/integration/CoverageLayer.java#L70) загружается при смене каталога, пишет через 5 секунд после первого изменения или при выходе. [saveAsync](../../src/main/java/WayFarMap/client/ClientJson.java#L58) передаёт фоновому исполнителю готовую строку JSON и заменяет файл через `SafeFile`. Эта ветка не обновляет `.bak`. При отказе слой планирует повтор на следующем тике.
+Все пять файлов лежат непосредственно в `<карта игрока>`. Каждая запись массива содержит `dimension, x, y, z`. [Слой](../../src/main/java/WayFarMap/client/integration/CoverageLayer.java#L70) загружается при смене каталога, пишет через 5 секунд после первого изменения или при выходе. [saveAsync](../../src/main/java/WayFarMap/client/ClientJson.java#L58) передаёт фоновому исполнителю готовую строку JSON и заменяет файл через `SafeFile`. Эта ветка не обновляет `.bak`. При отказе слой планирует повтор на следующем тике.
 
 | Файл | Массив | Дополнительные поля |
 | --- | --- | --- |
@@ -160,10 +158,9 @@
 
 ### Перенос меток и импорт JourneyMap
 
-[Экспорт](../../src/main/java/WayFarMap/client/gui/GuiWaypointList.java#L332) создаёт в [`G/wayfarmap/waypoints/`](../../src/main/java/WayFarMap/client/gui/GuiWaypointImport.java#L50) файл `<имя>_yyyy-MM-dd_HH-mm-ss.json`. [Запись](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L217) через `SafeFile.replace` сохраняет группы, видимость и свои метки, исключая чужие. [Импорт](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L244) пропускает чужие записи и совпадения имени, места и измерения. У добавленных меток сбрасывается `shareId`. Для новых групп переносятся `visible` и `incoming`, автопубликация не переносится. Такой экспорт не заменяет полную копию `A/waypoints.json`.
+[Экспорт](../../src/main/java/WayFarMap/client/gui/GuiWaypointList.java#L332) создаёт в [`<игра>/wayfarmap/waypoints/`](../../src/main/java/WayFarMap/client/gui/GuiWaypointImport.java#L50) файл `<имя>_yyyy-MM-dd_HH-mm-ss.json`. [Запись](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L217) через `SafeFile.replace` сохраняет группы, видимость и свои метки, исключая чужие. [Импорт](../../src/main/java/WayFarMap/client/waypoint/WaypointManager.java#L244) пропускает чужие записи и совпадения имени, места и измерения. У добавленных меток сбрасывается `shareId`. Для новых групп переносятся `visible` и `incoming`, автопубликация не переносится. Такой экспорт не заменяет полную копию `<карта игрока>/waypoints.json`.
 
-[Автоматический импорт](../../src/main/java/WayFarMap/client/map/JourneyMapImport.java#L62) работает в одиночной игре. Источник — `G/journeymap/data/sp/<мир>/`. Из `DIM0/day/<rx>,<rz>.png` [переносятся](../../src/main/java/WayFarMap/client/map/JourneyMapImport.java#L205) только пиксели с альфой от 128 в неизведанные места поверхности `dim0`. Время берётся из даты изменения изображения. Файлы `waypoints/*.json` из всех измерений дают метки в группе `JourneyMap`. [По завершении](../../src/main/java/WayFarMap/client/map/JourneyMapImport.java#L78) в `A/journeymap-imported` записывается имя папки источника, при наличии изменений в `A/journeymap-import-notice` — `<число регионов>;<число меток>;<папка>` до показа уведомления. Отсутствие источника или незавершённый импорт оставляет возможность повтора. Отдельные распознанные как повреждённые изображения могут быть пропущены.
-
+[Автоматический импорт](../../src/main/java/WayFarMap/client/map/JourneyMapImport.java#L62) работает в одиночной игре. Источник — `<игра>/journeymap/data/sp/<мир>/`. Из `DIM0/day/<rx>,<rz>.png` [переносятся](../../src/main/java/WayFarMap/client/map/JourneyMapImport.java#L205) только пиксели с альфой от 128 в неизведанные места поверхности `dim0`. Время берётся из даты изменения изображения. Файлы `waypoints/*.json` из всех измерений дают метки в группе `JourneyMap`. [По завершении](../../src/main/java/WayFarMap/client/map/JourneyMapImport.java#L78) в `<карта игрока>/journeymap-imported` записывается имя папки источника, при наличии изменений в `<карта игрока>/journeymap-import-notice` — `<число регионов>;<число меток>;<папка>` до показа уведомления. Отсутствие источника или незавершённый импорт оставляет возможность повтора. Отдельные распознанные как повреждённые изображения могут быть пропущены.
 
 <a id="storage-server"></a>
 
@@ -171,9 +168,9 @@
 
 ### Карта команды
 
-Обозначим `T = W/wayfarmap/teams/<id команды>`. [Корень](../../src/main/java/WayFarMap/share/TeamMapServer.java#L335) определяется через `DimensionManager.getCurrentSaveRootDirectory()`. При общем обмене [вместо ID для карты используется everyone](../../src/main/java/WayFarMap/share/TeamMapServer.java#L405). У общих меток остаётся собственная команда.
+Каталог `<команда>` находится по пути `<мир>/wayfarmap/teams/<id команды>`. [Корень](../../src/main/java/WayFarMap/share/TeamMapServer.java#L335) определяется через `DimensionManager.getCurrentSaveRootDirectory()`. При общем обмене [вместо ID для карты используется everyone](../../src/main/java/WayFarMap/share/TeamMapServer.java#L405). У общих меток остаётся собственная команда.
 
-Файл [`T/dim<id>/<surface или caveN>/r.<rx>.<rz>.bin`](../../src/main/java/WayFarMap/share/TeamMapServer.java#L721) содержит до 32 × 32 чанков. Внутри GZIP находится [WFMT](../../src/main/java/WayFarMap/share/TeamFiles.java#L141) со следующей схемой.
+Файл [`<команда>/dim<id>/<surface или caveN>/r.<rx>.<rz>.bin`](../../src/main/java/WayFarMap/share/TeamMapServer.java#L721) содержит до 32 × 32 чанков. Внутри GZIP находится [WFMT](../../src/main/java/WayFarMap/share/TeamFiles.java#L141) со следующей схемой.
 
 | Часть | Состав |
 | --- | --- |
@@ -185,11 +182,11 @@
 
 [Сервер](../../src/main/java/WayFarMap/share/TeamMapServer.java#L435) ограничивает будущее время текущим моментом, нулевое или отрицательное заменяет текущим. При [замене чанка](../../src/main/java/WayFarMap/share/TeamMapServer.java#L738) нужен более новый `record.time`. Время `received` независимо обновляет `newest` и [определяет дельту](../../src/main/java/WayFarMap/share/TeamMapServer.java#L775) со времени предыдущей синхронизации. Перед восстановлением проверьте часы обеих сторон. В записи есть цвета, дополнительные байты и биомы, 3D-блоков, отдельного света и модели там нет.
 
-При объединении карт [TeamMerge](../../src/main/java/WayFarMap/share/TeamMerge.java#L27) ведёт список успешно обработанных команд в `W/wayfarmap/teams/everyone/merged-teams.txt`, UTF-8 по одному имени на строку. [Обход](../../src/main/java/WayFarMap/share/TeamMerge.java#L59) берёт только подходящие региональные `.bin`, пропускает символьные ссылки источника, запрещает ссылки назначения. [Более новая запись](../../src/main/java/WayFarMap/share/TeamMerge.java#L80) копируется с текущим временем приёма. Исходные команды остаются. Ошибка может оставить частично заполненную общую карту, повтор предусмотрен при следующем запуске. Метки и история игроков таким путём не объединяются.
+При объединении карт [TeamMerge](../../src/main/java/WayFarMap/share/TeamMerge.java#L27) ведёт список успешно обработанных команд в `<мир>/wayfarmap/teams/everyone/merged-teams.txt`, UTF-8 по одному имени на строку. [Обход](../../src/main/java/WayFarMap/share/TeamMerge.java#L59) берёт только подходящие региональные `.bin`, пропускает символьные ссылки источника, запрещает ссылки назначения. [Более новая запись](../../src/main/java/WayFarMap/share/TeamMerge.java#L80) копируется с текущим временем приёма. Исходные команды остаются. Ошибка может оставить частично заполненную общую карту, повтор предусмотрен при следующем запуске. Метки и история игроков таким путём не объединяются.
 
 ### Метки команды
 
-[`T/waypoints.bin`](../../src/main/java/WayFarMap/share/TeamWaypointServer.java#L184) — GZIP с [заголовком WFWP](../../src/main/java/WayFarMap/share/TeamFiles.java#L190) из трёх `i32`. Сигнатура `0x57465750`, версия 1, неотрицательное число меток. Общей верхней границы числа записей у этого читателя нет. Проверяются наличие владельца, уникальность ID, корректность текста и конец потока. [Запись](../../src/main/java/WayFarMap/share/TeamFiles.java#L213) выполняется через `SafeFile.replace`.
+[`<команда>/waypoints.bin`](../../src/main/java/WayFarMap/share/TeamWaypointServer.java#L184) — GZIP с [заголовком WFWP](../../src/main/java/WayFarMap/share/TeamFiles.java#L190) из трёх `i32`. Сигнатура `0x57465750`, версия 1, неотрицательное число меток. Общей верхней границы числа записей у этого читателя нет. Проверяются наличие владельца, уникальность ID, корректность текста и конец потока. [Запись](../../src/main/java/WayFarMap/share/TeamFiles.java#L213) выполняется через `SafeFile.replace`.
 
 [Элемент](../../src/main/java/WayFarMap/share/SharedWaypoint.java#L29) содержит UUID метки, флаг и UUID владельца, строки владельца и названия, пять `i32` для `x, y, z, dimension, outlineColor`, строку `iconItem`, `i32 iconMeta`, строки `iconNbt, symbol, group` и флаг `beam`. UUID состоит из двух `i64`. [При чтении](../../src/main/java/WayFarMap/share/SharedWaypoint.java#L52) строки имён обрезаются до 64, ID предмета до 128, символ и группа до 32 единиц длины Java. Если `iconNbt` длиннее 3 000, строка сбрасывается. Локальная метка поддерживает и другие поля, например собственный цвет луча.
 
@@ -197,20 +194,19 @@
 
 | Путь | Что хранит и как переживает сбой |
 | --- | --- |
-| [`A/team-map-id.dat`](../../src/main/java/WayFarMap/client/map/MapIdentity.java#L20) | Идентификатор именно этой карты. Два `i64` UUID без сжатия, ровно 16 байт. При отсутствии или после успешного откладывания короткого файла создаётся новый. Неизвестный хвост или недоступность приводят к временному ID. |
-| [`A/team-<команда>.v2.dat` или `.v3.dat`](../../src/main/java/WayFarMap/client/map/TeamMapClient.java#L363) | Java Properties. В имени команды сохраняются `[a-zA-Z0-9_-]`. Сервер с подтверждениями использует v3 и игнорирует v2. Ключ [`dim<id>.surface` или `dim<id>.cave<N>`](../../src/main/java/WayFarMap/client/map/TeamMapClient.java#L423) содержит время начала выгрузки в мс. [Запись](../../src/main/java/WayFarMap/client/map/TeamMapClient.java#L530) через `SafeFile` выполняется после завершения слоя. Неудача предыдущего сохранения, отмена или недостающие подтверждения мешают сдвинуть отметку. |
-| [`T/players.dat`](../../src/main/java/WayFarMap/share/TeamMapServer.java#L884) | Несжатый NBT. [Первый байт](../../src/main/java/WayFarMap/share/TeamFiles.java#L57) должен быть 10, то есть корневой `TAG_Compound`. [Под UUID игрока](../../src/main/java/WayFarMap/share/MapSyncHistory.java#L10) хранится до восьми установок `map0`…`map7`, в каждой `msb, lsb, used, dim<id>` типа long. Вытесняется самая давно использованная. В старом варианте без ID карты `dim<id>` записан прямо под игроком. [Замена](../../src/main/java/WayFarMap/share/TeamMapServer.java#L932) через `SafeFile`. |
+| [`<карта игрока>/team-map-id.dat`](../../src/main/java/WayFarMap/client/map/MapIdentity.java#L20) | Идентификатор именно этой карты. Два `i64` UUID без сжатия, ровно 16 байт. При отсутствии или после успешного откладывания короткого файла создаётся новый. Неизвестный хвост или недоступность приводят к временному ID. |
+| [`<карта игрока>/team-<команда>.v2.dat` или `.v3.dat`](../../src/main/java/WayFarMap/client/map/TeamMapClient.java#L363) | Java Properties. В имени команды сохраняются `[a-zA-Z0-9_-]`. Сервер с подтверждениями использует v3 и игнорирует v2. Ключ [`dim<id>.surface` или `dim<id>.cave<N>`](../../src/main/java/WayFarMap/client/map/TeamMapClient.java#L423) содержит время начала выгрузки в мс. [Запись](../../src/main/java/WayFarMap/client/map/TeamMapClient.java#L530) через `SafeFile` выполняется после завершения слоя. Неудача предыдущего сохранения, отмена или недостающие подтверждения мешают сдвинуть отметку. |
+| [`<команда>/players.dat`](../../src/main/java/WayFarMap/share/TeamMapServer.java#L884) | Несжатый NBT. [Первый байт](../../src/main/java/WayFarMap/share/TeamFiles.java#L57) должен быть 10, то есть корневой `TAG_Compound`. [Под UUID игрока](../../src/main/java/WayFarMap/share/MapSyncHistory.java#L10) хранится до восьми установок `map0`…`map7`, в каждой `msb, lsb, used, dim<id>` типа long. Вытесняется самая давно использованная. В старом варианте без ID карты `dim<id>` записан прямо под игроком. [Замена](../../src/main/java/WayFarMap/share/TeamMapServer.java#L932) через `SafeFile`. |
 
 Храните отметки вместе с соответствующей версией карты. Если вернуть старый регион при свежем `players.dat` или оставить новые клиентские отметки при старых файлах, нужные изменения могут не попасть в следующую дельту. Потеря отметок, напротив, способна вызвать повторную массовую передачу.
 
 ### Загрузка чанков
 
-[`W/data/wayfarmap_chunkload.dat`](../../src/main/java/WayFarMap/share/ChunkLoadServer.java#L63) хранит сжатый GZIP NBT с корневым списком `jobs` из составных тегов. Явной версии нет. В [каждом задании](../../src/main/java/WayFarMap/share/ChunkLoadServer.java#L1559) есть UUID игрока `most, least`, `dimension, x, z, radius`, флаг `3d`, `id, started, batch`, флаги `savedOnly, full`, при наличии выбора массив `picked`, а также `index, done`.
+[`<мир>/data/wayfarmap_chunkload.dat`](../../src/main/java/WayFarMap/share/ChunkLoadServer.java#L63) хранит сжатый GZIP NBT с корневым списком `jobs` из составных тегов. Явной версии нет. В [каждом задании](../../src/main/java/WayFarMap/share/ChunkLoadServer.java#L1559) есть UUID игрока `most, least`, `dimension, x, z, radius`, флаг `3d`, `id, started, batch`, флаги `savedOnly, full`, при наличии выбора массив `picked`, а также `index, done`.
 
 [При чтении](../../src/main/java/WayFarMap/share/ChunkLoadServer.java#L1511) отсутствие `batch` даёт 8. Сохраняются активные задания с `full` или с индексом меньше числа партий. [В picked](../../src/main/java/WayFarMap/share/ChunkLoadServer.java#L1606) пары X и Z чанков собираются в упорядоченное множество. Неполная последняя пара пропускается. Для каждого игрока в памяти остаётся одно задание. [Фоновая очередь](../../src/main/java/WayFarMap/share/ServerSave.java#L22) держит одну выполняемую запись и последний ожидающий снимок. При смене мира или остановке предусмотрено ожидание. Снимок публикуется через `SafeFile.replace`.
 
 **Риск при восстановлении заданий.** Ошибка чтения здесь только журналируется. Последующее сохранение может заменить повреждённый или временно недоступный файл пустым либо частичным списком. При первом предупреждении сохраните отдельную копию до очередной записи, если исходник ещё доступен.
-
 
 <a id="storage-outputs"></a>
 
@@ -218,7 +214,7 @@
 
 ### Журналы
 
-В `G/wayfarmap/logs/` каждая серия использует время `yyyy-MM-dd_HH-mm-ss`, расширение `.log`, UTF-8 и отдельный фоновый поток. При открытии файла код пытается оставить восемь файлов **каждой серии** с учётом нового. Счётчик сравнивает `line.length() + 1` с порогом. Это число символов Java с переводом строки, поэтому порог не ограничивает точный размер UTF-8 на диске. Открытие файла с тем же именем в ту же секунду может затереть прежний журнал.
+В `<игра>/wayfarmap/logs/` каждая серия использует время `yyyy-MM-dd_HH-mm-ss`, расширение `.log`, UTF-8 и отдельный фоновый поток. При открытии файла код пытается оставить восемь файлов **каждой серии** с учётом нового. Счётчик сравнивает `line.length() + 1` с порогом. Это число символов Java с переводом строки, поэтому порог не ограничивает точный размер UTF-8 на диске. Открытие файла с тем же именем в ту же секунду может затереть прежний журнал.
 
 | Префикс и включение | Отбор старых файлов | Что сохраняется сверх порога |
 | --- | --- | --- |
@@ -230,7 +226,7 @@
 
 ### Прочие результаты диагностики
 
-| Путь от `G` | Состав |
+| Путь от `<игра>` | Состав |
 | --- | --- |
 | [`wayfarmap/dumps/mob-icons-<дата>`](../../src/main/java/WayFarMap/client/MobIconDump.java#L192) | Каталог и соседний ZIP. `mobs.json`, `README.txt`, PNG ракурсов, карточек, текстур и листов. |
 | [`wayfarmap/dumps/mob-textures-<дата>` или `mob-textures-missing-<дата>`](../../src/main/java/WayFarMap/client/MobTextureDump.java#L189) | Каталог и ZIP, структура пакета ресурсов, `pack.mcmeta`, `mobs.json`, `mobs.txt`, `README.txt`, найденные и полученные изображения. |
@@ -239,7 +235,7 @@
 
 ### Экспорт изображения или сайта
 
-[Цель](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L156) — `G/screenshots/wayfarmap/`. Имя [очищается](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L344) до букв, цифр, точек, подчёркиваний и дефисов, ограничивается 60 символами и получает суффикс `_yyyy-MM-dd_HH.mm.ss`. Клиент запускает [сохранение](../../src/main/java/WayFarMap/client/map/MapManager.java#L391) перед экспортом. [Исключение в цикле ожидания](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L214) останавливает ожидание оставшихся задач, после чего экспорт продолжается. При предупреждении `Could not save the map before exporting it` дождитесь успешной записи и повторите выгрузку. Возможен и успешный результат с [предупреждением о неполных областях 3D](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L274).
+[Цель](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L156) — `<игра>/screenshots/wayfarmap/`. Имя [очищается](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L344) до букв, цифр, точек, подчёркиваний и дефисов, ограничивается 60 символами и получает суффикс `_yyyy-MM-dd_HH.mm.ss`. Клиент запускает [сохранение](../../src/main/java/WayFarMap/client/map/MapManager.java#L391) перед экспортом. [Исключение в цикле ожидания](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L214) останавливает ожидание оставшихся задач, после чего экспорт продолжается. При предупреждении `Could not save the map before exporting it` дождитесь успешной записи и повторите выгрузку. Возможен и успешный результат с [предупреждением о неполных областях 3D](../../src/main/java/WayFarMap/client/map/export/MapExport.java#L274).
 
 | Результат | Как устроен |
 | --- | --- |
@@ -256,13 +252,13 @@
 ## Восстановление на практике
 
 1. **Зафиксируйте состояние.** Запишите версию сборки, путь из журнала, измерение, координаты и момент сбоя. Проверьте свободное место и права на чтение, создание временных файлов и переименование. При ошибке чтения задания на сервере учтите, что остановка вызывает сохранение.
-2. **Исключите одновременную запись.** Для штатной копии закройте клиент и остановите сервер после завершения сохранений. Отдельно скопируйте `A`, нужные глобальные настройки, темы и шаблоны, весь `W/wayfarmap/teams` и `W/data/wayfarmap_chunkload.dat`. Сохраните даты изменения, `.bak`, `.bad-…` и временные файлы. Храните копию вне дерева очистки.
+2. **Исключите одновременную запись.** Для штатной копии закройте клиент и остановите сервер после завершения сохранений. Отдельно скопируйте `<карта игрока>`, нужные глобальные настройки, темы и шаблоны, весь `<мир>/wayfarmap/teams` и `<мир>/data/wayfarmap_chunkload.dat`. Сохраните даты изменения, `.bak`, `.bad-…` и временные файлы. Храните копию вне дерева очистки.
 3. **Работайте с копией.** Первую проверку проводите в отдельном экземпляре игры на совместимой версии, по возможности без командной синхронизации. Сравните проблемную точку с соседним регионом. После штатного закрытия откройте карту повторно. Только после проверки переносите исправленный набор в основную установку.
 
 | Симптом | Что проверить и как действовать |
 | --- | --- |
 | После обновления карта пуста | Сопоставьте имя папки мира, реальный ID сессии, адрес сервера и `world.txt`. Ищите рядом архивы `-seed…` и старое имя с подчёркиваниями. При отказе переименования мира с другим seed открытие может продолжиться со старой папкой. Разделите карты на копии до дальнейшего сканирования. |
-| Исчезли метки | Проверьте `A/waypoints.json` и его `.bak`. Если основной отсутствует, восстановите в копии исправный `.bak` под исходным именем. Сравните количество меток, группы, владельцев и метки смерти после перезапуска. Для переноса только своих меток используйте ручной импорт. |
+| Исчезли метки | Проверьте `<карта игрока>/waypoints.json` и его `.bak`. Если основной отсутствует, восстановите в копии исправный `.bak` под исходным именем. Сравните количество меток, группы, владельцев и метки смерти после перезапуска. Для переноса только своих меток используйте ручной импорт. |
 | Искажены цвета или высоты | Найдите `r.<rx>.<rz>` в нужном слое. Восстановите согласованный набор с одной даты, включая `.time`, и соответствующую палитру биомов. При потере части данных повторное сканирование поможет только там, где чанки доступны. |
 | Пропал участок 3D | Отделите ошибки `WFB` от `WFC`. При исправных блоках временно уберите из копии только соответствующий `c.<rx>.<rz>.wfc` и проверьте перестроение. Если повреждён WFB, возвращайте исправный регион из резервной копии либо повторно снимайте доступные чанки. Экспорт и столбцы не восстанавливают модели. |
 | Сервер не отдаёт восстановленные регионы | Сверьте `players.dat`, `team-map-id.dat`, отметки v2/v3 и времена региона. Для `everyone` проверьте `merged-teams.txt`. Сначала воспроизведите на копии сервера и клиента. Удаление отметок затрагивает объём передаваемых данных и может вызвать повторное слияние. |
@@ -272,7 +268,7 @@
 
 [Экран данных](../../src/main/java/WayFarMap/client/gui/GuiMapData.java#L620) вызывает [resetMaps](../../src/main/java/WayFarMap/client/map/MapManager.java#L1143). Он пытается остановить экспорт, закрывает карты и ждёт сохранения 3D перед очисткой. При занятом экспорте операция откладывается. Режим полного удаления может охватить все измерения, даже если на экране выбрано одно.
 
-**Важная особенность классификации.** [MapCleaner](../../src/main/java/WayFarMap/client/map/MapCleaner.java#L13) относит к 3D только `blocks/` и `iso/`. [Очистка 2D](../../src/main/java/WayFarMap/client/map/MapCleaner.java#L33) удаляет всё прочее в `D`, кроме `dimension.txt`. В неё попадают `columns/`, сторонние файлы и отложенные внутри `D` повреждённые копии. При очистке только 3D `columns/` остаётся. Удаление 3D всех измерений затрагивает также `A/iso-sprites.dat`. Метки и положение камеры лежат уровнем выше. Очистка журналов и старого кэша затрагивает целиком соответствующие общие каталоги.
+**Важная особенность классификации.** [MapCleaner](../../src/main/java/WayFarMap/client/map/MapCleaner.java#L13) относит к 3D только `blocks/` и `iso/`. [Очистка 2D](../../src/main/java/WayFarMap/client/map/MapCleaner.java#L33) удаляет всё прочее в `<измерение>`, кроме `dimension.txt`. В неё попадают `columns/`, сторонние файлы и отложенные внутри `<измерение>` повреждённые копии. При очистке только 3D `columns/` остаётся. Удаление 3D всех измерений затрагивает также `<карта игрока>/iso-sprites.dat`. Метки и положение камеры лежат уровнем выше. Очистка журналов и старого кэша затрагивает целиком соответствующие общие каталоги.
 
 [При удалении одного региона](../../src/main/java/WayFarMap/client/map/MapDimension.java#L627) ожидание записи ограничено тремя секундами. Если запись закончится позже, регион может появиться снова. Также учитывайте повторное сканирование загруженных чанков. [Рекурсивное удаление карты](../../src/main/java/WayFarMap/client/map/MapCleaner.java#L127) и [обход дерева экспорта](../../src/main/java/WayFarMap/client/map/export/TilePyramid.java#L283) не исключают вложенные символьные ссылки на каждом уровне. [Удаление всех экспортов](../../src/main/java/WayFarMap/client/map/export/MapPictures.java#L359) обходит содержимое каталога шире видимого списка галереи. До очистки выделите сторонние материалы и проверьте ссылки в дереве.
 
@@ -290,9 +286,9 @@
 
 ## Карточка модуля
 
-<a id="a3"></a>
+<a id="json-storage"></a>
 
-### A3. Безопасная запись и восстановление JSON
+### Запись и восстановление JSON
 
 **1. Структура**
 
@@ -329,15 +325,15 @@
 
 **test** · [JsonFileTest.java](../../src/test/java/WayFarMap/io/JsonFileTest.java) (193) · [SafeFileTest.java](../../src/test/java/WayFarMap/io/SafeFileTest.java) (96) · [ClientJsonTest.java](../../src/test/java/WayFarMap/client/ClientJsonTest.java) (46)
 
-<a id="audit-a3"></a>
+<a id="audit-json-storage"></a>
 
-**Технический аудит A3**
+**Технический аудит модуля «Запись и восстановление JSON»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 25, p90 по CC — 6, максимум **9** у [JsonFile.load](../../src/main/java/WayFarMap/io/JsonFile.java#L41). Наибольшая сумма по классу — **27** у [SafeFile](../../src/main/java/WayFarMap/io/SafeFile.java#L26). |
-| 9. Граф зависимостей | Исходящих связей — 2 (A1, D4). Входящих связей — 9 (B2, B7, B8, C2, C5, D5, E2, E4, E8). |
-| 10. Циклы | Кратчайший пример [A3](#a3) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E8](Integrations.md#e8) → [A3](#a3). Взаимных пар с участием модуля — 0. |
+| 9. Граф зависимостей | Исходящих связей — 2, входящих — 9. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-json-storage). |
+| 10. Циклы | Кратчайший пример [Запись и восстановление JSON](#json-storage) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Зоны действия машин на клиенте](Integrations.md#machine-coverage) → [Запись и восстановление JSON](#json-storage). Взаимных пар с участием модуля — 0. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 0, из них `volatile` — 0. Контейнеров `static final` — 0, ссылок `INSTANCE` — 0. |
 | 13. Потокобезопасность | `ClientJson.saveAsync` передаёт неизменяемый текст во внешний `Executor`. Поле `writeFailed` объявлено как `volatile` и сообщает об ошибке. Порядок замен одного файла зависит от исполнителя, у `JsonFile` общей блокировки нет. |
@@ -353,7 +349,7 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе A](../README.md#a) · [К списку модулей](../README.md#index)
+[К разделу «Ядро и данные мира»](../README.md#core-and-worlds) · [К списку модулей](../README.md#index)
 
 ---
 

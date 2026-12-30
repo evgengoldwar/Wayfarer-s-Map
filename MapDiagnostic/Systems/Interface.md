@@ -2,7 +2,7 @@
 
 [Оглавление](../README.md) · [Все модули](../README.md#index)
 
-**Карточки** · [D1](#d1) · [D2](#d2) · [D3](#d3) · [D4](#d4) · [D5](#d5) · [D6](#d6) · [D7](#d7) · [D8](#d8)
+**Модули** · [Экран карты и управление камерой](#world-map-screen) · [Экраны настроек и управления данными](#settings-screens) · [Элементы интерфейса и темы](#interface-themes) · [Языки, справка и обновления](#localization-and-help) · [Личные метки, группы и шаблоны](#personal-waypoints) · [Значки и отрисовка меток](#waypoint-rendering) · [Игроки, мобы и предметы на карте](#entity-markers) · [Выгрузка моделей и текстур мобов](#mob-assets-export)
 
 ## Как проследить команду игрока
 
@@ -22,9 +22,9 @@
 
 ## Карточки модулей
 
-<a id="d1"></a>
+<a id="world-map-screen"></a>
 
-### D1. Экран мира, ввод и управление камерой
+### Экран карты и управление камерой
 
 **1. Структура**
 
@@ -60,15 +60,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-d1"></a>
+<a id="audit-world-map-screen"></a>
 
-**Технический аудит D1**
+**Технический аудит модуля «Экран карты и управление камерой»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 253, p90 по CC — 10, максимум **103** у [GuiWorldMap.drawOverlay](../../src/main/java/WayFarMap/client/gui/GuiWorldMap.java#L1062). Наибольшая сумма по классу — **599** у [GuiWorldMap](../../src/main/java/WayFarMap/client/gui/GuiWorldMap.java#L64). |
-| 9. Граф зависимостей | Исходящих связей — 26 (A1, A2, A4, B2, B3, B4, B7, B8, B9, C1, C7, D2, D3, D4, D5, D6, D7, E2, E3, E4, E5, E6, E7, E8, F1, F2). Входящих связей — 7 (A1, A4, B5, D4, D5, E4, F4). |
-| 10. Циклы | Кратчайший пример [D1](#d1) → [A1](../Architecture/CurrentArchitecture.md#a1) → [D1](#d1). Взаимных пар с участием модуля — 5. |
+| 9. Граф зависимостей | Исходящих связей — 26, входящих — 7. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-world-map-screen). |
+| 10. Циклы | Кратчайший пример [Экран карты и управление камерой](#world-map-screen) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Экран карты и управление камерой](#world-map-screen). Взаимных пар с участием модуля — 5. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 9, из них `volatile` — 0. Контейнеров `static final` — 14, ссылок `INSTANCE` — 0. |
 | 13. Потокобезопасность | Ввод, смена вида и сохранение камеры выполняются на клиенте. `onGuiClosed` вызывает `saveView` даже при переходе к дочернему окну. Чтение и перезапись файла могут задержать этот переход. |
@@ -84,11 +84,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
-<a id="d2"></a>
+<a id="settings-screens"></a>
 
-### D2. Экраны настроек и управления данными
+### Экраны настроек и управления данными
 
 **1. Структура**
 
@@ -125,15 +125,15 @@
 
 **test** · [ColorInputTest.java](../../src/test/java/WayFarMap/client/gui/ColorInputTest.java) (23)
 
-<a id="audit-d2"></a>
+<a id="audit-settings-screens"></a>
 
-**Технический аудит D2**
+**Технический аудит модуля «Экраны настроек и управления данными»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 228, p90 по CC — 11, максимум **66** у [GuiSettings.drawControl](../../src/main/java/WayFarMap/client/gui/GuiSettings.java#L2019). Наибольшая сумма по классу — **580** у [GuiSettings](../../src/main/java/WayFarMap/client/gui/GuiSettings.java#L40). |
-| 9. Граф зависимостей | Исходящих связей — 13 (A2, A4, B1, B4, B5, B9, D3, D4, D5, D7, E6, E7, F1). Входящих связей — 3 (B5, D1, D5). |
-| 10. Циклы | Кратчайший пример [D2](#d2) → [B5](Minimap.md#b5) → [D2](#d2). Взаимных пар с участием модуля — 2. |
+| 9. Граф зависимостей | Исходящих связей — 13, входящих — 3. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-settings-screens). |
+| 10. Циклы | Кратчайший пример [Экраны настроек и управления данными](#settings-screens) → [Квадратная и круглая миникарта](Minimap.md#minimap-2d) → [Экраны настроек и управления данными](#settings-screens). Взаимных пар с участием модуля — 2. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 9, из них `volatile` — 2. Контейнеров `static final` — 10, ссылок `INSTANCE` — 0. |
 | 13. Потокобезопасность | `GuiMapData` считает файлы в фоновом потоке. Сверка `counting` под монитором класса защищает от запоздалой публикации. Если `count` выбросит исключение, ссылка на завершившийся поток останется и экран может продолжить показывать подсчёт. |
@@ -149,11 +149,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
-<a id="d3"></a>
+<a id="interface-themes"></a>
 
-### D3. Компоненты интерфейса и темы
+### Элементы интерфейса и темы
 
 **1. Структура**
 
@@ -191,15 +191,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-d3"></a>
+<a id="audit-interface-themes"></a>
 
-**Технический аудит D3**
+**Технический аудит модуля «Элементы интерфейса и темы»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 150, p90 по CC — 9, максимум **26** у [Skin.draw](../../src/main/java/WayFarMap/client/gui/ui/Skin.java#L219). Наибольшая сумма по классу — **181** у [ThemeLoader](../../src/main/java/WayFarMap/client/gui/ui/ThemeLoader.java#L49). |
-| 9. Граф зависимостей | Исходящих связей — 4 (A1, A2, B4, D4). Входящих связей — 17 (A1, B4, B5, B9, C7, D1, D2, D4, D5, D6, D7, E4, E5, E6, E7, E8, F4). |
-| 10. Циклы | Кратчайший пример [D3](#d3) → [A1](../Architecture/CurrentArchitecture.md#a1) → [D3](#d3). Взаимных пар с участием модуля — 3. |
+| 9. Граф зависимостей | Исходящих связей — 4, входящих — 17. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-interface-themes). |
+| 10. Циклы | Кратчайший пример [Элементы интерфейса и темы](#interface-themes) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Элементы интерфейса и темы](#interface-themes). Взаимных пар с участием модуля — 3. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 56, из них `volatile` — 0. Контейнеров `static final` — 106, ссылок `INSTANCE` — 0. |
 | 13. Потокобезопасность | `Theme.sync` и первая загрузка `Skin` выполняются в потоке рендера. `Skin.get` получает ссылку на спрайт до `ready`, хотя `ready` может удалить его при проверке границ. Первый запрос тогда возвращает уже отклонённый спрайт. |
@@ -215,11 +215,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
-<a id="d4"></a>
+<a id="localization-and-help"></a>
 
-### D4. Языки, справка и обновления
+### Языки, справка и обновления
 
 **1. Структура**
 
@@ -257,15 +257,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-d4"></a>
+<a id="audit-localization-and-help"></a>
 
-**Технический аудит D4**
+**Технический аудит модуля «Языки, справка и обновления»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 176, p90 по CC — 11, максимум **32** у [WelcomeWindow.key](../../src/main/java/WayFarMap/client/gui/WelcomeWindow.java#L1127). Наибольшая сумма по классу — **224** у [WelcomeWindow](../../src/main/java/WayFarMap/client/gui/WelcomeWindow.java#L34). |
-| 9. Граф зависимостей | Исходящих связей — 4 (A1, A2, D1, D3). Входящих связей — 21 (A1, A3, B4, B5, B7, B8, B9, C7, D1, D2, D3, D5, D6, D7, D8, E3, E4, E5, E6, E7, E8). |
-| 10. Циклы | Кратчайший пример [D4](#d4) → [A1](../Architecture/CurrentArchitecture.md#a1) → [D4](#d4). Взаимных пар с участием модуля — 3. |
+| 9. Граф зависимостей | Исходящих связей — 4, входящих — 21. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-localization-and-help). |
+| 10. Циклы | Кратчайший пример [Языки, справка и обновления](#localization-and-help) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Языки, справка и обновления](#localization-and-help). Взаимных пар с участием модуля — 3. |
 | 11. Дублирование | Пар фрагментов — 7, затронуто строк в модуле — 139. Максимум 251 токенов у [WelcomeWindow L894](../../src/main/java/WayFarMap/client/gui/WelcomeWindow.java#L894) и [GuiAbout L434](../../src/main/java/WayFarMap/client/gui/GuiAbout.java#L434). |
 | 12. Глобальное состояние | Изменяемых полей `static` — 1, из них `volatile` — 0. Контейнеров `static final` — 14, ссылок `INSTANCE` — 2. |
 | 13. Потокобезопасность | `UpdateChecker` запускает один фоновый запрос за сеанс игры и публикует результат через `volatile done`. Клиент проверяет готовность по тикам. `Lang.table` загружает отсутствующий словарь под тем же монитором, который использует `reload`. |
@@ -281,11 +281,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
-<a id="d5"></a>
+<a id="personal-waypoints"></a>
 
-### D5. Личные точки, группы и пресеты
+### Личные метки, группы и шаблоны
 
 **1. Структура**
 
@@ -322,15 +322,15 @@
 
 **test** · [WaypointManagerTest.java](../../src/test/java/WayFarMap/client/waypoint/WaypointManagerTest.java) (62)
 
-<a id="audit-d5"></a>
+<a id="audit-personal-waypoints"></a>
 
-**Технический аудит D5**
+**Технический аудит модуля «Личные метки, группы и шаблоны»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 200, p90 по CC — 10, максимум **33** у [GuiWaypointList.keyTyped](../../src/main/java/WayFarMap/client/gui/GuiWaypointList.java#L767). Наибольшая сумма по классу — **460** у [GuiWaypointList](../../src/main/java/WayFarMap/client/gui/GuiWaypointList.java#L53). |
-| 9. Граф зависимостей | Исходящих связей — 11 (A1, A2, A3, A4, D1, D2, D3, D4, D6, E3, E5). Входящих связей — 10 (A1, A4, B5, B6, B7, C4, D1, D2, D6, E3). |
-| 10. Циклы | Кратчайший пример [D5](#d5) → [A1](../Architecture/CurrentArchitecture.md#a1) → [D5](#d5). Взаимных пар с участием модуля — 6. |
+| 9. Граф зависимостей | Исходящих связей — 11, входящих — 10. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-personal-waypoints). |
+| 10. Циклы | Кратчайший пример [Личные метки, группы и шаблоны](#personal-waypoints) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Личные метки, группы и шаблоны](#personal-waypoints). Взаимных пар с участием модуля — 6. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 5, из них `volatile` — 0. Контейнеров `static final` — 8, ссылок `INSTANCE` — 3. |
 | 13. Потокобезопасность | Правки, `retry` и `saveWithBackup` выполняются на клиенте. `TeamWaypoints.localChanged` вызывается только после успешной записи. `getWaypoints` и `getGroups` возвращают неизменяемые представления, `getWaypointsInGroup` создаёт изменяемый список. Сами объекты точек остаются общими. |
@@ -346,11 +346,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
-<a id="d6"></a>
+<a id="waypoint-rendering"></a>
 
-### D6. Символы и отрисовка меток
+### Значки и отрисовка меток
 
 **1. Структура**
 
@@ -386,15 +386,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-d6"></a>
+<a id="audit-waypoint-rendering"></a>
 
-**Технический аудит D6**
+**Технический аудит модуля «Значки и отрисовка меток»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 73, p90 по CC — 9, максимум **26** у [WaypointRenderer.renderBillboard](../../src/main/java/WayFarMap/client/waypoint/WaypointRenderer.java#L757). Наибольшая сумма по классу — **139** у [WaypointRenderer](../../src/main/java/WayFarMap/client/waypoint/WaypointRenderer.java#L45). |
-| 9. Граф зависимостей | Исходящих связей — 9 (A1, A2, A4, D3, D4, D5, E6, E7, F1). Входящих связей — 9 (A1, A4, B4, B5, B6, D1, D5, E6, E7). |
-| 10. Циклы | Кратчайший пример [D6](#d6) → [A1](../Architecture/CurrentArchitecture.md#a1) → [D6](#d6). Взаимных пар с участием модуля — 5. |
+| 9. Граф зависимостей | Исходящих связей — 9, входящих — 9. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-waypoint-rendering). |
+| 10. Циклы | Кратчайший пример [Значки и отрисовка меток](#waypoint-rendering) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Значки и отрисовка меток](#waypoint-rendering). Взаимных пар с участием модуля — 5. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 18, из них `volatile` — 0. Контейнеров `static final` — 6, ссылок `INSTANCE` — 0. |
 | 13. Потокобезопасность | Вызовы из рендера мира ставят предметы в `QUEUE`, а отрисовка HUD вызывает `takeQueued`. Обе стадии используют один поток рендера. `LinkedHashMap` с изменением порядка при чтении нельзя безопасно заполнять в фоне. |
@@ -410,11 +410,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
-<a id="d7"></a>
+<a id="entity-markers"></a>
 
-### D7. Игроки, мобы и предметы на карте
+### Игроки, мобы и предметы на карте
 
 **1. Структура**
 
@@ -453,15 +453,15 @@
 
 **test** · [MobIconFailuresTest.java](../../src/test/java/WayFarMap/client/MobIconFailuresTest.java) (25)
 
-<a id="audit-d7"></a>
+<a id="audit-entity-markers"></a>
 
-**Технический аудит D7**
+**Технический аудит модуля «Игроки, мобы и предметы на карте»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 134, p90 по CC — 14, максимум **33** у [MobIcons.make](../../src/main/java/WayFarMap/client/MobIcons.java#L267). Наибольшая сумма по классу — **218** у [MobIcons](../../src/main/java/WayFarMap/client/MobIcons.java#L49). |
-| 9. Граф зависимостей | Исходящих связей — 11 (A1, A2, B1, B4, C4, C7, D3, D4, D8, E2, E6). Входящих связей — 7 (A1, B4, B5, B6, D1, D2, D8). |
-| 10. Циклы | Кратчайший пример [D7](#d7) → [A1](../Architecture/CurrentArchitecture.md#a1) → [D7](#d7). Взаимных пар с участием модуля — 3. |
+| 9. Граф зависимостей | Исходящих связей — 11, входящих — 7. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-entity-markers). |
+| 10. Циклы | Кратчайший пример [Игроки, мобы и предметы на карте](#entity-markers) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Игроки, мобы и предметы на карте](#entity-markers). Взаимных пар с участием модуля — 3. |
 | 11. Дублирование | Пар фрагментов — 5, затронуто строк в модуле — 115. Максимум 231 токенов у [MobIcons L1003](../../src/main/java/WayFarMap/client/MobIcons.java#L1003) и [EntityIcons L256](../../src/main/java/WayFarMap/client/EntityIcons.java#L256). |
 | 12. Глобальное состояние | Изменяемых полей `static` — 30, из них `volatile` — 0. Контейнеров `static final` — 19, ссылок `INSTANCE` — 1. |
 | 13. Потокобезопасность | Клиентский тик обновляет `PlayerTrail`. `ItemRadar.scan` читает живой список сущностей, а `MobIcons` меняет позу на время захвата и восстанавливает её в `finally`. Выполнять эти операции параллельно с изменением мира небезопасно. |
@@ -477,11 +477,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
-<a id="d8"></a>
+<a id="mob-assets-export"></a>
 
-### D8. Выгрузка моделей и текстур мобов
+### Выгрузка моделей и текстур мобов
 
 **1. Структура**
 
@@ -519,15 +519,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-d8"></a>
+<a id="audit-mob-assets-export"></a>
 
-**Технический аудит D8**
+**Технический аудит модуля «Выгрузка моделей и текстур мобов»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 69, p90 по CC — 11, максимум **23** у [Dump.partsPicture](../../src/main/java/WayFarMap/client/MobIconDump.java#L369). Наибольшая сумма по классу — **120** у [Dump](../../src/main/java/WayFarMap/client/MobIconDump.java#L176). |
-| 9. Граф зависимостей | Исходящих связей — 4 (A1, B4, D4, D7). Входящих связей — 3 (A1, C4, D7). |
-| 10. Циклы | Кратчайший пример [D8](#d8) → [A1](../Architecture/CurrentArchitecture.md#a1) → [D8](#d8). Взаимных пар с участием модуля — 2. |
+| 9. Граф зависимостей | Исходящих связей — 4, входящих — 3. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-mob-assets-export). |
+| 10. Циклы | Кратчайший пример [Выгрузка моделей и текстур мобов](#mob-assets-export) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Выгрузка моделей и текстур мобов](#mob-assets-export). Взаимных пар с участием модуля — 2. |
 | 11. Дублирование | Пар фрагментов — 3, затронуто строк в модуле — 42. Максимум 172 токенов у [MobIconDump L1022](../../src/main/java/WayFarMap/client/MobIconDump.java#L1022) и [EntityIcons L268](../../src/main/java/WayFarMap/client/EntityIcons.java#L268). |
 | 12. Глобальное состояние | Изменяемых полей `static` — 5, из них `volatile` — 0. Контейнеров `static final` — 4, ссылок `INSTANCE` — 0. |
 | 13. Потокобезопасность | Обе команды синхронно вызывают `Dump.run` на клиенте. Вызовы рендереров и перехват привязок текстур требуют потока рендера. В том же потоке кодируются PNG и собирается архив, поэтому длительный запуск может остановить обновление экрана. |
@@ -543,7 +543,7 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе D](../README.md#d) · [К списку модулей](../README.md#index)
+[К разделу «Интерфейс и пользовательские данные»](../README.md#interface-and-markers) · [К списку модулей](../README.md#index)
 
 ---
 

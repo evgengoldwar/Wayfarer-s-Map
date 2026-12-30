@@ -24,54 +24,54 @@
 
 ## Сводка 44 модулей
 
-Номер в первом столбце ведёт прямо к результатам аудита. В столбцах CC и WMC даны максимумы, для зависимостей показаны исходящие и входящие связи. Повторы указаны в строках. Столбец `static` охватывает переназначаемые поля. Последний столбец показывает оценку в человеко-днях для пункта 17.
+Название модуля в первом столбце ведёт прямо к результатам аудита. В столбцах CC и WMC даны максимумы, для зависимостей показаны исходящие и входящие связи. Повторы указаны в строках. Столбец `static` охватывает переназначаемые поля. Последний столбец показывает оценку в человеко-днях для пункта 17.
 
 | Модуль | Методов | CC | WMC | Исх. / вх. | Повторы | `static` | Файлы JaCoCo | Строки JaCoCo | Дни |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [A1](../Architecture/CurrentArchitecture.md#audit-a1) | 23 | 12 | 26 | 21 / 37 | 0 | 1 | 0/4 | — | 2–4 |
-| [A2](../Systems/Configuration.md#audit-a2) | 134 | 19 | 224 | 1 / 25 | 0 | 190 | 0/1 | — | 2–4 |
-| [A3](../Systems/Storage.md#audit-a3) | 25 | 9 | 27 | 2 / 9 | 0 | 0 | 3/3 | 84,1 % | 2–4 |
-| [A4](../Architecture/Lifecycle.md#audit-a4) | 93 | 32 | 322 | 18 / 16 | 0 | 0 | 0/3 | — | 2–4 |
-| [B1](../Systems/Map2D.md#audit-b1) | 71 | 32 | 156 | 8 / 8 | 0 | 0 | 0/3 | — | 1–3 |
-| [B2](../Systems/Map2D.md#audit-b2) | 125 | 28 | 239 | 5 / 12 | 20 | 2 | 4/4 | 47,4 % | 3–5 |
-| [B3](../Systems/Map2D.md#audit-b3) | 37 | 36 | 107 | 4 / 6 | 66 | 8 | 1/3 | 14,1 % | 2–3 |
-| [B4](../Systems/Map2D.md#audit-b4) | 70 | 33 | 292 | 10 / 12 | 0 | 5 | 0/3 | — | 1–2 |
-| [B5](../Systems/Minimap.md#audit-b5) | 26 | 32 | 140 | 17 / 2 | 0 | 7 | 0/1 | — | 1–2 |
-| [B6](../Systems/Minimap.md#audit-b6) | 59 | 31 | 140 | 9 / 1 | 0 | 0 | 0/3 | — | 2–3 |
-| [B7](../Systems/Map2D.md#audit-b7) | 11 | 20 | 88 | 5 / 2 | 0 | 0 | 1/1 | 72,8 % | 2–3 |
-| [B8](../Systems/Map2D.md#audit-b8) | 73 | 12 | 89 | 6 / 4 | 0 | 2 | 3/4 | 64,3 % | 1–3 |
-| [B9](../Systems/Map2D.md#audit-b9) | 123 | 42 | 482 | 8 / 2 | 0 | 6 | 0/2 | — | 2–4 |
-| [C1](../Systems/Map3D.md#audit-c1) | 58 | 48 | 271 | 10 / 9 | 0 | 0 | 1/5 | 81,2 % | 2–4 |
-| [C2](../Systems/Map3D.md#audit-c2) | 75 | 36 | 220 | 6 / 6 | 0 | 0 | 3/3 | 53,0 % | 3–5 |
-| [C3](../Systems/Map3D.md#audit-c3) | 147 | 80 | 197 | 5 / 7 | 16 | 29 | 9/10 | 5,9 % | 1–3 |
-| [C4](../Systems/Map3D.md#audit-c4) | 68 | 20 | 49 | 6 / 4 | 0 | 41 | 3/15 | 0,0 % | 1–2 |
-| [C5](../Systems/Map3D.md#audit-c5) | 154 | 50 | 252 | 8 / 6 | 38 | 8 | 8/8 | 0,0 % | 1–2 |
-| [C6](../Systems/Map3D.md#audit-c6) | 82 | 27 | 252 | 5 / 3 | 0 | 0 | 2/2 | 1,8 % | 2–3 |
-| [C7](../Systems/Map3D.md#audit-c7) | 147 | 51 | 436 | 13 / 8 | 0 | 23 | 7/7 | 0,0 % | 2–3 |
-| [C8](../Systems/Map3D.md#audit-c8) | 33 | 11 | 63 | 4 / 3 | 0 | 1 | 2/2 | 46,7 % | 1–2 |
-| [D1](../Systems/Interface.md#audit-d1) | 253 | 103 | 599 | 26 / 7 | 0 | 9 | 0/9 | — | 2–3 |
-| [D2](../Systems/Interface.md#audit-d2) | 228 | 66 | 580 | 13 / 3 | 0 | 9 | 1/6 | 100,0 % | 1–2 |
-| [D3](../Systems/Interface.md#audit-d3) | 150 | 26 | 181 | 4 / 17 | 0 | 56 | 0/12 | — | 1–2 |
-| [D4](../Systems/Interface.md#audit-d4) | 176 | 32 | 224 | 4 / 21 | 139 | 1 | 0/7 | — | 1–2 |
-| [D5](../Systems/Interface.md#audit-d5) | 200 | 33 | 460 | 11 / 10 | 0 | 5 | 4/8 | 27,0 % | 3–5 |
-| [D6](../Systems/Interface.md#audit-d6) | 73 | 26 | 139 | 9 / 9 | 0 | 18 | 0/4 | — | 1–2 |
-| [D7](../Systems/Interface.md#audit-d7) | 134 | 33 | 218 | 11 / 7 | 115 | 30 | 1/12 | 100,0 % | 3–5 |
-| [D8](../Systems/Interface.md#audit-d8) | 69 | 23 | 120 | 4 / 3 | 42 | 5 | 0/2 | — | 2–3 |
-| [E1](../Systems/Network.md#audit-e1) | 104 | 8 | 17 | 6 / 8 | 0 | 1 | 1/2 | 21,6 % | 2–3 |
-| [E2](../Systems/Network.md#audit-e2) | 137 | 41 | 138 | 9 / 12 | 0 | 2 | 11/13 | 45,8 % | 2–3 |
-| [E3](../Systems/Network.md#audit-e3) | 38 | 20 | 46 | 5 / 5 | 0 | 0 | 2/4 | 30,2 % | 4–7 |
-| [E4](../Systems/Network.md#audit-e4) | 168 | 44 | 268 | 15 / 5 | 35 | 23 | 0/5 | — | 3–5 |
-| [E5](../Systems/Network.md#audit-e5) | 38 | 22 | 67 | 7 / 5 | 0 | 1 | 0/3 | — | 2–4 |
-| [E6](../Systems/Integrations.md#audit-e6) | 133 | 32 | 140 | 7 / 7 | 45 | 58 | 0/5 | — | 2–4 |
-| [E7](../Systems/Integrations.md#audit-e7) | 80 | 34 | 227 | 7 / 7 | 0 | 31 | 0/5 | — | 1–3 |
-| [E8](../Systems/Integrations.md#audit-e8) | 186 | 32 | 154 | 9 / 3 | 300 | 23 | 0/12 | — | 2–4 |
-| [E9](../Systems/Integrations.md#audit-e9) | 105 | 27 | 87 | 4 / 3 | 0 | 41 | 2/10 | 0,0 % | 2–3 |
-| [F1](../Systems/Diagnostics.md#audit-f1) | 81 | 18 | 220 | 3 / 13 | 0 | 15 | 0/4 | — | 1–2 |
-| [F2](../Systems/Diagnostics.md#audit-f2) | 130 | 46 | 340 | 9 / 11 | 0 | 34 | 1/4 | 0,0 % | 3–5 |
-| [F3](../Systems/Diagnostics.md#audit-f3) | 80 | 15 | 135 | 4 / 3 | 0 | 12 | 1/7 | 71,4 % | 2–3 |
-| [F4](../Systems/Diagnostics.md#audit-f4) | 168 | 63 | 835 | 7 / 2 | 0 | 11 | 1/5 | 93,2 % | 3–5 |
-| [F5](../Systems/Diagnostics.md#audit-f5) | 86 | 21 | 156 | 2 / 2 | 0 | 3 | 0/3 | — | 1–2 |
-| [F6](../Systems/Diagnostics.md#audit-f6) | 23 | 51 | 149 | 2 / 4 | 28 | 0 | 0/2 | — | 2–4 |
+| [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#audit-forge-events) | 23 | 12 | 26 | 21 / 37 | 0 | 1 | 0/4 | — | 2–4 |
+| [Настройки мода](../Systems/Configuration.md#audit-mod-settings) | 134 | 19 | 224 | 1 / 25 | 0 | 190 | 0/1 | — | 2–4 |
+| [Запись и восстановление JSON](../Systems/Storage.md#audit-json-storage) | 25 | 9 | 27 | 2 / 9 | 0 | 0 | 3/3 | 84,1 % | 2–4 |
+| [Сеансы и каталоги миров](../Architecture/Lifecycle.md#audit-world-sessions) | 93 | 32 | 322 | 18 / 16 | 0 | 0 | 0/3 | — | 2–4 |
+| [Сканирование чанков и цвета блоков](../Systems/Map2D.md#audit-chunk-scanning) | 71 | 32 | 156 | 8 / 8 | 0 | 0 | 0/3 | — | 1–3 |
+| [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#audit-regions-2d) | 125 | 28 | 239 | 5 / 12 | 20 | 2 | 4/4 | 47,4 % | 3–5 |
+| [Биомы и изолинии высот](../Systems/Map2D.md#audit-biomes-and-contours) | 37 | 36 | 107 | 4 / 6 | 66 | 8 | 1/3 | 14,1 % | 2–3 |
+| [Отрисовка карты 2D](../Systems/Map2D.md#audit-rendering-2d) | 70 | 33 | 292 | 10 / 12 | 0 | 5 | 0/3 | — | 1–2 |
+| [Квадратная и круглая миникарта](../Systems/Minimap.md#audit-minimap-2d) | 26 | 32 | 140 | 17 / 2 | 0 | 7 | 0/1 | — | 1–2 |
+| [Миникарта 3D (диорама)](../Systems/Minimap.md#audit-minimap-3d) | 59 | 31 | 140 | 9 / 1 | 0 | 0 | 0/3 | — | 2–3 |
+| [Импорт из JourneyMap](../Systems/Map2D.md#audit-journeymap-import) | 11 | 20 | 88 | 5 / 2 | 0 | 0 | 1/1 | 72,8 % | 2–3 |
+| [Экспорт PNG и веб-карты](../Systems/Map2D.md#audit-map-export) | 73 | 12 | 89 | 6 / 4 | 0 | 2 | 3/4 | 64,3 % | 1–3 |
+| [Галерея снимков](../Systems/Map2D.md#audit-screenshot-gallery) | 123 | 42 | 482 | 8 / 2 | 0 | 6 | 0/2 | — | 2–4 |
+| [Запись мира для карты 3D](../Systems/Map3D.md#audit-world-recording-3d) | 58 | 48 | 271 | 10 / 9 | 0 | 0 | 1/5 | 81,2 % | 2–4 |
+| [Хранение чанков 3D](../Systems/Map3D.md#audit-chunk-storage-3d) | 75 | 36 | 220 | 6 / 6 | 0 | 0 | 3/3 | 53,0 % | 3–5 |
+| [Захват и кэш моделей](../Systems/Map3D.md#audit-model-capture) | 147 | 80 | 197 | 5 / 7 | 16 | 29 | 9/10 | 5,9 % | 1–3 |
+| [Миксины и перехват отрисовки](../Systems/Map3D.md#audit-render-hooks) | 68 | 20 | 49 | 6 / 4 | 0 | 41 | 3/15 | 0,0 % | 1–2 |
+| [Геометрия и уровни детализации](../Systems/Map3D.md#audit-terrain-geometry) | 154 | 50 | 252 | 8 / 6 | 38 | 8 | 8/8 | 0,0 % | 1–2 |
+| [Фоновая загрузка карты 3D](../Systems/Map3D.md#audit-background-loading-3d) | 82 | 27 | 252 | 5 / 3 | 0 | 0 | 2/2 | 1,8 % | 2–3 |
+| [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#audit-scene-rendering) | 147 | 51 | 436 | 13 / 8 | 0 | 23 | 7/7 | 0,0 % | 2–3 |
+| [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#audit-scene-capture) | 33 | 11 | 63 | 4 / 3 | 0 | 1 | 2/2 | 46,7 % | 1–2 |
+| [Экран карты и управление камерой](../Systems/Interface.md#audit-world-map-screen) | 253 | 103 | 599 | 26 / 7 | 0 | 9 | 0/9 | — | 2–3 |
+| [Экраны настроек и управления данными](../Systems/Interface.md#audit-settings-screens) | 228 | 66 | 580 | 13 / 3 | 0 | 9 | 1/6 | 100,0 % | 1–2 |
+| [Элементы интерфейса и темы](../Systems/Interface.md#audit-interface-themes) | 150 | 26 | 181 | 4 / 17 | 0 | 56 | 0/12 | — | 1–2 |
+| [Языки, справка и обновления](../Systems/Interface.md#audit-localization-and-help) | 176 | 32 | 224 | 4 / 21 | 139 | 1 | 0/7 | — | 1–2 |
+| [Личные метки, группы и шаблоны](../Systems/Interface.md#audit-personal-waypoints) | 200 | 33 | 460 | 11 / 10 | 0 | 5 | 4/8 | 27,0 % | 3–5 |
+| [Значки и отрисовка меток](../Systems/Interface.md#audit-waypoint-rendering) | 73 | 26 | 139 | 9 / 9 | 0 | 18 | 0/4 | — | 1–2 |
+| [Игроки, мобы и предметы на карте](../Systems/Interface.md#audit-entity-markers) | 134 | 33 | 218 | 11 / 7 | 115 | 30 | 1/12 | 100,0 % | 3–5 |
+| [Выгрузка моделей и текстур мобов](../Systems/Interface.md#audit-mob-assets-export) | 69 | 23 | 120 | 4 / 3 | 42 | 5 | 0/2 | — | 2–3 |
+| [Сетевой протокол и службы сервера](../Systems/Network.md#audit-network-protocol) | 104 | 8 | 17 | 6 / 8 | 0 | 1 | 1/2 | 21,6 % | 2–3 |
+| [Синхронизация командной карты](../Systems/Network.md#audit-team-map-sync) | 137 | 41 | 138 | 9 / 12 | 0 | 2 | 11/13 | 45,8 % | 2–3 |
+| [Командные метки и отправка в чат](../Systems/Network.md#audit-team-waypoints) | 38 | 20 | 46 | 5 / 5 | 0 | 0 | 2/4 | 30,2 % | 4–7 |
+| [Загрузка выбранной области мира](../Systems/Network.md#audit-area-loading) | 168 | 44 | 268 | 15 / 5 | 35 | 23 | 0/5 | — | 3–5 |
+| [Телепортация по карте](../Systems/Network.md#audit-teleportation) | 38 | 22 | 67 | 7 / 5 | 0 | 1 | 0/3 | — | 2–4 |
+| [Интеграции с модами и приваты](../Systems/Integrations.md#audit-mod-overlays) | 133 | 32 | 140 | 7 / 7 | 45 | 58 | 0/5 | — | 2–4 |
+| [Ресурсы и загрязнение](../Systems/Integrations.md#audit-resources-and-pollution) | 80 | 34 | 227 | 7 / 7 | 0 | 31 | 0/5 | — | 1–3 |
+| [Зоны действия машин на клиенте](../Systems/Integrations.md#audit-machine-coverage) | 186 | 32 | 154 | 9 / 3 | 300 | 23 | 0/12 | — | 2–4 |
+| [Серверные данные о машинах](../Systems/Integrations.md#audit-server-machine-data) | 105 | 27 | 87 | 4 / 3 | 0 | 41 | 2/10 | 0,0 % | 2–3 |
+| [Замеры кадров, тиков и журнал 2D](../Systems/Diagnostics.md#audit-frame-and-tick-metrics) | 81 | 18 | 220 | 3 / 13 | 0 | 15 | 0/4 | — | 1–2 |
+| [Диагностика карты 3D и тесты камеры](../Systems/Diagnostics.md#audit-scene-diagnostics) | 130 | 46 | 340 | 9 / 11 | 0 | 34 | 1/4 | 0,0 % | 3–5 |
+| [Тестовый запуск и выбор сценария](../Systems/Diagnostics.md#audit-test-launch) | 80 | 15 | 135 | 4 / 3 | 0 | 12 | 1/7 | 71,4 % | 2–3 |
+| [Прогон тестовой карты и отчёты](../Systems/Diagnostics.md#audit-test-reports) | 168 | 63 | 835 | 7 / 2 | 0 | 11 | 1/5 | 93,2 % | 3–5 |
+| [Тестовый мир и сборка мультиблоков](../Systems/Diagnostics.md#audit-test-world) | 86 | 21 | 156 | 2 / 2 | 0 | 3 | 0/3 | — | 1–2 |
+| [Нагрузочные тесты чанков](../Systems/Diagnostics.md#audit-chunk-stress-tests) | 23 | 51 | 149 | 2 / 4 | 28 | 0 | 0/2 | — | 2–4 |
 
 Из **4 474** методов и конструкторов у **141** CC не ниже 20, у **23** — не ниже 40. В исходниках 523 объявления типов с учётом вложенных и анонимных. У 458 есть методы или конструкторы с телом. Суммарная сложность всех методов — 19 819. Интереснее всего сопоставить самые сложные методы с реальными проверками.
 
@@ -104,52 +104,52 @@
 
 Для CBO, DIT и обращения к полям использован Java Compiler API, для остальных синтаксических измерений — Tree-sitter. Разбор без зависимостей игры выдал 9 799 диагностических сообщений javac. Внутренние ссылки учитывались только при разрешении в конкретное объявление в исходниках. Совпало число 4 474 методов и конструкторов с телом в обоих обходах. Это не результат успешной компиляции мода.
 
-| ID | CBO | LCOM1 | RFC* | DIT | Когн.* | Глубина | ≥100 строк | Пустых catch | Числа |
+| Модуль | CBO | LCOM1 | RFC* | DIT | Когн.* | Глубина | ≥100 строк | Пустых catch | Числа |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [A1](../Architecture/CurrentArchitecture.md#a1) | 40 | 45 | 25 | 1 | 20 | 3 | 1 | 0 | 0 |
-| [A2](../Systems/Configuration.md#a2) | 9 | 3 | 123 | 2 | 25 | 4 | 0 | 0 | 8 |
-| [A3](../Systems/Storage.md#a3) | 6 | 1 | 36 | 0 | 22 | 4 | 0 | 1 | 1 |
-| [A4](../Architecture/Lifecycle.md#a4) | 30 | 509 | 215 | 0 | 62 | 5 | 1 | 4 | 46 |
-| [B1](../Systems/Map2D.md#b1) | 11 | 184 | 104 | 0 | 85 | 6 | 0 | 2 | 160 |
-| [B2](../Systems/Map2D.md#b2) | 12 | 487 | 169 | 0 | 96 | 7 | 1 | 0 | 94 |
-| [B3](../Systems/Map2D.md#b3) | 10 | 7 | 63 | 0 | 103 | 6 | 0 | 0 | 20 |
-| [B4](../Systems/Map2D.md#b4) | 21 | 0 | 209 | 0 | 50 | 3 | 2 | 1 | 118 |
-| [B5](../Systems/Minimap.md#b5) | 33 | 1 | 163 | 0 | 33 | 3 | 1 | 0 | 40 |
-| [B6](../Systems/Minimap.md#b6) | 12 | 0 | 87 | 1 | 58 | 4 | 0 | 0 | 163 |
-| [B7](../Systems/Map2D.md#b7) | 8 | — | 80 | 0 | 33 | 3 | 0 | 0 | 11 |
-| [B8](../Systems/Map2D.md#b8) | 11 | 7 | 106 | 0 | 24 | 5 | 0 | 0 | 48 |
-| [B9](../Systems/Map2D.md#b9) | 24 | 2796 | 302 | 1 | 58 | 5 | 1 | 1 | 311 |
-| [C1](../Systems/Map3D.md#c1) | 18 | 202 | 138 | 0 | 98 | 6 | 2 | 0 | 83 |
-| [C2](../Systems/Map3D.md#c2) | 13 | 232 | 90 | 0 | 46 | 5 | 0 | 2 | 157 |
-| [C3](../Systems/Map3D.md#c3) | 15 | 255 | 129 | 0 | 187 | 6 | 3 | 4 | 595 |
-| [C4](../Systems/Map3D.md#c4) | 4 | 21 | 31 | 0 | 25 | 3 | 0 | 5 | 25 |
-| [C5](../Systems/Map3D.md#c5) | 11 | 151 | 120 | 0 | 91 | 7 | 2 | 2 | 575 |
-| [C6](../Systems/Map3D.md#c6) | 24 | 600 | 166 | 0 | 58 | 6 | 0 | 0 | 116 |
-| [C7](../Systems/Map3D.md#c7) | 39 | 687 | 257 | 0 | 75 | 6 | 1 | 1 | 305 |
-| [C8](../Systems/Map3D.md#c8) | 9 | 14 | 77 | 0 | 29 | 5 | 0 | 0 | 26 |
-| [D1](../Systems/Interface.md#d1) | 65 | 1554 | 391 | 1 | 141 | 4 | 9 | 1 | 359 |
-| [D2](../Systems/Interface.md#d2) | 26 | 1731 | 295 | 1 | 165 | 7 | 5 | 2 | 684 |
-| [D3](../Systems/Interface.md#d3) | 9 | 20 | 146 | 1 | 47 | 5 | 0 | 4 | 161 |
-| [D4](../Systems/Interface.md#d4) | 13 | 249 | 150 | 1 | 56 | 5 | 2 | 3 | 675 |
-| [D5](../Systems/Interface.md#d5) | 24 | 2486 | 288 | 1 | 36 | 5 | 1 | 0 | 342 |
-| [D6](../Systems/Interface.md#d6) | 18 | 12 | 156 | 1 | 31 | 3 | 1 | 3 | 170 |
-| [D7](../Systems/Interface.md#d7) | 11 | 3 | 140 | 0 | 49 | 6 | 2 | 0 | 207 |
-| [D8](../Systems/Interface.md#d8) | 7 | 96 | 138 | 0 | 42 | 4 | 0 | 7 | 76 |
-| [E1](../Systems/Network.md#e1) | 41 | 0 | 26 | 0 | 10 | 2 | 0 | 0 | 31 |
-| [E2](../Systems/Network.md#e2) | 24 | 88 | 107 | 0 | 80 | 5 | 2 | 0 | 45 |
-| [E3](../Systems/Network.md#e3) | 9 | 10 | 41 | 0 | 32 | 3 | 0 | 0 | 23 |
-| [E4](../Systems/Network.md#e4) | 20 | 206 | 178 | 0 | 86 | 6 | 2 | 3 | 243 |
-| [E5](../Systems/Network.md#e5) | 8 | 19 | 45 | 1 | 35 | 4 | 0 | 0 | 29 |
-| [E6](../Systems/Integrations.md#e6) | 11 | 1 | 94 | 0 | 52 | 4 | 2 | 3 | 83 |
-| [E7](../Systems/Integrations.md#e7) | 8 | 0 | 159 | 0 | 44 | 4 | 1 | 4 | 87 |
-| [E8](../Systems/Integrations.md#e8) | 22 | 93 | 92 | 2 | 55 | 4 | 0 | 0 | 147 |
-| [E9](../Systems/Integrations.md#e9) | 13 | 0 | 83 | 0 | 54 | 5 | 0 | 5 | 26 |
-| [F1](../Systems/Diagnostics.md#f1) | 4 | 10 | 117 | 0 | 31 | 4 | 2 | 0 | 73 |
-| [F2](../Systems/Diagnostics.md#f2) | 24 | 6 | 191 | 1 | 88 | 6 | 8 | 0 | 596 |
-| [F3](../Systems/Diagnostics.md#f3) | 8 | 125 | 128 | 0 | 30 | 4 | 0 | 1 | 117 |
-| [F4](../Systems/Diagnostics.md#f4) | 24 | 1570 | 455 | 0 | 149 | 7 | 4 | 8 | 547 |
-| [F5](../Systems/Diagnostics.md#f5) | 3 | 76 | 113 | 0 | 54 | 5 | 1 | 10 | 113 |
-| [F6](../Systems/Diagnostics.md#f6) | 3 | 6 | 97 | 0 | 106 | 7 | 1 | 2 | 117 |
+| [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) | 40 | 45 | 25 | 1 | 20 | 3 | 1 | 0 | 0 |
+| [Настройки мода](../Systems/Configuration.md#mod-settings) | 9 | 3 | 123 | 2 | 25 | 4 | 0 | 0 | 8 |
+| [Запись и восстановление JSON](../Systems/Storage.md#json-storage) | 6 | 1 | 36 | 0 | 22 | 4 | 0 | 1 | 1 |
+| [Сеансы и каталоги миров](../Architecture/Lifecycle.md#world-sessions) | 30 | 509 | 215 | 0 | 62 | 5 | 1 | 4 | 46 |
+| [Сканирование чанков и цвета блоков](../Systems/Map2D.md#chunk-scanning) | 11 | 184 | 104 | 0 | 85 | 6 | 0 | 2 | 160 |
+| [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#regions-2d) | 12 | 487 | 169 | 0 | 96 | 7 | 1 | 0 | 94 |
+| [Биомы и изолинии высот](../Systems/Map2D.md#biomes-and-contours) | 10 | 7 | 63 | 0 | 103 | 6 | 0 | 0 | 20 |
+| [Отрисовка карты 2D](../Systems/Map2D.md#rendering-2d) | 21 | 0 | 209 | 0 | 50 | 3 | 2 | 1 | 118 |
+| [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d) | 33 | 1 | 163 | 0 | 33 | 3 | 1 | 0 | 40 |
+| [Миникарта 3D (диорама)](../Systems/Minimap.md#minimap-3d) | 12 | 0 | 87 | 1 | 58 | 4 | 0 | 0 | 163 |
+| [Импорт из JourneyMap](../Systems/Map2D.md#journeymap-import) | 8 | — | 80 | 0 | 33 | 3 | 0 | 0 | 11 |
+| [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export) | 11 | 7 | 106 | 0 | 24 | 5 | 0 | 0 | 48 |
+| [Галерея снимков](../Systems/Map2D.md#screenshot-gallery) | 24 | 2796 | 302 | 1 | 58 | 5 | 1 | 1 | 311 |
+| [Запись мира для карты 3D](../Systems/Map3D.md#world-recording-3d) | 18 | 202 | 138 | 0 | 98 | 6 | 2 | 0 | 83 |
+| [Хранение чанков 3D](../Systems/Map3D.md#chunk-storage-3d) | 13 | 232 | 90 | 0 | 46 | 5 | 0 | 2 | 157 |
+| [Захват и кэш моделей](../Systems/Map3D.md#model-capture) | 15 | 255 | 129 | 0 | 187 | 6 | 3 | 4 | 595 |
+| [Миксины и перехват отрисовки](../Systems/Map3D.md#render-hooks) | 4 | 21 | 31 | 0 | 25 | 3 | 0 | 5 | 25 |
+| [Геометрия и уровни детализации](../Systems/Map3D.md#terrain-geometry) | 11 | 151 | 120 | 0 | 91 | 7 | 2 | 2 | 575 |
+| [Фоновая загрузка карты 3D](../Systems/Map3D.md#background-loading-3d) | 24 | 600 | 166 | 0 | 58 | 6 | 0 | 0 | 116 |
+| [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering) | 39 | 687 | 257 | 0 | 75 | 6 | 1 | 1 | 305 |
+| [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#scene-capture) | 9 | 14 | 77 | 0 | 29 | 5 | 0 | 0 | 26 |
+| [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen) | 65 | 1554 | 391 | 1 | 141 | 4 | 9 | 1 | 359 |
+| [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens) | 26 | 1731 | 295 | 1 | 165 | 7 | 5 | 2 | 684 |
+| [Элементы интерфейса и темы](../Systems/Interface.md#interface-themes) | 9 | 20 | 146 | 1 | 47 | 5 | 0 | 4 | 161 |
+| [Языки, справка и обновления](../Systems/Interface.md#localization-and-help) | 13 | 249 | 150 | 1 | 56 | 5 | 2 | 3 | 675 |
+| [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints) | 24 | 2486 | 288 | 1 | 36 | 5 | 1 | 0 | 342 |
+| [Значки и отрисовка меток](../Systems/Interface.md#waypoint-rendering) | 18 | 12 | 156 | 1 | 31 | 3 | 1 | 3 | 170 |
+| [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers) | 11 | 3 | 140 | 0 | 49 | 6 | 2 | 0 | 207 |
+| [Выгрузка моделей и текстур мобов](../Systems/Interface.md#mob-assets-export) | 7 | 96 | 138 | 0 | 42 | 4 | 0 | 7 | 76 |
+| [Сетевой протокол и службы сервера](../Systems/Network.md#network-protocol) | 41 | 0 | 26 | 0 | 10 | 2 | 0 | 0 | 31 |
+| [Синхронизация командной карты](../Systems/Network.md#team-map-sync) | 24 | 88 | 107 | 0 | 80 | 5 | 2 | 0 | 45 |
+| [Командные метки и отправка в чат](../Systems/Network.md#team-waypoints) | 9 | 10 | 41 | 0 | 32 | 3 | 0 | 0 | 23 |
+| [Загрузка выбранной области мира](../Systems/Network.md#area-loading) | 20 | 206 | 178 | 0 | 86 | 6 | 2 | 3 | 243 |
+| [Телепортация по карте](../Systems/Network.md#teleportation) | 8 | 19 | 45 | 1 | 35 | 4 | 0 | 0 | 29 |
+| [Интеграции с модами и приваты](../Systems/Integrations.md#mod-overlays) | 11 | 1 | 94 | 0 | 52 | 4 | 2 | 3 | 83 |
+| [Ресурсы и загрязнение](../Systems/Integrations.md#resources-and-pollution) | 8 | 0 | 159 | 0 | 44 | 4 | 1 | 4 | 87 |
+| [Зоны действия машин на клиенте](../Systems/Integrations.md#machine-coverage) | 22 | 93 | 92 | 2 | 55 | 4 | 0 | 0 | 147 |
+| [Серверные данные о машинах](../Systems/Integrations.md#server-machine-data) | 13 | 0 | 83 | 0 | 54 | 5 | 0 | 5 | 26 |
+| [Замеры кадров, тиков и журнал 2D](../Systems/Diagnostics.md#frame-and-tick-metrics) | 4 | 10 | 117 | 0 | 31 | 4 | 2 | 0 | 73 |
+| [Диагностика карты 3D и тесты камеры](../Systems/Diagnostics.md#scene-diagnostics) | 24 | 6 | 191 | 1 | 88 | 6 | 8 | 0 | 596 |
+| [Тестовый запуск и выбор сценария](../Systems/Diagnostics.md#test-launch) | 8 | 125 | 128 | 0 | 30 | 4 | 0 | 1 | 117 |
+| [Прогон тестовой карты и отчёты](../Systems/Diagnostics.md#test-reports) | 24 | 1570 | 455 | 0 | 149 | 7 | 4 | 8 | 547 |
+| [Тестовый мир и сборка мультиблоков](../Systems/Diagnostics.md#test-world) | 3 | 76 | 113 | 0 | 54 | 5 | 1 | 10 | 113 |
+| [Нагрузочные тесты чанков](../Systems/Diagnostics.md#chunk-stress-tests) | 3 | 6 | 97 | 0 | 106 | 7 | 1 | 2 | 117 |
 
 ### Какие методы читать первыми
 

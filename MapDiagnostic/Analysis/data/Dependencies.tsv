@@ -1,1168 +1,1168 @@
 from	to	module_from	module_to	first_line
-Ae2Wireless	WirelessPoint	E9	E9	39
-AllBlocksTest	AllBlocksSave	F4	F4	140
-AllBlocksTest	BlockTestMode	F4	F3	1288
-AllBlocksTest	Config	F4	A2	292
-AllBlocksTest	FreeView	F4	C7	231
-AllBlocksTest	GuiTestSettings	F4	F3	675
-AllBlocksTest	GuiWorldMap	F4	D1	1439
-AllBlocksTest	IsoMap	F4	C1	1489
-AllBlocksTest	IsoProjection	F4	C7	1645
-AllBlocksTest	ModMultiblocks	F4	F5	2114
-AllBlocksTest	Multiblocks	F4	F5	3301
-AllBlocksTest	ScaledScreen	F4	D3	950
-AllBlocksTest	ShotSaver	F4	F4	1773
-AllBlocksTest	TestSettings	F4	F3	92
-AllBlocksTest	TilesEverywhere	F4	F4	809
-AllBlocksWorld	WayFarMap	F5	A1	127
-AngelicaFeedback	WayFarMap	C4	A1	96
-AreaLoadPanel	ChunkLoadClient	E4	E4	51
-AreaLoadPanel	ChunkLoadMissing	E4	E4	218
-AreaLoadPanel	ChunkLoadView	E4	E4	41
-AreaLoadPanel	Config	E4	A2	87
-AreaLoadPanel	GuiWorldMap	E4	D1	22
-AreaLoadPanel	Icons	E4	D3	169
-AreaLoadPanel	Lang	E4	D4	45
-AreaLoadPanel	MapCleaner	E4	A4	184
-AreaLoadPanel	MapDrag	E4	D1	392
-AreaLoadPanel	MapManager	E4	A4	176
-AreaLoadPanel	MapMenu	E4	D1	164
-AreaLoadPanel	Theme	E4	D3	101
-ArrivalCheck	ChunkScanner	F1	B1	38
-BiomeHighlight	BiomePalette	B3	B3	34
-BiomeHighlight	GlTextures	B3	B4	113
-BiomeHighlight	MapDimension	B3	B2	83
-BiomeHighlight	MapDrawer	B3	B4	101
-BiomeHighlight	MapRegion	B3	B2	181
-BiomeHighlight	PixelSource	B3	B2	44
-BiomeHighlight	RegionRenderer	B3	B4	95
-BiomePalette	WayFarMap	B3	A1	155
-BlockCapture	BlockModels	C1	C3	275
-BlockCapture	ChunkBlocks	C1	C2	143
-BlockColors	Config	B1	A2	48
-BlockColors	WayFarMap	B1	A1	267
-BlockModels	ChunkBlocks	C3	C2	46
-BlockModels	ModelCache	C3	C3	31
-BlockNoise	ChunkBlocks	C2	C2	57
-BlockStore	ChunkBlocks	C2	C2	69
-BlockStore	DevStress	C2	F6	575
-BlockStore	IsoLog	C2	F2	182
-BlockStore	SafeFile	C2	A3	175
-BlockStore	WayFarMap	C2	A1	132
-Changelog	Lang	D4	D4	120
-Chargers	GtMeta	E9	E9	77
-Chargers	WayFarMap	E9	A1	69
-ChargersLayer	Chargers	E8	E9	77
-ChargersLayer	ClientJson	E8	A3	316
-ChargersLayer	Config	E8	A2	452
-ChargersLayer	CoverageDrawer	E8	E8	425
-ChargersLayer	CoverageHover	E8	E8	448
-ChargersLayer	CoverageLayer	E8	E8	75
-ChargersLayer	GtMeta	E8	E9	138
-ChargersLayer	Icons	E8	D3	488
-ChargersLayer	Lang	E8	D4	517
-ChargersLayer	MachineCoverage	E8	E8	51
-ChargersLayer	MachinePoint	E8	E9	180
-ChargersLayer	Mods	E8	E6	69
-ChargersLayer	ShareNetwork	E8	E1	71
-ChunkBlocks	BlockModels	C2	C3	118
-ChunkBlocks	BlockNoise	C2	C2	364
-ChunkBlocks	FreeBlocks	C2	C5	295
-ChunkBlocks	ModelQuads	C2	C3	664
-ChunkLoadClient	ChunkLoadMissing	E4	E4	164
-ChunkLoadClient	ChunkLoadView	E4	E4	162
-ChunkLoadClient	ChunkScanner	E4	B1	232
-ChunkLoadClient	Config	E4	A2	214
-ChunkLoadClient	FlatLog	E4	F1	357
-ChunkLoadClient	IsoLog	E4	F2	356
-ChunkLoadClient	IsoMap	E4	C1	274
-ChunkLoadClient	Lang	E4	D4	90
-ChunkLoadClient	MapManager	E4	A4	249
-ChunkLoadClient	Perf	E4	F1	218
-ChunkLoadClient	ShareNetwork	E4	E1	48
-ChunkLoadClient	Teleport	E4	E5	163
-ChunkLoadClient	WayFarMap	E4	A1	423
-ChunkLoadMissing	ChunkLoadView	E4	E4	76
-ChunkLoadMissing	IsoMap	E4	C1	120
-ChunkLoadMissing	Lang	E4	D4	144
-ChunkLoadMissing	MapDimension	E4	B2	101
-ChunkLoadMissing	MapManager	E4	A4	101
-ChunkLoadMissing	MapRegion	E4	B2	110
-ChunkLoadMissing	ShareNetwork	E4	E1	57
-ChunkLoadServer	Config	E4	A2	501
-ChunkLoadServer	Perf	E4	F1	731
-ChunkLoadServer	SafeFile	E4	A3	1598
-ChunkLoadServer	ServerSave	E4	E2	64
-ChunkLoadServer	ShareNetwork	E4	E1	261
-ChunkLoadServer	UploadLimits	E4	E2	277
-ChunkLoadServer	WayFarMap	E4	A1	461
-ChunkLoadView	Config	E4	A2	139
-ChunkLoadView	IsoMap	E4	C1	422
-ChunkLoadView	MapDimension	E4	B2	184
-ChunkLoadView	ScaledScreen	E4	D3	195
-ChunkLoadView	ShareNetwork	E4	E1	168
-ChunkRecord	SafeFile	E2	A3	57
-ChunkScanner	BlockColors	B1	B1	102
-ChunkScanner	Config	B1	A2	88
-ChunkScanner	MapDimension	B1	B2	36
-ChunkScanner	MapRegion	B1	B2	62
-ClaimsLayer	Lang	E6	D4	376
-ClaimsLayer	ScaledScreen	E6	D3	225
-ClientJson	JsonFile	A3	A3	17
-ClientJson	Lang	A3	D4	47
-ClientJson	SafeFile	A3	A3	38
-ClientJson	WayFarMap	A3	A1	40
-ClientProxy	ChargersLayer	A1	E8	95
-ClientProxy	ChunkLoadClient	A1	E4	129
-ClientProxy	ClaimsLayer	A1	E6	84
-ClientProxy	CommonProxy	A1	A1	45
-ClientProxy	DeathMarker	A1	D5	132
-ClientProxy	Development	A1	F3	53
-ClientProxy	DronesLayer	A1	E8	102
-ClientProxy	FlightLayer	A1	E8	120
-ClientProxy	FreeShots	A1	C8	54
-ClientProxy	GuardsLayer	A1	E8	107
-ClientProxy	KeyHandler	A1	D1	51
-ClientProxy	Lang	A1	D4	72
-ClientProxy	MachineScanner	A1	E8	122
-ClientProxy	MapManager	A1	A4	59
-ClientProxy	MapModelRenderer	A1	D7	158
-ClientProxy	MinimapRenderer	A1	B5	70
-ClientProxy	MobIconDump	A1	D8	154
-ClientProxy	MobMapIcons	A1	D7	76
-ClientProxy	MobTextureDump	A1	D8	155
-ClientProxy	Mods	A1	E6	83
-ClientProxy	OpisLayer	A1	E6	110
-ClientProxy	PerfTicks	A1	F1	147
-ClientProxy	PlayerTrail	A1	D7	135
-ClientProxy	PollutionLayer	A1	E7	115
-ClientProxy	ShareNetwork	A1	E1	175
-ClientProxy	TeamMapClient	A1	E2	126
-ClientProxy	Teleport	A1	E5	81
-ClientProxy	Theme	A1	D3	75
-ClientProxy	UpdateChecker	A1	D4	143
-ClientProxy	WaypointRenderer	A1	D6	160
-ClientProxy	WaypointShare	A1	E3	150
-ClientProxy	WirelessLayer	A1	E8	90
-ClientProxy	WorldCleanup	A1	A1	139
-CommonProxy	ChunkLoadServer	A1	E4	43
-CommonProxy	Config	A1	A2	20
-CommonProxy	Development	A1	F3	23
-CommonProxy	ServerServices	A1	E1	33
-CommonProxy	ShareNetwork	A1	E1	22
-CommonProxy	WayFarMap	A1	A1	21
-Config	WayFarMap	A2	A1	2119
-ConnectedTextures	WayFarMap	C3	A1	64
-CoverageLayer	ClientJson	E8	A3	49
-CoverageLayer	MachineScanner	E8	E8	26
-CoverageLayer	MapManager	E8	A4	86
-CoverageLayer	Mods	E8	E6	45
-DeathMarker	Config	D5	A2	53
-DeathMarker	Lang	D5	D4	37
-DeathMarker	Waypoint	D5	D5	59
-DeathMarker	WaypointManager	D5	D5	36
-DevStress	Development	F6	F3	8
-Development	WayFarMap	F3	A1	22
-DevelopmentTools	AllBlocksTest	F3	F4	23
-DevelopmentTools	AllBlocksWorld	F3	F5	18
-DevelopmentTools	BlockTestMode	F3	F3	17
-DevelopmentTools	Development	F3	F3	11
-DevelopmentTools	StressTools	F3	F6	28
-DioramaMesh	Config	B6	A2	162
-DioramaMesh	DioramaTerrain	B6	B6	27
-DioramaRenderer	ChunkScanner	B6	B1	254
-DioramaRenderer	Config	B6	A2	55
-DioramaRenderer	DioramaMesh	B6	B6	37
-DioramaRenderer	MapDimension	B6	B2	64
-DioramaRenderer	MapDrawer	B6	B4	65
-DioramaRenderer	MapManager	B6	A4	89
-DioramaRenderer	MapModelRenderer	B6	D7	307
-DioramaRenderer	TeamMates	B6	E2	245
-DioramaRenderer	Waypoint	B6	D5	344
-DioramaRenderer	WaypointManager	B6	D5	344
-DioramaRenderer	WaypointRenderer	B6	D6	352
-DioramaTerrain	BlockColors	B6	B1	298
-DioramaTerrain	ChunkScanner	B6	B1	234
-DioramaTerrain	Config	B6	A2	168
-DioramaTerrain	MapDimension	B6	B2	92
-DioramaTerrain	MapManager	B6	A4	164
-DioramaTerrain	MapRegion	B6	B2	320
-DroneCentres	GtMeta	E9	E9	89
-DroneCentres	WayFarMap	E9	A1	66
-DronesLayer	ClientJson	E8	A3	144
-DronesLayer	Config	E8	A2	260
-DronesLayer	CoverageDrawer	E8	E8	242
-DronesLayer	CoverageHover	E8	E8	256
-DronesLayer	CoverageLayer	E8	E8	53
-DronesLayer	DroneCentres	E8	E9	76
-DronesLayer	GtMeta	E8	E9	101
-DronesLayer	Icons	E8	D3	296
-DronesLayer	Lang	E8	D4	322
-DronesLayer	MachineCoverage	E8	E8	35
-DronesLayer	MachinePoint	E8	E9	115
-DronesLayer	Mods	E8	E6	47
-DronesLayer	ShareNetwork	E8	E1	49
-EntityIcons	MobIconOutline	D7	D7	94
-EntityIcons	WayFarMap	D7	A1	206
-Flags	Theme	D3	D3	17
-FlatButton	Icons	D3	D3	68
-FlatButton	Skin	D3	D3	131
-FlatButton	Smooth	D3	D3	23
-FlatButton	Theme	D3	D3	47
-FlatExport	MapDimension	B8	B2	48
-FlatExport	MapRegion	B8	B2	21
-FlatExport	TilePyramid	B8	B8	18
-FlatExport	Topography	B8	B3	158
-FlatLog	ArrivalCheck	F1	F1	59
-FlatLog	Config	F1	A2	129
-FlatLog	WayFarMap	F1	A1	161
-FlatTextField	Config	D3	A2	51
-FlatTextField	Theme	D3	D3	42
-FlightLayer	Chargers	E8	E9	101
-FlightLayer	ClientJson	E8	A3	223
-FlightLayer	Config	E8	A2	363
-FlightLayer	CoverageDrawer	E8	E8	348
-FlightLayer	CoverageHover	E8	E8	364
-FlightLayer	CoverageLayer	E8	E8	58
-FlightLayer	FlightZones	E8	E9	93
-FlightLayer	GtMeta	E8	E9	135
-FlightLayer	Icons	E8	D3	408
-FlightLayer	Lang	E8	D4	435
-FlightLayer	MachineCoverage	E8	E8	35
-FlightLayer	MachinePoint	E8	E9	176
-FlightLayer	Mods	E8	E6	48
-FlightLayer	ShareNetwork	E8	E1	50
-FlightZones	GtMeta	E9	E9	119
-FlightZones	WayFarMap	E9	A1	76
-FreeAccess	BlockStore	C5	C2	54
-FreeAccess	ChunkBlocks	C5	C2	26
-FreeBlocks	WayFarMap	C5	A1	313
-FreeColumns	ChunkBlocks	C5	C2	89
-FreeColumns	FreeAccess	C5	C5	89
-FreeColumns	FreeBlocks	C5	C5	103
-FreeColumns	ModelLod	C5	C5	108
-FreeColumns	ViewLog	C5	F2	395
-FreeColumnsCache	FreeColumns	C5	C5	99
-FreeColumnsCache	FreePipeline	C5	C6	101
-FreeColumnsCache	SafeFile	C5	A3	268
-FreeColumnsCache	WayFarMap	C5	A1	166
-FreeLod	FreeBlocks	C5	C5	176
-FreeLod	FreeColumns	C5	C5	26
-FreeLod	FreeMesher	C5	C5	50
-FreeMesher	BlockModels	C5	C3	244
-FreeMesher	BlockStore	C5	C2	133
-FreeMesher	ChunkBlocks	C5	C2	75
-FreeMesher	ConnectedTextures	C5	C3	318
-FreeMesher	FreeAccess	C5	C5	81
-FreeMesher	FreeBlocks	C5	C5	167
-FreeMesher	FreeColumns	C5	C5	73
-FreeMesher	ModelQuads	C5	C3	193
-FreeMesher	TessGuard	C5	C4	250
-FreeMeshes	FreeMesher	C5	C5	81
-FreeMeshes	FreeShaders	C5	C7	77
-FreePipeline	BlockStore	C6	C2	288
-FreePipeline	ChunkBlocks	C6	C2	101
-FreePipeline	Config	C6	A2	370
-FreePipeline	FreeAccess	C6	C5	578
-FreePipeline	FreeBlocks	C6	C5	290
-FreePipeline	FreeColumns	C6	C5	225
-FreePipeline	FreeColumnsCache	C6	C5	293
-FreePipeline	FreeLod	C6	C5	720
-FreePipeline	FreeMesher	C6	C5	748
-FreePipeline	FreeRegionRetries	C6	C6	312
-FreePipeline	IsoLog	C6	F2	1352
-FreePipeline	WayFarMap	C6	A1	430
-FreeShaders	WayFarMap	C7	A1	194
-FreeShots	FreeView	C8	C7	306
-FreeShots	IsoProjection	C8	C7	46
-FreeShots	OwnFramebuffer	C8	C7	97
-FreeShots	TilePyramid	C8	B8	94
-FreeShots	WayFarMap	C8	A1	265
-FreeView	BlockStore	C7	C2	183
-FreeView	ChunkBlocks	C7	C2	106
-FreeView	DevStress	C7	F6	1689
-FreeView	FreeAccess	C7	C5	291
-FreeView	FreeBlocks	C7	C5	205
-FreeView	FreeColumns	C7	C5	1383
-FreeView	FreeLod	C7	C5	192
-FreeView	FreeMesher	C7	C5	763
-FreeView	FreeMeshes	C7	C5	231
-FreeView	FreePipeline	C7	C6	288
-FreeView	FreeShaders	C7	C7	443
-FreeView	FreeShots	C7	C8	413
-FreeView	FreeViewDiagnostics	C7	F2	170
-FreeView	FreeViewLid	C7	C7	1756
-FreeView	FreeViewSession	C7	C7	168
-FreeView	FreeViewSpecials	C7	C7	1496
-FreeView	GameLight	C7	C3	1804
-FreeView	IsoLog	C7	F2	923
-FreeView	IsoMap	C7	C1	279
-FreeView	IsoProjection	C7	C7	259
-FreeView	Lang	C7	D4	416
-FreeView	ScaledScreen	C7	D3	251
-FreeView	Theme	C7	D3	414
-FreeView	ViewLog	C7	F2	185
-FreeViewDiagnostics	BlockModels	F2	C3	863
-FreeViewDiagnostics	BlockStore	F2	C2	588
-FreeViewDiagnostics	ChunkBlocks	F2	C2	656
-FreeViewDiagnostics	FreeAccess	F2	C5	181
-FreeViewDiagnostics	FreeBlocks	F2	C5	143
-FreeViewDiagnostics	FreeColumns	F2	C5	639
-FreeViewDiagnostics	FreeLod	F2	C5	83
-FreeViewDiagnostics	FreeMesher	F2	C5	179
-FreeViewDiagnostics	FreePipeline	F2	C6	618
-FreeViewDiagnostics	FreeShaders	F2	C7	400
-FreeViewDiagnostics	FreeView	F2	C7	26
-FreeViewDiagnostics	IsoProjection	F2	C7	116
-FreeViewDiagnostics	ModelQuads	F2	C3	874
-FreeViewDiagnostics	ViewLog	F2	F2	142
-FreeViewDiagnostics	WayFarMap	F2	A1	570
-FreeViewLid	FreeBlocks	C7	C5	146
-FreeViewLid	FreeColumns	C7	C5	144
-FreeViewLid	FreeLod	C7	C5	313
-FreeViewLid	FreeMeshes	C7	C5	548
-FreeViewLid	FreeShaders	C7	C7	547
-FreeViewLid	FreeView	C7	C7	33
-FreeViewLid	GameLight	C7	C3	558
-FreeViewLid	IsoProjection	C7	C7	559
-FreeViewSession	BlockStore	C7	C2	39
-FreeViewSession	FreeAccess	C7	C5	41
-FreeViewSession	FreeLod	C7	C5	22
-FreeViewSession	FreePipeline	C7	C6	34
-FreeViewSession	FreeView	C7	C7	23
-FreeViewSpecials	ChunkBlocks	C7	C2	125
-FreeViewSpecials	FreeAccess	C7	C5	77
-FreeViewSpecials	FreeBlocks	C7	C5	357
-FreeViewSpecials	FreeMesher	C7	C5	26
-FreeViewSpecials	FreeMeshes	C7	C5	279
-FreeViewSpecials	FreeView	C7	C7	30
-FreeViewSpecials	FreeViewDiagnostics	C7	F2	161
-FreeViewSpecials	ModelQuads	C7	C3	41
-FreeViewSpecials	ModelRecorder	C7	C3	54
-FreeViewSpecials	RenderPass	C7	C4	118
-FreeViewSpecials	TessGuard	C7	C4	132
-FreeViewSpecials	ViewLog	C7	F2	185
-FreeViewSpecials	WayFarMap	C7	A1	56
-GtPollution	WayFarMap	E7	A1	36
-GuardsLayer	Chargers	E8	E9	102
-GuardsLayer	ClientJson	E8	A3	181
-GuardsLayer	Config	E8	A2	321
-GuardsLayer	CoverageDrawer	E8	E8	304
-GuardsLayer	CoverageHover	E8	E8	317
-GuardsLayer	CoverageLayer	E8	E8	55
-GuardsLayer	GtMeta	E8	E9	87
-GuardsLayer	Icons	E8	D3	365
-GuardsLayer	Lang	E8	D4	392
-GuardsLayer	MachineCoverage	E8	E8	34
-GuardsLayer	MachinePoint	E8	E9	137
-GuardsLayer	MobGuards	E8	E9	79
-GuardsLayer	Mods	E8	E6	46
-GuardsLayer	ShareNetwork	E8	E1	48
-GuiAbout	GuiChangelog	D4	D4	475
-GuiAbout	Icons	D4	D3	57
-GuiAbout	Lang	D4	D4	108
-GuiAbout	ScaledScreen	D4	D3	33
-GuiAbout	Smooth	D4	D3	88
-GuiAbout	Theme	D4	D3	174
-GuiAbout	WayFarMap	D4	A1	521
-GuiChangelog	Changelog	D4	D4	54
-GuiChangelog	GuiAbout	D4	D4	37
-GuiChangelog	Icons	D4	D3	271
-GuiChangelog	Lang	D4	D4	137
-GuiChangelog	ScaledScreen	D4	D3	26
-GuiChangelog	Smooth	D4	D3	101
-GuiChangelog	Theme	D4	D3	223
-GuiColorPicker	ColorInput	D2	D2	167
-GuiColorPicker	FlatButton	D2	D3	140
-GuiColorPicker	FlatTextField	D2	D3	53
-GuiColorPicker	Icons	D2	D3	373
-GuiColorPicker	Lang	D2	D4	140
-GuiColorPicker	ScaledScreen	D2	D3	26
-GuiColorPicker	Theme	D2	D3	313
-GuiColorPicker	WindowHeader	D2	D3	33
-GuiEditWaypoint	FlatButton	D5	D3	68
-GuiEditWaypoint	FlatTextField	D5	D3	129
-GuiEditWaypoint	GuiColorPicker	D5	D2	476
-GuiEditWaypoint	GuiItemPicker	D5	D6	324
-GuiEditWaypoint	Icons	D5	D3	511
-GuiEditWaypoint	Lang	D5	D4	129
-GuiEditWaypoint	ScaledScreen	D5	D3	36
-GuiEditWaypoint	Symbols	D5	D6	206
-GuiEditWaypoint	TeamWaypoints	D5	E3	224
-GuiEditWaypoint	Teleport	D5	E5	163
-GuiEditWaypoint	Theme	D5	D3	410
-GuiEditWaypoint	Waypoint	D5	D5	54
-GuiEditWaypoint	WaypointGroup	D5	D5	278
-GuiEditWaypoint	WaypointManager	D5	D5	278
-GuiEditWaypoint	WaypointPresets	D5	D5	352
-GuiEditWaypoint	WaypointRenderer	D5	D6	586
-GuiEditWaypoint	WaypointShare	D5	E3	341
-GuiEditWaypoint	WindowHeader	D5	D3	45
-GuiHelp	FlatButton	D4	D3	109
-GuiHelp	Icons	D4	D3	286
-GuiHelp	KeyHandler	D4	D1	254
-GuiHelp	Lang	D4	D4	136
-GuiHelp	ScaledScreen	D4	D3	37
-GuiHelp	Smooth	D4	D3	102
-GuiHelp	Theme	D4	D3	176
-GuiItemPicker	FlatButton	D6	D3	61
-GuiItemPicker	FlatTextField	D6	D3	63
-GuiItemPicker	Icons	D6	D3	149
-GuiItemPicker	Lang	D6	D4	131
-GuiItemPicker	ScaledScreen	D6	D3	31
-GuiItemPicker	Smooth	D6	D3	67
-GuiItemPicker	Symbols	D6	D6	177
-GuiItemPicker	Theme	D6	D3	269
-GuiItemPicker	WaypointRenderer	D6	D6	97
-GuiItemPicker	WindowHeader	D6	D3	50
-GuiMapData	BlockColors	D2	B1	615
-GuiMapData	FlatButton	D2	D3	120
-GuiMapData	FlatLog	D2	F1	656
-GuiMapData	IconButton	D2	D3	174
-GuiMapData	Icons	D2	D3	127
-GuiMapData	Lang	D2	D4	283
-GuiMapData	MapCleaner	D2	A4	399
-GuiMapData	MapManager	D2	A4	203
-GuiMapData	MapPictures	D2	B9	574
-GuiMapData	Mods	D2	E6	350
-GuiMapData	ProspectingLayer	D2	E7	352
-GuiMapData	ScaledScreen	D2	D3	53
-GuiMapData	Smooth	D2	D3	178
-GuiMapData	ThaumcraftNodes	D2	E6	359
-GuiMapData	Theme	D2	D3	137
-GuiMapData	Waypoint	D2	D5	347
-GuiMapData	WaypointManager	D2	D5	347
-GuiMapData	WindowHeader	D2	D3	60
-GuiMapPictures	Config	B9	A2	313
-GuiMapPictures	FlatButton	B9	D3	294
-GuiMapPictures	FlatExport	B9	B8	169
-GuiMapPictures	IconButton	B9	D3	296
-GuiMapPictures	Icons	B9	D3	329
-GuiMapPictures	IsoExport	B9	C8	117
-GuiMapPictures	Lang	B9	D4	329
-GuiMapPictures	MapDimension	B9	B2	155
-GuiMapPictures	MapExport	B9	B8	524
-GuiMapPictures	MapManager	B9	A4	324
-GuiMapPictures	MapPictures	B9	B9	254
-GuiMapPictures	MapRegion	B9	B2	170
-GuiMapPictures	ScaledScreen	B9	D3	60
-GuiMapPictures	Smooth	B9	D3	160
-GuiMapPictures	Theme	B9	D3	639
-GuiMapPictures	TilePyramid	B9	B8	122
-GuiMapPictures	WayFarMap	B9	A1	448
-GuiMapPictures	WindowHeader	B9	D3	613
-GuiMinimapPosition	Config	D2	A2	58
-GuiMinimapPosition	FlatButton	D2	D3	44
-GuiMinimapPosition	Lang	D2	D4	44
-GuiMinimapPosition	MinimapRenderer	D2	B5	49
-GuiMinimapPosition	Theme	D2	D3	117
-GuiMultiMods	AllBlocksTest	F3	F4	41
-GuiSettings	BlockColors	D2	B1	686
-GuiSettings	Config	D2	A2	89
-GuiSettings	Flags	D2	D3	1948
-GuiSettings	FlatButton	D2	D3	248
-GuiSettings	FlatTextField	D2	D3	103
-GuiSettings	GuiColorPicker	D2	D2	912
-GuiSettings	GuiMinimapPosition	D2	D2	916
-GuiSettings	Icons	D2	D3	244
-GuiSettings	Lang	D2	D4	234
-GuiSettings	MapDrawer	D2	B4	1505
-GuiSettings	MapManager	D2	A4	691
-GuiSettings	MinimapRenderer	D2	B5	1534
-GuiSettings	MobPreview	D2	D7	681
-GuiSettings	PlayerTrail	D2	D7	1453
-GuiSettings	ScaledScreen	D2	D3	40
-GuiSettings	Skin	D2	D3	2028
-GuiSettings	Theme	D2	D3	784
-GuiTeleportY	FlatButton	E5	D3	27
-GuiTeleportY	FlatTextField	E5	D3	26
-GuiTeleportY	Icons	E5	D3	137
-GuiTeleportY	Lang	E5	D4	52
-GuiTeleportY	ScaledScreen	E5	D3	19
-GuiTeleportY	Teleport	E5	E5	73
-GuiTeleportY	Theme	E5	D3	129
-GuiTeleportY	WindowHeader	E5	D3	21
-GuiTestOptions	GuiMultiMods	F3	F3	106
-GuiTestOptions	GuiTestSettings	F3	F3	21
-GuiTestOptions	TestSettings	F3	F3	62
-GuiTestSettings	AllBlocksTest	F3	F4	47
-GuiTestSettings	GuiTestOptions	F3	F3	325
-GuiTestSettings	TestSettings	F3	F3	38
-GuiWaypointImport	FlatButton	D5	D3	61
-GuiWaypointImport	Icons	D5	D3	68
-GuiWaypointImport	Lang	D5	D4	67
-GuiWaypointImport	ScaledScreen	D5	D3	31
-GuiWaypointImport	Theme	D5	D3	111
-GuiWaypointImport	WayFarMap	D5	A1	130
-GuiWaypointImport	WaypointManager	D5	D5	108
-GuiWaypointImport	WindowHeader	D5	D3	34
-GuiWaypointList	FlatButton	D5	D3	197
-GuiWaypointList	FlatTextField	D5	D3	196
-GuiWaypointList	GuiEditWaypoint	D5	D5	640
-GuiWaypointList	GuiWaypointImport	D5	D5	332
-GuiWaypointList	GuiWorldMap	D5	D1	719
-GuiWaypointList	IconButton	D5	D3	198
-GuiWaypointList	Icons	D5	D3	286
-GuiWaypointList	Lang	D5	D4	268
-GuiWaypointList	MapManager	D5	A4	326
-GuiWaypointList	ScaledScreen	D5	D3	53
-GuiWaypointList	Smooth	D5	D3	190
-GuiWaypointList	TeamWaypoints	D5	E3	752
-GuiWaypointList	Teleport	D5	E5	756
-GuiWaypointList	Theme	D5	D3	335
-GuiWaypointList	Waypoint	D5	D5	126
-GuiWaypointList	WaypointGroup	D5	D5	124
-GuiWaypointList	WaypointManager	D5	D5	235
-GuiWaypointList	WaypointRenderer	D5	D6	1589
-GuiWaypointList	WaypointShare	D5	E3	1805
-GuiWaypointList	WindowHeader	D5	D3	246
-GuiWorldMap	AreaLoadPanel	D1	E4	69
-GuiWorldMap	Changelog	D1	D4	779
-GuiWorldMap	ChargersLayer	D1	E8	1253
-GuiWorldMap	ChunkLoadClient	D1	E4	1139
-GuiWorldMap	ChunkLoadMissing	D1	E4	1137
-GuiWorldMap	ChunkLoadView	D1	E4	1128
-GuiWorldMap	ClaimsLayer	D1	E6	1162
-GuiWorldMap	Config	D1	A2	177
-GuiWorldMap	DronesLayer	D1	E8	1256
-GuiWorldMap	FlatButton	D1	D3	314
-GuiWorldMap	FlatTextField	D1	D3	152
-GuiWorldMap	FlightLayer	D1	E8	1262
-GuiWorldMap	FreeView	D1	C7	968
-GuiWorldMap	GuardsLayer	D1	E8	1259
-GuiWorldMap	GuiAbout	D1	D4	671
-GuiWorldMap	GuiChangelog	D1	D4	829
-GuiWorldMap	GuiEditWaypoint	D1	D5	1757
-GuiWorldMap	GuiHelp	D1	D4	669
-GuiWorldMap	GuiMapData	D1	D2	635
-GuiWorldMap	GuiMapPictures	D1	B9	554
-GuiWorldMap	GuiSettings	D1	D2	663
-GuiWorldMap	GuiWaypointList	D1	D5	633
-GuiWorldMap	IconButton	D1	D3	82
-GuiWorldMap	Icons	D1	D3	213
-GuiWorldMap	ImportNoticeWindow	D1	D2	863
-GuiWorldMap	IsoBench	D1	F2	441
-GuiWorldMap	IsoCamera	D1	D1	71
-GuiWorldMap	IsoCompass	D1	D1	114
-GuiWorldMap	IsoEntityDrawer	D1	D7	996
-GuiWorldMap	JourneyMapImport	D1	B7	871
-GuiWorldMap	KeyHandler	D1	D1	1867
-GuiWorldMap	Lang	D1	D4	213
-GuiWorldMap	MapCamera	D1	D1	70
-GuiWorldMap	MapDimension	D1	B2	939
-GuiWorldMap	MapDrag	D1	D1	72
-GuiWorldMap	MapDrawer	D1	B4	960
-GuiWorldMap	MapExport	D1	B8	1134
-GuiWorldMap	MapLayers	D1	D1	68
-GuiWorldMap	MapManager	D1	A4	176
-GuiWorldMap	MapMenu	D1	D1	67
-GuiWorldMap	MapRegion	D1	B2	2062
-GuiWorldMap	MapViewStore	D1	D1	66
-GuiWorldMap	Mods	D1	E6	184
-GuiWorldMap	OpisLayer	D1	E6	188
-GuiWorldMap	Perf	D1	F1	897
-GuiWorldMap	PollutionLayer	D1	E7	1270
-GuiWorldMap	PowerfailLayer	D1	E6	1242
-GuiWorldMap	ProspectingLayer	D1	E7	185
-GuiWorldMap	ScaledScreen	D1	D3	64
-GuiWorldMap	TeamMates	D1	E2	384
-GuiWorldMap	ThaumcraftNodes	D1	E6	1245
-GuiWorldMap	Theme	D1	D3	581
-GuiWorldMap	Topography	D1	B3	544
-GuiWorldMap	WayFarMap	D1	A1	762
-GuiWorldMap	Waypoint	D1	D5	158
-GuiWorldMap	WaypointManager	D1	D5	1503
-GuiWorldMap	WaypointRenderer	D1	D6	1089
-GuiWorldMap	WelcomeWindow	D1	D4	742
-GuiWorldMap	WirelessLayer	D1	E8	1250
-IconButton	FlatButton	D3	D3	9
-IconButton	Icons	D3	D3	41
-IconButton	Theme	D3	D3	37
-IconTemplate	Icons	D3	D3	35
-IconTemplate	Skin	D3	D3	26
-Icons	Skin	D3	D3	321
-Icons	Theme	D3	D3	304
-ImportNoticeWindow	Icons	D2	D3	95
-ImportNoticeWindow	Lang	D2	D4	39
-ImportNoticeWindow	Theme	D2	D3	80
-IsoBench	FreeView	F2	C7	121
-IsoCamera	Config	D1	A2	26
-IsoCamera	FreeView	D1	C7	43
-IsoCamera	GuiWorldMap	D1	D1	18
-IsoCamera	IsoProjection	D1	C7	24
-IsoCamera	Lang	D1	D4	253
-IsoCamera	Theme	D1	D3	222
-IsoCompass	IsoProjection	D1	C7	37
-IsoCompass	Lang	D1	D4	45
-IsoCompass	Theme	D1	D3	46
-IsoEntityDrawer	Config	D7	A2	245
-IsoEntityDrawer	FreeView	D7	C7	91
-IsoEntityDrawer	IsoProjection	D7	C7	90
-IsoEntityDrawer	MapDrawer	D7	B4	89
-IsoEntityDrawer	MapModelRenderer	D7	D7	153
-IsoEntityDrawer	TeamMates	D7	E2	240
-IsoExport	FreeShots	C8	C8	32
-IsoExport	IsoMap	C8	C1	27
-IsoExport	IsoProjection	C8	C7	28
-IsoExport	TilePyramid	C8	B8	19
-IsoLog	ChunkBlocks	F2	C2	856
-IsoLog	Config	F2	A2	135
-IsoLog	IsoMap	F2	C1	681
-IsoLog	Perf	F2	F1	185
-IsoLog	WayFarMap	F2	A1	153
-IsoMap	BlockCapture	C1	C1	932
-IsoMap	BlockModels	C1	C3	453
-IsoMap	BlockStore	C1	C2	37
-IsoMap	ChunkBlocks	C1	C2	112
-IsoMap	ChunkScanner	C1	B1	441
-IsoMap	Config	C1	A2	336
-IsoMap	DevStress	C1	F6	934
-IsoMap	FreeView	C1	C7	214
-IsoMap	IsoLog	C1	F2	190
-IsoMap	MapManager	C1	A4	281
-IsoMap	MultipartParts	C1	C3	842
-IsoMap	OldPictures	C1	C1	191
-IsoMap	PendingSaves	C1	C1	83
-IsoMap	ViewLog	C1	F2	1026
-IsoMap	WayFarMap	C1	A1	993
-ItemRadar	ChunkScanner	D7	B1	181
-ItemRadar	Config	D7	A2	108
-ItemSprites	Symbols	D6	D6	207
-ItemSprites	WayFarMap	D6	A1	286
-ItemSprites	WaypointRenderer	D6	D6	259
-JourneyMapImport	Lang	B7	D4	71
-JourneyMapImport	MapRegion	B7	B2	208
-JourneyMapImport	SafeFile	B7	A3	211
-JourneyMapImport	WayFarMap	B7	A1	86
-JourneyMapImport	Waypoint	B7	D5	267
-JourneyMapImport	WaypointManager	B7	D5	266
-JsonFile	SafeFile	A3	A3	29
-KeyHandler	ClaimsLayer	D1	E6	245
-KeyHandler	Config	D1	A2	183
-KeyHandler	GuiEditWaypoint	D1	D5	193
-KeyHandler	GuiWaypointList	D1	D5	209
-KeyHandler	GuiWorldMap	D1	D1	180
-KeyHandler	Lang	D1	D4	205
-KeyHandler	Mods	D1	E6	234
-KeyHandler	OpisLayer	D1	E6	275
-Lang	Config	D4	A2	47
-LiveWorld	BlockModels	C1	C3	24
-LiveWorld	FreeAccess	C1	C5	13
-LodTile	BiomeHighlight	B2	B3	291
-LodTile	FlatLog	B2	F1	194
-LodTile	GlTextures	B2	B4	187
-LodTile	MapRegion	B2	B2	20
-LodTile	PixelSource	B2	B2	17
-LodTile	Topography	B2	B3	292
-MachineCoverage	CoverageLayer	E8	E8	14
-MachineCoverage	Mods	E8	E6	23
-MachineCoverage	NearbyMachines	E8	E8	75
-MachineCoverage	ShareNetwork	E8	E1	19
-MachineScanner	ChargersLayer	E8	E8	72
-MachineScanner	DronesLayer	E8	E8	75
-MachineScanner	FlightLayer	E8	E8	81
-MachineScanner	GtMeta	E8	E9	167
-MachineScanner	GuardsLayer	E8	E8	78
-MachineScanner	Mods	E8	E6	42
-MachineScanner	Perf	E8	F1	101
-MachineScanner	WirelessLayer	E8	E8	69
-MachineServer	Chargers	E9	E9	49
-MachineServer	DroneCentres	E9	E9	53
-MachineServer	FlightZones	E9	E9	44
-MachineServer	GtPollution	E9	E7	45
-MachineServer	MachinePoint	E9	E9	246
-MachineServer	MobGuards	E9	E9	43
-MachineServer	ShareNetwork	E9	E1	59
-MachineServer	TeamMapServer	E9	E2	103
-MachineServer	WayFarMap	E9	A1	170
-MapCamera	Config	D1	A2	35
-MapCamera	FreeView	D1	C7	91
-MapCamera	GuiWorldMap	D1	D1	18
-MapCamera	IsoCamera	D1	D1	68
-MapCamera	IsoProjection	D1	C7	68
-MapCamera	MapManager	D1	A4	228
-MapCamera	TeamMates	D1	E2	249
-MapCamera	Waypoint	D1	D5	263
-MapDimension	BiomePalette	B2	B3	108
-MapDimension	FlatLog	B2	F1	228
-MapDimension	LodTile	B2	B2	45
-MapDimension	MapRegion	B2	B2	37
-MapDimension	SafeFile	B2	A3	39
-MapDimension	WayFarMap	B2	A1	431
-MapDrag	ChunkLoadView	D1	E4	97
-MapDrag	ClaimsLayer	D1	E6	167
-MapDrag	Config	D1	A2	132
-MapDrag	GuiWorldMap	D1	D1	23
-MapDrag	IsoMap	D1	C1	144
-MapDrag	Lang	D1	D4	148
-MapDrag	MapManager	D1	A4	131
-MapDrawer	ChunkScanner	B4	B1	665
-MapDrawer	Config	B4	A2	122
-MapDrawer	EntityIcons	B4	D7	1234
-MapDrawer	FlatLog	B4	F1	272
-MapDrawer	ItemRadar	B4	D7	752
-MapDrawer	Lang	B4	D4	929
-MapDrawer	LodTile	B4	B2	211
-MapDrawer	MapDimension	B4	B2	86
-MapDrawer	MapManager	B4	A4	483
-MapDrawer	MapRegion	B4	B2	210
-MapDrawer	MobIcons	B4	D7	1233
-MapDrawer	PlayerMarkerTexture	B4	D7	571
-MapDrawer	RegionRenderer	B4	B4	186
-MapDrawer	ScaledScreen	B4	D3	75
-MapDrawer	TeamMates	B4	E2	656
-MapDrawer	WaypointRenderer	B4	D6	842
-MapExport	Lang	B8	D4	106
-MapExport	MapManager	B8	A4	206
-MapExport	TilePyramid	B8	B8	35
-MapExport	WayFarMap	B8	A1	171
-MapFolders	BiomePalette	A4	B3	101
-MapFolders	WayFarMap	A4	A1	61
-MapIdentity	SafeFile	E2	A3	22
-MapLayers	BiomeHighlight	D1	B3	312
-MapLayers	ChargersLayer	D1	E8	440
-MapLayers	ChunkLoadView	D1	E4	333
-MapLayers	ClaimsLayer	D1	E6	115
-MapLayers	Config	D1	A2	92
-MapLayers	CoverageDrawer	D1	E8	456
-MapLayers	CoverageHover	D1	E8	457
-MapLayers	DronesLayer	D1	E8	434
-MapLayers	FlightLayer	D1	E8	422
-MapLayers	GuardsLayer	D1	E8	428
-MapLayers	GuiWorldMap	D1	D1	38
-MapLayers	IconButton	D1	D3	49
-MapLayers	Icons	D1	D3	97
-MapLayers	KeyHandler	D1	D1	236
-MapLayers	Lang	D1	D4	222
-MapLayers	MapDimension	D1	B2	325
-MapLayers	MapDrag	D1	D1	344
-MapLayers	MapDrawer	D1	B4	329
-MapLayers	MapManager	D1	A4	334
-MapLayers	Mods	D1	E6	95
-MapLayers	OpisLayer	D1	E6	272
-MapLayers	PlayerTrail	D1	D7	463
-MapLayers	PollutionLayer	D1	E7	385
-MapLayers	PowerfailLayer	D1	E6	317
-MapLayers	ProspectingLayer	D1	E7	314
-MapLayers	ThaumcraftNodes	D1	E6	320
-MapLayers	Theme	D1	D3	361
-MapLayers	Topography	D1	B3	302
-MapLayers	WirelessLayer	D1	E8	446
-MapManager	BiomeHighlight	A4	B3	380
-MapManager	BiomePalette	A4	B3	1228
-MapManager	BlockColors	A4	B1	648
-MapManager	BlockModels	A4	C3	1223
-MapManager	ChunkLoadClient	A4	E4	759
-MapManager	ChunkRecord	A4	E2	568
-MapManager	ChunkScanner	A4	B1	648
-MapManager	Config	A4	A2	117
-MapManager	FlatLog	A4	F1	587
-MapManager	FreeView	A4	C7	765
-MapManager	GuiWorldMap	A4	D1	757
-MapManager	IsoLog	A4	F2	950
-MapManager	IsoMap	A4	C1	398
-MapManager	JourneyMapImport	A4	B7	1178
-MapManager	MapDimension	A4	B2	74
-MapManager	MapDrawer	A4	B4	1226
-MapManager	MapExport	A4	B8	737
-MapManager	MapFolders	A4	A4	1169
-MapManager	MapRegion	A4	B2	157
-MapManager	Perf	A4	F1	768
-MapManager	ScanTracker	A4	B1	92
-MapManager	Symbols	A4	D6	698
-MapManager	Topography	A4	B3	381
-MapManager	WayFarMap	A4	A1	251
-MapManager	WaypointManager	A4	D5	747
-MapMenu	ChunkLoadView	D1	E4	363
-MapMenu	ClaimsLayer	D1	E6	227
-MapMenu	Config	D1	A2	214
-MapMenu	GuiEditWaypoint	D1	D5	558
-MapMenu	GuiTeleportY	D1	E5	617
-MapMenu	GuiWorldMap	D1	D1	33
-MapMenu	Icons	D1	D3	214
-MapMenu	KeyHandler	D1	D1	163
-MapMenu	Lang	D1	D4	304
-MapMenu	MapLayers	D1	D1	279
-MapMenu	MapManager	D1	A4	45
-MapMenu	MapRegion	D1	B2	660
-MapMenu	Mods	D1	E6	212
-MapMenu	OpisLayer	D1	E6	623
-MapMenu	PowerfailLayer	D1	E6	530
-MapMenu	ProspectingLayer	D1	E7	527
-MapMenu	Smooth	D1	D3	867
-MapMenu	TeamMates	D1	E2	499
-MapMenu	TeamWaypoints	D1	E3	723
-MapMenu	Teleport	D1	E5	581
-MapMenu	ThaumcraftNodes	D1	E6	532
-MapMenu	Theme	D1	D3	111
-MapMenu	Waypoint	D1	D5	56
-MapMenu	WaypointManager	D1	D5	655
-MapMenu	WaypointPresets	D1	D5	807
-MapMenu	WaypointRenderer	D1	D6	1056
-MapMenu	WaypointShare	D1	E3	684
-MapModelRenderer	Mods	D7	E6	99
-MapModelRenderer	TessGuard	D7	C4	94
-MapModelRenderer	WayFarMap	D7	A1	105
-MapPictures	MapExport	B9	B8	360
-MapPictures	TilePyramid	B9	B8	354
-MapPictures	WayFarMap	B9	A1	163
-MapRegion	BiomeHighlight	B2	B3	574
-MapRegion	FlatLog	B2	F1	509
-MapRegion	GlTextures	B2	B4	251
-MapRegion	PixelSource	B2	B2	46
-MapRegion	SafeFile	B2	A3	971
-MapRegion	Topography	B2	B3	575
-MapRegion	WayFarMap	B2	A1	1001
-MapViewStore	Config	D1	A2	73
-MapViewStore	GuiWorldMap	D1	D1	18
-MapViewStore	MapCamera	D1	D1	73
-MapViewStore	MapManager	D1	A4	46
-MapViewStore	WayFarMap	D1	A1	100
-MinimapRenderer	BiomeHighlight	B5	B3	552
-MinimapRenderer	ChargersLayer	B5	E8	628
-MinimapRenderer	ClaimsLayer	B5	E6	563
-MinimapRenderer	Config	B5	A2	77
-MinimapRenderer	CoverageDrawer	B5	E8	644
-MinimapRenderer	DioramaRenderer	B5	B6	71
-MinimapRenderer	DronesLayer	B5	E8	622
-MinimapRenderer	FlightLayer	B5	E8	610
-MinimapRenderer	GuardsLayer	B5	E8	616
-MinimapRenderer	GuiMinimapPosition	B5	D2	142
-MinimapRenderer	GuiWorldMap	B5	D1	150
-MinimapRenderer	Lang	B5	D4	264
-MinimapRenderer	MapDimension	B5	B2	146
-MinimapRenderer	MapDrawer	B5	B4	320
-MinimapRenderer	MapManager	B5	A4	240
-MinimapRenderer	Mods	B5	E6	559
-MinimapRenderer	OpisLayer	B5	E6	575
-MinimapRenderer	Perf	B5	F1	107
-MinimapRenderer	PlayerTrail	B5	D7	645
-MinimapRenderer	PollutionLayer	B5	E7	569
-MinimapRenderer	PowerfailLayer	B5	E6	640
-MinimapRenderer	ProspectingLayer	B5	E7	592
-MinimapRenderer	ScaledScreen	B5	D3	185
-MinimapRenderer	Skin	B5	D3	343
-MinimapRenderer	ThaumcraftNodes	B5	E6	604
-MinimapRenderer	Topography	B5	B3	243
-MinimapRenderer	Waypoint	B5	D5	799
-MinimapRenderer	WaypointManager	B5	D5	799
-MinimapRenderer	WaypointRenderer	B5	D6	807
-MinimapRenderer	WirelessLayer	B5	E8	634
-MixinAngelicaFeedback	AngelicaFeedback	C4	C4	39
-MixinAngelicaFeedback	ModelCapture	C4	C3	38
-MixinCTMUtils	ModelCapture	C4	C3	28
-MixinGroupObject	ModelCapture	C4	C3	23
-MixinModelRenderer	ModelCapture	C4	C3	21
-MixinRenderOverlay	LiveWorld	C4	C1	34
-MixinTessellatorCapture	ModelCapture	C4	C3	22
-MixinTextureManager	MobTextureDump	C4	D8	22
-MixinTileEntity	TilesEverywhere	F4	F4	21
-MixinTileEntityGrave	DeathMarker	C4	D5	21
-MixinWavefrontObject	ModelCapture	C4	C3	22
-MobGuards	GtMeta	E9	E9	103
-MobGuards	WayFarMap	E9	A1	77
-MobIconDump	EntityIcons	D8	D7	337
-MobIconDump	Lang	D8	D4	136
-MobIconDump	MapDrawer	D8	B4	862
-MobIconDump	MobIconOutline	D8	D7	856
-MobIconDump	MobIcons	D8	D7	317
-MobIconDump	MobRenderState	D8	D7	455
-MobIconDump	WayFarMap	D8	A1	154
-MobIconOutline	GlTextures	D7	B4	33
-MobIconOutline	MobIcons	D7	D7	64
-MobIcons	EntityIcons	D7	D7	120
-MobIcons	GlTextures	D7	B4	233
-MobIcons	MobIconFailures	D7	D7	87
-MobIcons	MobIconOutline	D7	D7	119
-MobIcons	MobMapIcons	D7	D7	133
-MobIcons	Mods	D7	E6	923
-MobIcons	TessGuard	D7	C4	865
-MobIcons	WayFarMap	D7	A1	96
-MobMapIcons	GlTextures	D7	B4	86
-MobMapIcons	MobIconDump	D7	D8	47
-MobMapIcons	MobIconOutline	D7	D7	92
-MobMapIcons	MobIcons	D7	D7	32
-MobMapIcons	WayFarMap	D7	A1	69
-MobPreview	Config	D7	A2	51
-MobPreview	Lang	D7	D4	79
-MobPreview	MapDrawer	D7	B4	31
-MobPreview	Theme	D7	D3	113
-MobRenderState	TessGuard	D7	C4	17
-MobTextureDump	Lang	D8	D4	142
-MobTextureDump	MobIconDump	D8	D8	199
-MobTextureDump	MobMapIcons	D8	D7	204
-MobTextureDump	MobRenderState	D8	D7	387
-MobTextureDump	WayFarMap	D8	A1	164
-ModMultiblocks	AllBlocksTest	F5	F4	254
-ModelCache	BlockModels	C3	C3	559
-ModelCache	ChunkBlocks	C3	C2	334
-ModelCache	FreeBlocks	C3	C5	415
-ModelCache	ModelCapture	C3	C3	471
-ModelCache	ModelQuads	C3	C3	954
-ModelCache	ModelRecorder	C3	C3	473
-ModelCache	ModelTagHash	C3	C3	979
-ModelCache	RenderPass	C3	C4	397
-ModelCache	SpriteIndex	C3	C3	354
-ModelCache	TessAccess	C3	C4	351
-ModelCache	WayFarMap	C3	A1	634
-ModelCapture	AngelicaFeedback	C3	C4	160
-ModelCapture	TessAccess	C3	C4	288
-ModelLod	BlockModels	C5	C3	95
-ModelLod	ChunkBlocks	C5	C2	75
-ModelLod	FreeBlocks	C5	C5	88
-ModelLod	FreeMesher	C5	C5	160
-ModelLod	ModelQuads	C5	C3	30
-ModelLod	TessGuard	C5	C4	97
-ModelLod	ViewLog	C5	F2	262
-ModelQuads	BlockModels	C3	C3	54
-ModelQuads	ChunkBlocks	C3	C2	393
-ModelQuads	FreeAccess	C3	C5	394
-ModelQuads	FreeBlocks	C3	C5	553
-ModelQuads	FreeMesher	C3	C5	375
-ModelQuads	SpriteIndex	C3	C3	332
-ModelQuads	TessGuard	C3	C4	409
-ModelRecorder	BlockModels	C3	C3	72
-ModelRecorder	FreeBlocks	C3	C5	66
-ModelRecorder	FreeMesher	C3	C5	821
-ModelRecorder	ModelCache	C3	C3	44
-ModelRecorder	ModelCapture	C3	C3	270
-ModelRecorder	ModelQuads	C3	C3	122
-ModelRecorder	RenderPass	C3	C4	84
-ModelRecorder	SpriteIndex	C3	C3	44
-ModelRecorder	TessAccess	C3	C4	85
-ModelRecorder	TessGuard	C3	C4	347
-ModelRecorder	ViewLog	C3	F2	179
-ModelRecorder	WayFarMap	C3	A1	377
-Mods	Chargers	E6	E9	86
-Mods	DroneCentres	E6	E9	91
-Mods	FlightZones	E6	E9	132
-Mods	MobGuards	E6	E9	103
-Mods	OpisLayer	E6	E6	123
-Mods	PollutionLayer	E6	E7	98
-Mods	PowerfailLayer	E6	E6	57
-Mods	WayFarMap	E6	A1	249
-OldPictures	IsoLog	C1	F2	25
-OldPictures	WayFarMap	C1	A1	27
-OpisLayer	Config	E6	A2	100
-OpisLayer	Lang	E6	D4	111
-OpisLayer	Mods	E6	E6	220
-OpisLayer	ScaledScreen	E6	D3	341
-OpisLayer	Theme	E6	D3	467
-OreLabels	Config	E7	A2	15
-OwnFramebuffer	GlTextures	C7	B4	70
-PendingSaves	WayFarMap	C1	A1	22
-PerfTicks	Perf	F1	F1	21
-PlayerMarkerTexture	Config	D7	A2	130
-PlayerMarkerTexture	GlTextures	D7	B4	46
-PlayerTrail	Config	D7	A2	55
-PlayerTrail	MapDrawer	D7	B4	119
-PlayerTrail	ScaledScreen	D7	D3	199
-PollutionLayer	Config	E7	A2	97
-PollutionLayer	GlTextures	E7	B4	321
-PollutionLayer	Lang	E7	D4	371
-PollutionLayer	PollutionPicture	E7	E7	42
-PollutionLayer	ShareNetwork	E7	E1	89
-PowerfailLayer	Lang	E6	D4	128
-PowerfailLayer	WayFarMap	E6	A1	83
-PowerfailLayer	WaypointRenderer	E6	D6	475
-ProspectingLayer	Lang	E7	D4	464
-ProspectingLayer	MapDrawer	E7	B4	600
-ProspectingLayer	OreLabels	E7	E7	689
-ProspectingLayer	ScaledScreen	E7	D3	394
-ProspectingLayer	WayFarMap	E7	A1	387
-ProspectingLayer	WaypointRenderer	E7	D6	842
-RegionRenderer	MapDimension	B4	B2	85
-RegionRenderer	MapRegion	B4	B2	33
-RegionRenderer	PixelSource	B4	B2	85
-RenderPass	WayFarMap	C4	A1	30
-ScaledScreen	Config	D3	A2	105
-ScaledScreen	Skin	D3	D3	223
-ScaledScreen	Theme	D3	D3	152
-ScanTracker	ArrivalCheck	B1	F1	164
-ScanTracker	ChunkScanner	B1	B1	254
-ScanTracker	FlatLog	B1	F1	156
-ScanTracker	IsoLog	B1	F2	153
-ScanTracker	IsoMap	B1	C1	244
-ScanTracker	MapDimension	B1	B2	310
-ScanTracker	MapManager	B1	A4	27
-ScanTracker	MapRegion	B1	B2	316
-ScanTracker	TeamMapClient	B1	E2	445
-ScanTracker	WayFarMap	B1	A1	447
-ServerSave	WayFarMap	E2	A1	41
-ServerServices	ChunkLoadServer	E1	E4	18
-ServerServices	MachineServer	E1	E9	22
-ServerServices	ShareNetwork	E1	E1	17
-ServerServices	TeamMapServer	E1	E2	19
-ServerServices	TeleportServer	E1	E5	20
-ServerServices	WirelessServer	E1	E9	21
-ShareNetwork	ChunkLoadServer	E1	E4	766
-ShareNetwork	ChunkRecord	E1	E2	168
-ShareNetwork	MachinePoint	E1	E9	923
-ShareNetwork	MachineServer	E1	E9	1082
-ShareNetwork	SharedWaypoint	E1	E3	659
-ShareNetwork	TeamMapServer	E1	E2	739
-ShareNetwork	TeleportServer	E1	E5	1101
-ShareNetwork	WayFarMap	E1	A1	62
-ShareNetwork	WirelessPoint	E1	E9	878
-ShareNetwork	WirelessServer	E1	E9	1122
-Skin	GlTextures	D3	B4	92
-Skin	Icons	D3	D3	388
-Skin	ThemeLoader	D3	D3	143
-StressTools	WayFarMap	F6	A1	76
-SuTeams	WayFarMap	E2	A1	27
-Symbols	WayFarMap	D6	A1	92
-TeamFiles	ChunkRecord	E2	E2	113
-TeamFiles	SafeFile	E2	A3	37
-TeamFiles	SharedWaypoint	E2	E3	190
-TeamMapClient	BiomePalette	E2	B3	310
-TeamMapClient	ChunkRecord	E2	E2	72
-TeamMapClient	Config	E2	A2	101
-TeamMapClient	MapDimension	E2	B2	275
-TeamMapClient	MapIdentity	E2	E2	139
-TeamMapClient	MapManager	E2	A4	137
-TeamMapClient	MapRegion	E2	B2	279
-TeamMapClient	SafeFile	E2	A3	458
-TeamMapClient	ShareNetwork	E2	E1	69
-TeamMapClient	TeamMates	E2	E2	125
-TeamMapClient	TeamWaypoints	E2	E3	126
-TeamMapClient	UploadWindow	E2	E2	85
-TeamMapClient	WayFarMap	E2	A1	146
-TeamMapServer	ChunkRecord	E2	E2	425
-TeamMapServer	Config	E2	A2	410
-TeamMapServer	MapSyncHistory	E2	E2	870
-TeamMapServer	Perf	E2	F1	117
-TeamMapServer	SafeFile	E2	A3	932
-TeamMapServer	ServerSave	E2	E2	246
-TeamMapServer	ShareNetwork	E2	E1	147
-TeamMapServer	SuTeams	E2	E2	306
-TeamMapServer	TeamFiles	E2	E2	56
-TeamMapServer	TeamMerge	E2	E2	670
-TeamMapServer	TeamWaypointServer	E2	E3	89
-TeamMapServer	UploadLimits	E2	E2	97
-TeamMapServer	UploadQueue	E2	E2	95
-TeamMapServer	WayFarMap	E2	A1	158
-TeamMates	ShareNetwork	E2	E1	46
-TeamMerge	SafeFile	E2	A3	44
-TeamMerge	TeamFiles	E2	E2	80
-TeamWaypointServer	ServerSave	E3	E2	35
-TeamWaypointServer	ShareNetwork	E3	E1	58
-TeamWaypointServer	SharedWaypoint	E3	E3	33
-TeamWaypointServer	SuTeams	E3	E2	141
-TeamWaypointServer	TeamFiles	E3	E2	185
-TeamWaypointServer	TeamMapServer	E3	E2	43
-TeamWaypointServer	WayFarMap	E3	A1	200
-TeamWaypoints	ShareNetwork	E3	E1	52
-TeamWaypoints	SharedWaypoint	E3	E3	28
-TeamWaypoints	Waypoint	E3	D5	72
-TeamWaypoints	WaypointManager	E3	D5	61
-Teleport	ChunkLoadView	E5	E4	83
-Teleport	MapManager	E5	A4	113
-Teleport	ShareNetwork	E5	E1	99
-Teleport	WayFarMap	E5	A1	210
-TeleportServer	ShareNetwork	E5	E1	37
-TeleportServer	TeamMapServer	E5	E2	47
-TeleportServer	WayFarMap	E5	A1	54
-TessAccess	WayFarMap	C4	A1	76
-TessGuard	ModelQuads	C4	C3	137
-TessGuard	TessAccess	C4	C4	34
-TessGuard	ViewLog	C4	F2	93
-TessGuard	WayFarMap	C4	A1	109
-ThaumcraftNodes	Lang	E6	D4	397
-ThaumcraftNodes	Mods	E6	E6	439
-ThaumcraftNodes	ScaledScreen	E6	D3	213
-ThaumcraftNodes	WaypointRenderer	E6	D6	386
-Theme	Config	D3	A2	507
-Theme	Lang	D3	D4	201
-Theme	ScaledScreen	D3	D3	715
-Theme	Skin	D3	D3	187
-Theme	ThemeLoader	D3	D3	504
-ThemeLoader	IconTemplate	D3	D3	403
-ThemeLoader	Skin	D3	D3	183
-ThemeLoader	Theme	D3	D3	73
-ThemeLoader	WayFarMap	D3	A1	787
-TilePyramid	PngStream	B8	B8	442
-TilePyramid	SafeFile	B8	A3	441
-Topography	Config	B3	A2	78
-Topography	GlTextures	B3	B4	171
-Topography	MapDimension	B3	B2	89
-Topography	MapDrawer	B3	B4	156
-Topography	MapRegion	B3	B2	246
-Topography	PixelSource	B3	B2	67
-Topography	RegionRenderer	B3	B4	150
-UpdateChecker	Config	D4	A2	71
-UpdateChecker	Lang	D4	D4	172
-UpdateChecker	WayFarMap	D4	A1	117
-UploadQueue	ChunkRecord	E2	E2	16
-ViewLog	Config	F2	A2	52
-ViewLog	WayFarMap	F2	A1	174
-WayFarMap	CommonProxy	A1	A1	27
-Waypoint	Symbols	D5	D6	179
-WaypointManager	ClientJson	D5	A3	47
-WaypointManager	Config	D5	A2	451
-WaypointManager	SafeFile	D5	A3	227
-WaypointManager	TeamWaypoints	D5	E3	121
-WaypointManager	WayFarMap	D5	A1	234
-WaypointManager	Waypoint	D5	D5	43
-WaypointManager	WaypointGroup	D5	D5	42
-WaypointPresets	ClientJson	D5	A3	22
-WaypointPresets	TeamWaypoints	D5	E3	95
-WaypointPresets	Waypoint	D5	D5	21
-WaypointPresets	WaypointGroup	D5	D5	93
-WaypointPresets	WaypointManager	D5	D5	90
-WaypointRenderer	Config	D6	A2	388
-WaypointRenderer	ItemSprites	D6	D6	67
-WaypointRenderer	Lang	D6	D4	362
-WaypointRenderer	MapManager	D6	A4	492
-WaypointRenderer	Mods	D6	E6	506
-WaypointRenderer	Perf	D6	F1	470
-WaypointRenderer	PowerfailLayer	D6	E6	517
-WaypointRenderer	ProspectingLayer	D6	E7	509
-WaypointRenderer	Smooth	D6	D3	679
-WaypointRenderer	Symbols	D6	D6	203
-WaypointRenderer	ThaumcraftNodes	D6	E6	514
-WaypointRenderer	Theme	D6	D3	388
-WaypointRenderer	WayFarMap	D6	A1	145
-WaypointRenderer	Waypoint	D6	D5	220
-WaypointRenderer	WaypointManager	D6	D5	493
-WaypointShare	Lang	E3	D4	178
-WaypointShare	Waypoint	E3	D5	34
-WaypointShare	WaypointManager	E3	D5	231
-WelcomeWindow	Config	D4	A2	58
-WelcomeWindow	Flags	D4	D3	834
-WelcomeWindow	GuiAbout	D4	D4	75
-WelcomeWindow	Icons	D4	D3	70
-WelcomeWindow	KeyHandler	D4	D1	197
-WelcomeWindow	Lang	D4	D4	105
-WelcomeWindow	Smooth	D4	D3	97
-WelcomeWindow	Theme	D4	D3	106
-WindowHeader	IconButton	D3	D3	57
-WindowHeader	Icons	D3	D3	58
-WindowHeader	Theme	D3	D3	48
-WirelessLayer	Ae2WirelessClient	E8	E8	92
-WirelessLayer	ClientJson	E8	A3	154
-WirelessLayer	Config	E8	A2	276
-WirelessLayer	CoverageDrawer	E8	E8	291
-WirelessLayer	CoverageHover	E8	E8	272
-WirelessLayer	CoverageLayer	E8	E8	37
-WirelessLayer	Icons	E8	D3	323
-WirelessLayer	Lang	E8	D4	349
-WirelessLayer	Mods	E8	E6	46
-WirelessLayer	ShareNetwork	E8	E1	60
-WirelessLayer	WirelessPoint	E8	E9	62
-WirelessServer	Ae2Wireless	E9	E9	109
-WirelessServer	ShareNetwork	E9	E1	62
-WirelessServer	TeamMapServer	E9	E2	75
-WirelessServer	WayFarMap	E9	A1	100
-WirelessServer	WirelessPoint	E9	E9	109
-WorldCleanup	ChunkLoadView	A1	E4	50
-WorldCleanup	ClaimsLayer	A1	E6	62
-WorldCleanup	ItemRadar	A1	D7	48
-WorldCleanup	ItemSprites	A1	D6	47
-WorldCleanup	MobIcons	A1	D7	46
-WorldCleanup	MobPreview	A1	D7	49
-WorldCleanup	Mods	A1	E6	55
-WorldCleanup	OpisLayer	A1	E6	65
-WorldCleanup	PowerfailLayer	A1	E6	59
-WorldCleanup	ProspectingLayer	A1	E7	54
-WorldCleanup	ThaumcraftNodes	A1	E6	56
-WorldCleanup	WaypointManager	A1	D5	68
+Ae2Wireless	WirelessPoint	Серверные данные о машинах	Серверные данные о машинах	39
+AllBlocksTest	AllBlocksSave	Прогон тестовой карты и отчёты	Прогон тестовой карты и отчёты	140
+AllBlocksTest	BlockTestMode	Прогон тестовой карты и отчёты	Тестовый запуск и выбор сценария	1288
+AllBlocksTest	Config	Прогон тестовой карты и отчёты	Настройки мода	292
+AllBlocksTest	FreeView	Прогон тестовой карты и отчёты	Камера, срезы и отрисовка сцены 3D	231
+AllBlocksTest	GuiTestSettings	Прогон тестовой карты и отчёты	Тестовый запуск и выбор сценария	675
+AllBlocksTest	GuiWorldMap	Прогон тестовой карты и отчёты	Экран карты и управление камерой	1439
+AllBlocksTest	IsoMap	Прогон тестовой карты и отчёты	Запись мира для карты 3D	1489
+AllBlocksTest	IsoProjection	Прогон тестовой карты и отчёты	Камера, срезы и отрисовка сцены 3D	1645
+AllBlocksTest	ModMultiblocks	Прогон тестовой карты и отчёты	Тестовый мир и сборка мультиблоков	2114
+AllBlocksTest	Multiblocks	Прогон тестовой карты и отчёты	Тестовый мир и сборка мультиблоков	3301
+AllBlocksTest	ScaledScreen	Прогон тестовой карты и отчёты	Элементы интерфейса и темы	950
+AllBlocksTest	ShotSaver	Прогон тестовой карты и отчёты	Прогон тестовой карты и отчёты	1773
+AllBlocksTest	TestSettings	Прогон тестовой карты и отчёты	Тестовый запуск и выбор сценария	92
+AllBlocksTest	TilesEverywhere	Прогон тестовой карты и отчёты	Прогон тестовой карты и отчёты	809
+AllBlocksWorld	WayFarMap	Тестовый мир и сборка мультиблоков	Запуск мода и события Forge	127
+AngelicaFeedback	WayFarMap	Миксины и перехват отрисовки	Запуск мода и события Forge	96
+AreaLoadPanel	ChunkLoadClient	Загрузка выбранной области мира	Загрузка выбранной области мира	51
+AreaLoadPanel	ChunkLoadMissing	Загрузка выбранной области мира	Загрузка выбранной области мира	218
+AreaLoadPanel	ChunkLoadView	Загрузка выбранной области мира	Загрузка выбранной области мира	41
+AreaLoadPanel	Config	Загрузка выбранной области мира	Настройки мода	87
+AreaLoadPanel	GuiWorldMap	Загрузка выбранной области мира	Экран карты и управление камерой	22
+AreaLoadPanel	Icons	Загрузка выбранной области мира	Элементы интерфейса и темы	169
+AreaLoadPanel	Lang	Загрузка выбранной области мира	Языки, справка и обновления	45
+AreaLoadPanel	MapCleaner	Загрузка выбранной области мира	Сеансы и каталоги миров	184
+AreaLoadPanel	MapDrag	Загрузка выбранной области мира	Экран карты и управление камерой	392
+AreaLoadPanel	MapManager	Загрузка выбранной области мира	Сеансы и каталоги миров	176
+AreaLoadPanel	MapMenu	Загрузка выбранной области мира	Экран карты и управление камерой	164
+AreaLoadPanel	Theme	Загрузка выбранной области мира	Элементы интерфейса и темы	101
+ArrivalCheck	ChunkScanner	Замеры кадров, тиков и журнал 2D	Сканирование чанков и цвета блоков	38
+BiomeHighlight	BiomePalette	Биомы и изолинии высот	Биомы и изолинии высот	34
+BiomeHighlight	GlTextures	Биомы и изолинии высот	Отрисовка карты 2D	113
+BiomeHighlight	MapDimension	Биомы и изолинии высот	Регионы 2D и их уменьшенные копии	83
+BiomeHighlight	MapDrawer	Биомы и изолинии высот	Отрисовка карты 2D	101
+BiomeHighlight	MapRegion	Биомы и изолинии высот	Регионы 2D и их уменьшенные копии	181
+BiomeHighlight	PixelSource	Биомы и изолинии высот	Регионы 2D и их уменьшенные копии	44
+BiomeHighlight	RegionRenderer	Биомы и изолинии высот	Отрисовка карты 2D	95
+BiomePalette	WayFarMap	Биомы и изолинии высот	Запуск мода и события Forge	155
+BlockCapture	BlockModels	Запись мира для карты 3D	Захват и кэш моделей	275
+BlockCapture	ChunkBlocks	Запись мира для карты 3D	Хранение чанков 3D	143
+BlockColors	Config	Сканирование чанков и цвета блоков	Настройки мода	48
+BlockColors	WayFarMap	Сканирование чанков и цвета блоков	Запуск мода и события Forge	267
+BlockModels	ChunkBlocks	Захват и кэш моделей	Хранение чанков 3D	46
+BlockModels	ModelCache	Захват и кэш моделей	Захват и кэш моделей	31
+BlockNoise	ChunkBlocks	Хранение чанков 3D	Хранение чанков 3D	57
+BlockStore	ChunkBlocks	Хранение чанков 3D	Хранение чанков 3D	69
+BlockStore	DevStress	Хранение чанков 3D	Нагрузочные тесты чанков	575
+BlockStore	IsoLog	Хранение чанков 3D	Диагностика карты 3D и тесты камеры	182
+BlockStore	SafeFile	Хранение чанков 3D	Запись и восстановление JSON	175
+BlockStore	WayFarMap	Хранение чанков 3D	Запуск мода и события Forge	132
+Changelog	Lang	Языки, справка и обновления	Языки, справка и обновления	120
+Chargers	GtMeta	Серверные данные о машинах	Серверные данные о машинах	77
+Chargers	WayFarMap	Серверные данные о машинах	Запуск мода и события Forge	69
+ChargersLayer	Chargers	Зоны действия машин на клиенте	Серверные данные о машинах	77
+ChargersLayer	ClientJson	Зоны действия машин на клиенте	Запись и восстановление JSON	316
+ChargersLayer	Config	Зоны действия машин на клиенте	Настройки мода	452
+ChargersLayer	CoverageDrawer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	425
+ChargersLayer	CoverageHover	Зоны действия машин на клиенте	Зоны действия машин на клиенте	448
+ChargersLayer	CoverageLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	75
+ChargersLayer	GtMeta	Зоны действия машин на клиенте	Серверные данные о машинах	138
+ChargersLayer	Icons	Зоны действия машин на клиенте	Элементы интерфейса и темы	488
+ChargersLayer	Lang	Зоны действия машин на клиенте	Языки, справка и обновления	517
+ChargersLayer	MachineCoverage	Зоны действия машин на клиенте	Зоны действия машин на клиенте	51
+ChargersLayer	MachinePoint	Зоны действия машин на клиенте	Серверные данные о машинах	180
+ChargersLayer	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	69
+ChargersLayer	ShareNetwork	Зоны действия машин на клиенте	Сетевой протокол и службы сервера	71
+ChunkBlocks	BlockModels	Хранение чанков 3D	Захват и кэш моделей	118
+ChunkBlocks	BlockNoise	Хранение чанков 3D	Хранение чанков 3D	364
+ChunkBlocks	FreeBlocks	Хранение чанков 3D	Геометрия и уровни детализации	295
+ChunkBlocks	ModelQuads	Хранение чанков 3D	Захват и кэш моделей	664
+ChunkLoadClient	ChunkLoadMissing	Загрузка выбранной области мира	Загрузка выбранной области мира	164
+ChunkLoadClient	ChunkLoadView	Загрузка выбранной области мира	Загрузка выбранной области мира	162
+ChunkLoadClient	ChunkScanner	Загрузка выбранной области мира	Сканирование чанков и цвета блоков	232
+ChunkLoadClient	Config	Загрузка выбранной области мира	Настройки мода	214
+ChunkLoadClient	FlatLog	Загрузка выбранной области мира	Замеры кадров, тиков и журнал 2D	357
+ChunkLoadClient	IsoLog	Загрузка выбранной области мира	Диагностика карты 3D и тесты камеры	356
+ChunkLoadClient	IsoMap	Загрузка выбранной области мира	Запись мира для карты 3D	274
+ChunkLoadClient	Lang	Загрузка выбранной области мира	Языки, справка и обновления	90
+ChunkLoadClient	MapManager	Загрузка выбранной области мира	Сеансы и каталоги миров	249
+ChunkLoadClient	Perf	Загрузка выбранной области мира	Замеры кадров, тиков и журнал 2D	218
+ChunkLoadClient	ShareNetwork	Загрузка выбранной области мира	Сетевой протокол и службы сервера	48
+ChunkLoadClient	Teleport	Загрузка выбранной области мира	Телепортация по карте	163
+ChunkLoadClient	WayFarMap	Загрузка выбранной области мира	Запуск мода и события Forge	423
+ChunkLoadMissing	ChunkLoadView	Загрузка выбранной области мира	Загрузка выбранной области мира	76
+ChunkLoadMissing	IsoMap	Загрузка выбранной области мира	Запись мира для карты 3D	120
+ChunkLoadMissing	Lang	Загрузка выбранной области мира	Языки, справка и обновления	144
+ChunkLoadMissing	MapDimension	Загрузка выбранной области мира	Регионы 2D и их уменьшенные копии	101
+ChunkLoadMissing	MapManager	Загрузка выбранной области мира	Сеансы и каталоги миров	101
+ChunkLoadMissing	MapRegion	Загрузка выбранной области мира	Регионы 2D и их уменьшенные копии	110
+ChunkLoadMissing	ShareNetwork	Загрузка выбранной области мира	Сетевой протокол и службы сервера	57
+ChunkLoadServer	Config	Загрузка выбранной области мира	Настройки мода	501
+ChunkLoadServer	Perf	Загрузка выбранной области мира	Замеры кадров, тиков и журнал 2D	731
+ChunkLoadServer	SafeFile	Загрузка выбранной области мира	Запись и восстановление JSON	1598
+ChunkLoadServer	ServerSave	Загрузка выбранной области мира	Синхронизация командной карты	64
+ChunkLoadServer	ShareNetwork	Загрузка выбранной области мира	Сетевой протокол и службы сервера	261
+ChunkLoadServer	UploadLimits	Загрузка выбранной области мира	Синхронизация командной карты	277
+ChunkLoadServer	WayFarMap	Загрузка выбранной области мира	Запуск мода и события Forge	461
+ChunkLoadView	Config	Загрузка выбранной области мира	Настройки мода	139
+ChunkLoadView	IsoMap	Загрузка выбранной области мира	Запись мира для карты 3D	422
+ChunkLoadView	MapDimension	Загрузка выбранной области мира	Регионы 2D и их уменьшенные копии	184
+ChunkLoadView	ScaledScreen	Загрузка выбранной области мира	Элементы интерфейса и темы	195
+ChunkLoadView	ShareNetwork	Загрузка выбранной области мира	Сетевой протокол и службы сервера	168
+ChunkRecord	SafeFile	Синхронизация командной карты	Запись и восстановление JSON	57
+ChunkScanner	BlockColors	Сканирование чанков и цвета блоков	Сканирование чанков и цвета блоков	102
+ChunkScanner	Config	Сканирование чанков и цвета блоков	Настройки мода	88
+ChunkScanner	MapDimension	Сканирование чанков и цвета блоков	Регионы 2D и их уменьшенные копии	36
+ChunkScanner	MapRegion	Сканирование чанков и цвета блоков	Регионы 2D и их уменьшенные копии	62
+ClaimsLayer	Lang	Интеграции с модами и приваты	Языки, справка и обновления	376
+ClaimsLayer	ScaledScreen	Интеграции с модами и приваты	Элементы интерфейса и темы	225
+ClientJson	JsonFile	Запись и восстановление JSON	Запись и восстановление JSON	17
+ClientJson	Lang	Запись и восстановление JSON	Языки, справка и обновления	47
+ClientJson	SafeFile	Запись и восстановление JSON	Запись и восстановление JSON	38
+ClientJson	WayFarMap	Запись и восстановление JSON	Запуск мода и события Forge	40
+ClientProxy	ChargersLayer	Запуск мода и события Forge	Зоны действия машин на клиенте	95
+ClientProxy	ChunkLoadClient	Запуск мода и события Forge	Загрузка выбранной области мира	129
+ClientProxy	ClaimsLayer	Запуск мода и события Forge	Интеграции с модами и приваты	84
+ClientProxy	CommonProxy	Запуск мода и события Forge	Запуск мода и события Forge	45
+ClientProxy	DeathMarker	Запуск мода и события Forge	Личные метки, группы и шаблоны	132
+ClientProxy	Development	Запуск мода и события Forge	Тестовый запуск и выбор сценария	53
+ClientProxy	DronesLayer	Запуск мода и события Forge	Зоны действия машин на клиенте	102
+ClientProxy	FlightLayer	Запуск мода и события Forge	Зоны действия машин на клиенте	120
+ClientProxy	FreeShots	Запуск мода и события Forge	Съёмка сцены 3D для экспорта	54
+ClientProxy	GuardsLayer	Запуск мода и события Forge	Зоны действия машин на клиенте	107
+ClientProxy	KeyHandler	Запуск мода и события Forge	Экран карты и управление камерой	51
+ClientProxy	Lang	Запуск мода и события Forge	Языки, справка и обновления	72
+ClientProxy	MachineScanner	Запуск мода и события Forge	Зоны действия машин на клиенте	122
+ClientProxy	MapManager	Запуск мода и события Forge	Сеансы и каталоги миров	59
+ClientProxy	MapModelRenderer	Запуск мода и события Forge	Игроки, мобы и предметы на карте	158
+ClientProxy	MinimapRenderer	Запуск мода и события Forge	Квадратная и круглая миникарта	70
+ClientProxy	MobIconDump	Запуск мода и события Forge	Выгрузка моделей и текстур мобов	154
+ClientProxy	MobMapIcons	Запуск мода и события Forge	Игроки, мобы и предметы на карте	76
+ClientProxy	MobTextureDump	Запуск мода и события Forge	Выгрузка моделей и текстур мобов	155
+ClientProxy	Mods	Запуск мода и события Forge	Интеграции с модами и приваты	83
+ClientProxy	OpisLayer	Запуск мода и события Forge	Интеграции с модами и приваты	110
+ClientProxy	PerfTicks	Запуск мода и события Forge	Замеры кадров, тиков и журнал 2D	147
+ClientProxy	PlayerTrail	Запуск мода и события Forge	Игроки, мобы и предметы на карте	135
+ClientProxy	PollutionLayer	Запуск мода и события Forge	Ресурсы и загрязнение	115
+ClientProxy	ShareNetwork	Запуск мода и события Forge	Сетевой протокол и службы сервера	175
+ClientProxy	TeamMapClient	Запуск мода и события Forge	Синхронизация командной карты	126
+ClientProxy	Teleport	Запуск мода и события Forge	Телепортация по карте	81
+ClientProxy	Theme	Запуск мода и события Forge	Элементы интерфейса и темы	75
+ClientProxy	UpdateChecker	Запуск мода и события Forge	Языки, справка и обновления	143
+ClientProxy	WaypointRenderer	Запуск мода и события Forge	Значки и отрисовка меток	160
+ClientProxy	WaypointShare	Запуск мода и события Forge	Командные метки и отправка в чат	150
+ClientProxy	WirelessLayer	Запуск мода и события Forge	Зоны действия машин на клиенте	90
+ClientProxy	WorldCleanup	Запуск мода и события Forge	Запуск мода и события Forge	139
+CommonProxy	ChunkLoadServer	Запуск мода и события Forge	Загрузка выбранной области мира	43
+CommonProxy	Config	Запуск мода и события Forge	Настройки мода	20
+CommonProxy	Development	Запуск мода и события Forge	Тестовый запуск и выбор сценария	23
+CommonProxy	ServerServices	Запуск мода и события Forge	Сетевой протокол и службы сервера	33
+CommonProxy	ShareNetwork	Запуск мода и события Forge	Сетевой протокол и службы сервера	22
+CommonProxy	WayFarMap	Запуск мода и события Forge	Запуск мода и события Forge	21
+Config	WayFarMap	Настройки мода	Запуск мода и события Forge	2119
+ConnectedTextures	WayFarMap	Захват и кэш моделей	Запуск мода и события Forge	64
+CoverageLayer	ClientJson	Зоны действия машин на клиенте	Запись и восстановление JSON	49
+CoverageLayer	MachineScanner	Зоны действия машин на клиенте	Зоны действия машин на клиенте	26
+CoverageLayer	MapManager	Зоны действия машин на клиенте	Сеансы и каталоги миров	86
+CoverageLayer	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	45
+DeathMarker	Config	Личные метки, группы и шаблоны	Настройки мода	53
+DeathMarker	Lang	Личные метки, группы и шаблоны	Языки, справка и обновления	37
+DeathMarker	Waypoint	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	59
+DeathMarker	WaypointManager	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	36
+DevStress	Development	Нагрузочные тесты чанков	Тестовый запуск и выбор сценария	8
+Development	WayFarMap	Тестовый запуск и выбор сценария	Запуск мода и события Forge	22
+DevelopmentTools	AllBlocksTest	Тестовый запуск и выбор сценария	Прогон тестовой карты и отчёты	23
+DevelopmentTools	AllBlocksWorld	Тестовый запуск и выбор сценария	Тестовый мир и сборка мультиблоков	18
+DevelopmentTools	BlockTestMode	Тестовый запуск и выбор сценария	Тестовый запуск и выбор сценария	17
+DevelopmentTools	Development	Тестовый запуск и выбор сценария	Тестовый запуск и выбор сценария	11
+DevelopmentTools	StressTools	Тестовый запуск и выбор сценария	Нагрузочные тесты чанков	28
+DioramaMesh	Config	Миникарта 3D (диорама)	Настройки мода	162
+DioramaMesh	DioramaTerrain	Миникарта 3D (диорама)	Миникарта 3D (диорама)	27
+DioramaRenderer	ChunkScanner	Миникарта 3D (диорама)	Сканирование чанков и цвета блоков	254
+DioramaRenderer	Config	Миникарта 3D (диорама)	Настройки мода	55
+DioramaRenderer	DioramaMesh	Миникарта 3D (диорама)	Миникарта 3D (диорама)	37
+DioramaRenderer	MapDimension	Миникарта 3D (диорама)	Регионы 2D и их уменьшенные копии	64
+DioramaRenderer	MapDrawer	Миникарта 3D (диорама)	Отрисовка карты 2D	65
+DioramaRenderer	MapManager	Миникарта 3D (диорама)	Сеансы и каталоги миров	89
+DioramaRenderer	MapModelRenderer	Миникарта 3D (диорама)	Игроки, мобы и предметы на карте	307
+DioramaRenderer	TeamMates	Миникарта 3D (диорама)	Синхронизация командной карты	245
+DioramaRenderer	Waypoint	Миникарта 3D (диорама)	Личные метки, группы и шаблоны	344
+DioramaRenderer	WaypointManager	Миникарта 3D (диорама)	Личные метки, группы и шаблоны	344
+DioramaRenderer	WaypointRenderer	Миникарта 3D (диорама)	Значки и отрисовка меток	352
+DioramaTerrain	BlockColors	Миникарта 3D (диорама)	Сканирование чанков и цвета блоков	298
+DioramaTerrain	ChunkScanner	Миникарта 3D (диорама)	Сканирование чанков и цвета блоков	234
+DioramaTerrain	Config	Миникарта 3D (диорама)	Настройки мода	168
+DioramaTerrain	MapDimension	Миникарта 3D (диорама)	Регионы 2D и их уменьшенные копии	92
+DioramaTerrain	MapManager	Миникарта 3D (диорама)	Сеансы и каталоги миров	164
+DioramaTerrain	MapRegion	Миникарта 3D (диорама)	Регионы 2D и их уменьшенные копии	320
+DroneCentres	GtMeta	Серверные данные о машинах	Серверные данные о машинах	89
+DroneCentres	WayFarMap	Серверные данные о машинах	Запуск мода и события Forge	66
+DronesLayer	ClientJson	Зоны действия машин на клиенте	Запись и восстановление JSON	144
+DronesLayer	Config	Зоны действия машин на клиенте	Настройки мода	260
+DronesLayer	CoverageDrawer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	242
+DronesLayer	CoverageHover	Зоны действия машин на клиенте	Зоны действия машин на клиенте	256
+DronesLayer	CoverageLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	53
+DronesLayer	DroneCentres	Зоны действия машин на клиенте	Серверные данные о машинах	76
+DronesLayer	GtMeta	Зоны действия машин на клиенте	Серверные данные о машинах	101
+DronesLayer	Icons	Зоны действия машин на клиенте	Элементы интерфейса и темы	296
+DronesLayer	Lang	Зоны действия машин на клиенте	Языки, справка и обновления	322
+DronesLayer	MachineCoverage	Зоны действия машин на клиенте	Зоны действия машин на клиенте	35
+DronesLayer	MachinePoint	Зоны действия машин на клиенте	Серверные данные о машинах	115
+DronesLayer	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	47
+DronesLayer	ShareNetwork	Зоны действия машин на клиенте	Сетевой протокол и службы сервера	49
+EntityIcons	MobIconOutline	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	94
+EntityIcons	WayFarMap	Игроки, мобы и предметы на карте	Запуск мода и события Forge	206
+Flags	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	17
+FlatButton	Icons	Элементы интерфейса и темы	Элементы интерфейса и темы	68
+FlatButton	Skin	Элементы интерфейса и темы	Элементы интерфейса и темы	131
+FlatButton	Smooth	Элементы интерфейса и темы	Элементы интерфейса и темы	23
+FlatButton	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	47
+FlatExport	MapDimension	Экспорт PNG и веб-карты	Регионы 2D и их уменьшенные копии	48
+FlatExport	MapRegion	Экспорт PNG и веб-карты	Регионы 2D и их уменьшенные копии	21
+FlatExport	TilePyramid	Экспорт PNG и веб-карты	Экспорт PNG и веб-карты	18
+FlatExport	Topography	Экспорт PNG и веб-карты	Биомы и изолинии высот	158
+FlatLog	ArrivalCheck	Замеры кадров, тиков и журнал 2D	Замеры кадров, тиков и журнал 2D	59
+FlatLog	Config	Замеры кадров, тиков и журнал 2D	Настройки мода	129
+FlatLog	WayFarMap	Замеры кадров, тиков и журнал 2D	Запуск мода и события Forge	161
+FlatTextField	Config	Элементы интерфейса и темы	Настройки мода	51
+FlatTextField	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	42
+FlightLayer	Chargers	Зоны действия машин на клиенте	Серверные данные о машинах	101
+FlightLayer	ClientJson	Зоны действия машин на клиенте	Запись и восстановление JSON	223
+FlightLayer	Config	Зоны действия машин на клиенте	Настройки мода	363
+FlightLayer	CoverageDrawer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	348
+FlightLayer	CoverageHover	Зоны действия машин на клиенте	Зоны действия машин на клиенте	364
+FlightLayer	CoverageLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	58
+FlightLayer	FlightZones	Зоны действия машин на клиенте	Серверные данные о машинах	93
+FlightLayer	GtMeta	Зоны действия машин на клиенте	Серверные данные о машинах	135
+FlightLayer	Icons	Зоны действия машин на клиенте	Элементы интерфейса и темы	408
+FlightLayer	Lang	Зоны действия машин на клиенте	Языки, справка и обновления	435
+FlightLayer	MachineCoverage	Зоны действия машин на клиенте	Зоны действия машин на клиенте	35
+FlightLayer	MachinePoint	Зоны действия машин на клиенте	Серверные данные о машинах	176
+FlightLayer	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	48
+FlightLayer	ShareNetwork	Зоны действия машин на клиенте	Сетевой протокол и службы сервера	50
+FlightZones	GtMeta	Серверные данные о машинах	Серверные данные о машинах	119
+FlightZones	WayFarMap	Серверные данные о машинах	Запуск мода и события Forge	76
+FreeAccess	BlockStore	Геометрия и уровни детализации	Хранение чанков 3D	54
+FreeAccess	ChunkBlocks	Геометрия и уровни детализации	Хранение чанков 3D	26
+FreeBlocks	WayFarMap	Геометрия и уровни детализации	Запуск мода и события Forge	313
+FreeColumns	ChunkBlocks	Геометрия и уровни детализации	Хранение чанков 3D	89
+FreeColumns	FreeAccess	Геометрия и уровни детализации	Геометрия и уровни детализации	89
+FreeColumns	FreeBlocks	Геометрия и уровни детализации	Геометрия и уровни детализации	103
+FreeColumns	ModelLod	Геометрия и уровни детализации	Геометрия и уровни детализации	108
+FreeColumns	ViewLog	Геометрия и уровни детализации	Диагностика карты 3D и тесты камеры	395
+FreeColumnsCache	FreeColumns	Геометрия и уровни детализации	Геометрия и уровни детализации	99
+FreeColumnsCache	FreePipeline	Геометрия и уровни детализации	Фоновая загрузка карты 3D	101
+FreeColumnsCache	SafeFile	Геометрия и уровни детализации	Запись и восстановление JSON	268
+FreeColumnsCache	WayFarMap	Геометрия и уровни детализации	Запуск мода и события Forge	166
+FreeLod	FreeBlocks	Геометрия и уровни детализации	Геометрия и уровни детализации	176
+FreeLod	FreeColumns	Геометрия и уровни детализации	Геометрия и уровни детализации	26
+FreeLod	FreeMesher	Геометрия и уровни детализации	Геометрия и уровни детализации	50
+FreeMesher	BlockModels	Геометрия и уровни детализации	Захват и кэш моделей	244
+FreeMesher	BlockStore	Геометрия и уровни детализации	Хранение чанков 3D	133
+FreeMesher	ChunkBlocks	Геометрия и уровни детализации	Хранение чанков 3D	75
+FreeMesher	ConnectedTextures	Геометрия и уровни детализации	Захват и кэш моделей	318
+FreeMesher	FreeAccess	Геометрия и уровни детализации	Геометрия и уровни детализации	81
+FreeMesher	FreeBlocks	Геометрия и уровни детализации	Геометрия и уровни детализации	167
+FreeMesher	FreeColumns	Геометрия и уровни детализации	Геометрия и уровни детализации	73
+FreeMesher	ModelQuads	Геометрия и уровни детализации	Захват и кэш моделей	193
+FreeMesher	TessGuard	Геометрия и уровни детализации	Миксины и перехват отрисовки	250
+FreeMeshes	FreeMesher	Геометрия и уровни детализации	Геометрия и уровни детализации	81
+FreeMeshes	FreeShaders	Геометрия и уровни детализации	Камера, срезы и отрисовка сцены 3D	77
+FreePipeline	BlockStore	Фоновая загрузка карты 3D	Хранение чанков 3D	288
+FreePipeline	ChunkBlocks	Фоновая загрузка карты 3D	Хранение чанков 3D	101
+FreePipeline	Config	Фоновая загрузка карты 3D	Настройки мода	370
+FreePipeline	FreeAccess	Фоновая загрузка карты 3D	Геометрия и уровни детализации	578
+FreePipeline	FreeBlocks	Фоновая загрузка карты 3D	Геометрия и уровни детализации	290
+FreePipeline	FreeColumns	Фоновая загрузка карты 3D	Геометрия и уровни детализации	225
+FreePipeline	FreeColumnsCache	Фоновая загрузка карты 3D	Геометрия и уровни детализации	293
+FreePipeline	FreeLod	Фоновая загрузка карты 3D	Геометрия и уровни детализации	720
+FreePipeline	FreeMesher	Фоновая загрузка карты 3D	Геометрия и уровни детализации	748
+FreePipeline	FreeRegionRetries	Фоновая загрузка карты 3D	Фоновая загрузка карты 3D	312
+FreePipeline	IsoLog	Фоновая загрузка карты 3D	Диагностика карты 3D и тесты камеры	1352
+FreePipeline	WayFarMap	Фоновая загрузка карты 3D	Запуск мода и события Forge	430
+FreeShaders	WayFarMap	Камера, срезы и отрисовка сцены 3D	Запуск мода и события Forge	194
+FreeShots	FreeView	Съёмка сцены 3D для экспорта	Камера, срезы и отрисовка сцены 3D	306
+FreeShots	IsoProjection	Съёмка сцены 3D для экспорта	Камера, срезы и отрисовка сцены 3D	46
+FreeShots	OwnFramebuffer	Съёмка сцены 3D для экспорта	Камера, срезы и отрисовка сцены 3D	97
+FreeShots	TilePyramid	Съёмка сцены 3D для экспорта	Экспорт PNG и веб-карты	94
+FreeShots	WayFarMap	Съёмка сцены 3D для экспорта	Запуск мода и события Forge	265
+FreeView	BlockStore	Камера, срезы и отрисовка сцены 3D	Хранение чанков 3D	183
+FreeView	ChunkBlocks	Камера, срезы и отрисовка сцены 3D	Хранение чанков 3D	106
+FreeView	DevStress	Камера, срезы и отрисовка сцены 3D	Нагрузочные тесты чанков	1689
+FreeView	FreeAccess	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	291
+FreeView	FreeBlocks	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	205
+FreeView	FreeColumns	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	1383
+FreeView	FreeLod	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	192
+FreeView	FreeMesher	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	763
+FreeView	FreeMeshes	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	231
+FreeView	FreePipeline	Камера, срезы и отрисовка сцены 3D	Фоновая загрузка карты 3D	288
+FreeView	FreeShaders	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	443
+FreeView	FreeShots	Камера, срезы и отрисовка сцены 3D	Съёмка сцены 3D для экспорта	413
+FreeView	FreeViewDiagnostics	Камера, срезы и отрисовка сцены 3D	Диагностика карты 3D и тесты камеры	170
+FreeView	FreeViewLid	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	1756
+FreeView	FreeViewSession	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	168
+FreeView	FreeViewSpecials	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	1496
+FreeView	GameLight	Камера, срезы и отрисовка сцены 3D	Захват и кэш моделей	1804
+FreeView	IsoLog	Камера, срезы и отрисовка сцены 3D	Диагностика карты 3D и тесты камеры	923
+FreeView	IsoMap	Камера, срезы и отрисовка сцены 3D	Запись мира для карты 3D	279
+FreeView	IsoProjection	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	259
+FreeView	Lang	Камера, срезы и отрисовка сцены 3D	Языки, справка и обновления	416
+FreeView	ScaledScreen	Камера, срезы и отрисовка сцены 3D	Элементы интерфейса и темы	251
+FreeView	Theme	Камера, срезы и отрисовка сцены 3D	Элементы интерфейса и темы	414
+FreeView	ViewLog	Камера, срезы и отрисовка сцены 3D	Диагностика карты 3D и тесты камеры	185
+FreeViewDiagnostics	BlockModels	Диагностика карты 3D и тесты камеры	Захват и кэш моделей	863
+FreeViewDiagnostics	BlockStore	Диагностика карты 3D и тесты камеры	Хранение чанков 3D	588
+FreeViewDiagnostics	ChunkBlocks	Диагностика карты 3D и тесты камеры	Хранение чанков 3D	656
+FreeViewDiagnostics	FreeAccess	Диагностика карты 3D и тесты камеры	Геометрия и уровни детализации	181
+FreeViewDiagnostics	FreeBlocks	Диагностика карты 3D и тесты камеры	Геометрия и уровни детализации	143
+FreeViewDiagnostics	FreeColumns	Диагностика карты 3D и тесты камеры	Геометрия и уровни детализации	639
+FreeViewDiagnostics	FreeLod	Диагностика карты 3D и тесты камеры	Геометрия и уровни детализации	83
+FreeViewDiagnostics	FreeMesher	Диагностика карты 3D и тесты камеры	Геометрия и уровни детализации	179
+FreeViewDiagnostics	FreePipeline	Диагностика карты 3D и тесты камеры	Фоновая загрузка карты 3D	618
+FreeViewDiagnostics	FreeShaders	Диагностика карты 3D и тесты камеры	Камера, срезы и отрисовка сцены 3D	400
+FreeViewDiagnostics	FreeView	Диагностика карты 3D и тесты камеры	Камера, срезы и отрисовка сцены 3D	26
+FreeViewDiagnostics	IsoProjection	Диагностика карты 3D и тесты камеры	Камера, срезы и отрисовка сцены 3D	116
+FreeViewDiagnostics	ModelQuads	Диагностика карты 3D и тесты камеры	Захват и кэш моделей	874
+FreeViewDiagnostics	ViewLog	Диагностика карты 3D и тесты камеры	Диагностика карты 3D и тесты камеры	142
+FreeViewDiagnostics	WayFarMap	Диагностика карты 3D и тесты камеры	Запуск мода и события Forge	570
+FreeViewLid	FreeBlocks	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	146
+FreeViewLid	FreeColumns	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	144
+FreeViewLid	FreeLod	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	313
+FreeViewLid	FreeMeshes	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	548
+FreeViewLid	FreeShaders	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	547
+FreeViewLid	FreeView	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	33
+FreeViewLid	GameLight	Камера, срезы и отрисовка сцены 3D	Захват и кэш моделей	558
+FreeViewLid	IsoProjection	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	559
+FreeViewSession	BlockStore	Камера, срезы и отрисовка сцены 3D	Хранение чанков 3D	39
+FreeViewSession	FreeAccess	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	41
+FreeViewSession	FreeLod	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	22
+FreeViewSession	FreePipeline	Камера, срезы и отрисовка сцены 3D	Фоновая загрузка карты 3D	34
+FreeViewSession	FreeView	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	23
+FreeViewSpecials	ChunkBlocks	Камера, срезы и отрисовка сцены 3D	Хранение чанков 3D	125
+FreeViewSpecials	FreeAccess	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	77
+FreeViewSpecials	FreeBlocks	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	357
+FreeViewSpecials	FreeMesher	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	26
+FreeViewSpecials	FreeMeshes	Камера, срезы и отрисовка сцены 3D	Геометрия и уровни детализации	279
+FreeViewSpecials	FreeView	Камера, срезы и отрисовка сцены 3D	Камера, срезы и отрисовка сцены 3D	30
+FreeViewSpecials	FreeViewDiagnostics	Камера, срезы и отрисовка сцены 3D	Диагностика карты 3D и тесты камеры	161
+FreeViewSpecials	ModelQuads	Камера, срезы и отрисовка сцены 3D	Захват и кэш моделей	41
+FreeViewSpecials	ModelRecorder	Камера, срезы и отрисовка сцены 3D	Захват и кэш моделей	54
+FreeViewSpecials	RenderPass	Камера, срезы и отрисовка сцены 3D	Миксины и перехват отрисовки	118
+FreeViewSpecials	TessGuard	Камера, срезы и отрисовка сцены 3D	Миксины и перехват отрисовки	132
+FreeViewSpecials	ViewLog	Камера, срезы и отрисовка сцены 3D	Диагностика карты 3D и тесты камеры	185
+FreeViewSpecials	WayFarMap	Камера, срезы и отрисовка сцены 3D	Запуск мода и события Forge	56
+GtPollution	WayFarMap	Ресурсы и загрязнение	Запуск мода и события Forge	36
+GuardsLayer	Chargers	Зоны действия машин на клиенте	Серверные данные о машинах	102
+GuardsLayer	ClientJson	Зоны действия машин на клиенте	Запись и восстановление JSON	181
+GuardsLayer	Config	Зоны действия машин на клиенте	Настройки мода	321
+GuardsLayer	CoverageDrawer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	304
+GuardsLayer	CoverageHover	Зоны действия машин на клиенте	Зоны действия машин на клиенте	317
+GuardsLayer	CoverageLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	55
+GuardsLayer	GtMeta	Зоны действия машин на клиенте	Серверные данные о машинах	87
+GuardsLayer	Icons	Зоны действия машин на клиенте	Элементы интерфейса и темы	365
+GuardsLayer	Lang	Зоны действия машин на клиенте	Языки, справка и обновления	392
+GuardsLayer	MachineCoverage	Зоны действия машин на клиенте	Зоны действия машин на клиенте	34
+GuardsLayer	MachinePoint	Зоны действия машин на клиенте	Серверные данные о машинах	137
+GuardsLayer	MobGuards	Зоны действия машин на клиенте	Серверные данные о машинах	79
+GuardsLayer	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	46
+GuardsLayer	ShareNetwork	Зоны действия машин на клиенте	Сетевой протокол и службы сервера	48
+GuiAbout	GuiChangelog	Языки, справка и обновления	Языки, справка и обновления	475
+GuiAbout	Icons	Языки, справка и обновления	Элементы интерфейса и темы	57
+GuiAbout	Lang	Языки, справка и обновления	Языки, справка и обновления	108
+GuiAbout	ScaledScreen	Языки, справка и обновления	Элементы интерфейса и темы	33
+GuiAbout	Smooth	Языки, справка и обновления	Элементы интерфейса и темы	88
+GuiAbout	Theme	Языки, справка и обновления	Элементы интерфейса и темы	174
+GuiAbout	WayFarMap	Языки, справка и обновления	Запуск мода и события Forge	521
+GuiChangelog	Changelog	Языки, справка и обновления	Языки, справка и обновления	54
+GuiChangelog	GuiAbout	Языки, справка и обновления	Языки, справка и обновления	37
+GuiChangelog	Icons	Языки, справка и обновления	Элементы интерфейса и темы	271
+GuiChangelog	Lang	Языки, справка и обновления	Языки, справка и обновления	137
+GuiChangelog	ScaledScreen	Языки, справка и обновления	Элементы интерфейса и темы	26
+GuiChangelog	Smooth	Языки, справка и обновления	Элементы интерфейса и темы	101
+GuiChangelog	Theme	Языки, справка и обновления	Элементы интерфейса и темы	223
+GuiColorPicker	ColorInput	Экраны настроек и управления данными	Экраны настроек и управления данными	167
+GuiColorPicker	FlatButton	Экраны настроек и управления данными	Элементы интерфейса и темы	140
+GuiColorPicker	FlatTextField	Экраны настроек и управления данными	Элементы интерфейса и темы	53
+GuiColorPicker	Icons	Экраны настроек и управления данными	Элементы интерфейса и темы	373
+GuiColorPicker	Lang	Экраны настроек и управления данными	Языки, справка и обновления	140
+GuiColorPicker	ScaledScreen	Экраны настроек и управления данными	Элементы интерфейса и темы	26
+GuiColorPicker	Theme	Экраны настроек и управления данными	Элементы интерфейса и темы	313
+GuiColorPicker	WindowHeader	Экраны настроек и управления данными	Элементы интерфейса и темы	33
+GuiEditWaypoint	FlatButton	Личные метки, группы и шаблоны	Элементы интерфейса и темы	68
+GuiEditWaypoint	FlatTextField	Личные метки, группы и шаблоны	Элементы интерфейса и темы	129
+GuiEditWaypoint	GuiColorPicker	Личные метки, группы и шаблоны	Экраны настроек и управления данными	476
+GuiEditWaypoint	GuiItemPicker	Личные метки, группы и шаблоны	Значки и отрисовка меток	324
+GuiEditWaypoint	Icons	Личные метки, группы и шаблоны	Элементы интерфейса и темы	511
+GuiEditWaypoint	Lang	Личные метки, группы и шаблоны	Языки, справка и обновления	129
+GuiEditWaypoint	ScaledScreen	Личные метки, группы и шаблоны	Элементы интерфейса и темы	36
+GuiEditWaypoint	Symbols	Личные метки, группы и шаблоны	Значки и отрисовка меток	206
+GuiEditWaypoint	TeamWaypoints	Личные метки, группы и шаблоны	Командные метки и отправка в чат	224
+GuiEditWaypoint	Teleport	Личные метки, группы и шаблоны	Телепортация по карте	163
+GuiEditWaypoint	Theme	Личные метки, группы и шаблоны	Элементы интерфейса и темы	410
+GuiEditWaypoint	Waypoint	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	54
+GuiEditWaypoint	WaypointGroup	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	278
+GuiEditWaypoint	WaypointManager	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	278
+GuiEditWaypoint	WaypointPresets	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	352
+GuiEditWaypoint	WaypointRenderer	Личные метки, группы и шаблоны	Значки и отрисовка меток	586
+GuiEditWaypoint	WaypointShare	Личные метки, группы и шаблоны	Командные метки и отправка в чат	341
+GuiEditWaypoint	WindowHeader	Личные метки, группы и шаблоны	Элементы интерфейса и темы	45
+GuiHelp	FlatButton	Языки, справка и обновления	Элементы интерфейса и темы	109
+GuiHelp	Icons	Языки, справка и обновления	Элементы интерфейса и темы	286
+GuiHelp	KeyHandler	Языки, справка и обновления	Экран карты и управление камерой	254
+GuiHelp	Lang	Языки, справка и обновления	Языки, справка и обновления	136
+GuiHelp	ScaledScreen	Языки, справка и обновления	Элементы интерфейса и темы	37
+GuiHelp	Smooth	Языки, справка и обновления	Элементы интерфейса и темы	102
+GuiHelp	Theme	Языки, справка и обновления	Элементы интерфейса и темы	176
+GuiItemPicker	FlatButton	Значки и отрисовка меток	Элементы интерфейса и темы	61
+GuiItemPicker	FlatTextField	Значки и отрисовка меток	Элементы интерфейса и темы	63
+GuiItemPicker	Icons	Значки и отрисовка меток	Элементы интерфейса и темы	149
+GuiItemPicker	Lang	Значки и отрисовка меток	Языки, справка и обновления	131
+GuiItemPicker	ScaledScreen	Значки и отрисовка меток	Элементы интерфейса и темы	31
+GuiItemPicker	Smooth	Значки и отрисовка меток	Элементы интерфейса и темы	67
+GuiItemPicker	Symbols	Значки и отрисовка меток	Значки и отрисовка меток	177
+GuiItemPicker	Theme	Значки и отрисовка меток	Элементы интерфейса и темы	269
+GuiItemPicker	WaypointRenderer	Значки и отрисовка меток	Значки и отрисовка меток	97
+GuiItemPicker	WindowHeader	Значки и отрисовка меток	Элементы интерфейса и темы	50
+GuiMapData	BlockColors	Экраны настроек и управления данными	Сканирование чанков и цвета блоков	615
+GuiMapData	FlatButton	Экраны настроек и управления данными	Элементы интерфейса и темы	120
+GuiMapData	FlatLog	Экраны настроек и управления данными	Замеры кадров, тиков и журнал 2D	656
+GuiMapData	IconButton	Экраны настроек и управления данными	Элементы интерфейса и темы	174
+GuiMapData	Icons	Экраны настроек и управления данными	Элементы интерфейса и темы	127
+GuiMapData	Lang	Экраны настроек и управления данными	Языки, справка и обновления	283
+GuiMapData	MapCleaner	Экраны настроек и управления данными	Сеансы и каталоги миров	399
+GuiMapData	MapManager	Экраны настроек и управления данными	Сеансы и каталоги миров	203
+GuiMapData	MapPictures	Экраны настроек и управления данными	Галерея снимков	574
+GuiMapData	Mods	Экраны настроек и управления данными	Интеграции с модами и приваты	350
+GuiMapData	ProspectingLayer	Экраны настроек и управления данными	Ресурсы и загрязнение	352
+GuiMapData	ScaledScreen	Экраны настроек и управления данными	Элементы интерфейса и темы	53
+GuiMapData	Smooth	Экраны настроек и управления данными	Элементы интерфейса и темы	178
+GuiMapData	ThaumcraftNodes	Экраны настроек и управления данными	Интеграции с модами и приваты	359
+GuiMapData	Theme	Экраны настроек и управления данными	Элементы интерфейса и темы	137
+GuiMapData	Waypoint	Экраны настроек и управления данными	Личные метки, группы и шаблоны	347
+GuiMapData	WaypointManager	Экраны настроек и управления данными	Личные метки, группы и шаблоны	347
+GuiMapData	WindowHeader	Экраны настроек и управления данными	Элементы интерфейса и темы	60
+GuiMapPictures	Config	Галерея снимков	Настройки мода	313
+GuiMapPictures	FlatButton	Галерея снимков	Элементы интерфейса и темы	294
+GuiMapPictures	FlatExport	Галерея снимков	Экспорт PNG и веб-карты	169
+GuiMapPictures	IconButton	Галерея снимков	Элементы интерфейса и темы	296
+GuiMapPictures	Icons	Галерея снимков	Элементы интерфейса и темы	329
+GuiMapPictures	IsoExport	Галерея снимков	Съёмка сцены 3D для экспорта	117
+GuiMapPictures	Lang	Галерея снимков	Языки, справка и обновления	329
+GuiMapPictures	MapDimension	Галерея снимков	Регионы 2D и их уменьшенные копии	155
+GuiMapPictures	MapExport	Галерея снимков	Экспорт PNG и веб-карты	524
+GuiMapPictures	MapManager	Галерея снимков	Сеансы и каталоги миров	324
+GuiMapPictures	MapPictures	Галерея снимков	Галерея снимков	254
+GuiMapPictures	MapRegion	Галерея снимков	Регионы 2D и их уменьшенные копии	170
+GuiMapPictures	ScaledScreen	Галерея снимков	Элементы интерфейса и темы	60
+GuiMapPictures	Smooth	Галерея снимков	Элементы интерфейса и темы	160
+GuiMapPictures	Theme	Галерея снимков	Элементы интерфейса и темы	639
+GuiMapPictures	TilePyramid	Галерея снимков	Экспорт PNG и веб-карты	122
+GuiMapPictures	WayFarMap	Галерея снимков	Запуск мода и события Forge	448
+GuiMapPictures	WindowHeader	Галерея снимков	Элементы интерфейса и темы	613
+GuiMinimapPosition	Config	Экраны настроек и управления данными	Настройки мода	58
+GuiMinimapPosition	FlatButton	Экраны настроек и управления данными	Элементы интерфейса и темы	44
+GuiMinimapPosition	Lang	Экраны настроек и управления данными	Языки, справка и обновления	44
+GuiMinimapPosition	MinimapRenderer	Экраны настроек и управления данными	Квадратная и круглая миникарта	49
+GuiMinimapPosition	Theme	Экраны настроек и управления данными	Элементы интерфейса и темы	117
+GuiMultiMods	AllBlocksTest	Тестовый запуск и выбор сценария	Прогон тестовой карты и отчёты	41
+GuiSettings	BlockColors	Экраны настроек и управления данными	Сканирование чанков и цвета блоков	686
+GuiSettings	Config	Экраны настроек и управления данными	Настройки мода	89
+GuiSettings	Flags	Экраны настроек и управления данными	Элементы интерфейса и темы	1948
+GuiSettings	FlatButton	Экраны настроек и управления данными	Элементы интерфейса и темы	248
+GuiSettings	FlatTextField	Экраны настроек и управления данными	Элементы интерфейса и темы	103
+GuiSettings	GuiColorPicker	Экраны настроек и управления данными	Экраны настроек и управления данными	912
+GuiSettings	GuiMinimapPosition	Экраны настроек и управления данными	Экраны настроек и управления данными	916
+GuiSettings	Icons	Экраны настроек и управления данными	Элементы интерфейса и темы	244
+GuiSettings	Lang	Экраны настроек и управления данными	Языки, справка и обновления	234
+GuiSettings	MapDrawer	Экраны настроек и управления данными	Отрисовка карты 2D	1505
+GuiSettings	MapManager	Экраны настроек и управления данными	Сеансы и каталоги миров	691
+GuiSettings	MinimapRenderer	Экраны настроек и управления данными	Квадратная и круглая миникарта	1534
+GuiSettings	MobPreview	Экраны настроек и управления данными	Игроки, мобы и предметы на карте	681
+GuiSettings	PlayerTrail	Экраны настроек и управления данными	Игроки, мобы и предметы на карте	1453
+GuiSettings	ScaledScreen	Экраны настроек и управления данными	Элементы интерфейса и темы	40
+GuiSettings	Skin	Экраны настроек и управления данными	Элементы интерфейса и темы	2028
+GuiSettings	Theme	Экраны настроек и управления данными	Элементы интерфейса и темы	784
+GuiTeleportY	FlatButton	Телепортация по карте	Элементы интерфейса и темы	27
+GuiTeleportY	FlatTextField	Телепортация по карте	Элементы интерфейса и темы	26
+GuiTeleportY	Icons	Телепортация по карте	Элементы интерфейса и темы	137
+GuiTeleportY	Lang	Телепортация по карте	Языки, справка и обновления	52
+GuiTeleportY	ScaledScreen	Телепортация по карте	Элементы интерфейса и темы	19
+GuiTeleportY	Teleport	Телепортация по карте	Телепортация по карте	73
+GuiTeleportY	Theme	Телепортация по карте	Элементы интерфейса и темы	129
+GuiTeleportY	WindowHeader	Телепортация по карте	Элементы интерфейса и темы	21
+GuiTestOptions	GuiMultiMods	Тестовый запуск и выбор сценария	Тестовый запуск и выбор сценария	106
+GuiTestOptions	GuiTestSettings	Тестовый запуск и выбор сценария	Тестовый запуск и выбор сценария	21
+GuiTestOptions	TestSettings	Тестовый запуск и выбор сценария	Тестовый запуск и выбор сценария	62
+GuiTestSettings	AllBlocksTest	Тестовый запуск и выбор сценария	Прогон тестовой карты и отчёты	47
+GuiTestSettings	GuiTestOptions	Тестовый запуск и выбор сценария	Тестовый запуск и выбор сценария	325
+GuiTestSettings	TestSettings	Тестовый запуск и выбор сценария	Тестовый запуск и выбор сценария	38
+GuiWaypointImport	FlatButton	Личные метки, группы и шаблоны	Элементы интерфейса и темы	61
+GuiWaypointImport	Icons	Личные метки, группы и шаблоны	Элементы интерфейса и темы	68
+GuiWaypointImport	Lang	Личные метки, группы и шаблоны	Языки, справка и обновления	67
+GuiWaypointImport	ScaledScreen	Личные метки, группы и шаблоны	Элементы интерфейса и темы	31
+GuiWaypointImport	Theme	Личные метки, группы и шаблоны	Элементы интерфейса и темы	111
+GuiWaypointImport	WayFarMap	Личные метки, группы и шаблоны	Запуск мода и события Forge	130
+GuiWaypointImport	WaypointManager	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	108
+GuiWaypointImport	WindowHeader	Личные метки, группы и шаблоны	Элементы интерфейса и темы	34
+GuiWaypointList	FlatButton	Личные метки, группы и шаблоны	Элементы интерфейса и темы	197
+GuiWaypointList	FlatTextField	Личные метки, группы и шаблоны	Элементы интерфейса и темы	196
+GuiWaypointList	GuiEditWaypoint	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	640
+GuiWaypointList	GuiWaypointImport	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	332
+GuiWaypointList	GuiWorldMap	Личные метки, группы и шаблоны	Экран карты и управление камерой	719
+GuiWaypointList	IconButton	Личные метки, группы и шаблоны	Элементы интерфейса и темы	198
+GuiWaypointList	Icons	Личные метки, группы и шаблоны	Элементы интерфейса и темы	286
+GuiWaypointList	Lang	Личные метки, группы и шаблоны	Языки, справка и обновления	268
+GuiWaypointList	MapManager	Личные метки, группы и шаблоны	Сеансы и каталоги миров	326
+GuiWaypointList	ScaledScreen	Личные метки, группы и шаблоны	Элементы интерфейса и темы	53
+GuiWaypointList	Smooth	Личные метки, группы и шаблоны	Элементы интерфейса и темы	190
+GuiWaypointList	TeamWaypoints	Личные метки, группы и шаблоны	Командные метки и отправка в чат	752
+GuiWaypointList	Teleport	Личные метки, группы и шаблоны	Телепортация по карте	756
+GuiWaypointList	Theme	Личные метки, группы и шаблоны	Элементы интерфейса и темы	335
+GuiWaypointList	Waypoint	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	126
+GuiWaypointList	WaypointGroup	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	124
+GuiWaypointList	WaypointManager	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	235
+GuiWaypointList	WaypointRenderer	Личные метки, группы и шаблоны	Значки и отрисовка меток	1589
+GuiWaypointList	WaypointShare	Личные метки, группы и шаблоны	Командные метки и отправка в чат	1805
+GuiWaypointList	WindowHeader	Личные метки, группы и шаблоны	Элементы интерфейса и темы	246
+GuiWorldMap	AreaLoadPanel	Экран карты и управление камерой	Загрузка выбранной области мира	69
+GuiWorldMap	Changelog	Экран карты и управление камерой	Языки, справка и обновления	779
+GuiWorldMap	ChargersLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	1253
+GuiWorldMap	ChunkLoadClient	Экран карты и управление камерой	Загрузка выбранной области мира	1139
+GuiWorldMap	ChunkLoadMissing	Экран карты и управление камерой	Загрузка выбранной области мира	1137
+GuiWorldMap	ChunkLoadView	Экран карты и управление камерой	Загрузка выбранной области мира	1128
+GuiWorldMap	ClaimsLayer	Экран карты и управление камерой	Интеграции с модами и приваты	1162
+GuiWorldMap	Config	Экран карты и управление камерой	Настройки мода	177
+GuiWorldMap	DronesLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	1256
+GuiWorldMap	FlatButton	Экран карты и управление камерой	Элементы интерфейса и темы	314
+GuiWorldMap	FlatTextField	Экран карты и управление камерой	Элементы интерфейса и темы	152
+GuiWorldMap	FlightLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	1262
+GuiWorldMap	FreeView	Экран карты и управление камерой	Камера, срезы и отрисовка сцены 3D	968
+GuiWorldMap	GuardsLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	1259
+GuiWorldMap	GuiAbout	Экран карты и управление камерой	Языки, справка и обновления	671
+GuiWorldMap	GuiChangelog	Экран карты и управление камерой	Языки, справка и обновления	829
+GuiWorldMap	GuiEditWaypoint	Экран карты и управление камерой	Личные метки, группы и шаблоны	1757
+GuiWorldMap	GuiHelp	Экран карты и управление камерой	Языки, справка и обновления	669
+GuiWorldMap	GuiMapData	Экран карты и управление камерой	Экраны настроек и управления данными	635
+GuiWorldMap	GuiMapPictures	Экран карты и управление камерой	Галерея снимков	554
+GuiWorldMap	GuiSettings	Экран карты и управление камерой	Экраны настроек и управления данными	663
+GuiWorldMap	GuiWaypointList	Экран карты и управление камерой	Личные метки, группы и шаблоны	633
+GuiWorldMap	IconButton	Экран карты и управление камерой	Элементы интерфейса и темы	82
+GuiWorldMap	Icons	Экран карты и управление камерой	Элементы интерфейса и темы	213
+GuiWorldMap	ImportNoticeWindow	Экран карты и управление камерой	Экраны настроек и управления данными	863
+GuiWorldMap	IsoBench	Экран карты и управление камерой	Диагностика карты 3D и тесты камеры	441
+GuiWorldMap	IsoCamera	Экран карты и управление камерой	Экран карты и управление камерой	71
+GuiWorldMap	IsoCompass	Экран карты и управление камерой	Экран карты и управление камерой	114
+GuiWorldMap	IsoEntityDrawer	Экран карты и управление камерой	Игроки, мобы и предметы на карте	996
+GuiWorldMap	JourneyMapImport	Экран карты и управление камерой	Импорт из JourneyMap	871
+GuiWorldMap	KeyHandler	Экран карты и управление камерой	Экран карты и управление камерой	1867
+GuiWorldMap	Lang	Экран карты и управление камерой	Языки, справка и обновления	213
+GuiWorldMap	MapCamera	Экран карты и управление камерой	Экран карты и управление камерой	70
+GuiWorldMap	MapDimension	Экран карты и управление камерой	Регионы 2D и их уменьшенные копии	939
+GuiWorldMap	MapDrag	Экран карты и управление камерой	Экран карты и управление камерой	72
+GuiWorldMap	MapDrawer	Экран карты и управление камерой	Отрисовка карты 2D	960
+GuiWorldMap	MapExport	Экран карты и управление камерой	Экспорт PNG и веб-карты	1134
+GuiWorldMap	MapLayers	Экран карты и управление камерой	Экран карты и управление камерой	68
+GuiWorldMap	MapManager	Экран карты и управление камерой	Сеансы и каталоги миров	176
+GuiWorldMap	MapMenu	Экран карты и управление камерой	Экран карты и управление камерой	67
+GuiWorldMap	MapRegion	Экран карты и управление камерой	Регионы 2D и их уменьшенные копии	2062
+GuiWorldMap	MapViewStore	Экран карты и управление камерой	Экран карты и управление камерой	66
+GuiWorldMap	Mods	Экран карты и управление камерой	Интеграции с модами и приваты	184
+GuiWorldMap	OpisLayer	Экран карты и управление камерой	Интеграции с модами и приваты	188
+GuiWorldMap	Perf	Экран карты и управление камерой	Замеры кадров, тиков и журнал 2D	897
+GuiWorldMap	PollutionLayer	Экран карты и управление камерой	Ресурсы и загрязнение	1270
+GuiWorldMap	PowerfailLayer	Экран карты и управление камерой	Интеграции с модами и приваты	1242
+GuiWorldMap	ProspectingLayer	Экран карты и управление камерой	Ресурсы и загрязнение	185
+GuiWorldMap	ScaledScreen	Экран карты и управление камерой	Элементы интерфейса и темы	64
+GuiWorldMap	TeamMates	Экран карты и управление камерой	Синхронизация командной карты	384
+GuiWorldMap	ThaumcraftNodes	Экран карты и управление камерой	Интеграции с модами и приваты	1245
+GuiWorldMap	Theme	Экран карты и управление камерой	Элементы интерфейса и темы	581
+GuiWorldMap	Topography	Экран карты и управление камерой	Биомы и изолинии высот	544
+GuiWorldMap	WayFarMap	Экран карты и управление камерой	Запуск мода и события Forge	762
+GuiWorldMap	Waypoint	Экран карты и управление камерой	Личные метки, группы и шаблоны	158
+GuiWorldMap	WaypointManager	Экран карты и управление камерой	Личные метки, группы и шаблоны	1503
+GuiWorldMap	WaypointRenderer	Экран карты и управление камерой	Значки и отрисовка меток	1089
+GuiWorldMap	WelcomeWindow	Экран карты и управление камерой	Языки, справка и обновления	742
+GuiWorldMap	WirelessLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	1250
+IconButton	FlatButton	Элементы интерфейса и темы	Элементы интерфейса и темы	9
+IconButton	Icons	Элементы интерфейса и темы	Элементы интерфейса и темы	41
+IconButton	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	37
+IconTemplate	Icons	Элементы интерфейса и темы	Элементы интерфейса и темы	35
+IconTemplate	Skin	Элементы интерфейса и темы	Элементы интерфейса и темы	26
+Icons	Skin	Элементы интерфейса и темы	Элементы интерфейса и темы	321
+Icons	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	304
+ImportNoticeWindow	Icons	Экраны настроек и управления данными	Элементы интерфейса и темы	95
+ImportNoticeWindow	Lang	Экраны настроек и управления данными	Языки, справка и обновления	39
+ImportNoticeWindow	Theme	Экраны настроек и управления данными	Элементы интерфейса и темы	80
+IsoBench	FreeView	Диагностика карты 3D и тесты камеры	Камера, срезы и отрисовка сцены 3D	121
+IsoCamera	Config	Экран карты и управление камерой	Настройки мода	26
+IsoCamera	FreeView	Экран карты и управление камерой	Камера, срезы и отрисовка сцены 3D	43
+IsoCamera	GuiWorldMap	Экран карты и управление камерой	Экран карты и управление камерой	18
+IsoCamera	IsoProjection	Экран карты и управление камерой	Камера, срезы и отрисовка сцены 3D	24
+IsoCamera	Lang	Экран карты и управление камерой	Языки, справка и обновления	253
+IsoCamera	Theme	Экран карты и управление камерой	Элементы интерфейса и темы	222
+IsoCompass	IsoProjection	Экран карты и управление камерой	Камера, срезы и отрисовка сцены 3D	37
+IsoCompass	Lang	Экран карты и управление камерой	Языки, справка и обновления	45
+IsoCompass	Theme	Экран карты и управление камерой	Элементы интерфейса и темы	46
+IsoEntityDrawer	Config	Игроки, мобы и предметы на карте	Настройки мода	245
+IsoEntityDrawer	FreeView	Игроки, мобы и предметы на карте	Камера, срезы и отрисовка сцены 3D	91
+IsoEntityDrawer	IsoProjection	Игроки, мобы и предметы на карте	Камера, срезы и отрисовка сцены 3D	90
+IsoEntityDrawer	MapDrawer	Игроки, мобы и предметы на карте	Отрисовка карты 2D	89
+IsoEntityDrawer	MapModelRenderer	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	153
+IsoEntityDrawer	TeamMates	Игроки, мобы и предметы на карте	Синхронизация командной карты	240
+IsoExport	FreeShots	Съёмка сцены 3D для экспорта	Съёмка сцены 3D для экспорта	32
+IsoExport	IsoMap	Съёмка сцены 3D для экспорта	Запись мира для карты 3D	27
+IsoExport	IsoProjection	Съёмка сцены 3D для экспорта	Камера, срезы и отрисовка сцены 3D	28
+IsoExport	TilePyramid	Съёмка сцены 3D для экспорта	Экспорт PNG и веб-карты	19
+IsoLog	ChunkBlocks	Диагностика карты 3D и тесты камеры	Хранение чанков 3D	856
+IsoLog	Config	Диагностика карты 3D и тесты камеры	Настройки мода	135
+IsoLog	IsoMap	Диагностика карты 3D и тесты камеры	Запись мира для карты 3D	681
+IsoLog	Perf	Диагностика карты 3D и тесты камеры	Замеры кадров, тиков и журнал 2D	185
+IsoLog	WayFarMap	Диагностика карты 3D и тесты камеры	Запуск мода и события Forge	153
+IsoMap	BlockCapture	Запись мира для карты 3D	Запись мира для карты 3D	932
+IsoMap	BlockModels	Запись мира для карты 3D	Захват и кэш моделей	453
+IsoMap	BlockStore	Запись мира для карты 3D	Хранение чанков 3D	37
+IsoMap	ChunkBlocks	Запись мира для карты 3D	Хранение чанков 3D	112
+IsoMap	ChunkScanner	Запись мира для карты 3D	Сканирование чанков и цвета блоков	441
+IsoMap	Config	Запись мира для карты 3D	Настройки мода	336
+IsoMap	DevStress	Запись мира для карты 3D	Нагрузочные тесты чанков	934
+IsoMap	FreeView	Запись мира для карты 3D	Камера, срезы и отрисовка сцены 3D	214
+IsoMap	IsoLog	Запись мира для карты 3D	Диагностика карты 3D и тесты камеры	190
+IsoMap	MapManager	Запись мира для карты 3D	Сеансы и каталоги миров	281
+IsoMap	MultipartParts	Запись мира для карты 3D	Захват и кэш моделей	842
+IsoMap	OldPictures	Запись мира для карты 3D	Запись мира для карты 3D	191
+IsoMap	PendingSaves	Запись мира для карты 3D	Запись мира для карты 3D	83
+IsoMap	ViewLog	Запись мира для карты 3D	Диагностика карты 3D и тесты камеры	1026
+IsoMap	WayFarMap	Запись мира для карты 3D	Запуск мода и события Forge	993
+ItemRadar	ChunkScanner	Игроки, мобы и предметы на карте	Сканирование чанков и цвета блоков	181
+ItemRadar	Config	Игроки, мобы и предметы на карте	Настройки мода	108
+ItemSprites	Symbols	Значки и отрисовка меток	Значки и отрисовка меток	207
+ItemSprites	WayFarMap	Значки и отрисовка меток	Запуск мода и события Forge	286
+ItemSprites	WaypointRenderer	Значки и отрисовка меток	Значки и отрисовка меток	259
+JourneyMapImport	Lang	Импорт из JourneyMap	Языки, справка и обновления	71
+JourneyMapImport	MapRegion	Импорт из JourneyMap	Регионы 2D и их уменьшенные копии	208
+JourneyMapImport	SafeFile	Импорт из JourneyMap	Запись и восстановление JSON	211
+JourneyMapImport	WayFarMap	Импорт из JourneyMap	Запуск мода и события Forge	86
+JourneyMapImport	Waypoint	Импорт из JourneyMap	Личные метки, группы и шаблоны	267
+JourneyMapImport	WaypointManager	Импорт из JourneyMap	Личные метки, группы и шаблоны	266
+JsonFile	SafeFile	Запись и восстановление JSON	Запись и восстановление JSON	29
+KeyHandler	ClaimsLayer	Экран карты и управление камерой	Интеграции с модами и приваты	245
+KeyHandler	Config	Экран карты и управление камерой	Настройки мода	183
+KeyHandler	GuiEditWaypoint	Экран карты и управление камерой	Личные метки, группы и шаблоны	193
+KeyHandler	GuiWaypointList	Экран карты и управление камерой	Личные метки, группы и шаблоны	209
+KeyHandler	GuiWorldMap	Экран карты и управление камерой	Экран карты и управление камерой	180
+KeyHandler	Lang	Экран карты и управление камерой	Языки, справка и обновления	205
+KeyHandler	Mods	Экран карты и управление камерой	Интеграции с модами и приваты	234
+KeyHandler	OpisLayer	Экран карты и управление камерой	Интеграции с модами и приваты	275
+Lang	Config	Языки, справка и обновления	Настройки мода	47
+LiveWorld	BlockModels	Запись мира для карты 3D	Захват и кэш моделей	24
+LiveWorld	FreeAccess	Запись мира для карты 3D	Геометрия и уровни детализации	13
+LodTile	BiomeHighlight	Регионы 2D и их уменьшенные копии	Биомы и изолинии высот	291
+LodTile	FlatLog	Регионы 2D и их уменьшенные копии	Замеры кадров, тиков и журнал 2D	194
+LodTile	GlTextures	Регионы 2D и их уменьшенные копии	Отрисовка карты 2D	187
+LodTile	MapRegion	Регионы 2D и их уменьшенные копии	Регионы 2D и их уменьшенные копии	20
+LodTile	PixelSource	Регионы 2D и их уменьшенные копии	Регионы 2D и их уменьшенные копии	17
+LodTile	Topography	Регионы 2D и их уменьшенные копии	Биомы и изолинии высот	292
+MachineCoverage	CoverageLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	14
+MachineCoverage	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	23
+MachineCoverage	NearbyMachines	Зоны действия машин на клиенте	Зоны действия машин на клиенте	75
+MachineCoverage	ShareNetwork	Зоны действия машин на клиенте	Сетевой протокол и службы сервера	19
+MachineScanner	ChargersLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	72
+MachineScanner	DronesLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	75
+MachineScanner	FlightLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	81
+MachineScanner	GtMeta	Зоны действия машин на клиенте	Серверные данные о машинах	167
+MachineScanner	GuardsLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	78
+MachineScanner	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	42
+MachineScanner	Perf	Зоны действия машин на клиенте	Замеры кадров, тиков и журнал 2D	101
+MachineScanner	WirelessLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	69
+MachineServer	Chargers	Серверные данные о машинах	Серверные данные о машинах	49
+MachineServer	DroneCentres	Серверные данные о машинах	Серверные данные о машинах	53
+MachineServer	FlightZones	Серверные данные о машинах	Серверные данные о машинах	44
+MachineServer	GtPollution	Серверные данные о машинах	Ресурсы и загрязнение	45
+MachineServer	MachinePoint	Серверные данные о машинах	Серверные данные о машинах	246
+MachineServer	MobGuards	Серверные данные о машинах	Серверные данные о машинах	43
+MachineServer	ShareNetwork	Серверные данные о машинах	Сетевой протокол и службы сервера	59
+MachineServer	TeamMapServer	Серверные данные о машинах	Синхронизация командной карты	103
+MachineServer	WayFarMap	Серверные данные о машинах	Запуск мода и события Forge	170
+MapCamera	Config	Экран карты и управление камерой	Настройки мода	35
+MapCamera	FreeView	Экран карты и управление камерой	Камера, срезы и отрисовка сцены 3D	91
+MapCamera	GuiWorldMap	Экран карты и управление камерой	Экран карты и управление камерой	18
+MapCamera	IsoCamera	Экран карты и управление камерой	Экран карты и управление камерой	68
+MapCamera	IsoProjection	Экран карты и управление камерой	Камера, срезы и отрисовка сцены 3D	68
+MapCamera	MapManager	Экран карты и управление камерой	Сеансы и каталоги миров	228
+MapCamera	TeamMates	Экран карты и управление камерой	Синхронизация командной карты	249
+MapCamera	Waypoint	Экран карты и управление камерой	Личные метки, группы и шаблоны	263
+MapDimension	BiomePalette	Регионы 2D и их уменьшенные копии	Биомы и изолинии высот	108
+MapDimension	FlatLog	Регионы 2D и их уменьшенные копии	Замеры кадров, тиков и журнал 2D	228
+MapDimension	LodTile	Регионы 2D и их уменьшенные копии	Регионы 2D и их уменьшенные копии	45
+MapDimension	MapRegion	Регионы 2D и их уменьшенные копии	Регионы 2D и их уменьшенные копии	37
+MapDimension	SafeFile	Регионы 2D и их уменьшенные копии	Запись и восстановление JSON	39
+MapDimension	WayFarMap	Регионы 2D и их уменьшенные копии	Запуск мода и события Forge	431
+MapDrag	ChunkLoadView	Экран карты и управление камерой	Загрузка выбранной области мира	97
+MapDrag	ClaimsLayer	Экран карты и управление камерой	Интеграции с модами и приваты	167
+MapDrag	Config	Экран карты и управление камерой	Настройки мода	132
+MapDrag	GuiWorldMap	Экран карты и управление камерой	Экран карты и управление камерой	23
+MapDrag	IsoMap	Экран карты и управление камерой	Запись мира для карты 3D	144
+MapDrag	Lang	Экран карты и управление камерой	Языки, справка и обновления	148
+MapDrag	MapManager	Экран карты и управление камерой	Сеансы и каталоги миров	131
+MapDrawer	ChunkScanner	Отрисовка карты 2D	Сканирование чанков и цвета блоков	665
+MapDrawer	Config	Отрисовка карты 2D	Настройки мода	122
+MapDrawer	EntityIcons	Отрисовка карты 2D	Игроки, мобы и предметы на карте	1234
+MapDrawer	FlatLog	Отрисовка карты 2D	Замеры кадров, тиков и журнал 2D	272
+MapDrawer	ItemRadar	Отрисовка карты 2D	Игроки, мобы и предметы на карте	752
+MapDrawer	Lang	Отрисовка карты 2D	Языки, справка и обновления	929
+MapDrawer	LodTile	Отрисовка карты 2D	Регионы 2D и их уменьшенные копии	211
+MapDrawer	MapDimension	Отрисовка карты 2D	Регионы 2D и их уменьшенные копии	86
+MapDrawer	MapManager	Отрисовка карты 2D	Сеансы и каталоги миров	483
+MapDrawer	MapRegion	Отрисовка карты 2D	Регионы 2D и их уменьшенные копии	210
+MapDrawer	MobIcons	Отрисовка карты 2D	Игроки, мобы и предметы на карте	1233
+MapDrawer	PlayerMarkerTexture	Отрисовка карты 2D	Игроки, мобы и предметы на карте	571
+MapDrawer	RegionRenderer	Отрисовка карты 2D	Отрисовка карты 2D	186
+MapDrawer	ScaledScreen	Отрисовка карты 2D	Элементы интерфейса и темы	75
+MapDrawer	TeamMates	Отрисовка карты 2D	Синхронизация командной карты	656
+MapDrawer	WaypointRenderer	Отрисовка карты 2D	Значки и отрисовка меток	842
+MapExport	Lang	Экспорт PNG и веб-карты	Языки, справка и обновления	106
+MapExport	MapManager	Экспорт PNG и веб-карты	Сеансы и каталоги миров	206
+MapExport	TilePyramid	Экспорт PNG и веб-карты	Экспорт PNG и веб-карты	35
+MapExport	WayFarMap	Экспорт PNG и веб-карты	Запуск мода и события Forge	171
+MapFolders	BiomePalette	Сеансы и каталоги миров	Биомы и изолинии высот	101
+MapFolders	WayFarMap	Сеансы и каталоги миров	Запуск мода и события Forge	61
+MapIdentity	SafeFile	Синхронизация командной карты	Запись и восстановление JSON	22
+MapLayers	BiomeHighlight	Экран карты и управление камерой	Биомы и изолинии высот	312
+MapLayers	ChargersLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	440
+MapLayers	ChunkLoadView	Экран карты и управление камерой	Загрузка выбранной области мира	333
+MapLayers	ClaimsLayer	Экран карты и управление камерой	Интеграции с модами и приваты	115
+MapLayers	Config	Экран карты и управление камерой	Настройки мода	92
+MapLayers	CoverageDrawer	Экран карты и управление камерой	Зоны действия машин на клиенте	456
+MapLayers	CoverageHover	Экран карты и управление камерой	Зоны действия машин на клиенте	457
+MapLayers	DronesLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	434
+MapLayers	FlightLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	422
+MapLayers	GuardsLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	428
+MapLayers	GuiWorldMap	Экран карты и управление камерой	Экран карты и управление камерой	38
+MapLayers	IconButton	Экран карты и управление камерой	Элементы интерфейса и темы	49
+MapLayers	Icons	Экран карты и управление камерой	Элементы интерфейса и темы	97
+MapLayers	KeyHandler	Экран карты и управление камерой	Экран карты и управление камерой	236
+MapLayers	Lang	Экран карты и управление камерой	Языки, справка и обновления	222
+MapLayers	MapDimension	Экран карты и управление камерой	Регионы 2D и их уменьшенные копии	325
+MapLayers	MapDrag	Экран карты и управление камерой	Экран карты и управление камерой	344
+MapLayers	MapDrawer	Экран карты и управление камерой	Отрисовка карты 2D	329
+MapLayers	MapManager	Экран карты и управление камерой	Сеансы и каталоги миров	334
+MapLayers	Mods	Экран карты и управление камерой	Интеграции с модами и приваты	95
+MapLayers	OpisLayer	Экран карты и управление камерой	Интеграции с модами и приваты	272
+MapLayers	PlayerTrail	Экран карты и управление камерой	Игроки, мобы и предметы на карте	463
+MapLayers	PollutionLayer	Экран карты и управление камерой	Ресурсы и загрязнение	385
+MapLayers	PowerfailLayer	Экран карты и управление камерой	Интеграции с модами и приваты	317
+MapLayers	ProspectingLayer	Экран карты и управление камерой	Ресурсы и загрязнение	314
+MapLayers	ThaumcraftNodes	Экран карты и управление камерой	Интеграции с модами и приваты	320
+MapLayers	Theme	Экран карты и управление камерой	Элементы интерфейса и темы	361
+MapLayers	Topography	Экран карты и управление камерой	Биомы и изолинии высот	302
+MapLayers	WirelessLayer	Экран карты и управление камерой	Зоны действия машин на клиенте	446
+MapManager	BiomeHighlight	Сеансы и каталоги миров	Биомы и изолинии высот	380
+MapManager	BiomePalette	Сеансы и каталоги миров	Биомы и изолинии высот	1228
+MapManager	BlockColors	Сеансы и каталоги миров	Сканирование чанков и цвета блоков	648
+MapManager	BlockModels	Сеансы и каталоги миров	Захват и кэш моделей	1223
+MapManager	ChunkLoadClient	Сеансы и каталоги миров	Загрузка выбранной области мира	759
+MapManager	ChunkRecord	Сеансы и каталоги миров	Синхронизация командной карты	568
+MapManager	ChunkScanner	Сеансы и каталоги миров	Сканирование чанков и цвета блоков	648
+MapManager	Config	Сеансы и каталоги миров	Настройки мода	117
+MapManager	FlatLog	Сеансы и каталоги миров	Замеры кадров, тиков и журнал 2D	587
+MapManager	FreeView	Сеансы и каталоги миров	Камера, срезы и отрисовка сцены 3D	765
+MapManager	GuiWorldMap	Сеансы и каталоги миров	Экран карты и управление камерой	757
+MapManager	IsoLog	Сеансы и каталоги миров	Диагностика карты 3D и тесты камеры	950
+MapManager	IsoMap	Сеансы и каталоги миров	Запись мира для карты 3D	398
+MapManager	JourneyMapImport	Сеансы и каталоги миров	Импорт из JourneyMap	1178
+MapManager	MapDimension	Сеансы и каталоги миров	Регионы 2D и их уменьшенные копии	74
+MapManager	MapDrawer	Сеансы и каталоги миров	Отрисовка карты 2D	1226
+MapManager	MapExport	Сеансы и каталоги миров	Экспорт PNG и веб-карты	737
+MapManager	MapFolders	Сеансы и каталоги миров	Сеансы и каталоги миров	1169
+MapManager	MapRegion	Сеансы и каталоги миров	Регионы 2D и их уменьшенные копии	157
+MapManager	Perf	Сеансы и каталоги миров	Замеры кадров, тиков и журнал 2D	768
+MapManager	ScanTracker	Сеансы и каталоги миров	Сканирование чанков и цвета блоков	92
+MapManager	Symbols	Сеансы и каталоги миров	Значки и отрисовка меток	698
+MapManager	Topography	Сеансы и каталоги миров	Биомы и изолинии высот	381
+MapManager	WayFarMap	Сеансы и каталоги миров	Запуск мода и события Forge	251
+MapManager	WaypointManager	Сеансы и каталоги миров	Личные метки, группы и шаблоны	747
+MapMenu	ChunkLoadView	Экран карты и управление камерой	Загрузка выбранной области мира	363
+MapMenu	ClaimsLayer	Экран карты и управление камерой	Интеграции с модами и приваты	227
+MapMenu	Config	Экран карты и управление камерой	Настройки мода	214
+MapMenu	GuiEditWaypoint	Экран карты и управление камерой	Личные метки, группы и шаблоны	558
+MapMenu	GuiTeleportY	Экран карты и управление камерой	Телепортация по карте	617
+MapMenu	GuiWorldMap	Экран карты и управление камерой	Экран карты и управление камерой	33
+MapMenu	Icons	Экран карты и управление камерой	Элементы интерфейса и темы	214
+MapMenu	KeyHandler	Экран карты и управление камерой	Экран карты и управление камерой	163
+MapMenu	Lang	Экран карты и управление камерой	Языки, справка и обновления	304
+MapMenu	MapLayers	Экран карты и управление камерой	Экран карты и управление камерой	279
+MapMenu	MapManager	Экран карты и управление камерой	Сеансы и каталоги миров	45
+MapMenu	MapRegion	Экран карты и управление камерой	Регионы 2D и их уменьшенные копии	660
+MapMenu	Mods	Экран карты и управление камерой	Интеграции с модами и приваты	212
+MapMenu	OpisLayer	Экран карты и управление камерой	Интеграции с модами и приваты	623
+MapMenu	PowerfailLayer	Экран карты и управление камерой	Интеграции с модами и приваты	530
+MapMenu	ProspectingLayer	Экран карты и управление камерой	Ресурсы и загрязнение	527
+MapMenu	Smooth	Экран карты и управление камерой	Элементы интерфейса и темы	867
+MapMenu	TeamMates	Экран карты и управление камерой	Синхронизация командной карты	499
+MapMenu	TeamWaypoints	Экран карты и управление камерой	Командные метки и отправка в чат	723
+MapMenu	Teleport	Экран карты и управление камерой	Телепортация по карте	581
+MapMenu	ThaumcraftNodes	Экран карты и управление камерой	Интеграции с модами и приваты	532
+MapMenu	Theme	Экран карты и управление камерой	Элементы интерфейса и темы	111
+MapMenu	Waypoint	Экран карты и управление камерой	Личные метки, группы и шаблоны	56
+MapMenu	WaypointManager	Экран карты и управление камерой	Личные метки, группы и шаблоны	655
+MapMenu	WaypointPresets	Экран карты и управление камерой	Личные метки, группы и шаблоны	807
+MapMenu	WaypointRenderer	Экран карты и управление камерой	Значки и отрисовка меток	1056
+MapMenu	WaypointShare	Экран карты и управление камерой	Командные метки и отправка в чат	684
+MapModelRenderer	Mods	Игроки, мобы и предметы на карте	Интеграции с модами и приваты	99
+MapModelRenderer	TessGuard	Игроки, мобы и предметы на карте	Миксины и перехват отрисовки	94
+MapModelRenderer	WayFarMap	Игроки, мобы и предметы на карте	Запуск мода и события Forge	105
+MapPictures	MapExport	Галерея снимков	Экспорт PNG и веб-карты	360
+MapPictures	TilePyramid	Галерея снимков	Экспорт PNG и веб-карты	354
+MapPictures	WayFarMap	Галерея снимков	Запуск мода и события Forge	163
+MapRegion	BiomeHighlight	Регионы 2D и их уменьшенные копии	Биомы и изолинии высот	574
+MapRegion	FlatLog	Регионы 2D и их уменьшенные копии	Замеры кадров, тиков и журнал 2D	509
+MapRegion	GlTextures	Регионы 2D и их уменьшенные копии	Отрисовка карты 2D	251
+MapRegion	PixelSource	Регионы 2D и их уменьшенные копии	Регионы 2D и их уменьшенные копии	46
+MapRegion	SafeFile	Регионы 2D и их уменьшенные копии	Запись и восстановление JSON	971
+MapRegion	Topography	Регионы 2D и их уменьшенные копии	Биомы и изолинии высот	575
+MapRegion	WayFarMap	Регионы 2D и их уменьшенные копии	Запуск мода и события Forge	1001
+MapViewStore	Config	Экран карты и управление камерой	Настройки мода	73
+MapViewStore	GuiWorldMap	Экран карты и управление камерой	Экран карты и управление камерой	18
+MapViewStore	MapCamera	Экран карты и управление камерой	Экран карты и управление камерой	73
+MapViewStore	MapManager	Экран карты и управление камерой	Сеансы и каталоги миров	46
+MapViewStore	WayFarMap	Экран карты и управление камерой	Запуск мода и события Forge	100
+MinimapRenderer	BiomeHighlight	Квадратная и круглая миникарта	Биомы и изолинии высот	552
+MinimapRenderer	ChargersLayer	Квадратная и круглая миникарта	Зоны действия машин на клиенте	628
+MinimapRenderer	ClaimsLayer	Квадратная и круглая миникарта	Интеграции с модами и приваты	563
+MinimapRenderer	Config	Квадратная и круглая миникарта	Настройки мода	77
+MinimapRenderer	CoverageDrawer	Квадратная и круглая миникарта	Зоны действия машин на клиенте	644
+MinimapRenderer	DioramaRenderer	Квадратная и круглая миникарта	Миникарта 3D (диорама)	71
+MinimapRenderer	DronesLayer	Квадратная и круглая миникарта	Зоны действия машин на клиенте	622
+MinimapRenderer	FlightLayer	Квадратная и круглая миникарта	Зоны действия машин на клиенте	610
+MinimapRenderer	GuardsLayer	Квадратная и круглая миникарта	Зоны действия машин на клиенте	616
+MinimapRenderer	GuiMinimapPosition	Квадратная и круглая миникарта	Экраны настроек и управления данными	142
+MinimapRenderer	GuiWorldMap	Квадратная и круглая миникарта	Экран карты и управление камерой	150
+MinimapRenderer	Lang	Квадратная и круглая миникарта	Языки, справка и обновления	264
+MinimapRenderer	MapDimension	Квадратная и круглая миникарта	Регионы 2D и их уменьшенные копии	146
+MinimapRenderer	MapDrawer	Квадратная и круглая миникарта	Отрисовка карты 2D	320
+MinimapRenderer	MapManager	Квадратная и круглая миникарта	Сеансы и каталоги миров	240
+MinimapRenderer	Mods	Квадратная и круглая миникарта	Интеграции с модами и приваты	559
+MinimapRenderer	OpisLayer	Квадратная и круглая миникарта	Интеграции с модами и приваты	575
+MinimapRenderer	Perf	Квадратная и круглая миникарта	Замеры кадров, тиков и журнал 2D	107
+MinimapRenderer	PlayerTrail	Квадратная и круглая миникарта	Игроки, мобы и предметы на карте	645
+MinimapRenderer	PollutionLayer	Квадратная и круглая миникарта	Ресурсы и загрязнение	569
+MinimapRenderer	PowerfailLayer	Квадратная и круглая миникарта	Интеграции с модами и приваты	640
+MinimapRenderer	ProspectingLayer	Квадратная и круглая миникарта	Ресурсы и загрязнение	592
+MinimapRenderer	ScaledScreen	Квадратная и круглая миникарта	Элементы интерфейса и темы	185
+MinimapRenderer	Skin	Квадратная и круглая миникарта	Элементы интерфейса и темы	343
+MinimapRenderer	ThaumcraftNodes	Квадратная и круглая миникарта	Интеграции с модами и приваты	604
+MinimapRenderer	Topography	Квадратная и круглая миникарта	Биомы и изолинии высот	243
+MinimapRenderer	Waypoint	Квадратная и круглая миникарта	Личные метки, группы и шаблоны	799
+MinimapRenderer	WaypointManager	Квадратная и круглая миникарта	Личные метки, группы и шаблоны	799
+MinimapRenderer	WaypointRenderer	Квадратная и круглая миникарта	Значки и отрисовка меток	807
+MinimapRenderer	WirelessLayer	Квадратная и круглая миникарта	Зоны действия машин на клиенте	634
+MixinAngelicaFeedback	AngelicaFeedback	Миксины и перехват отрисовки	Миксины и перехват отрисовки	39
+MixinAngelicaFeedback	ModelCapture	Миксины и перехват отрисовки	Захват и кэш моделей	38
+MixinCTMUtils	ModelCapture	Миксины и перехват отрисовки	Захват и кэш моделей	28
+MixinGroupObject	ModelCapture	Миксины и перехват отрисовки	Захват и кэш моделей	23
+MixinModelRenderer	ModelCapture	Миксины и перехват отрисовки	Захват и кэш моделей	21
+MixinRenderOverlay	LiveWorld	Миксины и перехват отрисовки	Запись мира для карты 3D	34
+MixinTessellatorCapture	ModelCapture	Миксины и перехват отрисовки	Захват и кэш моделей	22
+MixinTextureManager	MobTextureDump	Миксины и перехват отрисовки	Выгрузка моделей и текстур мобов	22
+MixinTileEntity	TilesEverywhere	Прогон тестовой карты и отчёты	Прогон тестовой карты и отчёты	21
+MixinTileEntityGrave	DeathMarker	Миксины и перехват отрисовки	Личные метки, группы и шаблоны	21
+MixinWavefrontObject	ModelCapture	Миксины и перехват отрисовки	Захват и кэш моделей	22
+MobGuards	GtMeta	Серверные данные о машинах	Серверные данные о машинах	103
+MobGuards	WayFarMap	Серверные данные о машинах	Запуск мода и события Forge	77
+MobIconDump	EntityIcons	Выгрузка моделей и текстур мобов	Игроки, мобы и предметы на карте	337
+MobIconDump	Lang	Выгрузка моделей и текстур мобов	Языки, справка и обновления	136
+MobIconDump	MapDrawer	Выгрузка моделей и текстур мобов	Отрисовка карты 2D	862
+MobIconDump	MobIconOutline	Выгрузка моделей и текстур мобов	Игроки, мобы и предметы на карте	856
+MobIconDump	MobIcons	Выгрузка моделей и текстур мобов	Игроки, мобы и предметы на карте	317
+MobIconDump	MobRenderState	Выгрузка моделей и текстур мобов	Игроки, мобы и предметы на карте	455
+MobIconDump	WayFarMap	Выгрузка моделей и текстур мобов	Запуск мода и события Forge	154
+MobIconOutline	GlTextures	Игроки, мобы и предметы на карте	Отрисовка карты 2D	33
+MobIconOutline	MobIcons	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	64
+MobIcons	EntityIcons	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	120
+MobIcons	GlTextures	Игроки, мобы и предметы на карте	Отрисовка карты 2D	233
+MobIcons	MobIconFailures	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	87
+MobIcons	MobIconOutline	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	119
+MobIcons	MobMapIcons	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	133
+MobIcons	Mods	Игроки, мобы и предметы на карте	Интеграции с модами и приваты	923
+MobIcons	TessGuard	Игроки, мобы и предметы на карте	Миксины и перехват отрисовки	865
+MobIcons	WayFarMap	Игроки, мобы и предметы на карте	Запуск мода и события Forge	96
+MobMapIcons	GlTextures	Игроки, мобы и предметы на карте	Отрисовка карты 2D	86
+MobMapIcons	MobIconDump	Игроки, мобы и предметы на карте	Выгрузка моделей и текстур мобов	47
+MobMapIcons	MobIconOutline	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	92
+MobMapIcons	MobIcons	Игроки, мобы и предметы на карте	Игроки, мобы и предметы на карте	32
+MobMapIcons	WayFarMap	Игроки, мобы и предметы на карте	Запуск мода и события Forge	69
+MobPreview	Config	Игроки, мобы и предметы на карте	Настройки мода	51
+MobPreview	Lang	Игроки, мобы и предметы на карте	Языки, справка и обновления	79
+MobPreview	MapDrawer	Игроки, мобы и предметы на карте	Отрисовка карты 2D	31
+MobPreview	Theme	Игроки, мобы и предметы на карте	Элементы интерфейса и темы	113
+MobRenderState	TessGuard	Игроки, мобы и предметы на карте	Миксины и перехват отрисовки	17
+MobTextureDump	Lang	Выгрузка моделей и текстур мобов	Языки, справка и обновления	142
+MobTextureDump	MobIconDump	Выгрузка моделей и текстур мобов	Выгрузка моделей и текстур мобов	199
+MobTextureDump	MobMapIcons	Выгрузка моделей и текстур мобов	Игроки, мобы и предметы на карте	204
+MobTextureDump	MobRenderState	Выгрузка моделей и текстур мобов	Игроки, мобы и предметы на карте	387
+MobTextureDump	WayFarMap	Выгрузка моделей и текстур мобов	Запуск мода и события Forge	164
+ModMultiblocks	AllBlocksTest	Тестовый мир и сборка мультиблоков	Прогон тестовой карты и отчёты	254
+ModelCache	BlockModels	Захват и кэш моделей	Захват и кэш моделей	559
+ModelCache	ChunkBlocks	Захват и кэш моделей	Хранение чанков 3D	334
+ModelCache	FreeBlocks	Захват и кэш моделей	Геометрия и уровни детализации	415
+ModelCache	ModelCapture	Захват и кэш моделей	Захват и кэш моделей	471
+ModelCache	ModelQuads	Захват и кэш моделей	Захват и кэш моделей	954
+ModelCache	ModelRecorder	Захват и кэш моделей	Захват и кэш моделей	473
+ModelCache	ModelTagHash	Захват и кэш моделей	Захват и кэш моделей	979
+ModelCache	RenderPass	Захват и кэш моделей	Миксины и перехват отрисовки	397
+ModelCache	SpriteIndex	Захват и кэш моделей	Захват и кэш моделей	354
+ModelCache	TessAccess	Захват и кэш моделей	Миксины и перехват отрисовки	351
+ModelCache	WayFarMap	Захват и кэш моделей	Запуск мода и события Forge	634
+ModelCapture	AngelicaFeedback	Захват и кэш моделей	Миксины и перехват отрисовки	160
+ModelCapture	TessAccess	Захват и кэш моделей	Миксины и перехват отрисовки	288
+ModelLod	BlockModels	Геометрия и уровни детализации	Захват и кэш моделей	95
+ModelLod	ChunkBlocks	Геометрия и уровни детализации	Хранение чанков 3D	75
+ModelLod	FreeBlocks	Геометрия и уровни детализации	Геометрия и уровни детализации	88
+ModelLod	FreeMesher	Геометрия и уровни детализации	Геометрия и уровни детализации	160
+ModelLod	ModelQuads	Геометрия и уровни детализации	Захват и кэш моделей	30
+ModelLod	TessGuard	Геометрия и уровни детализации	Миксины и перехват отрисовки	97
+ModelLod	ViewLog	Геометрия и уровни детализации	Диагностика карты 3D и тесты камеры	262
+ModelQuads	BlockModels	Захват и кэш моделей	Захват и кэш моделей	54
+ModelQuads	ChunkBlocks	Захват и кэш моделей	Хранение чанков 3D	393
+ModelQuads	FreeAccess	Захват и кэш моделей	Геометрия и уровни детализации	394
+ModelQuads	FreeBlocks	Захват и кэш моделей	Геометрия и уровни детализации	553
+ModelQuads	FreeMesher	Захват и кэш моделей	Геометрия и уровни детализации	375
+ModelQuads	SpriteIndex	Захват и кэш моделей	Захват и кэш моделей	332
+ModelQuads	TessGuard	Захват и кэш моделей	Миксины и перехват отрисовки	409
+ModelRecorder	BlockModels	Захват и кэш моделей	Захват и кэш моделей	72
+ModelRecorder	FreeBlocks	Захват и кэш моделей	Геометрия и уровни детализации	66
+ModelRecorder	FreeMesher	Захват и кэш моделей	Геометрия и уровни детализации	821
+ModelRecorder	ModelCache	Захват и кэш моделей	Захват и кэш моделей	44
+ModelRecorder	ModelCapture	Захват и кэш моделей	Захват и кэш моделей	270
+ModelRecorder	ModelQuads	Захват и кэш моделей	Захват и кэш моделей	122
+ModelRecorder	RenderPass	Захват и кэш моделей	Миксины и перехват отрисовки	84
+ModelRecorder	SpriteIndex	Захват и кэш моделей	Захват и кэш моделей	44
+ModelRecorder	TessAccess	Захват и кэш моделей	Миксины и перехват отрисовки	85
+ModelRecorder	TessGuard	Захват и кэш моделей	Миксины и перехват отрисовки	347
+ModelRecorder	ViewLog	Захват и кэш моделей	Диагностика карты 3D и тесты камеры	179
+ModelRecorder	WayFarMap	Захват и кэш моделей	Запуск мода и события Forge	377
+Mods	Chargers	Интеграции с модами и приваты	Серверные данные о машинах	86
+Mods	DroneCentres	Интеграции с модами и приваты	Серверные данные о машинах	91
+Mods	FlightZones	Интеграции с модами и приваты	Серверные данные о машинах	132
+Mods	MobGuards	Интеграции с модами и приваты	Серверные данные о машинах	103
+Mods	OpisLayer	Интеграции с модами и приваты	Интеграции с модами и приваты	123
+Mods	PollutionLayer	Интеграции с модами и приваты	Ресурсы и загрязнение	98
+Mods	PowerfailLayer	Интеграции с модами и приваты	Интеграции с модами и приваты	57
+Mods	WayFarMap	Интеграции с модами и приваты	Запуск мода и события Forge	249
+OldPictures	IsoLog	Запись мира для карты 3D	Диагностика карты 3D и тесты камеры	25
+OldPictures	WayFarMap	Запись мира для карты 3D	Запуск мода и события Forge	27
+OpisLayer	Config	Интеграции с модами и приваты	Настройки мода	100
+OpisLayer	Lang	Интеграции с модами и приваты	Языки, справка и обновления	111
+OpisLayer	Mods	Интеграции с модами и приваты	Интеграции с модами и приваты	220
+OpisLayer	ScaledScreen	Интеграции с модами и приваты	Элементы интерфейса и темы	341
+OpisLayer	Theme	Интеграции с модами и приваты	Элементы интерфейса и темы	467
+OreLabels	Config	Ресурсы и загрязнение	Настройки мода	15
+OwnFramebuffer	GlTextures	Камера, срезы и отрисовка сцены 3D	Отрисовка карты 2D	70
+PendingSaves	WayFarMap	Запись мира для карты 3D	Запуск мода и события Forge	22
+PerfTicks	Perf	Замеры кадров, тиков и журнал 2D	Замеры кадров, тиков и журнал 2D	21
+PlayerMarkerTexture	Config	Игроки, мобы и предметы на карте	Настройки мода	130
+PlayerMarkerTexture	GlTextures	Игроки, мобы и предметы на карте	Отрисовка карты 2D	46
+PlayerTrail	Config	Игроки, мобы и предметы на карте	Настройки мода	55
+PlayerTrail	MapDrawer	Игроки, мобы и предметы на карте	Отрисовка карты 2D	119
+PlayerTrail	ScaledScreen	Игроки, мобы и предметы на карте	Элементы интерфейса и темы	199
+PollutionLayer	Config	Ресурсы и загрязнение	Настройки мода	97
+PollutionLayer	GlTextures	Ресурсы и загрязнение	Отрисовка карты 2D	321
+PollutionLayer	Lang	Ресурсы и загрязнение	Языки, справка и обновления	371
+PollutionLayer	PollutionPicture	Ресурсы и загрязнение	Ресурсы и загрязнение	42
+PollutionLayer	ShareNetwork	Ресурсы и загрязнение	Сетевой протокол и службы сервера	89
+PowerfailLayer	Lang	Интеграции с модами и приваты	Языки, справка и обновления	128
+PowerfailLayer	WayFarMap	Интеграции с модами и приваты	Запуск мода и события Forge	83
+PowerfailLayer	WaypointRenderer	Интеграции с модами и приваты	Значки и отрисовка меток	475
+ProspectingLayer	Lang	Ресурсы и загрязнение	Языки, справка и обновления	464
+ProspectingLayer	MapDrawer	Ресурсы и загрязнение	Отрисовка карты 2D	600
+ProspectingLayer	OreLabels	Ресурсы и загрязнение	Ресурсы и загрязнение	689
+ProspectingLayer	ScaledScreen	Ресурсы и загрязнение	Элементы интерфейса и темы	394
+ProspectingLayer	WayFarMap	Ресурсы и загрязнение	Запуск мода и события Forge	387
+ProspectingLayer	WaypointRenderer	Ресурсы и загрязнение	Значки и отрисовка меток	842
+RegionRenderer	MapDimension	Отрисовка карты 2D	Регионы 2D и их уменьшенные копии	85
+RegionRenderer	MapRegion	Отрисовка карты 2D	Регионы 2D и их уменьшенные копии	33
+RegionRenderer	PixelSource	Отрисовка карты 2D	Регионы 2D и их уменьшенные копии	85
+RenderPass	WayFarMap	Миксины и перехват отрисовки	Запуск мода и события Forge	30
+ScaledScreen	Config	Элементы интерфейса и темы	Настройки мода	105
+ScaledScreen	Skin	Элементы интерфейса и темы	Элементы интерфейса и темы	223
+ScaledScreen	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	152
+ScanTracker	ArrivalCheck	Сканирование чанков и цвета блоков	Замеры кадров, тиков и журнал 2D	164
+ScanTracker	ChunkScanner	Сканирование чанков и цвета блоков	Сканирование чанков и цвета блоков	254
+ScanTracker	FlatLog	Сканирование чанков и цвета блоков	Замеры кадров, тиков и журнал 2D	156
+ScanTracker	IsoLog	Сканирование чанков и цвета блоков	Диагностика карты 3D и тесты камеры	153
+ScanTracker	IsoMap	Сканирование чанков и цвета блоков	Запись мира для карты 3D	244
+ScanTracker	MapDimension	Сканирование чанков и цвета блоков	Регионы 2D и их уменьшенные копии	310
+ScanTracker	MapManager	Сканирование чанков и цвета блоков	Сеансы и каталоги миров	27
+ScanTracker	MapRegion	Сканирование чанков и цвета блоков	Регионы 2D и их уменьшенные копии	316
+ScanTracker	TeamMapClient	Сканирование чанков и цвета блоков	Синхронизация командной карты	445
+ScanTracker	WayFarMap	Сканирование чанков и цвета блоков	Запуск мода и события Forge	447
+ServerSave	WayFarMap	Синхронизация командной карты	Запуск мода и события Forge	41
+ServerServices	ChunkLoadServer	Сетевой протокол и службы сервера	Загрузка выбранной области мира	18
+ServerServices	MachineServer	Сетевой протокол и службы сервера	Серверные данные о машинах	22
+ServerServices	ShareNetwork	Сетевой протокол и службы сервера	Сетевой протокол и службы сервера	17
+ServerServices	TeamMapServer	Сетевой протокол и службы сервера	Синхронизация командной карты	19
+ServerServices	TeleportServer	Сетевой протокол и службы сервера	Телепортация по карте	20
+ServerServices	WirelessServer	Сетевой протокол и службы сервера	Серверные данные о машинах	21
+ShareNetwork	ChunkLoadServer	Сетевой протокол и службы сервера	Загрузка выбранной области мира	766
+ShareNetwork	ChunkRecord	Сетевой протокол и службы сервера	Синхронизация командной карты	168
+ShareNetwork	MachinePoint	Сетевой протокол и службы сервера	Серверные данные о машинах	923
+ShareNetwork	MachineServer	Сетевой протокол и службы сервера	Серверные данные о машинах	1082
+ShareNetwork	SharedWaypoint	Сетевой протокол и службы сервера	Командные метки и отправка в чат	659
+ShareNetwork	TeamMapServer	Сетевой протокол и службы сервера	Синхронизация командной карты	739
+ShareNetwork	TeleportServer	Сетевой протокол и службы сервера	Телепортация по карте	1101
+ShareNetwork	WayFarMap	Сетевой протокол и службы сервера	Запуск мода и события Forge	62
+ShareNetwork	WirelessPoint	Сетевой протокол и службы сервера	Серверные данные о машинах	878
+ShareNetwork	WirelessServer	Сетевой протокол и службы сервера	Серверные данные о машинах	1122
+Skin	GlTextures	Элементы интерфейса и темы	Отрисовка карты 2D	92
+Skin	Icons	Элементы интерфейса и темы	Элементы интерфейса и темы	388
+Skin	ThemeLoader	Элементы интерфейса и темы	Элементы интерфейса и темы	143
+StressTools	WayFarMap	Нагрузочные тесты чанков	Запуск мода и события Forge	76
+SuTeams	WayFarMap	Синхронизация командной карты	Запуск мода и события Forge	27
+Symbols	WayFarMap	Значки и отрисовка меток	Запуск мода и события Forge	92
+TeamFiles	ChunkRecord	Синхронизация командной карты	Синхронизация командной карты	113
+TeamFiles	SafeFile	Синхронизация командной карты	Запись и восстановление JSON	37
+TeamFiles	SharedWaypoint	Синхронизация командной карты	Командные метки и отправка в чат	190
+TeamMapClient	BiomePalette	Синхронизация командной карты	Биомы и изолинии высот	310
+TeamMapClient	ChunkRecord	Синхронизация командной карты	Синхронизация командной карты	72
+TeamMapClient	Config	Синхронизация командной карты	Настройки мода	101
+TeamMapClient	MapDimension	Синхронизация командной карты	Регионы 2D и их уменьшенные копии	275
+TeamMapClient	MapIdentity	Синхронизация командной карты	Синхронизация командной карты	139
+TeamMapClient	MapManager	Синхронизация командной карты	Сеансы и каталоги миров	137
+TeamMapClient	MapRegion	Синхронизация командной карты	Регионы 2D и их уменьшенные копии	279
+TeamMapClient	SafeFile	Синхронизация командной карты	Запись и восстановление JSON	458
+TeamMapClient	ShareNetwork	Синхронизация командной карты	Сетевой протокол и службы сервера	69
+TeamMapClient	TeamMates	Синхронизация командной карты	Синхронизация командной карты	125
+TeamMapClient	TeamWaypoints	Синхронизация командной карты	Командные метки и отправка в чат	126
+TeamMapClient	UploadWindow	Синхронизация командной карты	Синхронизация командной карты	85
+TeamMapClient	WayFarMap	Синхронизация командной карты	Запуск мода и события Forge	146
+TeamMapServer	ChunkRecord	Синхронизация командной карты	Синхронизация командной карты	425
+TeamMapServer	Config	Синхронизация командной карты	Настройки мода	410
+TeamMapServer	MapSyncHistory	Синхронизация командной карты	Синхронизация командной карты	870
+TeamMapServer	Perf	Синхронизация командной карты	Замеры кадров, тиков и журнал 2D	117
+TeamMapServer	SafeFile	Синхронизация командной карты	Запись и восстановление JSON	932
+TeamMapServer	ServerSave	Синхронизация командной карты	Синхронизация командной карты	246
+TeamMapServer	ShareNetwork	Синхронизация командной карты	Сетевой протокол и службы сервера	147
+TeamMapServer	SuTeams	Синхронизация командной карты	Синхронизация командной карты	306
+TeamMapServer	TeamFiles	Синхронизация командной карты	Синхронизация командной карты	56
+TeamMapServer	TeamMerge	Синхронизация командной карты	Синхронизация командной карты	670
+TeamMapServer	TeamWaypointServer	Синхронизация командной карты	Командные метки и отправка в чат	89
+TeamMapServer	UploadLimits	Синхронизация командной карты	Синхронизация командной карты	97
+TeamMapServer	UploadQueue	Синхронизация командной карты	Синхронизация командной карты	95
+TeamMapServer	WayFarMap	Синхронизация командной карты	Запуск мода и события Forge	158
+TeamMates	ShareNetwork	Синхронизация командной карты	Сетевой протокол и службы сервера	46
+TeamMerge	SafeFile	Синхронизация командной карты	Запись и восстановление JSON	44
+TeamMerge	TeamFiles	Синхронизация командной карты	Синхронизация командной карты	80
+TeamWaypointServer	ServerSave	Командные метки и отправка в чат	Синхронизация командной карты	35
+TeamWaypointServer	ShareNetwork	Командные метки и отправка в чат	Сетевой протокол и службы сервера	58
+TeamWaypointServer	SharedWaypoint	Командные метки и отправка в чат	Командные метки и отправка в чат	33
+TeamWaypointServer	SuTeams	Командные метки и отправка в чат	Синхронизация командной карты	141
+TeamWaypointServer	TeamFiles	Командные метки и отправка в чат	Синхронизация командной карты	185
+TeamWaypointServer	TeamMapServer	Командные метки и отправка в чат	Синхронизация командной карты	43
+TeamWaypointServer	WayFarMap	Командные метки и отправка в чат	Запуск мода и события Forge	200
+TeamWaypoints	ShareNetwork	Командные метки и отправка в чат	Сетевой протокол и службы сервера	52
+TeamWaypoints	SharedWaypoint	Командные метки и отправка в чат	Командные метки и отправка в чат	28
+TeamWaypoints	Waypoint	Командные метки и отправка в чат	Личные метки, группы и шаблоны	72
+TeamWaypoints	WaypointManager	Командные метки и отправка в чат	Личные метки, группы и шаблоны	61
+Teleport	ChunkLoadView	Телепортация по карте	Загрузка выбранной области мира	83
+Teleport	MapManager	Телепортация по карте	Сеансы и каталоги миров	113
+Teleport	ShareNetwork	Телепортация по карте	Сетевой протокол и службы сервера	99
+Teleport	WayFarMap	Телепортация по карте	Запуск мода и события Forge	210
+TeleportServer	ShareNetwork	Телепортация по карте	Сетевой протокол и службы сервера	37
+TeleportServer	TeamMapServer	Телепортация по карте	Синхронизация командной карты	47
+TeleportServer	WayFarMap	Телепортация по карте	Запуск мода и события Forge	54
+TessAccess	WayFarMap	Миксины и перехват отрисовки	Запуск мода и события Forge	76
+TessGuard	ModelQuads	Миксины и перехват отрисовки	Захват и кэш моделей	137
+TessGuard	TessAccess	Миксины и перехват отрисовки	Миксины и перехват отрисовки	34
+TessGuard	ViewLog	Миксины и перехват отрисовки	Диагностика карты 3D и тесты камеры	93
+TessGuard	WayFarMap	Миксины и перехват отрисовки	Запуск мода и события Forge	109
+ThaumcraftNodes	Lang	Интеграции с модами и приваты	Языки, справка и обновления	397
+ThaumcraftNodes	Mods	Интеграции с модами и приваты	Интеграции с модами и приваты	439
+ThaumcraftNodes	ScaledScreen	Интеграции с модами и приваты	Элементы интерфейса и темы	213
+ThaumcraftNodes	WaypointRenderer	Интеграции с модами и приваты	Значки и отрисовка меток	386
+Theme	Config	Элементы интерфейса и темы	Настройки мода	507
+Theme	Lang	Элементы интерфейса и темы	Языки, справка и обновления	201
+Theme	ScaledScreen	Элементы интерфейса и темы	Элементы интерфейса и темы	715
+Theme	Skin	Элементы интерфейса и темы	Элементы интерфейса и темы	187
+Theme	ThemeLoader	Элементы интерфейса и темы	Элементы интерфейса и темы	504
+ThemeLoader	IconTemplate	Элементы интерфейса и темы	Элементы интерфейса и темы	403
+ThemeLoader	Skin	Элементы интерфейса и темы	Элементы интерфейса и темы	183
+ThemeLoader	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	73
+ThemeLoader	WayFarMap	Элементы интерфейса и темы	Запуск мода и события Forge	787
+TilePyramid	PngStream	Экспорт PNG и веб-карты	Экспорт PNG и веб-карты	442
+TilePyramid	SafeFile	Экспорт PNG и веб-карты	Запись и восстановление JSON	441
+Topography	Config	Биомы и изолинии высот	Настройки мода	78
+Topography	GlTextures	Биомы и изолинии высот	Отрисовка карты 2D	171
+Topography	MapDimension	Биомы и изолинии высот	Регионы 2D и их уменьшенные копии	89
+Topography	MapDrawer	Биомы и изолинии высот	Отрисовка карты 2D	156
+Topography	MapRegion	Биомы и изолинии высот	Регионы 2D и их уменьшенные копии	246
+Topography	PixelSource	Биомы и изолинии высот	Регионы 2D и их уменьшенные копии	67
+Topography	RegionRenderer	Биомы и изолинии высот	Отрисовка карты 2D	150
+UpdateChecker	Config	Языки, справка и обновления	Настройки мода	71
+UpdateChecker	Lang	Языки, справка и обновления	Языки, справка и обновления	172
+UpdateChecker	WayFarMap	Языки, справка и обновления	Запуск мода и события Forge	117
+UploadQueue	ChunkRecord	Синхронизация командной карты	Синхронизация командной карты	16
+ViewLog	Config	Диагностика карты 3D и тесты камеры	Настройки мода	52
+ViewLog	WayFarMap	Диагностика карты 3D и тесты камеры	Запуск мода и события Forge	174
+WayFarMap	CommonProxy	Запуск мода и события Forge	Запуск мода и события Forge	27
+Waypoint	Symbols	Личные метки, группы и шаблоны	Значки и отрисовка меток	179
+WaypointManager	ClientJson	Личные метки, группы и шаблоны	Запись и восстановление JSON	47
+WaypointManager	Config	Личные метки, группы и шаблоны	Настройки мода	451
+WaypointManager	SafeFile	Личные метки, группы и шаблоны	Запись и восстановление JSON	227
+WaypointManager	TeamWaypoints	Личные метки, группы и шаблоны	Командные метки и отправка в чат	121
+WaypointManager	WayFarMap	Личные метки, группы и шаблоны	Запуск мода и события Forge	234
+WaypointManager	Waypoint	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	43
+WaypointManager	WaypointGroup	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	42
+WaypointPresets	ClientJson	Личные метки, группы и шаблоны	Запись и восстановление JSON	22
+WaypointPresets	TeamWaypoints	Личные метки, группы и шаблоны	Командные метки и отправка в чат	95
+WaypointPresets	Waypoint	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	21
+WaypointPresets	WaypointGroup	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	93
+WaypointPresets	WaypointManager	Личные метки, группы и шаблоны	Личные метки, группы и шаблоны	90
+WaypointRenderer	Config	Значки и отрисовка меток	Настройки мода	388
+WaypointRenderer	ItemSprites	Значки и отрисовка меток	Значки и отрисовка меток	67
+WaypointRenderer	Lang	Значки и отрисовка меток	Языки, справка и обновления	362
+WaypointRenderer	MapManager	Значки и отрисовка меток	Сеансы и каталоги миров	492
+WaypointRenderer	Mods	Значки и отрисовка меток	Интеграции с модами и приваты	506
+WaypointRenderer	Perf	Значки и отрисовка меток	Замеры кадров, тиков и журнал 2D	470
+WaypointRenderer	PowerfailLayer	Значки и отрисовка меток	Интеграции с модами и приваты	517
+WaypointRenderer	ProspectingLayer	Значки и отрисовка меток	Ресурсы и загрязнение	509
+WaypointRenderer	Smooth	Значки и отрисовка меток	Элементы интерфейса и темы	679
+WaypointRenderer	Symbols	Значки и отрисовка меток	Значки и отрисовка меток	203
+WaypointRenderer	ThaumcraftNodes	Значки и отрисовка меток	Интеграции с модами и приваты	514
+WaypointRenderer	Theme	Значки и отрисовка меток	Элементы интерфейса и темы	388
+WaypointRenderer	WayFarMap	Значки и отрисовка меток	Запуск мода и события Forge	145
+WaypointRenderer	Waypoint	Значки и отрисовка меток	Личные метки, группы и шаблоны	220
+WaypointRenderer	WaypointManager	Значки и отрисовка меток	Личные метки, группы и шаблоны	493
+WaypointShare	Lang	Командные метки и отправка в чат	Языки, справка и обновления	178
+WaypointShare	Waypoint	Командные метки и отправка в чат	Личные метки, группы и шаблоны	34
+WaypointShare	WaypointManager	Командные метки и отправка в чат	Личные метки, группы и шаблоны	231
+WelcomeWindow	Config	Языки, справка и обновления	Настройки мода	58
+WelcomeWindow	Flags	Языки, справка и обновления	Элементы интерфейса и темы	834
+WelcomeWindow	GuiAbout	Языки, справка и обновления	Языки, справка и обновления	75
+WelcomeWindow	Icons	Языки, справка и обновления	Элементы интерфейса и темы	70
+WelcomeWindow	KeyHandler	Языки, справка и обновления	Экран карты и управление камерой	197
+WelcomeWindow	Lang	Языки, справка и обновления	Языки, справка и обновления	105
+WelcomeWindow	Smooth	Языки, справка и обновления	Элементы интерфейса и темы	97
+WelcomeWindow	Theme	Языки, справка и обновления	Элементы интерфейса и темы	106
+WindowHeader	IconButton	Элементы интерфейса и темы	Элементы интерфейса и темы	57
+WindowHeader	Icons	Элементы интерфейса и темы	Элементы интерфейса и темы	58
+WindowHeader	Theme	Элементы интерфейса и темы	Элементы интерфейса и темы	48
+WirelessLayer	Ae2WirelessClient	Зоны действия машин на клиенте	Зоны действия машин на клиенте	92
+WirelessLayer	ClientJson	Зоны действия машин на клиенте	Запись и восстановление JSON	154
+WirelessLayer	Config	Зоны действия машин на клиенте	Настройки мода	276
+WirelessLayer	CoverageDrawer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	291
+WirelessLayer	CoverageHover	Зоны действия машин на клиенте	Зоны действия машин на клиенте	272
+WirelessLayer	CoverageLayer	Зоны действия машин на клиенте	Зоны действия машин на клиенте	37
+WirelessLayer	Icons	Зоны действия машин на клиенте	Элементы интерфейса и темы	323
+WirelessLayer	Lang	Зоны действия машин на клиенте	Языки, справка и обновления	349
+WirelessLayer	Mods	Зоны действия машин на клиенте	Интеграции с модами и приваты	46
+WirelessLayer	ShareNetwork	Зоны действия машин на клиенте	Сетевой протокол и службы сервера	60
+WirelessLayer	WirelessPoint	Зоны действия машин на клиенте	Серверные данные о машинах	62
+WirelessServer	Ae2Wireless	Серверные данные о машинах	Серверные данные о машинах	109
+WirelessServer	ShareNetwork	Серверные данные о машинах	Сетевой протокол и службы сервера	62
+WirelessServer	TeamMapServer	Серверные данные о машинах	Синхронизация командной карты	75
+WirelessServer	WayFarMap	Серверные данные о машинах	Запуск мода и события Forge	100
+WirelessServer	WirelessPoint	Серверные данные о машинах	Серверные данные о машинах	109
+WorldCleanup	ChunkLoadView	Запуск мода и события Forge	Загрузка выбранной области мира	50
+WorldCleanup	ClaimsLayer	Запуск мода и события Forge	Интеграции с модами и приваты	62
+WorldCleanup	ItemRadar	Запуск мода и события Forge	Игроки, мобы и предметы на карте	48
+WorldCleanup	ItemSprites	Запуск мода и события Forge	Значки и отрисовка меток	47
+WorldCleanup	MobIcons	Запуск мода и события Forge	Игроки, мобы и предметы на карте	46
+WorldCleanup	MobPreview	Запуск мода и события Forge	Игроки, мобы и предметы на карте	49
+WorldCleanup	Mods	Запуск мода и события Forge	Интеграции с модами и приваты	55
+WorldCleanup	OpisLayer	Запуск мода и события Forge	Интеграции с модами и приваты	65
+WorldCleanup	PowerfailLayer	Запуск мода и события Forge	Интеграции с модами и приваты	59
+WorldCleanup	ProspectingLayer	Запуск мода и события Forge	Ресурсы и загрязнение	54
+WorldCleanup	ThaumcraftNodes	Запуск мода и события Forge	Интеграции с модами и приваты	56
+WorldCleanup	WaypointManager	Запуск мода и события Forge	Личные метки, группы и шаблоны	68

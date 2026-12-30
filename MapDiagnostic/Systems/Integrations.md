@@ -1,6 +1,8 @@
 # Интеграции и совместимость
 
-[Оглавление](../README.md) · [Сетевой протокол](Network.md) · [Жизненный цикл](../Architecture/Lifecycle.md) · [Карточки E6–E9](#e6)
+[Оглавление](../README.md) · [Сетевой протокол](Network.md) · [Жизненный цикл](../Architecture/Lifecycle.md)
+
+**Модули** · [Интеграции с модами и приваты](#mod-overlays) · [Ресурсы и загрязнение](#resources-and-pollution) · [Зоны действия машин на клиенте](#machine-coverage) · [Серверные данные о машинах](#server-machine-data)
 
 Матрица описывает код `db30656`. Версия в колонке сборки показывает, на какой API ссылается Gradle. Цифра в тексте предупреждения служит ориентиром для игрока. Ни одна из них сама по себе не подтверждает совместимость с конкретной сборкой GTNH. В таблицах указаны условия и последствия, видимые в исходниках. Последняя колонка задаёт проверки на отдельной копии мира. Игровые сценарии здесь не запускались.
 
@@ -38,7 +40,6 @@
 | GTNHLib без прямой версии, [fastutil 8.5.18 dev](../../dependencies.gradle#L45) | [ClaimsLayer](../../src/main/java/WayFarMap/client/integration/ClaimsLayer.java#L117) напрямую использует `CoordinatePacker.pack`, `LongList` и `LongArrayList`. Отдельного теста совместимости этих классов в `Mods` нет. | Если слой не выбран, этот путь валидации не используется. При смене сигнатуры возможна ошибка при связывании. | На большой тестовой территории проверить разбиение списка на границе 2 000 и отсутствие ошибок типов. Сверить сборки клиента и сервера SU. |
 | TCNodeTracker [1.4.6 dev](../../dependencies.gradle#L47) и Thaumcraft [1.7.10-4.2.3.5 dev](../../dependencies.gradle#L48), [`tcnodetracker` + `Thaumcraft`](../../src/main/java/WayFarMap/client/integration/Mods.java#L61) | [Клиентский список](../../src/main/java/WayFarMap/client/integration/ThaumcraftNodes.java#L116) `TCNodeTracker.nodelist`, распознавание [Aspect](../../src/main/java/WayFarMap/client/integration/ThaumcraftNodes.java#L73) и [отслеживание](../../src/main/java/WayFarMap/client/integration/ThaumcraftNodes.java#L367). [Удаление](../../src/main/java/WayFarMap/client/integration/ThaumcraftNodes.java#L433) при `isNavigatorLoaded` и [наличии deleteNode(NodeList)](../../src/main/java/WayFarMap/client/integration/Mods.java#L141) идёт через `ThaumcraftNodeLayerManager`. | Без одного мода слой не включается, при пустом источнике нет узлов. На старом API или без Navigator запись удаляется непосредственно из списка и вызывается `JsonUtils.writeJson()`. Это меняет данные трекера. | На резервной копии выбрать два узла в разных измерениях. Проверить аспекты и снятие отслеживания. Удалить один, перезайти и сравнить списки карты, трекера и Navigator для обеих ветвей. |
 | Opis [1.4.12-mapless compileOnly](../../dependencies.gradle#L55), [`Opis` и `Message.LIST_TIMING_CHUNK_DIM`](../../src/main/java/WayFarMap/client/integration/Mods.java#L107). Та же версия указана в предупреждении | [MessageHandlerRegistrar](../../src/main/java/WayFarMap/client/integration/OpisLayer.java#L78) принимает статистику и части списка загруженных чанков. [Запросы](../../src/main/java/WayFarMap/client/integration/OpisLayer.java#L299) отправляет `PacketManager`. [Проверка доступа](../../src/main/java/WayFarMap/client/integration/OpisLayer.java#L91) использует ответ на запрос списка для `Integer.MIN_VALUE`. [Телепортация Opis](../../src/main/java/WayFarMap/client/integration/OpisLayer.java#L455) использует отдельное сообщение. | Нет поля — нет слоя. При отсутствии ответа [более 20 с](../../src/main/java/WayFarMap/client/integration/OpisLayer.java#L38) доступ сбрасывается. Опрос при отсутствии прав раз в 15 с, перепроверка после паузы не короче 60 с и двух интервалов `opisRefresh`. Таймаут не позволяет отличить отказ сервера от задержки. | С правами и без них сравнить видимость времени тика и загруженных чанков. Дождаться обновления после изменения прав. Сверить набор чанков после смены измерения и завершения сбора Opis. |
-
 
 ## Серверные команды и покрытие AE2
 
@@ -81,7 +82,6 @@
 | Загрязнение, [`gregtech` на клиенте и ответ сервера](../../src/main/java/WayFarMap/client/integration/Mods.java#L97) | [GtPollution](../../src/main/java/WayFarMap/share/GtPollution.java#L42) пробует `gregtech.common.pollution.Pollution`, `gregtech.common.GTPollution`, `gregtech.common.GT_Pollution`. Ищет `getPollution(World,int,int)`, `getPollution(ChunkCoordIntPair,int)` или `getPollution(Chunk)` в этом порядке. [Переключатель mPollution](../../src/main/java/WayFarMap/share/GtPollution.java#L75) ищется через `GTMod` либо `GT_Mod` и `proxy` либо `gregtechproxy`. | При явном отключении или отсутствии подходящего метода слой недоступен. Если переключатель прочитать нельзя, предполагается включение. [Незагруженный чанк](../../src/main/java/WayFarMap/share/GtPollution.java#L94) даёт −1. Ошибка вызова устанавливает статический `failed` до перезапуска. [Пороги клиента](../../src/main/java/WayFarMap/client/integration/PollutionLayer.java#L130) из `PollutionConfig` либо `GTMod.proxy` могут отличаться от серверных, при ошибке сохраняются стандартные. | Сравнить чистый и загрязнённый чанк. Проверить сервер с отключённой механикой, смену измерения и два набора локальных порогов при одинаковых серверных числах. |
 
 [Запрос загрязнения](../../src/main/java/WayFarMap/client/integration/PollutionLayer.java#L97) идёт при включённом слое хотя бы одной карты с интервалом [2–60 с, обычно 5 с](../../src/main/java/WayFarMap/Config.java#L1351) и радиусом [32 чанка](../../src/main/java/WayFarMap/client/integration/PollutionLayer.java#L40). [Сервер](../../src/main/java/WayFarMap/share/MachineServer.java#L191) использует измерение игрока и ограничивает радиус диапазоном 1–64. Это отдельный обмен с `PollutionData`. **Гипотеза для проверки на совместимой паре сборок** — [приём загрязнения](../../src/main/java/WayFarMap/ClientProxy.java#L175) не проверяет наличие GT, а [регистрация обработчика тиков](../../src/main/java/WayFarMap/ClientProxy.java#L112) от него зависит. Если загрузчик допускает такое различие состава модов, нужно проверить, остаются ли сообщения в очереди до завершения процесса.
-
 
 ## Клиентские перехваты, модели и текстуры
 
@@ -139,9 +139,9 @@
 
 ## Карточки модулей
 
-<a id="e6"></a>
+<a id="mod-overlays"></a>
 
-### E6. Обнаружение модов, приваты и служебные слои
+### Интеграции с модами и приваты
 
 **1. Структура**
 
@@ -179,15 +179,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-e6"></a>
+<a id="audit-mod-overlays"></a>
 
-**Технический аудит E6**
+**Технический аудит модуля «Интеграции с модами и приваты»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 133, p90 по CC — 8, максимум **32** у [ThaumcraftNodes.draw](../../src/main/java/WayFarMap/client/integration/ThaumcraftNodes.java#L200). Наибольшая сумма по классу — **140** у [ClaimsLayer](../../src/main/java/WayFarMap/client/integration/ClaimsLayer.java#L41). |
-| 9. Граф зависимостей | Исходящих связей — 7 (A1, A2, D3, D4, D6, E7, E9). Входящих связей — 7 (A1, B5, D1, D2, D6, D7, E8). |
-| 10. Циклы | Кратчайший пример [E6](#e6) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E6](#e6). Взаимных пар с участием модуля — 2. |
+| 9. Граф зависимостей | Исходящих связей — 7, входящих — 7. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-mod-overlays). |
+| 10. Циклы | Кратчайший пример [Интеграции с модами и приваты](#mod-overlays) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Интеграции с модами и приваты](#mod-overlays). Взаимных пар с участием модуля — 2. |
 | 11. Дублирование | Пар фрагментов — 3, затронуто строк в модуле — 45. Максимум 407 токенов у [ClaimsLayer L502](../../src/main/java/WayFarMap/client/integration/ClaimsLayer.java#L502) и [ChunkLoadView L746](../../src/main/java/WayFarMap/client/map/ChunkLoadView.java#L746). |
 | 12. Глобальное состояние | Изменяемых полей `static` — 58, из них `volatile` — 5. Контейнеров `static final` — 2, ссылок `INSTANCE` — 0. |
 | 13. Потокобезопасность | Рендер читает готовые снимки `OpisLayer` через `volatile`. Приём частей и очистка списка синхронизированы на `Listener`, но сброс опубликованных снимков выполняется вне этой блокировки. При параллельной доставке следует проверить, что старый ответ не попадёт в новый мир. |
@@ -203,11 +203,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
-<a id="e7"></a>
+<a id="resources-and-pollution"></a>
 
-### E7. Ресурсы и загрязнение
+### Ресурсы и загрязнение
 
 **1. Структура**
 
@@ -245,15 +245,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-e7"></a>
+<a id="audit-resources-and-pollution"></a>
 
-**Технический аудит E7**
+**Технический аудит модуля «Ресурсы и загрязнение»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 80, p90 по CC — 12, максимум **34** у [ProspectingLayer.drawOreVeins](../../src/main/java/WayFarMap/client/integration/ProspectingLayer.java#L562). Наибольшая сумма по классу — **227** у [ProspectingLayer](../../src/main/java/WayFarMap/client/integration/ProspectingLayer.java#L50). |
-| 9. Граф зависимостей | Исходящих связей — 7 (A1, A2, B4, D3, D4, D6, E1). Входящих связей — 7 (A1, B5, D1, D2, D6, E6, E9). |
-| 10. Циклы | Кратчайший пример [E7](#e7) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E7](#e7). Взаимных пар с участием модуля — 2. |
+| 9. Граф зависимостей | Исходящих связей — 7, входящих — 7. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-resources-and-pollution). |
+| 10. Циклы | Кратчайший пример [Ресурсы и загрязнение](#resources-and-pollution) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Ресурсы и загрязнение](#resources-and-pollution). Взаимных пар с участием модуля — 2. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 31, из них `volatile` — 0. Контейнеров `static final` — 4, ссылок `INSTANCE` — 1. |
 | 13. Потокобезопасность | Сервер читает данные GregTech у загруженных чанков. Клиент применяет пакеты из `inbox` в конце тика и при рисовании синхронно вычисляет и загружает текстуру загрязнения. Любой ответ увеличивает `version` даже при тех же значениях, поэтому следующий кадр может снова выполнить размытие. |
@@ -269,11 +269,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
-<a id="e8"></a>
+<a id="machine-coverage"></a>
 
-### E8. Покрытие машин на клиенте
+### Зоны действия машин на клиенте
 
 **1. Структура**
 
@@ -289,7 +289,7 @@
 
 **4. Рефлексия**
 
-Прямой рефлексии в этих классах нет. Поиск машин GregTech выполняют общие адаптеры E9. `Ae2WirelessClient` напрямую читает данные `TileWireless` и открытого `ContainerWireless`. Для неизвестной дальности предусмотрена оценка по настройкам AE2.
+Прямой рефлексии в этих классах нет. Поиск машин GregTech выполняют общие [серверные адаптеры машин](#server-machine-data). `Ae2WirelessClient` напрямую читает данные `TileWireless` и открытого `ContainerWireless`. Для неизвестной дальности предусмотрена оценка по настройкам AE2.
 
 **5. Оценка реализации — 4 из 5**
 
@@ -309,15 +309,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-e8"></a>
+<a id="audit-machine-coverage"></a>
 
-**Технический аудит E8**
+**Технический аудит модуля «Зоны действия машин на клиенте»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 186, p90 по CC — 11, максимум **32** у [ChargersLayer.draw](../../src/main/java/WayFarMap/client/integration/ChargersLayer.java#L408). Наибольшая сумма по классу — **154** у [ChargersLayer](../../src/main/java/WayFarMap/client/integration/ChargersLayer.java#L51). |
-| 9. Граф зависимостей | Исходящих связей — 9 (A2, A3, A4, D3, D4, E1, E6, E9, F1). Входящих связей — 3 (A1, B5, D1). |
-| 10. Циклы | Кратчайший пример [E8](#e8) → [A2](Configuration.md#a2) → [A1](../Architecture/CurrentArchitecture.md#a1) → [E8](#e8). Взаимных пар с участием модуля — 0. |
+| 9. Граф зависимостей | Исходящих связей — 9, входящих — 3. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-machine-coverage). |
+| 10. Циклы | Кратчайший пример [Зоны действия машин на клиенте](#machine-coverage) → [Настройки мода](Configuration.md#mod-settings) → [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) → [Зоны действия машин на клиенте](#machine-coverage). Взаимных пар с участием модуля — 0. |
 | 11. Дублирование | Пар фрагментов — 18, затронуто строк в модуле — 300. Максимум 262 токенов у [DronesLayer L209](../../src/main/java/WayFarMap/client/integration/DronesLayer.java#L209) и [ChargersLayer L392](../../src/main/java/WayFarMap/client/integration/ChargersLayer.java#L392). |
 | 12. Глобальное состояние | Изменяемых полей `static` — 23, из них `volatile` — 0. Контейнеров `static final` — 6, ссылок `INSTANCE` — 6. |
 | 13. Потокобезопасность | Сканер работает в конце клиентского тика после слоёв. Чтение мира, создание снимка и `GSON.toJson` идут на клиенте, а каждый слой передаёт готовую строку собственному потоку записи. Задержку сериализации следует измерять на клиентском тике. |
@@ -333,11 +333,11 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
-<a id="e9"></a>
+<a id="server-machine-data"></a>
 
-### E9. Серверные данные о машинах
+### Серверные данные о машинах
 
 **1. Структура**
 
@@ -375,15 +375,15 @@
 
 *Отдельных файлов тестов за этим модулем не закреплено.*
 
-<a id="audit-e9"></a>
+<a id="audit-server-machine-data"></a>
 
-**Технический аудит E9**
+**Технический аудит модуля «Серверные данные о машинах»**
 
 | Показатель | Результат |
 | --- | --- |
 | 8. Сложность | Методов и конструкторов — 105, p90 по CC — 6, максимум **27** у [MachineServer.onServerTick](../../src/main/java/WayFarMap/share/MachineServer.java#L95). Наибольшая сумма по классу — **87** у [MachineServer](../../src/main/java/WayFarMap/share/MachineServer.java#L34). |
-| 9. Граф зависимостей | Исходящих связей — 4 (A1, E1, E2, E7). Входящих связей — 3 (E1, E6, E8). |
-| 10. Циклы | Кратчайший пример [E9](#e9) → [E1](Network.md#e1) → [E9](#e9). Взаимных пар с участием модуля — 1. |
+| 9. Граф зависимостей | Исходящих связей — 4, входящих — 3. [Список зависимостей по названиям](../Architecture/Dependencies.md#links-server-machine-data). |
+| 10. Циклы | Кратчайший пример [Серверные данные о машинах](#server-machine-data) → [Сетевой протокол и службы сервера](Network.md#network-protocol) → [Серверные данные о машинах](#server-machine-data). Взаимных пар с участием модуля — 1. |
 | 11. Дублирование | Совпадений от 100 токенов и 10 строк по принятой методике нет. |
 | 12. Глобальное состояние | Изменяемых полей `static` — 41, из них `volatile` — 7. Контейнеров `static final` — 5, ссылок `INSTANCE` — 2. |
 | 13. Потокобезопасность | Обе службы разбирают `inbox` на серверном тике и читают только загруженные машины. В одиночной игре адаптеры используются также клиентом, поэтому `GtMeta` кэширует методы в `ConcurrentHashMap`, а `Chargers` публикует результат поиска через `volatile` после синхронизированной инициализации. |
@@ -399,7 +399,7 @@
 
 [Методика измерений](../Analysis/CodeQuality.md#audit-method) · [Сводка](../README.md#audit) · [План изменений](../Roadmap/Refactoring.md#roadmap)
 
-[К группе E](../README.md#e) · [К списку модулей](../README.md#index)
+[К разделу «Сеть, сервер и интеграции»](../README.md#multiplayer-and-integrations) · [К списку модулей](../README.md#index)
 
 ---
 

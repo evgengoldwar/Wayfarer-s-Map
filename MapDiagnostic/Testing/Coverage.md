@@ -16,17 +16,17 @@
 
 | Группа | Файлы на стенде | Строки | Ветви | Запусков JUnit |
 | --- | ---: | ---: | ---: | ---: |
-| [A](../README.md#a) | 3/11 | 138/164 (84,1 %) | 48/64 (75,0 %) | 21 |
-| [B](../README.md#b) | 9/24 | 1 054/1 999 (52,7 %) | 444/1 166 (38,1 %) | 24 |
-| [C](../README.md#c) | 35/52 | 719/7 990 (9,0 %) | 352/5 158 (6,8 %) | 27 |
-| [D](../README.md#d) | 6/60 | 146/490 (29,8 %) | 61/358 (17,0 %) | 5 |
-| [E](../README.md#e) | 16/59 | 752/2 054 (36,6 %) | 347/1 090 (31,8 %) | 30 |
-| [F](../README.md#f) | 3/25 | 51/809 (6,3 %) | 25/432 (5,8 %) | 5 |
+| [Ядро и данные мира](../README.md#core-and-worlds) | 3/11 | 138/164 (84,1 %) | 48/64 (75,0 %) | 21 |
+| [Карта 2D, миникарта и экспорт](../README.md#maps-and-export) | 9/24 | 1 054/1 999 (52,7 %) | 444/1 166 (38,1 %) | 24 |
+| [Трёхмерная карта мира](../README.md#world-map-3d) | 35/52 | 719/7 990 (9,0 %) | 352/5 158 (6,8 %) | 27 |
+| [Интерфейс и пользовательские данные](../README.md#interface-and-markers) | 6/60 | 146/490 (29,8 %) | 61/358 (17,0 %) | 5 |
+| [Сеть, сервер и интеграции](../README.md#multiplayer-and-integrations) | 16/59 | 752/2 054 (36,6 %) | 347/1 090 (31,8 %) | 30 |
+| [Диагностика и инструменты разработки](../README.md#diagnostic-tools) | 3/25 | 51/809 (6,3 %) | 25/432 (5,8 %) | 5 |
 | **Всего** | 72/231 | 2 860/13 506 (21,2 %) | 1 277/8 268 (15,4 %) | 112 |
 
 Запуски сгруппированы по основной задаче теста. Покрытие распределено по тому, в каком файле выполнялся код, включая косвенные вызовы. Выполнена хотя бы одна строка в 38 из 72 файлов. В 33 файлах есть исполняемые строки без попаданий. Ещё один файл — интерфейс [PixelSource](../../src/main/java/WayFarMap/client/map/PixelSource.java) без исполняемых строк. Ещё 159 файлов за пределами выборки. Во всех 18 модулях с вызванным кодом есть свои тесты.
 
-Особенно важны границы выборки. У D2 результат 13 из 13 строк относится только к `ColorInput`. У F4 измерен только `AllBlocksSave`, а у C1 — `PendingSaves`. В C5 и C7 весь состав скомпилирован, но обычные тесты не выполнили ни одной строки. Отдельная проверка кэша C5 не прибавлена к JaCoCo.
+Особенно важны границы выборки. Для [экранов настроек](../Systems/Interface.md#settings-screens) результат 13 из 13 строк относится только к `ColorInput`. В [тестовых отчётах](../Systems/Diagnostics.md#test-reports) измерен только `AllBlocksSave`, а в [записи мира для 3D](../Systems/Map3D.md#world-recording-3d) — `PendingSaves`. Модули [геометрии](../Systems/Map3D.md#terrain-geometry) и [отрисовки сцены 3D](../Systems/Map3D.md#scene-rendering) скомпилированы целиком, но обычные тесты не выполнили ни одной их строки. Отдельная проверка кэша геометрии не включена в JaCoCo.
 
 ## Что подтвердил повтор
 
@@ -38,52 +38,52 @@
 
 В строке модуля суммируются его файлы, вызванные любыми тестами. Запуски JUnit отнесены по владельцу тестового класса. Прочерк в счётчике означает отсутствие измеримого знаменателя.
 
-| ID | Запуски JUnit | В JaCoCo / всего файлов | С исполненными строками | Строки | Ветви |
+| Модуль | Запуски JUnit | В JaCoCo / всего файлов | С исполненными строками | Строки | Ветви |
 | --- | --- | --- | --- | --- | --- |
-| [A1](../Architecture/CurrentArchitecture.md#a1) | 0 | 0/4 | 0 | — | — |
-| [A2](../Systems/Configuration.md#a2) | 0 | 0/1 | 0 | — | — |
-| [A3](../Systems/Storage.md#a3) | 21 | 3/3 | 3 | 138/164 | 48/64 |
-| [A4](../Architecture/Lifecycle.md#a4) | 0 | 0/3 | 0 | — | — |
-| [B1](../Systems/Map2D.md#b1) | 0 | 0/3 | 0 | — | — |
-| [B2](../Systems/Map2D.md#b2) | 16 | 4/4 | 2 | 554/1170 | 262/726 |
-| [B3](../Systems/Map2D.md#b3) | 1 | 1/3 | 1 | 14/99 | 0/66 |
-| [B4](../Systems/Map2D.md#b4) | 0 | 0/3 | 0 | — | — |
-| [B5](../Systems/Minimap.md#b5) | 0 | 0/1 | 0 | — | — |
-| [B6](../Systems/Minimap.md#b6) | 0 | 0/3 | 0 | — | — |
-| [B7](../Systems/Map2D.md#b7) | 3 | 1/1 | 1 | 142/195 | 74/138 |
-| [B8](../Systems/Map2D.md#b8) | 4 | 3/4 | 2 | 344/535 | 108/236 |
-| [B9](../Systems/Map2D.md#b9) | 0 | 0/2 | 0 | — | — |
-| [C1](../Systems/Map3D.md#c1) | 1 | 1/5 | 1 | 26/32 | 8/12 |
-| [C2](../Systems/Map3D.md#c2) | 16 | 3/3 | 2 | 445/839 | 202/593 |
-| [C3](../Systems/Map3D.md#c3) | 2 | 9/10 | 3 | 113/1919 | 75/1276 |
-| [C4](../Systems/Map3D.md#c4) | 0 | 3/15 | 0 | 0/194 | 0/112 |
-| [C5](../Systems/Map3D.md#c5) | 0 | 8/8 | 0 | 0/1865 | 0/1333 |
-| [C6](../Systems/Map3D.md#c6) | 1 | 2/2 | 1 | 16/878 | 11/512 |
-| [C7](../Systems/Map3D.md#c7) | 0 | 7/7 | 0 | 0/2008 | 0/1194 |
-| [C8](../Systems/Map3D.md#c8) | 7 | 2/2 | 1 | 119/255 | 56/126 |
-| [D1](../Systems/Interface.md#d1) | 0 | 0/9 | 0 | — | — |
-| [D2](../Systems/Interface.md#d2) | 2 | 1/6 | 1 | 13/13 | 18/18 |
-| [D3](../Systems/Interface.md#d3) | 0 | 0/12 | 0 | — | — |
-| [D4](../Systems/Interface.md#d4) | 0 | 0/7 | 0 | — | — |
-| [D5](../Systems/Interface.md#d5) | 2 | 4/8 | 4 | 127/471 | 37/334 |
-| [D6](../Systems/Interface.md#d6) | 0 | 0/4 | 0 | — | — |
-| [D7](../Systems/Interface.md#d7) | 1 | 1/12 | 1 | 6/6 | 6/6 |
-| [D8](../Systems/Interface.md#d8) | 0 | 0/2 | 0 | — | — |
-| [E1](../Systems/Network.md#e1) | 3 | 1/2 | 1 | 117/542 | 47/132 |
-| [E2](../Systems/Network.md#e2) | 26 | 11/13 | 11 | 580/1267 | 279/816 |
-| [E3](../Systems/Network.md#e3) | 1 | 2/4 | 1 | 55/182 | 21/108 |
-| [E4](../Systems/Network.md#e4) | 0 | 0/5 | 0 | — | — |
-| [E5](../Systems/Network.md#e5) | 0 | 0/3 | 0 | — | — |
-| [E6](../Systems/Integrations.md#e6) | 0 | 0/5 | 0 | — | — |
-| [E7](../Systems/Integrations.md#e7) | 0 | 0/5 | 0 | — | — |
-| [E8](../Systems/Integrations.md#e8) | 0 | 0/12 | 0 | — | — |
-| [E9](../Systems/Integrations.md#e9) | 0 | 2/10 | 0 | 0/63 | 0/34 |
-| [F1](../Systems/Diagnostics.md#f1) | 0 | 0/4 | 0 | — | — |
-| [F2](../Systems/Diagnostics.md#f2) | 0 | 1/4 | 0 | 0/751 | 0/402 |
-| [F3](../Systems/Diagnostics.md#f3) | 1 | 1/7 | 1 | 10/14 | 6/6 |
-| [F4](../Systems/Diagnostics.md#f4) | 4 | 1/5 | 1 | 41/44 | 19/24 |
-| [F5](../Systems/Diagnostics.md#f5) | 0 | 0/3 | 0 | — | — |
-| [F6](../Systems/Diagnostics.md#f6) | 0 | 0/2 | 0 | — | — |
+| [Запуск мода и события Forge](../Architecture/CurrentArchitecture.md#forge-events) | 0 | 0/4 | 0 | — | — |
+| [Настройки мода](../Systems/Configuration.md#mod-settings) | 0 | 0/1 | 0 | — | — |
+| [Запись и восстановление JSON](../Systems/Storage.md#json-storage) | 21 | 3/3 | 3 | 138/164 | 48/64 |
+| [Сеансы и каталоги миров](../Architecture/Lifecycle.md#world-sessions) | 0 | 0/3 | 0 | — | — |
+| [Сканирование чанков и цвета блоков](../Systems/Map2D.md#chunk-scanning) | 0 | 0/3 | 0 | — | — |
+| [Регионы 2D и их уменьшенные копии](../Systems/Map2D.md#regions-2d) | 16 | 4/4 | 2 | 554/1170 | 262/726 |
+| [Биомы и изолинии высот](../Systems/Map2D.md#biomes-and-contours) | 1 | 1/3 | 1 | 14/99 | 0/66 |
+| [Отрисовка карты 2D](../Systems/Map2D.md#rendering-2d) | 0 | 0/3 | 0 | — | — |
+| [Квадратная и круглая миникарта](../Systems/Minimap.md#minimap-2d) | 0 | 0/1 | 0 | — | — |
+| [Миникарта 3D (диорама)](../Systems/Minimap.md#minimap-3d) | 0 | 0/3 | 0 | — | — |
+| [Импорт из JourneyMap](../Systems/Map2D.md#journeymap-import) | 3 | 1/1 | 1 | 142/195 | 74/138 |
+| [Экспорт PNG и веб-карты](../Systems/Map2D.md#map-export) | 4 | 3/4 | 2 | 344/535 | 108/236 |
+| [Галерея снимков](../Systems/Map2D.md#screenshot-gallery) | 0 | 0/2 | 0 | — | — |
+| [Запись мира для карты 3D](../Systems/Map3D.md#world-recording-3d) | 1 | 1/5 | 1 | 26/32 | 8/12 |
+| [Хранение чанков 3D](../Systems/Map3D.md#chunk-storage-3d) | 16 | 3/3 | 2 | 445/839 | 202/593 |
+| [Захват и кэш моделей](../Systems/Map3D.md#model-capture) | 2 | 9/10 | 3 | 113/1919 | 75/1276 |
+| [Миксины и перехват отрисовки](../Systems/Map3D.md#render-hooks) | 0 | 3/15 | 0 | 0/194 | 0/112 |
+| [Геометрия и уровни детализации](../Systems/Map3D.md#terrain-geometry) | 0 | 8/8 | 0 | 0/1865 | 0/1333 |
+| [Фоновая загрузка карты 3D](../Systems/Map3D.md#background-loading-3d) | 1 | 2/2 | 1 | 16/878 | 11/512 |
+| [Камера, срезы и отрисовка сцены 3D](../Systems/Map3D.md#scene-rendering) | 0 | 7/7 | 0 | 0/2008 | 0/1194 |
+| [Съёмка сцены 3D для экспорта](../Systems/Map3D.md#scene-capture) | 7 | 2/2 | 1 | 119/255 | 56/126 |
+| [Экран карты и управление камерой](../Systems/Interface.md#world-map-screen) | 0 | 0/9 | 0 | — | — |
+| [Экраны настроек и управления данными](../Systems/Interface.md#settings-screens) | 2 | 1/6 | 1 | 13/13 | 18/18 |
+| [Элементы интерфейса и темы](../Systems/Interface.md#interface-themes) | 0 | 0/12 | 0 | — | — |
+| [Языки, справка и обновления](../Systems/Interface.md#localization-and-help) | 0 | 0/7 | 0 | — | — |
+| [Личные метки, группы и шаблоны](../Systems/Interface.md#personal-waypoints) | 2 | 4/8 | 4 | 127/471 | 37/334 |
+| [Значки и отрисовка меток](../Systems/Interface.md#waypoint-rendering) | 0 | 0/4 | 0 | — | — |
+| [Игроки, мобы и предметы на карте](../Systems/Interface.md#entity-markers) | 1 | 1/12 | 1 | 6/6 | 6/6 |
+| [Выгрузка моделей и текстур мобов](../Systems/Interface.md#mob-assets-export) | 0 | 0/2 | 0 | — | — |
+| [Сетевой протокол и службы сервера](../Systems/Network.md#network-protocol) | 3 | 1/2 | 1 | 117/542 | 47/132 |
+| [Синхронизация командной карты](../Systems/Network.md#team-map-sync) | 26 | 11/13 | 11 | 580/1267 | 279/816 |
+| [Командные метки и отправка в чат](../Systems/Network.md#team-waypoints) | 1 | 2/4 | 1 | 55/182 | 21/108 |
+| [Загрузка выбранной области мира](../Systems/Network.md#area-loading) | 0 | 0/5 | 0 | — | — |
+| [Телепортация по карте](../Systems/Network.md#teleportation) | 0 | 0/3 | 0 | — | — |
+| [Интеграции с модами и приваты](../Systems/Integrations.md#mod-overlays) | 0 | 0/5 | 0 | — | — |
+| [Ресурсы и загрязнение](../Systems/Integrations.md#resources-and-pollution) | 0 | 0/5 | 0 | — | — |
+| [Зоны действия машин на клиенте](../Systems/Integrations.md#machine-coverage) | 0 | 0/12 | 0 | — | — |
+| [Серверные данные о машинах](../Systems/Integrations.md#server-machine-data) | 0 | 2/10 | 0 | 0/63 | 0/34 |
+| [Замеры кадров, тиков и журнал 2D](../Systems/Diagnostics.md#frame-and-tick-metrics) | 0 | 0/4 | 0 | — | — |
+| [Диагностика карты 3D и тесты камеры](../Systems/Diagnostics.md#scene-diagnostics) | 0 | 1/4 | 0 | 0/751 | 0/402 |
+| [Тестовый запуск и выбор сценария](../Systems/Diagnostics.md#test-launch) | 1 | 1/7 | 1 | 10/14 | 6/6 |
+| [Прогон тестовой карты и отчёты](../Systems/Diagnostics.md#test-reports) | 4 | 1/5 | 1 | 41/44 | 19/24 |
+| [Тестовый мир и сборка мультиблоков](../Systems/Diagnostics.md#test-world) | 0 | 0/3 | 0 | — | — |
+| [Нагрузочные тесты чанков](../Systems/Diagnostics.md#chunk-stress-tests) | 0 | 0/2 | 0 | — | — |
 
 ---
 
