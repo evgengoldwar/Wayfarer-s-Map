@@ -61,7 +61,7 @@ final class FreeColumnsCache {
     private final Map<Long, Pending> pending = new HashMap<>();
     private final Inflater inflater = new Inflater();
     private final ThreadLocal<Deflater> deflaters = ThreadLocal.withInitial(() -> new Deflater(1));
-    private boolean failed;
+    private volatile boolean failed;
 
     long chunksRead, chunksWritten, filesRead, filesWritten, readNanos, writeNanos;
 
@@ -116,6 +116,9 @@ final class FreeColumnsCache {
         FreeColumns c = unpack(blob, time);
         if (c != null) {
             chunksRead++;
+        } else {
+            // A bad derived record is a miss. Let the loader rebuild just this chunk from its blocks.
+            region.blobs[i] = null;
         }
         return c;
     }
@@ -149,11 +152,14 @@ final class FreeColumnsCache {
                 return region;
             }
             int count = in.readInt();
+            if (count < 0 || count > region.blobs.length) {
+                return region;
+            }
             for (int n = 0; n < count; n++) {
                 int i = in.readShort() & 0xFFFF;
                 long time = in.readLong();
                 int length = in.readInt();
-                if (i >= CHUNKS * CHUNKS || length < 0 || length > 1 << 22) {
+                if (i >= region.blobs.length || region.blobs[i] != null || length < 0 || length > 1 << 22) {
                     return new Region();
                 }
                 byte[] blob = new byte[length];
@@ -172,23 +178,27 @@ final class FreeColumnsCache {
     }
 
     private FreeColumns unpack(byte[] blob, long time) {
+        if (blob.length < 4) {
+            return null;
+        }
         try {
             inflater.reset();
             inflater.setInput(blob, 4, blob.length - 4);
             int size = (blob[0] & 255) << 24 | (blob[1] & 255) << 16 | (blob[2] & 255) << 8 | blob[3] & 255;
-            if (size <= 0 || size > 1 << 24) {
+            if (size < FreeColumns.HEADER_BYTES || size > FreeColumns.MAX_BYTES) {
                 return null;
             }
             byte[] data = new byte[size];
             int got = 0;
             while (got < size && !inflater.finished()) {
                 int n = inflater.inflate(data, got, size - got);
-                if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                if (n == 0) {
                     return null;
                 }
                 got += n;
             }
-            return got == size ? FreeColumns.unpack(data, time) : null;
+            return got == size && inflater.finished() && inflater.getRemaining() == 0 ? FreeColumns.unpack(data, time)
+                : null;
         } catch (DataFormatException e) {
             return null;
         }
@@ -219,6 +229,9 @@ final class FreeColumnsCache {
         byte[] blob = java.util.Arrays.copyOf(out, length);
         long k = FreePipeline.key(cx >> 5, cz >> 5);
         synchronized (this) {
+            if (failed) {
+                return;
+            }
             Pending p = pending.computeIfAbsent(k, x -> new Pending());
             p.chunks.put((cz & 31) << 5 | (cx & 31), new Object[] { c.time, blob });
             p.lastChange = System.currentTimeMillis();
@@ -291,7 +304,10 @@ final class FreeColumnsCache {
         } catch (IOException e) {
             // Not kept then (a full disk, a read-only folder): the view works as without.
             WayFarMap.LOG.warn("Free 3D view: can't write {}: {}; columns are not kept on disk", f, e.toString());
-            failed = true;
+            synchronized (this) {
+                failed = true;
+                pending.clear();
+            }
         } finally {
             writeNanos += System.nanoTime() - start;
         }
