@@ -1229,6 +1229,17 @@ public class MapRegion implements PixelSource {
         }
     }
 
+    /** A file linked from another account must not become part of this account's team upload. */
+    static MapRegion readForUpload(File image, int rx, int rz, boolean optional) throws IOException {
+        synchronized (filesLock(image)) {
+            for (File part : parts(image)) {
+                if (Files.isSymbolicLink(part.toPath())) throw new IOException("Linked region layer " + part);
+            }
+            recover(image);
+            return optional && missingAfterRecovery(image) ? null : readParts(image, rx, rz, new IoTrace());
+        }
+    }
+
     public static MapRegion read(File file, int rx, int rz) throws IOException {
         return read(file, rx, rz, new IoTrace());
     }

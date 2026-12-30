@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.Path;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
@@ -17,6 +18,22 @@ import WayFarMap.io.SafeFile;
 final class MapFolders {
 
     private MapFolders() {}
+
+    /** A link in any layer, even an intermediate caves/ or dimN/, can redirect a delete or upload to another world. */
+    static boolean unlinkedLayer(File world, File layer) {
+        Path root = world.toPath()
+            .toAbsolutePath()
+            .normalize();
+        Path path = layer.toPath()
+            .toAbsolutePath()
+            .normalize();
+        if (!path.startsWith(root)) return false;
+        while (!path.equals(root)) {
+            if (Files.isSymbolicLink(path)) return false;
+            path = path.getParent();
+        }
+        return true;
+    }
 
     static File account(Minecraft mc, File root) {
         return accountDirectory(mc, new File(root, getWorldFolder(mc)));

@@ -5,13 +5,16 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -393,16 +396,22 @@ public final class TeamMapClient {
                 }
             }
             File[] dimensions = worldDirectory.listFiles(
-                file -> file.isDirectory() && file.getName()
+                file -> Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS) && file.getName()
                     .matches("dim-?\\d+"));
             if (dimensions == null) {
                 return;
             }
             int total = 0;
             for (File dimensionDir : dimensions) {
-                int dimensionId = Integer.parseInt(
-                    dimensionDir.getName()
-                        .substring(3));
+                int dimensionId;
+                try {
+                    dimensionId = Integer.parseInt(
+                        dimensionDir.getName()
+                            .substring(3));
+                } catch (NumberFormatException e) {
+                    WayFarMap.LOG.warn("Team map: skipping invalid dimension " + dimensionDir, e);
+                    continue;
+                }
                 // The surface (with its biomes), then every cave layer.
                 total += upload(progress, dimensionId, -1, dimensionDir, new File(dimensionDir, "biomes"));
                 for (int layer = 0; layer < 16; layer++) {
@@ -423,13 +432,20 @@ public final class TeamMapClient {
             String key = "dim" + dimensionId + (layer < 0 ? ".surface" : ".cave" + layer);
             long since = parseLong(progress.getProperty(key));
             boolean complete = !savesFailed;
+            if (!MapFolders.unlinkedLayer(worldDirectory, dir)) return 0;
             File[] files = dir.listFiles(
-                file -> file.getName()
-                    .startsWith("r.")
-                    && file.getName()
-                        .endsWith(".png"));
+                (folder, name) -> name.startsWith("r.") && (name.endsWith(".png") || name.endsWith(".png.pending")));
             if (files == null) {
                 return 0;
+            }
+            // The first publication may have no PNG yet. A replacement may still have the old PNG's timestamp.
+            Set<File> recovering = new HashSet<>();
+            for (File file : files) {
+                if (file.getName()
+                    .endsWith(".pending")) {
+                    String name = file.getName();
+                    recovering.add(new File(dir, name.substring(0, name.length() - ".pending".length())));
+                }
             }
             int count = 0;
             files: for (File file : files) {
@@ -437,10 +453,14 @@ public final class TeamMapClient {
                 if (cancelled) {
                     return count;
                 }
-                // Nothing in a file older than what this team already got can be newer.
-                long modified = file.lastModified();
-                if (modified > 0 && modified <= since) {
-                    continue;
+                if (file.getName()
+                    .endsWith(".pending")) {
+                    String name = file.getName();
+                    file = new File(dir, name.substring(0, name.length() - ".pending".length()));
+                } else {
+                    if (recovering.contains(file)) continue;
+                    long modified = file.lastModified();
+                    if (modified > 0 && modified <= since) continue;
                 }
                 String[] parts = file.getName()
                     .split("\\.");
@@ -453,16 +473,18 @@ public final class TeamMapClient {
                 }
                 MapRegion region, biomeRegion = null;
                 try {
-                    region = MapRegion.read(file, rx, rz);
+                    region = MapRegion.readForUpload(file, rx, rz, false);
                 } catch (IOException e) {
                     if (SafeFile.failure(e) != SafeFile.State.DAMAGED) complete = false;
                     WayFarMap.LOG.warn("Team map: cannot read " + file, e);
                     continue;
                 }
                 File biomeFile = biomeDir != null ? MapRegion.getFile(biomeDir, rx, rz) : null;
-                if (biomeFile != null && !Files.notExists(biomeFile.toPath())) {
+                if (biomeFile != null) {
                     try {
-                        biomeRegion = MapRegion.read(biomeFile, rx, rz);
+                        if (Files.isSymbolicLink(biomeDir.toPath()))
+                            throw new IOException("Linked biome folder " + biomeDir);
+                        biomeRegion = MapRegion.readForUpload(biomeFile, rx, rz, true);
                     } catch (IOException e) {
                         WayFarMap.LOG.warn("Team map: cannot read " + biomeFile, e);
                         // A damaged optional layer must not hide good terrain. Retry temporary failures in full.

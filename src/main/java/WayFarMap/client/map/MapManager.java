@@ -3,6 +3,7 @@ package WayFarMap.client.map;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -325,7 +326,8 @@ public class MapManager implements IResourceManagerReloadListener {
     }
 
     /** True if the folder or its biome / cave subfolders hold a saved region. */
-    private static boolean hasMapData(File directory) {
+    static boolean hasMapData(File directory) {
+        if (Files.isSymbolicLink(directory.toPath())) return false;
         File[] files = directory.listFiles();
         if (files == null) {
             return false;
@@ -335,8 +337,11 @@ public class MapManager implements IResourceManagerReloadListener {
                 if (hasMapData(file)) {
                     return true;
                 }
-            } else if (file.getName()
-                .endsWith(".png")) {
+            } else if ((file.getName()
+                .endsWith(".png")
+                || file.getName()
+                    .endsWith(".png.pending"))
+                && Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                     return true;
                 }
         }
@@ -1033,17 +1038,25 @@ public class MapManager implements IResourceManagerReloadListener {
             maps.addAll(other(dimensionId).all());
         }
         for (MapDimension map : maps) {
-            map.deleteRegion(rx, rz);
+            if (MapFolders.unlinkedLayer(worldDirectory, map.getDirectory())) map.deleteRegion(rx, rz);
         }
         // Cave layers not in memory have files too.
         File caves = new File(new File(worldDirectory, "dim" + dimensionId), "caves");
-        File[] layers = caves.listFiles(File::isDirectory);
+        File[] layers = caveFolders(caves);
         if (layers != null) {
             for (File layer : layers) {
                 MapRegion.deleteFiles(layer, rx, rz);
-                MapRegion.deleteFiles(new File(layer, MapDimension.PLANTLESS_FOLDER), rx, rz);
+                File bare = new File(layer, MapDimension.PLANTLESS_FOLDER);
+                if (Files.isDirectory(bare.toPath(), LinkOption.NOFOLLOW_LINKS)) MapRegion.deleteFiles(bare, rx, rz);
             }
         }
+    }
+
+    private File[] caveFolders(File caves) {
+        if (!MapFolders.unlinkedLayer(worldDirectory, caves)) return null;
+        return caves.listFiles(
+            file -> file.getName()
+                .matches("\\d+") && Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS));
     }
 
     /**
@@ -1063,7 +1076,7 @@ public class MapManager implements IResourceManagerReloadListener {
         maps.add(surface.plantless());
         maps.add(biomes);
         File caves = new File(dimensionDirectory, "caves");
-        File[] layers = caves.listFiles(File::isDirectory);
+        File[] layers = caveFolders(caves);
         if (layers != null) {
             for (File layer : layers) {
                 try {
@@ -1081,6 +1094,7 @@ public class MapManager implements IResourceManagerReloadListener {
                 maps.add(cave.plantless());
             }
         }
+        maps.removeIf(map -> map == null || !MapFolders.unlinkedLayer(worldDirectory, map.getDirectory()));
         // By region, so each region is read once.
         Map<Long, List<Long>> byRegion = new LinkedHashMap<>();
         for (long chunk : chunks) {

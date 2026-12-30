@@ -21,7 +21,7 @@ class FlatExportTest {
     @TempDir
     Path folder;
 
-    private static void write(Path directory, int pixel) throws IOException {
+    static void write(Path directory, int pixel) throws IOException {
         MapRegion region = new MapRegion(-1, 2);
         region.setPixel(0, 0, pixel);
         MapRegion
@@ -29,7 +29,7 @@ class FlatExportTest {
     }
 
     /** Simulate the first save being interrupted after the ready marker and before the first move. */
-    private static void stage(Path directory) throws IOException {
+    static void stage(Path directory) throws IOException {
         try (DataOutputStream journal = new DataOutputStream(
             Files.newOutputStream(directory.resolve("r.-1.2.png.pending")))) {
             journal.writeInt(0x57465201);
