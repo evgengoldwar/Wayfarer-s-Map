@@ -643,7 +643,11 @@ public class MapManager implements IResourceManagerReloadListener {
                     BiomeGenBase[] all = BiomeGenBase.getBiomeGenArray();
                     BiomeGenBase biome = sentId >= 0 && sentId < all.length ? all[sentId] : null;
                     int biomeId = biomeMap.biomePalette()
-                        .valueOf(biome);
+                        .valueForScan(biome);
+                    if (biomeId < 0) {
+                        biomeRegion = null;
+                        continue;
+                    }
                     if (biome != null && biomeId != 0) {
                         // Same light relief as ChunkScanner, from the heights within the chunk.
                         int height = record.extra[i] & 0xFF;

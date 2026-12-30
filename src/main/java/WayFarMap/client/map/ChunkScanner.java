@@ -132,7 +132,12 @@ public final class ChunkScanner {
                     int biomeArgb = biome == null ? 0 : 0xFF000000 | BlockColors.shade(biomeColor(biome), biomeRelief);
                     // Biomes with ids above 254 (EndlessIDs) get a value of their own from the map's palette.
                     int biomeId = biomeMap.biomePalette()
-                        .valueOf(biome);
+                        .valueForScan(biome);
+                    if (biomeId < 0) {
+                        // Retry on a subsequent scan, once per chunk at most while the palette is unavailable.
+                        biomeRegion = null;
+                        continue;
+                    }
                     biomeRegion.setPixel(baseX + lx, baseZ + lz, biomeArgb, biomeId);
                 }
             }
