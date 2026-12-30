@@ -9,6 +9,7 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -203,7 +204,9 @@ public final class TilePyramid {
                 progress,
                 () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
         }
+        if (progress.cancelled()) throw new CancelledException();
         writeScript(levels, size, info, new File(folder, "map.js"), overview ? picture : null);
+        if (progress.cancelled()) throw new CancelledException();
         copyViewer(new File(folder, "index.html"));
         progress.progress(total[0], total[0]);
         return finest.size();
@@ -233,7 +236,13 @@ public final class TilePyramid {
         }
         long[] total = { wanted.size() + 1 };
         AtomicLong done = new AtomicLong();
-        File work = new File(file.getParentFile(), "." + file.getName() + ".tiles");
+        // Never borrow (and later erase) a pre-existing directory, even if it has the old temporary name.
+        File parent = file.getAbsoluteFile()
+            .getParentFile();
+        mkdirs(parent);
+        File work = Files.createTempDirectory(parent.toPath(), ".wayfarmap-tiles-")
+            .toFile();
+        File ready = new File(work, "picture.png");
         try {
             Set<Long> finest = renderFinest(source, wanted, work, progress, done, total);
             int[] b = bounds(finest);
@@ -242,9 +251,12 @@ public final class TilePyramid {
                 finest,
                 work,
                 size,
-                file,
+                ready,
                 progress,
                 () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
+            if (progress.cancelled()) throw new CancelledException();
+            // The name can collide with another export made in the same second. Keep the earlier picture.
+            Files.move(ready.toPath(), file.toPath());
             progress.progress(total[0], total[0]);
             return finest.size();
         } finally {
@@ -279,15 +291,18 @@ public final class TilePyramid {
         return finest;
     }
 
-    /** Deletes a file or a folder with everything in it. */
-    static void deleteTree(File file) {
-        File[] children = file.listFiles();
-        if (children != null) {
+    /** Only for a tree created by this export or validated by the gallery. Never follow links during cleanup. */
+    static void deleteTree(File file) throws IOException {
+        if (Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            File[] children = file.listFiles();
+            if (children == null) throw new IOException("Cannot list " + file);
             for (File child : children) {
                 deleteTree(child);
             }
+        } else if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Not an ordinary export file: " + file);
         }
-        file.delete();
+        Files.delete(file.toPath());
     }
 
     private interface TileTask {

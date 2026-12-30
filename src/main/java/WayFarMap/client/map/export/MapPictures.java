@@ -10,13 +10,18 @@ import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
@@ -71,12 +76,29 @@ public final class MapPictures {
         }
     }
 
+    private static final Pattern TILE = Pattern.compile("-?\\d+_-?\\d+\\.png");
+    private static final Pattern LEVEL = Pattern.compile("[0-9]|[12][0-9]|3[0-2]");
+
     private MapPictures() {}
+
+    private static boolean directory(File file) {
+        return Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private static boolean regular(File file) {
+        return Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private static boolean gallery(File folder) {
+        File parent = folder.getAbsoluteFile()
+            .getParentFile();
+        return parent != null && directory(parent) && directory(folder);
+    }
 
     /** The pictures, newest first; ones being written or half written are left out. */
     public static List<Picture> list(File folder) {
         List<Picture> pictures = new ArrayList<>();
-        File[] files = folder.listFiles();
+        File[] files = gallery(folder) ? folder.listFiles() : null;
         if (files == null) {
             return pictures;
         }
@@ -89,17 +111,17 @@ public final class MapPictures {
             if (name.startsWith(".")) {
                 continue;
             }
-            if (file.isFile() && name.toLowerCase()
+            if (regular(file) && name.toLowerCase(Locale.ROOT)
                 .endsWith(".png")) {
                 pictures.add(new Picture(file, false, file, file, file.length()));
-            } else if (file.isDirectory()) {
+            } else if (directory(file)) {
                 File overview = new File(file, "overview.png");
                 File preview = new File(file, "preview.png");
                 // The page is written last: without it the export isn't done (or was stopped).
-                boolean done = new File(file, "index.html").isFile();
-                if (done && (overview.isFile() || preview.isFile())) {
-                    File image = overview.isFile() ? overview : preview;
-                    pictures.add(new Picture(file, true, image, preview.isFile() ? preview : image, size(file)));
+                boolean done = regular(new File(file, "index.html"));
+                if (done && (regular(overview) || regular(preview))) {
+                    File image = regular(overview) ? overview : preview;
+                    pictures.add(new Picture(file, true, image, regular(preview) ? preview : image, size(file)));
                 }
             }
         }
@@ -108,10 +130,9 @@ public final class MapPictures {
     }
 
     private static long size(File file) {
+        if (!directory(file)) return regular(file) ? file.length() : 0;
         File[] children = file.listFiles();
-        if (children == null) {
-            return file.length();
-        }
+        if (children == null) return 0;
         long total = 0;
         for (File child : children) {
             if (Thread.currentThread()
@@ -346,41 +367,99 @@ public final class MapPictures {
         }
     }
 
-    /** Deletes the picture (the file, or the page's folder); only inside the mod's pictures folder. */
+    /** A single, explicitly selected PNG may predate the attribution in PngStream. */
     public static boolean delete(Picture picture) {
-        if (!inside(picture.root)) {
-            return false;
-        }
-        TilePyramid.deleteTree(picture.root);
-        return !picture.root.exists();
+        return delete(MapExport.folder(), picture);
     }
 
-    /** Deletes every picture the mod made, and what unfinished ones left. */
-    public static int deleteAll() {
-        File[] files = MapExport.folder()
-            .listFiles();
-        if (files == null) {
-            return 0;
+    static boolean delete(File folder, Picture picture) {
+        File root = picture.root;
+        if (!gallery(folder) || !folder.getAbsoluteFile()
+            .equals(
+                root.getAbsoluteFile()
+                    .getParentFile())) {
+            return false;
         }
+        if (!picture.site
+            && (!regular(root) || root.lastModified() != picture.modified || root.length() != picture.bytes)) {
+            return false;
+        }
+        return remove(root, picture.site, true);
+    }
+
+    /** Only delete positively identified exports. Leave ambiguous old PNGs and unfinished work alone. */
+    public static int deleteAll() {
+        return MapExport.running() ? 0 : deleteAll(MapExport.folder());
+    }
+
+    static int deleteAll(File folder) {
+        File[] files = gallery(folder) ? folder.listFiles() : null;
         int deleted = 0;
-        for (File file : files) {
-            if (inside(file)) {
-                TilePyramid.deleteTree(file);
-                deleted += file.exists() ? 0 : 1;
+        if (files != null) {
+            for (File file : files) {
+                if (remove(file, directory(file), false)) deleted++;
             }
         }
         return deleted;
     }
 
-    /** Whether the file is in the mod's pictures folder, so deleting it can't reach anything else. */
-    private static boolean inside(File file) {
+    private static boolean remove(File root, boolean site, boolean selected) {
+        if (root.getName()
+            .startsWith(".")) return false;
         try {
-            String folder = MapExport.folder()
-                .getCanonicalPath() + File.separator;
-            return file.getCanonicalPath()
-                .startsWith(folder);
-        } catch (IOException e) {
+            if (site) {
+                if (!directory(root) || !isMapSite(root) || !onlySiteFiles(root, 0)) return false;
+                TilePyramid.deleteTree(root);
+            } else {
+                if (!regular(root) || !root.getName()
+                    .toLowerCase(Locale.ROOT)
+                    .endsWith(".png") || !selected && !PngStream.isExport(root)) return false;
+                Files.delete(root.toPath());
+            }
+            return true;
+        } catch (IOException | SecurityException e) {
+            WayFarMap.LOG.warn("Could not remove the map picture " + root, e);
             return false;
         }
+    }
+
+    /** Older sites also have the WFM script and tile tree. The page itself is published last. */
+    private static boolean isMapSite(File root) throws IOException {
+        File script = new File(root, "map.js");
+        if (!regular(script) || !regular(new File(root, "index.html"))
+            || !directory(new File(root, "tiles"))
+            || !regular(new File(root, "preview.png")) && !regular(new File(root, "overview.png"))) return false;
+        try (InputStream input = Files.newInputStream(script.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            for (byte b : "var WFM = {\n".getBytes(StandardCharsets.US_ASCII)) {
+                if (input.read() != b) return false;
+            }
+            return true;
+        }
+    }
+
+    /** Reject the entire selection before removing anything if it contains unrelated files or links. */
+    private static boolean onlySiteFiles(File folder, int depth) {
+        File[] children = folder.listFiles();
+        if (children == null) return false;
+        for (File child : children) {
+            String name = child.getName();
+            if (directory(child)) {
+                if (depth == 0 ? !name.equals("tiles")
+                    : depth != 1 || !LEVEL.matcher(name)
+                        .matches())
+                    return false;
+                if (!onlySiteFiles(child, depth + 1)) return false;
+            } else if (!regular(child)) {
+                return false;
+            } else if (depth == 0) {
+                if (!name.equals("index.html") && !name.equals("map.js")
+                    && !name.equals("preview.png")
+                    && !name.equals("overview.png")) return false;
+            } else if (depth != 2 || !TILE.matcher(name)
+                .matches()) {
+                    return false;
+                }
+        }
+        return true;
     }
 }
