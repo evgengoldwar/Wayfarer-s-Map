@@ -80,12 +80,20 @@ public final class SafeFile {
         Path path = file.toPath()
             .toAbsolutePath()
             .normalize();
-        while (path != null && path.getFileName() != null) {
-            if (Files.isSymbolicLink(path)) return false;
+        // A world can itself be named "wayfarmap". Only the outermost managed directory is a boundary.
+        Path boundary = path.getRoot();
+        for (int i = 0; i < path.getNameCount(); i++) {
             if ("wayfarmap".equals(
-                path.getFileName()
-                    .toString()))
+                path.getName(i)
+                    .toString())) {
+                boundary = path.getRoot()
+                    .resolve(path.subpath(0, i + 1));
                 break;
+            }
+        }
+        while (path != null) {
+            if (Files.isSymbolicLink(path)) return false;
+            if (path.equals(boundary)) break;
             path = path.getParent();
         }
         return true;

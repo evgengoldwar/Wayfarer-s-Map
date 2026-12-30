@@ -28,6 +28,13 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 @ResourceLock("dev-report")
 class TestReportTest {
 
+    @Test
+    void includesRotatedSessionLogsOnly() {
+        assertTrue(TestReport.gameLog("view3d-2026-03-01_06-40-35.log"));
+        assertTrue(TestReport.gameLog("2d-2026-03-01_06-40-35-21.log"));
+        assertFalse(TestReport.gameLog("3d-2026-03-01_06-40-35-other.log"));
+    }
+
     @TempDir
     Path folder;
 

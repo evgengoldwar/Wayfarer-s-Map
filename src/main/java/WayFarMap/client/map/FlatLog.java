@@ -2,13 +2,12 @@ package WayFarMap.client.map;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -138,27 +137,13 @@ public final class FlatLog {
             return;
         }
         File directory = new File(new File(dataDirectory, "wayfarmap"), "logs");
-        if (!directory.isDirectory() && !directory.mkdirs()) {
-            return;
-        }
-        File[] old = directory.listFiles((d, name) -> name.startsWith("2d-") && name.endsWith(".log"));
-        if (old != null && old.length >= FILES_KEPT) {
-            Arrays.sort(
-                old,
-                (a, b) -> a.getName()
-                    .compareTo(b.getName()));
-            for (int i = 0; i <= old.length - FILES_KEPT; i++) {
-                old[i].delete();
-            }
-        }
-        File target = new File(
-            directory,
-            "2d-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date()) + ".log");
         BufferedWriter out;
+        File target;
         try {
-            out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8));
+            target = MapCleaner.nextLog(directory, "2d", FILES_KEPT);
+            out = Files.newBufferedWriter(target.toPath(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not create the flat map log " + target, e);
+            WayFarMap.LOG.warn("Could not create the 2d map log in " + directory, e);
             return;
         }
         file = target;

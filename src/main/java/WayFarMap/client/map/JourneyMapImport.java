@@ -101,14 +101,16 @@ public final class JourneyMapImport {
             return;
         }
         try {
-            worldDirectory.mkdirs();
-            Files.write(
-                new File(worldDirectory, DONE_FILE).toPath(),
-                source.getName()
-                    .getBytes(StandardCharsets.UTF_8));
+            SafeFile.replace(
+                new File(worldDirectory, DONE_FILE),
+                out -> out.write(
+                    source.getName()
+                        .getBytes(StandardCharsets.UTF_8)));
             if (regions > 0 || waypoints > 0) {
                 String notice = regions + ";" + waypoints + ";" + source.getName();
-                Files.write(new File(worldDirectory, NOTICE_FILE).toPath(), notice.getBytes(StandardCharsets.UTF_8));
+                SafeFile.replace(
+                    new File(worldDirectory, NOTICE_FILE),
+                    out -> out.write(notice.getBytes(StandardCharsets.UTF_8)));
             }
         } catch (IOException e) {
             WayFarMap.LOG.warn("Could not save that JourneyMap's data was copied to {}", worldDirectory, e);
@@ -124,7 +126,7 @@ public final class JourneyMapImport {
             return null;
         }
         File file = new File(worldDirectory, NOTICE_FILE);
-        if (!file.isFile()) {
+        if (!SafeFile.unlinked(file) || !file.isFile()) {
             return null;
         }
         Object[] notice = null;

@@ -2,15 +2,13 @@ package WayFarMap.client.map.iso;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -22,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import WayFarMap.Config;
 import WayFarMap.Perf;
 import WayFarMap.WayFarMap;
+import WayFarMap.client.map.MapCleaner;
 
 /**
  * A detailed log of how chunks get onto the 3D map, for finding why some take long: every step of a chunk (seen by
@@ -149,27 +148,13 @@ public final class IsoLog {
             return;
         }
         File directory = new File(new File(dataDirectory, "wayfarmap"), "logs");
-        if (!directory.isDirectory() && !directory.mkdirs()) {
-            WayFarMap.LOG.warn("Could not create {}", directory);
-            return;
-        }
-        File[] old = directory.listFiles((d, name) -> name.startsWith("3d-") && name.endsWith(".log"));
-        if (old != null && old.length >= FILES_KEPT) {
-            Arrays.sort(
-                old,
-                (a, b) -> a.getName()
-                    .compareTo(b.getName()));
-            for (int i = 0; i <= old.length - FILES_KEPT; i++) {
-                old[i].delete();
-            }
-        }
-        String name = "3d-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date()) + ".log";
-        File target = new File(directory, name);
         BufferedWriter out;
+        File target;
         try {
-            out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8));
+            target = MapCleaner.nextLog(directory, "3d", FILES_KEPT);
+            out = Files.newBufferedWriter(target.toPath(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not create the 3D map log " + target, e);
+            WayFarMap.LOG.warn("Could not create the 3d map log in " + directory, e);
             return;
         }
         file = target;

@@ -91,7 +91,7 @@ final class TestReport {
     static boolean gameLog(String name) {
         return name.equals("fml-client-latest.log") || name.equals("latest.log")
             || name.equals("ForgeModLoader-client-0.log")
-            || name.matches("(?:view3d|3d|2d)-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\\.log");
+            || name.matches("(?:view3d|3d|2d)-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}(?:-\\d+)?\\.log");
     }
 
     static void publish(File dir, List<String> shots) throws IOException {

@@ -46,6 +46,7 @@ import WayFarMap.client.map.iso.IsoLog;
 import WayFarMap.client.map.iso.IsoMap;
 import WayFarMap.client.waypoint.Symbols;
 import WayFarMap.client.waypoint.WaypointManager;
+import WayFarMap.io.SafeFile;
 import WayFarMap.share.ChunkRecord;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -246,9 +247,8 @@ public class MapManager implements IResourceManagerReloadListener {
 
     private static void writeInfo(File directory, WorldProvider provider) {
         try {
-            directory.mkdirs();
             String text = provider.getDimensionName() + "\n" + provider.hasNoSky + "\n";
-            Files.write(new File(directory, INFO_FILE).toPath(), text.getBytes(StandardCharsets.UTF_8));
+            SafeFile.replace(new File(directory, INFO_FILE), out -> out.write(text.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {
             WayFarMap.LOG.warn("Could not save the dimension name to {}", directory, e);
         }
@@ -256,7 +256,9 @@ public class MapManager implements IResourceManagerReloadListener {
 
     private static DimensionInfo readInfo(File directory, int id) {
         try {
-            List<String> lines = Files.readAllLines(new File(directory, INFO_FILE).toPath(), StandardCharsets.UTF_8);
+            File info = new File(directory, INFO_FILE);
+            List<String> lines = SafeFile.unlinked(info) ? Files.readAllLines(info.toPath(), StandardCharsets.UTF_8)
+                : Collections.emptyList();
             if (!lines.isEmpty() && !lines.get(0)
                 .trim()
                 .isEmpty()) {

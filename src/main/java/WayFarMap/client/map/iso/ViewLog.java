@@ -2,13 +2,10 @@ package WayFarMap.client.map.iso;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
-import java.util.Date;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,6 +20,7 @@ import org.lwjgl.opengl.GL11;
 
 import WayFarMap.Config;
 import WayFarMap.WayFarMap;
+import WayFarMap.client.map.MapCleaner;
 
 /**
  * A log of the 3D map while it is open and looked at, for catching what it draws wrong: every view (zoom, turn,
@@ -126,21 +124,9 @@ public final class ViewLog {
         }
         try {
             File directory = new File(new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap"), "logs");
-            if (!directory.isDirectory() && !directory.mkdirs()) {
-                throw new IOException("Cannot create " + directory);
-            }
-            File[] old = directory.listFiles((d, n) -> n.startsWith("view3d-") && n.endsWith(".log"));
-            if (old != null && old.length >= FILES_KEPT) {
-                Arrays.sort(old, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
-                for (int i = 0; i <= old.length - FILES_KEPT; i++) {
-                    old[i].delete();
-                }
-            }
-            File made = new File(
-                directory,
-                "view3d-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date()) + ".log");
-            BufferedWriter out = new BufferedWriter(
-                new OutputStreamWriter(new FileOutputStream(made), StandardCharsets.UTF_8));
+            File made = MapCleaner.nextLog(directory, "view3d", FILES_KEPT);
+            BufferedWriter out = Files
+                .newBufferedWriter(made.toPath(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
             thread = new Thread(() -> write(out), "WayFarMap 3D view log");
             thread.setDaemon(true);
             file = made;

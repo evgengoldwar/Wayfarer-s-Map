@@ -1,8 +1,13 @@
 package WayFarMap.client.map;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import WayFarMap.io.SafeFile;
@@ -21,7 +26,7 @@ public final class MapCleaner {
     private static final Pattern COLUMNS = Pattern.compile("c\\." + COORDS + "\\.wfc");
     private static final Pattern TILES = Pattern.compile(COORDS + "\\.wft");
     private static final Pattern LOG = Pattern
-        .compile("(?:2d|3d|view3d)-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}\\.log");
+        .compile("(?:2d|3d|view3d)-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(?:-\\d+)?\\.log");
     private static final Pattern CACHE = Pattern.compile("3d-pictures\\.dat");
 
     private MapCleaner() {}
@@ -56,6 +61,34 @@ public final class MapCleaner {
         if (!SafeFile.unlinked(folder)) return 0;
         return "cache".equals(folder.getName()) ? files(folder, CACHE, true, remove)
             : files(folder, LOG, false, remove);
+    }
+
+    /** Rotate only recognised logs. A new session in the same second must not truncate an existing file. */
+    public static File nextLog(File directory, String prefix, int keep) throws IOException {
+        if (keep < 1 || !("2d".equals(prefix) || "3d".equals(prefix) || "view3d".equals(prefix))) {
+            throw new IllegalArgumentException("Invalid log rotation settings");
+        }
+        if (!SafeFile.unlinked(directory) || (!directory(directory) && !directory.mkdirs())) {
+            throw new IOException("Cannot safely create the map log folder " + directory);
+        }
+        File[] old = directory.listFiles(
+            file -> file.getName()
+                .startsWith(prefix + "-")
+                && LOG.matcher(file.getName())
+                    .matches()
+                && Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS));
+        if (old != null && old.length >= keep) {
+            Arrays.sort(old, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+            for (int i = 0; i <= old.length - keep; i++) {
+                Files.deleteIfExists(old[i].toPath());
+            }
+        }
+        String stem = prefix + "-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date());
+        File target = new File(directory, stem + ".log");
+        for (int i = 1; Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS); i++) {
+            target = new File(directory, stem + "-" + i + ".log");
+        }
+        return target;
     }
 
     public static long clearLogs(File folder) {
