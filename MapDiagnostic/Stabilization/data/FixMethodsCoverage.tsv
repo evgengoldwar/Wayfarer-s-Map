@@ -82,6 +82,8 @@ WayFarMap/client/map/iso/IsoMap	capture	842	(Lnet/minecraft/world/World;Lnet/min
 WayFarMap/client/map/iso/IsoMap	capture	928	(Lnet/minecraft/world/World;Lnet/minecraft/world/chunk/Chunk;ZZJZ)Z	0/689 (0.00%)	0/98 (0.00%)	0/104 (0.00%)
 WayFarMap/client/map/iso/IsoMap	save	1306	()Ljava/util/concurrent/Future;	13/15 (86.67%)	1/2 (50.00%)	2/3 (66.67%)
 WayFarMap/client/map/iso/IsoMap	store	289	(I)LWayFarMap/client/map/iso/BlockStore;	0/11 (0.00%)	0/2 (0.00%)	0/2 (0.00%)
+WayFarMap/client/map/iso/ModelCache	capture	335	(Lnet/minecraft/world/World;Lnet/minecraft/world/chunk/Chunk;LWayFarMap/client/map/iso/ChunkBlocks;J)V	0/8 (0.00%)	0/0 (—)	0/2 (0.00%)
+WayFarMap/client/map/iso/ModelCache	capture	347	(Lnet/minecraft/world/World;Lnet/minecraft/world/chunk/Chunk;LWayFarMap/client/map/iso/ChunkBlocks;ZJ)V	0/1067 (0.00%)	0/166 (0.00%)	0/219 (0.00%)
 WayFarMap/client/map/iso/ViewLog	write	168	(Ljava/io/BufferedWriter;)V	0/40 (0.00%)	0/4 (0.00%)	0/18 (0.00%)
 WayFarMap/client/waypoint/WaypointManager	read	73	()V	87/123 (70.73%)	14/22 (63.64%)	19/21 (90.48%)
 WayFarMap/client/waypoint/WaypointManager	save	116	()V	26/27 (96.30%)	5/6 (83.33%)	6/6 (100.00%)

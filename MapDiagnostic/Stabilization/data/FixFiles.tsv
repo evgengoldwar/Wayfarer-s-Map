@@ -37,9 +37,12 @@
 Камера, срезы и отрисовка сцены 3D	M	src/main/java/WayFarMap/client/map/iso/FreeView.java	-	26	3
 Диагностика карты 3D и тесты камеры	M	src/main/java/WayFarMap/client/map/iso/FreeViewDiagnostics.java	-	61	39
 Камера, срезы и отрисовка сцены 3D	M	src/main/java/WayFarMap/client/map/iso/FreeViewLid.java	-	12	7
+Камера, срезы и отрисовка сцены 3D	M	src/main/java/WayFarMap/client/map/iso/FreeViewSpecials.java	-	9	0
 Съёмка сцены 3D для экспорта	M	src/main/java/WayFarMap/client/map/iso/IsoExport.java	-	1	0
 Диагностика карты 3D и тесты камеры	M	src/main/java/WayFarMap/client/map/iso/IsoLog.java	-	7	22
 Запись мира для карты 3D	M	src/main/java/WayFarMap/client/map/iso/IsoMap.java	-	37	5
+Камера, срезы и отрисовка сцены 3D	A	src/main/java/WayFarMap/client/map/iso/LeverAccess.java	-	101	0
+Захват и кэш моделей	M	src/main/java/WayFarMap/client/map/iso/ModelCache.java	-	15	11
 Запись мира для карты 3D	M	src/main/java/WayFarMap/client/map/iso/OldPictures.java	-	2	1
 Камера, срезы и отрисовка сцены 3D	M	src/main/java/WayFarMap/client/map/iso/OwnFramebuffer.java	-	22	4
 Диагностика карты 3D и тесты камеры	M	src/main/java/WayFarMap/client/map/iso/ViewLog.java	-	6	20
@@ -77,10 +80,12 @@
 прочее	A	src/test/java/WayFarMap/client/map/RegionViewportTest.java	-	57	0
 прочее	A	src/test/java/WayFarMap/client/map/export/MapExportTest.java	-	268	0
 прочее	A	src/test/java/WayFarMap/client/map/export/MapPicturesTest.java	-	305	0
+Захват и кэш моделей	A	src/test/java/WayFarMap/client/map/iso/ClientDescriptionTest.java	-	66	0
 прочее	A	src/test/java/WayFarMap/client/map/iso/FreeColumnsTest.java	-	243	0
 прочее	A	src/test/java/WayFarMap/client/map/iso/FreeViewLidTest.java	-	24	0
 прочее	A	src/test/java/WayFarMap/client/map/iso/FreeViewReadinessTest.java	-	168	0
 прочее	A	src/test/java/WayFarMap/client/map/iso/IsoMapSaveTest.java	-	145	0
+Камера, срезы и отрисовка сцены 3D	A	src/test/java/WayFarMap/client/map/iso/LeverAccessTest.java	-	118	0
 прочее	A	src/test/java/WayFarMap/share/ForgePayloadTest.java	-	95	0
 прочее	A	src/test/java/WayFarMap/share/HelloIntegrityTest.java	-	82	0
 прочее	A	src/test/java/WayFarMap/share/StressToolsTest.java	-	59	0
@@ -88,3 +93,4 @@
 прочее	M	src/test/java/WayFarMap/share/TeamStoreTest.java	-	63	0
 прочее	A	src/test/java/WayFarMap/share/TeamWaypointDeliveryTest.java	-	110	0
 прочее	A	src/test/java/WayFarMap/share/WaypointSnapshotTest.java	-	114	0
+Захват и кэш моделей	A	src/test/java/li/cil/oc/common/tileentity/Case.java	-	25	0

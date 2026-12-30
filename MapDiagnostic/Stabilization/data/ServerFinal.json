@@ -1,0 +1,69 @@
+{
+  "revision": "3a1785ede9671369f7d597108c3f42b926727584",
+  "jar_sha256": "889116ebf3d489a853a41850ab2ec202b8c6984dbeb0dc28f572dd5ff8c7629a",
+  "command": "./gradlew --offline --no-daemon --console=plain --no-configuration-cache --max-workers=2 -I ../server-final/verify.gradle runServer25",
+  "mode": "nogui",
+  "authentication": true,
+  "whitelist": "enabled, empty",
+  "network": "isolated loopback",
+  "runs": [
+    {
+      "attempt": 1,
+      "exit": 0,
+      "version": "0.0.29-3d-map-reports.187+3a1785ede9",
+      "mods": 70,
+      "online": 0,
+      "elapsed_seconds": 29,
+      "world_ticks": 48,
+      "dimensions_loaded_and_unloaded": [
+        -42,
+        -1,
+        0,
+        1,
+        227
+      ],
+      "wf_commands": true,
+      "save_all": true,
+      "stop": true,
+      "port_released": true,
+      "wfm_warnings_errors": 0,
+      "other_error_lines": {
+        "FML": 2,
+        "IC2": 1,
+        "GregTech GTNH": 885,
+        "Draconic Evolution": 1,
+        "ForgeMultipart": 4,
+        "tectech": 5
+      }
+    },
+    {
+      "attempt": 2,
+      "exit": 0,
+      "version": "0.0.29-3d-map-reports.187+3a1785ede9",
+      "mods": 70,
+      "online": 0,
+      "elapsed_seconds": 27,
+      "world_ticks": 99,
+      "dimensions_loaded_and_unloaded": [
+        -42,
+        -1,
+        0,
+        1,
+        227
+      ],
+      "wf_commands": true,
+      "save_all": true,
+      "stop": true,
+      "port_released": true,
+      "wfm_warnings_errors": 0,
+      "other_error_lines": {
+        "FML": 2,
+        "IC2": 1,
+        "GregTech GTNH": 885,
+        "Draconic Evolution": 1,
+        "ForgeMultipart": 4,
+        "tectech": 5
+      }
+    }
+  ]
+}

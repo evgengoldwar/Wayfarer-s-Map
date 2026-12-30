@@ -1,0 +1,4 @@
+series	cycles	liveScreens	postGC_direct_MiB	reload_ms	rebuild_5_ms	depth_zeros	flat_ms	finish_ms	abort_ms	cancel_units	cancel_total	cancel_to_stop_ms
+1	100	0/101	122.189	8492	3476.202	0	307	191	343	35	2045	49
+2	100	0/202	122.353	7932	3169.054	0	305	298	349	67	2045	43
+3	100	0/303	122.352	7967	2587.084	0	301	152	358	90	2045	57

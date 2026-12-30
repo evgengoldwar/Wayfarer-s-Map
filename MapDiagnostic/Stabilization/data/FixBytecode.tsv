@@ -486,6 +486,10 @@
 Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/FreeViewLid	putHead(Ljava/nio/ByteBuffer;II)V	A	-	8
 Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/FreeViewLid	stage(LWayFarMap/client/map/iso/FreeColumns;IIZ)V	M	2	2
 Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/FreeViewLid	store(LWayFarMap/client/map/iso/FreeViewLid$Slot;IIJ)Z	M	2	2
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/FreeViewSpecials	<class>	M	48	48
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/FreeViewSpecials	accessFor(Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/block/Block;III)Lnet/minecraft/world/IBlockAccess;	A	-	8
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/FreeViewSpecials$Job	<class>	M	48	48
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/FreeViewSpecials$Job	drawWithMatrix(Lnet/minecraft/client/renderer/Tessellator;Lnet/minecraft/block/Block;IIII)V	M	2	2
 Съёмка сцены 3D для экспорта	WayFarMap/client/map/iso/IsoExport	<class>	M	49	49
 Съёмка сцены 3D для экспорта	WayFarMap/client/map/iso/IsoExport	begin(LWayFarMap/client/map/export/TilePyramid$Progress;)V	M	1	1
 Диагностика карты 3D и тесты камеры	WayFarMap/client/map/iso/IsoLog	<class>	M	49	49
@@ -541,6 +545,25 @@
 Запись мира для карты 3D	WayFarMap/client/map/iso/IsoMap$Dimension	<class>	M	48	48
 Запись мира для карты 3D	WayFarMap/client/map/iso/IsoMap$Dimension	<init>(ILjava/io/File;LWayFarMap/client/map/iso/BlockStore$Listener;)V	M	0	0
 Запись мира для карты 3D	WayFarMap/client/map/iso/IsoMap$Dimension	checkExport()V	A	-	0
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	<class>	A	-	48
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	<init>(Lnet/minecraft/world/IBlockAccess;IIILjava/lang/String;Lnet/minecraft/block/Block;)V	A	-	0
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	extendedLevelsInChunkCache()Z	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	getBiomeGenForCoords(II)Lnet/minecraft/world/biome/BiomeGenBase;	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	getBlock(III)Lnet/minecraft/block/Block;	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	getBlockMetadata(III)I	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	getHeight()I	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	getLightBrightnessForSkyBlocks(IIII)I	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	getTileEntity(III)Lnet/minecraft/tileentity/TileEntity;	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	isAirBlock(III)Z	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	isBlockProvidingPowerTo(IIII)I	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	isSideSolid(IIILnet/minecraftforge/common/util/ForgeDirection;Z)Z	A	-	1
+Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/LeverAccess	lightSample(III)Z	A	-	2
+Захват и кэш моделей	WayFarMap/client/map/iso/ModelCache	<class>	M	48	48
+Захват и кэш моделей	WayFarMap/client/map/iso/ModelCache	context(LWayFarMap/client/map/iso/ModelCache$Around;IIII)J	M	2	2
+Захват и кэш моделей	WayFarMap/client/map/iso/ModelCache	dataHash(Lnet/minecraft/tileentity/TileEntity;)J	M	2	2
+Захват и кэш моделей	WayFarMap/client/map/iso/ModelCache$Around	<class>	M	48	48
+Захват и кэш моделей	WayFarMap/client/map/iso/ModelCache$Around	dataHash(III)J	D	0	-
+Захват и кэш моделей	WayFarMap/client/map/iso/ModelCache$Around	mixData(JIII)J	A	-	0
 Запись мира для карты 3D	WayFarMap/client/map/iso/OldPictures	<class>	M	48	48
 Запись мира для карты 3D	WayFarMap/client/map/iso/OldPictures	delete(Ljava/io/File;)V	M	10	10
 Камера, срезы и отрисовка сцены 3D	WayFarMap/client/map/iso/OwnFramebuffer	<class>	M	48	48

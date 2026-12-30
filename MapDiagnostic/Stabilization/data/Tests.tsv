@@ -111,271 +111,277 @@ bde7837f	WayFarMap.share.UploadLimitsTest	includesBothEdgesAndRejectsOverflow()	
 bde7837f	WayFarMap.share.UploadQueueTest	carriesExcessIntoTheNextSecondAndCountsTheWriter()	PASS	0.001
 bde7837f	WayFarMap.share.UploadQueueTest	oldClientsKeepThrottledPacketsWhileOtherUpdatesProceed()	PASS	0.0
 bde7837f	WayFarMap.share.WaypointPacketsTest	splitByEncodedBytesEvenForThreeByteCharacters()	PASS	0.021
-9a10cc51	WayFarMap.client.AllBlocksSaveTest	matchesTheIntegratedServersNormalizedTestDirectoryOnly()	PASS	0.014
-9a10cc51	WayFarMap.client.AllBlocksSaveTest	removesOnlyOwnedWorldAndExactMapFolders()	PASS	0.004
-9a10cc51	WayFarMap.client.AllBlocksSaveTest	refusesLinkedMapParentsBeforeRemovingAnOwnedWorld()	PASS	0.002
-9a10cc51	WayFarMap.client.AllBlocksSaveTest	[1] saves	PASS	0.003
-9a10cc51	WayFarMap.client.AllBlocksSaveTest	[2] wayfarmap/singleplayer	PASS	0.001
-9a10cc51	WayFarMap.client.AllBlocksSaveTest	[3] journeymap/data/sp	PASS	0.002
-9a10cc51	WayFarMap.client.ClientJsonTest	returningToWorldWaitsForAllQueuedLayerWritesWithoutBlockingOtherWorlds()	PASS	0.02
-9a10cc51	WayFarMap.client.ClientJsonTest	layerQueuesNoSnapshotWhenUnreadableAndRetriesFailedWrites()	PASS	0.367
-9a10cc51	WayFarMap.client.ClientJsonTest	failedOrRejectedWriteReleasesTheReopenBarrier()	PASS	0.004
-9a10cc51	WayFarMap.client.ClientWaitTest	longBuildAndTemporaryScreenLossCanRecover()	PASS	0.029
-9a10cc51	WayFarMap.client.ClientWaitTest	losingWorldOrMapEventuallyFailsTheRun()	PASS	0.003
-9a10cc51	WayFarMap.client.HudSweepTest	rejectsMissingTimingsAndMissingLastScreenshotBeforePublishing()	PASS	0.075
-9a10cc51	WayFarMap.client.HudSweepTest	exactlyOnePairForEveryShapeSizeAndZoom()	PASS	0.002
-9a10cc51	WayFarMap.client.HudSweepTest	savesWithPlayerValuesAndRestoresTemporaryStateEvenOnFailure()	PASS	0.001
-9a10cc51	WayFarMap.client.HudSweepTest	ordinaryScenariosDoNotTriggerSweep()	PASS	0.002
-9a10cc51	WayFarMap.client.MobIconFailuresTest	countsDistinctTypesOnlySinceTheLastSuccess()	PASS	0.001
-9a10cc51	WayFarMap.client.NatureSceneTest	extendedBiomeStorageNeverTouchesTheVanillaArray()	PASS	0.001
-9a10cc51	WayFarMap.client.NatureSceneTest	ordinaryChunksUseUnsignedBytesAndRejectOutOfRangeBiomes()	PASS	0.0
-9a10cc51	WayFarMap.client.NatureSceneTest	islandCrossesFourRegionsAndHasDayAndNightShotsOfBothCaves()	PASS	0.001
-9a10cc51	WayFarMap.client.ScenarioSelectionTest	invalidFilterDoesNotSelectAllControllers()	PASS	0.001
-9a10cc51	WayFarMap.client.ScenarioSelectionTest	noMatchingControllersCannotProduceAnEmptyReport()	PASS	0.001
-9a10cc51	WayFarMap.client.TestReportTest	blockedWorkerMustFinishBeforeAnotherRun()	PASS	0.002
-9a10cc51	WayFarMap.client.TestReportTest	incompleteLegacyOrDamagedPlanPreservesButDoesNotReuseScreenshots()	PASS	0.005
-9a10cc51	WayFarMap.client.TestReportTest	failedScreenshotIsReportedAndTheNextBatchCanSucceed()	PASS	0.005
-9a10cc51	WayFarMap.client.TestReportTest	failedArchiveAndMissingOrTruncatedScreenshotsNeverPublishDone()	PASS	0.002
-9a10cc51	WayFarMap.client.TestReportTest	unmatchedGridFailsButNatureAndMultiblocksCanRunByThemselves()	PASS	0.0
-9a10cc51	WayFarMap.client.TestReportTest	includesRotatedSessionLogsOnly()	PASS	0.001
-9a10cc51	WayFarMap.client.TestReportTest	resumeRequiresMatchingSelectionLayoutCameraAndScreen()	PASS	0.006
-9a10cc51	WayFarMap.client.TestReportTest	invalidSettingsCannotStartAPartiallyLoadedRun()	PASS	0.002
-9a10cc51	WayFarMap.client.TestReportTest	completedArchiveIsVerifiedAndPreviousOutputsRemainAvailable()	PASS	0.003
-9a10cc51	WayFarMap.client.TestReportTest	benchmarkRequiresValidPicturesAndACompleteLogWithoutUnrelatedPhotos()	PASS	0.003
-9a10cc51	WayFarMap.client.TestReportTest	damagedPixelsBehindAnIntactHeaderAndTrailerPreventCompletion()	PASS	0.001
-9a10cc51	WayFarMap.client.gui.ColorInputTest	validatesPastesBeforeApplyingClampedDecimal()	PASS	0.0
-9a10cc51	WayFarMap.client.gui.ColorInputTest	acceptsEntireHexColorWithOrWithoutHash()	PASS	0.0
-9a10cc51	WayFarMap.client.gui.IsoBenchCancellationTest	unavailableCameraDoesNotTouchThePreviousLog()	PASS	0.002
-9a10cc51	WayFarMap.client.gui.IsoBenchCancellationTest	cancellationStopsCameraAndClosesLogOnlyOnce()	PASS	0.004
-9a10cc51	WayFarMap.client.map.BackfillTest	unansweredLayerIsLeftForLaterAndNextLayerCanComplete()	PASS	0.464
-9a10cc51	WayFarMap.client.map.BackfillTest	failedSaveLeavesCursorUntouched()	PASS	0.003
-9a10cc51	WayFarMap.client.map.BackfillTest	damagedRegionDoesNotRepeatLayerButTemporaryErrorsDo()	PASS	0.003
-9a10cc51	WayFarMap.client.map.BackfillTest	damagedBiomeStillSendsTerrainAndWaitsForItsReceipt()	PASS	0.217
-9a10cc51	WayFarMap.client.map.BiomePaletteTest	fullPaletteStillUsesUnknownIdWhileFailedStorageSkipsThePixel(Path)	PASS	0.016
-9a10cc51	WayFarMap.client.map.BiomePaletteTest	anExternalChangeIsNotOverwrittenByACachedPalette(Path)	PASS	0.001
-9a10cc51	WayFarMap.client.map.BiomePaletteTest	retryAfterReadFailureRespectsRecoveredMappingsAndComments(Path)	PASS	0.001
-9a10cc51	WayFarMap.client.map.BiomePaletteTest	failedWriteNeverPublishesAnInMemoryOnlyMapping(Path)	PASS	0.001
-9a10cc51	WayFarMap.client.map.BiomePaletteTest	openMapsRefetchThePaletteWhenAFolderIsReused(Path)	PASS	0.001
-9a10cc51	WayFarMap.client.map.BiomePaletteTest	linkedPaletteIsNeverAppendedTo(Path)	PASS	0.001
-9a10cc51	WayFarMap.client.map.FlatExportTest	enumeratesFirstSaveEvenBeforeTheImageWasPublished()	PASS	0.017
-9a10cc51	WayFarMap.client.map.FlatExportTest	recoversPrimaryBeforeUsingFallbackAndFailsClosedOnUnreadableJournal()	PASS	0.022
-9a10cc51	WayFarMap.client.map.JourneyMapImportTest	malformedFilesDoNotPreventCompletionOrHideValidNeighbours()	PASS	0.047
-9a10cc51	WayFarMap.client.map.JourneyMapImportTest	[1] DIM0/day/0,0.png	PASS	0.004
-9a10cc51	WayFarMap.client.map.JourneyMapImportTest	[2] waypoints/one.json	PASS	0.003
-9a10cc51	WayFarMap.client.map.JourneyMapPersistenceTest	[1] false	PASS	0.006
-9a10cc51	WayFarMap.client.map.JourneyMapPersistenceTest	[2] true	PASS	0.006
-9a10cc51	WayFarMap.client.map.JourneyMapPersistenceTest	neverPublishCompletionInAnotherWorld()	PASS	0.001
-9a10cc51	WayFarMap.client.map.ManagedFilesTest	worldNamedWayfarmapDoesNotHideLinkedParent()	PASS	0.001
-9a10cc51	WayFarMap.client.map.ManagedFilesTest	launcherMayUseALinkAboveTheManagedFolder()	PASS	0.001
-9a10cc51	WayFarMap.client.map.ManagedFilesTest	logRotationHonoursTheDirectoryAndExactFilePattern()	PASS	0.006
-9a10cc51	WayFarMap.client.map.ManagedFilesTest	importingWaypointsDoesNotOverwriteLinkedNotice()	PASS	0.002
-9a10cc51	WayFarMap.client.map.ManagedFilesTest	dimensionInfoDoesNotOverwriteLinkedFile()	PASS	0.004
-9a10cc51	WayFarMap.client.map.MapCleanerTest	cleanDoesNotFollowLinksToUnrelatedDirectories()	PASS	0.001
-9a10cc51	WayFarMap.client.map.MapCleanerTest	onlyRecognisedFilesCountAndColumnsBelongToThreeDimensions()	PASS	0.002
-9a10cc51	WayFarMap.client.map.MapCleanerTest	logCleanupPreservesUnrelatedFiles()	PASS	0.001
-9a10cc51	WayFarMap.client.map.MapFoldersTest	failedMoveDoesNotAuthorizeAccessToAnotherWorldAndCanRetry()	PASS	0.002
-9a10cc51	WayFarMap.client.map.MapFoldersTest	missingLegacyMarkerIsAllowedButAnUnreadableMarkerIsNot()	PASS	0.002
-9a10cc51	WayFarMap.client.map.MapIoLifecycleTest	cancellingARunningReadOnlyReleasesItsCountWhenItReturns()	PASS	0.002
-9a10cc51	WayFarMap.client.map.MapIoLifecycleTest	cancelledSnapshotReleasesPendingStateAndRetries()	PASS	0.017
-9a10cc51	WayFarMap.client.map.MapIoLifecycleTest	droppingQueuedReadsBalancesBothLayersExactlyOnce()	PASS	0.003
-9a10cc51	WayFarMap.client.map.MapIoLifecycleTest	rejectedIoNeverClaimsAnOutstandingTask()	PASS	0.002
-9a10cc51	WayFarMap.client.map.MapIoLifecycleTest	delayedSnapshotsCannotResurrectDeletedRegion()	PASS	0.028
-9a10cc51	WayFarMap.client.map.MapIoLifecycleTest	closingAfterInterruptionDrainsTheLastWriteAndRestoresTheFlag()	PASS	0.002
-9a10cc51	WayFarMap.client.map.MapRegionTest	readsAllPartsAndLegacyTimeFiles()	PASS	0.025
-9a10cc51	WayFarMap.client.map.MapRegionTest	failedSaveCannotEvictAndRetriesWithoutNewEdits()	PASS	0.032
-9a10cc51	WayFarMap.client.map.MapRegionTest	manualSaveReportsAnAlreadyQueuedAutosaveFailure()	PASS	0.01
-9a10cc51	WayFarMap.client.map.MapRegionTest	firstCompletionDoesNotReleaseASecondSnapshot()	PASS	0.001
-9a10cc51	WayFarMap.client.map.MapRegionTest	displayMissCannotAuthorizeOverwritingARestoredFile()	PASS	0.015
-9a10cc51	WayFarMap.client.map.MapRegionTest	[1] png	PASS	0.012
-9a10cc51	WayFarMap.client.map.MapRegionTest	[2] dat	PASS	0.02
-9a10cc51	WayFarMap.client.map.MapRegionTest	[3] time	PASS	0.023
-9a10cc51	WayFarMap.client.map.MapRegionTest	[4] light	PASS	0.02
-9a10cc51	WayFarMap.client.map.MapRegionTest	[5] magic	PASS	0.013
-9a10cc51	WayFarMap.client.map.MapRegionTest	[6] width	PASS	0.012
-9a10cc51	WayFarMap.client.map.MapRegionTest	[7] length	PASS	0.021
-9a10cc51	WayFarMap.client.map.MapRegionTest	[8] orphan	PASS	0.011
-9a10cc51	WayFarMap.client.map.MapRegionTest	damagedOwnershipStaysPrivateUntilPersonalScanEvenAfterQuarantineAndSave()	PASS	0.05
-9a10cc51	WayFarMap.client.map.MapRegionTest	cannotCreateWhenOneDamagedPartCannotBeMoved()	PASS	0.011
-9a10cc51	WayFarMap.client.map.MapRegionTest	unavailableSidecarPreventsCreateAndRetries()	PASS	0.035
-9a10cc51	WayFarMap.client.map.MapRegionTest	onlyOwnerMovesMultipleDamagedLayers()	PASS	0.018
-9a10cc51	WayFarMap.client.map.PendingRegionDiscoveryTest	incompletePublicationCannotAdvanceTheUploadCursor()	PASS	0.001
-9a10cc51	WayFarMap.client.map.PendingRegionDiscoveryTest	recoversBeforeSkippingAnOldImageAndItsBiomeLayer()	PASS	0.03
-9a10cc51	WayFarMap.client.map.PendingRegionDiscoveryTest	savedDimensionsIncludeUnpublishedRegionsButDoNotFollowLinkedDirectories()	PASS	0.008
-9a10cc51	WayFarMap.client.map.RegionLightTest	heightColorAndCombinedChanges(File)	PASS	0.009
-9a10cc51	WayFarMap.client.map.RegionLightTest	lightAloneInvalidatesReducedTileWithoutChangingRebuildInterval(File)	PASS	0.013
-9a10cc51	WayFarMap.client.map.RegionPathSafetyTest	deleteFlatRegionOnlyAffectsRealLayersOfItsWorld()	PASS	0.002
-9a10cc51	WayFarMap.client.map.RegionPathSafetyTest	accountLinkCannotDeleteOrBackfillAnotherPlayersMap()	PASS	0.001
-9a10cc51	WayFarMap.client.map.RegionPathSafetyTest	backfillDoesNotDiscoverLinkedWorldData()	PASS	0.0
-9a10cc51	WayFarMap.client.map.RegionPathSafetyTest	autosaveDoesNotCrossAnIntermediateLink()	PASS	0.002
-9a10cc51	WayFarMap.client.map.RegionPathSafetyTest	linkedSidecarDoesNotAuthorizeAnUploadCursor()	PASS	0.008
-9a10cc51	WayFarMap.client.map.RegionPathSafetyTest	outOfRangeDimensionDoesNotStopTheRestOfTheUpload()	PASS	0.001
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	deletedOwnerCannotPublishOrLeaveUncommittedLayers()	PASS	0.008
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	repeatedParallelReadsNeverCombineLayersFromDifferentSaves()	PASS	0.178
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	[1] 0	PASS	0.026
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	[2] 1	PASS	0.03
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	[3] 2	PASS	0.029
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	[4] 3	PASS	0.028
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	[5] 4	PASS	0.027
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	replacingWithAnUnlitRegionCannotResurrectOldLayers()	PASS	0.02
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	damagedTransactionIsNotAdoptedOrOverwrittenAsEmpty()	PASS	0.02
-9a10cc51	WayFarMap.client.map.RegionPublicationTest	failureWritingLastLayerDoesNotExposeHalfOfTheNewSnapshot()	PASS	0.028
-9a10cc51	WayFarMap.client.map.RegionViewportTest	boundariesOnBothAxesAndFractionalScales()	PASS	0.004
-9a10cc51	WayFarMap.client.map.RegionViewportTest	exactEdgeNeverSubmitsAnInvisibleNeighborToTheTextureQueue()	PASS	0.0
-9a10cc51	WayFarMap.client.map.UploadWindowTest	lostConfirmationRequiresARepeatBeforeProgressAdvances()	PASS	0.0
-9a10cc51	WayFarMap.client.map.UploadWindowTest	onlyACompletelySilentLayerIsAbandoned()	PASS	0.0
-9a10cc51	WayFarMap.client.map.UploadWindowTest	unreachableLayerCannotBeMarkedComplete()	PASS	0.0
-9a10cc51	WayFarMap.client.map.UploadWindowTest	eachLocalMapKeepsItsOwnIdentity(File)	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.MapExportTest	exportCancellationLeavesTheGamesOwnSaveAlone()	PASS	0.102
-9a10cc51	WayFarMap.client.map.export.MapExportTest	interruptStopsPreparationWithoutPublishingAndRestoresTheFlag()	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.MapExportTest	successfulDelayedSaveIsReadAfterCompletion()	PASS	0.063
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[1] true	PASS	0.011
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[2] false	PASS	0.01
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[1] true	PASS	0.089
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[2] false	PASS	0.063
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[1] 1	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[2] 2	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[3] 3	PASS	0.002
-9a10cc51	WayFarMap.client.map.export.MapExportTest	[4] 4	PASS	0.0
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	ordinarySparseLevelsAndLegacySiteWithoutPreviewAreStillRemovable()	PASS	0.011
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	onlyRecognisedExportsAreRemovedInBulk()	PASS	0.004
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	pictureNeverBorrowsAnExistingDirectoryOrOverwritesAnotherFile()	PASS	0.002
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	cancellationDuringTheLastBandPublishesNeitherPictureNorPage()	PASS	0.002
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	replacementWithSameFileCountAndBrokenManifestAreNotExports()	PASS	0.003
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	twoCompletedPicturesCannotBothClaimTheSameName()	PASS	0.002
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	[1] 0/2025_11.png	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	[2] 24/2025_11.png	PASS	0.002
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	[3] 0/-1_1.png	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	anUnrelatedFileInASiteProtectsTheEntireDirectory()	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	neitherListingNorCleanupFollowsSymbolicLinks()	PASS	0.003
-9a10cc51	WayFarMap.client.map.export.MapPicturesTest	pictureKeepsNormalPermissionsAndLeavesNoTemporaryFilesWhenTheTargetIsLinked()	PASS	0.003
-9a10cc51	WayFarMap.client.map.export.TilePyramidTest	sparseMapStillGetsAPageAndPreview()	PASS	0.401
-9a10cc51	WayFarMap.client.map.export.TilePyramidTest	checksSizesWithoutIntegerOverflow()	PASS	0.001
-9a10cc51	WayFarMap.client.map.export.TilePyramidTest	nearbyTilesStillGetBothPictures()	PASS	0.003
-9a10cc51	WayFarMap.client.map.export.TilePyramidTest	failureAndCancellationReleaseTheSource()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	zeroLengthWithUnaccountedPayloadStillPreservesOriginal()	PASS	0.007
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	negativeLengthIsRejected()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	impossibleLengthIsRejectedBeforeAllocation()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	legacyZeroLengthEntryDoesNotHideFollowingChunks()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	cutBodyKeepsOnlyCompleteChunks()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	roundTrip()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	uncheckedWriteFailureIsRetriedWithoutAnotherEdit()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	wrongMagic()	PASS	0.002
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	unavailableBodyCannotBeEditedAndIsRetried()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	unaccountedBytesArePreserved()	PASS	0.002
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	unavailableHeaderIsRetried()	PASS	0.004
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	cutHeader()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	newerFormatIsNotOverwritten()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.BlockStoreTest	failedSaveIsRetriedWithoutAnotherEdit()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.ChunkBlocksTest	chargesModelArraysAndKeepsTheChargeStableWhenDrawing()	PASS	0.0
-9a10cc51	WayFarMap.client.map.iso.ChunkBlocksTest	extendedMetadataChangesAreVisibleAtTheRightPosition()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	failedWriteReleasesOtherPendingRegions()	PASS	0.015
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	shortAndTruncatedRecordsMissWithoutLosingTheirNeighbour()	PASS	0.06
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	rejectsInvalidHeightsOffsetsPaletteAndRuns()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	emptySingleAndLastSignedIndex()	PASS	0.011
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	firstUnsignedIndex()	PASS	0.01
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	negativeColumnStartWouldBreakMesh()	PASS	0.026
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	byteBudgetAlsoBoundsValidLookingRecordsAndPendingWrites()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	fullHeightAndEndBeyondUnsignedShort()	PASS	0.017
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	oversizedRecordsAreSkippedBeforeAllocationAndValidNeighboursSurvive()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeColumnsTest	invalidRegionHeaderOrDuplicateIndexCannotPublishColumns()	PASS	0.002
-9a10cc51	WayFarMap.client.map.iso.FreeRegionRetriesTest	failedReadsBackOffIndependentlyAndRecover()	PASS	0.0
-9a10cc51	WayFarMap.client.map.iso.FreeShotsTest	timeoutKeepsPartialImageAndOwnershipAcrossRequests()	PASS	0.005
-9a10cc51	WayFarMap.client.map.iso.FreeShotsTest	worldChangeClearsPendingBlocksAndIgnoresStaleFrames()	PASS	0.002
-9a10cc51	WayFarMap.client.map.iso.FreeShotsTest	worldChangeDuringEnumerationStopsOnlyTheActiveExport()	PASS	0.0
-9a10cc51	WayFarMap.client.map.iso.FreeShotsTest	fatalErrorUnblocksAllWorkersAndAllowsAnotherExport()	PASS	0.003
-9a10cc51	WayFarMap.client.map.iso.FreeShotsTest	transparentBlockIsASuccessfulResultWithBlankTiles()	PASS	0.0
-9a10cc51	WayFarMap.client.map.iso.FreeShotsTest	sparsePixelsAreFlippedFromFramebufferRowsAndRemainOpaque()	PASS	0.0
-9a10cc51	WayFarMap.client.map.iso.FreeShotsTest	cancellationDoesNotRequireAnotherRenderTick()	PASS	0.201
-9a10cc51	WayFarMap.client.map.iso.FreeViewLidTest	fullColumnIsDistinctFromAnEmptyColumnAcrossTheRunsTexture()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	oldMeshCannotBeCapturedDuringReplacementUpload()	PASS	0.006
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	oldMeshIsNotReadyWhileReplacementIsStillInThePlan()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	inaccessibleReplacementFinishesWithWarning()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	firstPictureFrameRechecksTheScreensCachedTileMetadata()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	aRebuiltMeshCanSettleAgain()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	fallbackTileDoesNotBlockPicture()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	visibleOldTileCannotSettleBeforeReplacement()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	removedChunkDoesNotKeepPicturePending()	PASS	0.0
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	changedMeshesOutsideThisPictureDoNotBlockIt()	PASS	0.001
-9a10cc51	WayFarMap.client.map.iso.FreeViewReadinessTest	resetStopsTheBenchmarkDuringWarmup()	PASS	0.002
-9a10cc51	WayFarMap.client.map.iso.IsoMapSaveTest	uncheckedWriterFailureAllowsAnUnchangedChunkToBeRecaptured()	PASS	0.004
-9a10cc51	WayFarMap.client.map.iso.IsoMapSaveTest	saveWaitsForPreviouslyCapturedChunks()	PASS	0.002
-9a10cc51	WayFarMap.client.map.iso.IsoMapSaveTest	failedBlockWriteIsReportedAndRetried()	PASS	0.002
-9a10cc51	WayFarMap.client.map.iso.ModelSharingTest	proxyHashUsesTheChannelAndReadableBytesWithoutConsumingThePacket()	PASS	0.017
-9a10cc51	WayFarMap.client.map.iso.ModelSharingTest	largeModelsKeepOverlaysOnEitherSideOfThePlaneBoundary()	PASS	0.01
-9a10cc51	WayFarMap.client.map.iso.PendingSavesTest	waitsForTimedOutSaverOnlyWhenReusingItsFolder(Path)	PASS	0.002
-9a10cc51	WayFarMap.client.waypoint.WaypointManagerTest	placingPresetRecreatesMissingFileAndKeepsExistingPointsAcrossBothSaves()	PASS	0.002
-9a10cc51	WayFarMap.client.waypoint.WaypointManagerTest	anEditCannotReplaceAnUnreadableSave()	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	twoDamagedCopiesSurviveLaterBackupRotation()	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	damagedDocumentWithoutBackupIsStillPreserved()	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	waypointRoundTripPreservesPreviousBytes()	PASS	0.0
-9a10cc51	WayFarMap.io.JsonFileTest	disappearingPrimaryIsRecreatedWithoutReplacingBackup()	PASS	0.0
-9a10cc51	WayFarMap.io.JsonFileTest	unavailableFileBlocksSavingUntilReadSucceeds()	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	[1] 	PASS	0.002
-9a10cc51	WayFarMap.io.JsonFileTest	[2] null	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	"[3] {""waypoints"":[{"	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	[4] INVALID	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	[5] []	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	"[6] {""waypoints"":-1}"	PASS	0.002
-9a10cc51	WayFarMap.io.JsonFileTest	"[7] {""waypoints"":[{""x"":9223372036854775807}]}"	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	[8] {}{}	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	temporarilyUnavailableBackupBlocksWritesUntilRecovery()	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	readFailurePartwayThroughIsNotSyntaxDamage()	PASS	0.001
-9a10cc51	WayFarMap.io.JsonFileTest	presetsRetryAfterBackupFails()	PASS	0.001
-9a10cc51	WayFarMap.io.SafeFileTest	preservesEveryBadCopy()	PASS	0.001
-9a10cc51	WayFarMap.io.SafeFileTest	publishesOnlyFinishedWrites()	PASS	0.001
-9a10cc51	WayFarMap.io.SafeFileTest	newFilesRespectUmaskAndReplacementsKeepTheirPermissions()	PASS	0.001
-9a10cc51	WayFarMap.io.SafeFileTest	distinguishesMissingFromUnreadable()	PASS	0.0
-9a10cc51	WayFarMap.share.BlockTestModeTest	fileSwitchRequiresExplicitOptInAndNeverCreatesFiles(File)	PASS	0.0
-9a10cc51	WayFarMap.share.ForgePayloadTest	poorlyCompressibleFullUploadFitsClientPayloadWithReceipt()	PASS	0.004
-9a10cc51	WayFarMap.share.ForgePayloadTest	fullWaypointSnapshotsSurviveServerPayloadFraming()	PASS	0.007
-9a10cc51	WayFarMap.share.HelloIntegrityTest	exactByteLimitKeepsGroupAndUuidAligned()	PASS	0.0
-9a10cc51	WayFarMap.share.HelloIntegrityTest	invalidLengthsAndPartialIdsAreIgnoredWithoutChangingTeams()	PASS	0.003
-9a10cc51	WayFarMap.share.HelloIntegrityTest	overlongTeamCannotShiftGroupOrMapIdentity()	PASS	0.001
-9a10cc51	WayFarMap.share.HelloTest	oldHelloWithAndWithoutGroupIsStillReadable()	PASS	0.0
-9a10cc51	WayFarMap.share.HelloTest	v5ReadersSeeAnEmptyGroupBeforeTheOptionalId()	PASS	0.001
-9a10cc51	WayFarMap.share.HelloTest	chunksOnlyAppendNonzeroReceipts()	PASS	0.001
-9a10cc51	WayFarMap.share.MapSyncHistoryTest	installationsAreIndependentAndOnlyTheOldestIsEvicted()	PASS	0.001
-9a10cc51	WayFarMap.share.ServerSaveTest	slowDiskAllowsNewSnapshotsAndShutdownWaitsForTheLatest()	PASS	0.001
-9a10cc51	WayFarMap.share.StressToolsTest	writesRequireTheDisposableWorldOrExplicitDevelopmentType()	PASS	0.001
-9a10cc51	WayFarMap.share.StressToolsTest	malformedToggleNeverEnablesFileMode()	PASS	0.002
-9a10cc51	WayFarMap.share.StressToolsTest	emptySelectionAndInvalidBoundsAreRejectedBeforeClearingChunks()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamFilesTest	doNotReplaceNewerTeamWaypoints()	PASS	0.002
-9a10cc51	WayFarMap.share.TeamFilesTest	distinguishMalformedPlayerNbtFromReadFailures()	PASS	0.0
-9a10cc51	WayFarMap.share.TeamFilesTest	regionRoundTripAndLegacyTime()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamFilesTest	teamWaypointFailureKeepsThePreviousFileAndAllowsRetry()	PASS	0.004
-9a10cc51	WayFarMap.share.TeamFilesTest	unavailableFileCannotBeUsedForUploadsAndCanBeReadAgain()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamFilesTest	preserveDamageBeforeStartingAnEmptyRegion()	PASS	0.004
-9a10cc51	WayFarMap.share.TeamMergeTest	incompleteTeamRestartsWithoutRewritingCommittedRegions()	PASS	0.004
-9a10cc51	WayFarMap.share.TeamPacketIntegrityTest	validCoordinateLimitsRoundTripWhileTruncatedRequestsAreNotDispatched()	PASS	0.002
-9a10cc51	WayFarMap.share.TeamPacketIntegrityTest	incompleteCompressedDataCannotBeAcknowledgedAsACompleteUpload()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamPacketIntegrityTest	rejectsTruncatedReceiptAndInvalidLength()	PASS	0.0
-9a10cc51	WayFarMap.share.TeamPacketIntegrityTest	invalidRequestCountsCannotAllocateNegativeArrays()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamStoreTest	incompleteLayerIndexKeepsItsNeighborsAndRetriesAfterRecovery()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamStoreTest	secondLoginReceivesOwnNewerChunksFromAnotherInstallation()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamStoreTest	malformedDimensionDoesNotBreakOtherWorlds()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamStoreTest	lazyIndexIncludesUploadsNotYetOnDisk()	PASS	0.0
-9a10cc51	WayFarMap.share.TeamStoreTest	failedWriteAndRepeatedPacketWaitForDurableReceipt()	PASS	0.002
-9a10cc51	WayFarMap.share.TeamStoreTest	unavailablePlayersFileBlocksWritesUntilItCanBeRead()	PASS	0.001
-9a10cc51	WayFarMap.share.TeamStoreTest	temporarilyUnavailableDimensionDoesNotBecomeAnEmptyIndex()	PASS	0.0
-9a10cc51	WayFarMap.share.TeamStoreTest	zeroFilledPlayersFileIsPreservedOnceAndReplaced()	PASS	0.0
-9a10cc51	WayFarMap.share.TeamWaypointDeliveryTest	delayedRepeatedAndMissingUpdatesPreserveLocalAndPreviousTeamData(File)	PASS	0.012
-9a10cc51	WayFarMap.share.TeamWaypointDeliveryTest	fullOrUpdatesOnlyNeverASequenceOfDestructiveSubsets()	PASS	0.078
-9a10cc51	WayFarMap.share.UploadLimitsTest	throttledAllocationWaitsUntilTheOldestReservationExpires()	PASS	0.001
-9a10cc51	WayFarMap.share.UploadLimitsTest	rateIsPerPlayerAndRollsOverWithoutBursts()	PASS	0.0
-9a10cc51	WayFarMap.share.UploadLimitsTest	includesBothEdgesAndRejectsOverflow()	PASS	0.0
-9a10cc51	WayFarMap.share.UploadQueueTest	carriesExcessIntoTheNextSecondAndCountsTheWriter()	PASS	0.0
-9a10cc51	WayFarMap.share.UploadQueueTest	oldClientsKeepThrottledPacketsWhileOtherUpdatesProceed()	PASS	0.0
-9a10cc51	WayFarMap.share.WaypointPacketsTest	splitByEncodedBytesEvenForThreeByteCharacters()	PASS	0.014
-9a10cc51	WayFarMap.share.WaypointSnapshotTest	fullListBoundariesPreserveEveryIdWithoutTrailingBytes()	PASS	0.002
-9a10cc51	WayFarMap.share.WaypointSnapshotTest	legacyOversizedFullListNeverDeletesAnything()	PASS	0.003
-9a10cc51	WayFarMap.share.WaypointSnapshotTest	senderRejectsOverLimitBeforeAppendingPartialData()	PASS	0.002
-9a10cc51	WayFarMap.share.WaypointSnapshotTest	negativeCountsTrailingBytesAndMissingFieldsCannotBecomeAFullReset()	PASS	0.002
-networkProbe	WayFarMap.share.MembershipProbeTest	backfillAcrossDimensionsSurvivesLostReceiptAndServerRestart()	PASS	0.054
+3a1785ed	WayFarMap.client.AllBlocksSaveTest	matchesTheIntegratedServersNormalizedTestDirectoryOnly()	PASS	0.014
+3a1785ed	WayFarMap.client.AllBlocksSaveTest	removesOnlyOwnedWorldAndExactMapFolders()	PASS	0.005
+3a1785ed	WayFarMap.client.AllBlocksSaveTest	refusesLinkedMapParentsBeforeRemovingAnOwnedWorld()	PASS	0.002
+3a1785ed	WayFarMap.client.AllBlocksSaveTest	[1] saves	PASS	0.004
+3a1785ed	WayFarMap.client.AllBlocksSaveTest	[2] wayfarmap/singleplayer	PASS	0.001
+3a1785ed	WayFarMap.client.AllBlocksSaveTest	[3] journeymap/data/sp	PASS	0.002
+3a1785ed	WayFarMap.client.ClientJsonTest	returningToWorldWaitsForAllQueuedLayerWritesWithoutBlockingOtherWorlds()	PASS	0.019
+3a1785ed	WayFarMap.client.ClientJsonTest	layerQueuesNoSnapshotWhenUnreadableAndRetriesFailedWrites()	PASS	0.415
+3a1785ed	WayFarMap.client.ClientJsonTest	failedOrRejectedWriteReleasesTheReopenBarrier()	PASS	0.005
+3a1785ed	WayFarMap.client.ClientWaitTest	longBuildAndTemporaryScreenLossCanRecover()	PASS	0.045
+3a1785ed	WayFarMap.client.ClientWaitTest	losingWorldOrMapEventuallyFailsTheRun()	PASS	0.003
+3a1785ed	WayFarMap.client.HudSweepTest	rejectsMissingTimingsAndMissingLastScreenshotBeforePublishing()	PASS	0.072
+3a1785ed	WayFarMap.client.HudSweepTest	exactlyOnePairForEveryShapeSizeAndZoom()	PASS	0.002
+3a1785ed	WayFarMap.client.HudSweepTest	savesWithPlayerValuesAndRestoresTemporaryStateEvenOnFailure()	PASS	0.0
+3a1785ed	WayFarMap.client.HudSweepTest	ordinaryScenariosDoNotTriggerSweep()	PASS	0.001
+3a1785ed	WayFarMap.client.MobIconFailuresTest	countsDistinctTypesOnlySinceTheLastSuccess()	PASS	0.001
+3a1785ed	WayFarMap.client.NatureSceneTest	extendedBiomeStorageNeverTouchesTheVanillaArray()	PASS	0.0
+3a1785ed	WayFarMap.client.NatureSceneTest	ordinaryChunksUseUnsignedBytesAndRejectOutOfRangeBiomes()	PASS	0.0
+3a1785ed	WayFarMap.client.NatureSceneTest	islandCrossesFourRegionsAndHasDayAndNightShotsOfBothCaves()	PASS	0.001
+3a1785ed	WayFarMap.client.ScenarioSelectionTest	invalidFilterDoesNotSelectAllControllers()	PASS	0.001
+3a1785ed	WayFarMap.client.ScenarioSelectionTest	noMatchingControllersCannotProduceAnEmptyReport()	PASS	0.001
+3a1785ed	WayFarMap.client.TestReportTest	blockedWorkerMustFinishBeforeAnotherRun()	PASS	0.001
+3a1785ed	WayFarMap.client.TestReportTest	incompleteLegacyOrDamagedPlanPreservesButDoesNotReuseScreenshots()	PASS	0.005
+3a1785ed	WayFarMap.client.TestReportTest	failedScreenshotIsReportedAndTheNextBatchCanSucceed()	PASS	0.005
+3a1785ed	WayFarMap.client.TestReportTest	failedArchiveAndMissingOrTruncatedScreenshotsNeverPublishDone()	PASS	0.002
+3a1785ed	WayFarMap.client.TestReportTest	unmatchedGridFailsButNatureAndMultiblocksCanRunByThemselves()	PASS	0.001
+3a1785ed	WayFarMap.client.TestReportTest	includesRotatedSessionLogsOnly()	PASS	0.001
+3a1785ed	WayFarMap.client.TestReportTest	resumeRequiresMatchingSelectionLayoutCameraAndScreen()	PASS	0.006
+3a1785ed	WayFarMap.client.TestReportTest	invalidSettingsCannotStartAPartiallyLoadedRun()	PASS	0.001
+3a1785ed	WayFarMap.client.TestReportTest	completedArchiveIsVerifiedAndPreviousOutputsRemainAvailable()	PASS	0.003
+3a1785ed	WayFarMap.client.TestReportTest	benchmarkRequiresValidPicturesAndACompleteLogWithoutUnrelatedPhotos()	PASS	0.003
+3a1785ed	WayFarMap.client.TestReportTest	damagedPixelsBehindAnIntactHeaderAndTrailerPreventCompletion()	PASS	0.001
+3a1785ed	WayFarMap.client.gui.ColorInputTest	validatesPastesBeforeApplyingClampedDecimal()	PASS	0.001
+3a1785ed	WayFarMap.client.gui.ColorInputTest	acceptsEntireHexColorWithOrWithoutHash()	PASS	0.0
+3a1785ed	WayFarMap.client.gui.IsoBenchCancellationTest	unavailableCameraDoesNotTouchThePreviousLog()	PASS	0.008
+3a1785ed	WayFarMap.client.gui.IsoBenchCancellationTest	cancellationStopsCameraAndClosesLogOnlyOnce()	PASS	0.004
+3a1785ed	WayFarMap.client.map.BackfillTest	unansweredLayerIsLeftForLaterAndNextLayerCanComplete()	PASS	0.468
+3a1785ed	WayFarMap.client.map.BackfillTest	failedSaveLeavesCursorUntouched()	PASS	0.003
+3a1785ed	WayFarMap.client.map.BackfillTest	damagedRegionDoesNotRepeatLayerButTemporaryErrorsDo()	PASS	0.004
+3a1785ed	WayFarMap.client.map.BackfillTest	damagedBiomeStillSendsTerrainAndWaitsForItsReceipt()	PASS	0.217
+3a1785ed	WayFarMap.client.map.BiomePaletteTest	fullPaletteStillUsesUnknownIdWhileFailedStorageSkipsThePixel(Path)	PASS	0.02
+3a1785ed	WayFarMap.client.map.BiomePaletteTest	anExternalChangeIsNotOverwrittenByACachedPalette(Path)	PASS	0.001
+3a1785ed	WayFarMap.client.map.BiomePaletteTest	retryAfterReadFailureRespectsRecoveredMappingsAndComments(Path)	PASS	0.001
+3a1785ed	WayFarMap.client.map.BiomePaletteTest	failedWriteNeverPublishesAnInMemoryOnlyMapping(Path)	PASS	0.002
+3a1785ed	WayFarMap.client.map.BiomePaletteTest	openMapsRefetchThePaletteWhenAFolderIsReused(Path)	PASS	0.001
+3a1785ed	WayFarMap.client.map.BiomePaletteTest	linkedPaletteIsNeverAppendedTo(Path)	PASS	0.001
+3a1785ed	WayFarMap.client.map.FlatExportTest	enumeratesFirstSaveEvenBeforeTheImageWasPublished()	PASS	0.02
+3a1785ed	WayFarMap.client.map.FlatExportTest	recoversPrimaryBeforeUsingFallbackAndFailsClosedOnUnreadableJournal()	PASS	0.024
+3a1785ed	WayFarMap.client.map.JourneyMapImportTest	malformedFilesDoNotPreventCompletionOrHideValidNeighbours()	PASS	0.064
+3a1785ed	WayFarMap.client.map.JourneyMapImportTest	[1] DIM0/day/0,0.png	PASS	0.006
+3a1785ed	WayFarMap.client.map.JourneyMapImportTest	[2] waypoints/one.json	PASS	0.005
+3a1785ed	WayFarMap.client.map.JourneyMapPersistenceTest	[1] false	PASS	0.008
+3a1785ed	WayFarMap.client.map.JourneyMapPersistenceTest	[2] true	PASS	0.008
+3a1785ed	WayFarMap.client.map.JourneyMapPersistenceTest	neverPublishCompletionInAnotherWorld()	PASS	0.001
+3a1785ed	WayFarMap.client.map.ManagedFilesTest	worldNamedWayfarmapDoesNotHideLinkedParent()	PASS	0.002
+3a1785ed	WayFarMap.client.map.ManagedFilesTest	launcherMayUseALinkAboveTheManagedFolder()	PASS	0.001
+3a1785ed	WayFarMap.client.map.ManagedFilesTest	logRotationHonoursTheDirectoryAndExactFilePattern()	PASS	0.007
+3a1785ed	WayFarMap.client.map.ManagedFilesTest	importingWaypointsDoesNotOverwriteLinkedNotice()	PASS	0.003
+3a1785ed	WayFarMap.client.map.ManagedFilesTest	dimensionInfoDoesNotOverwriteLinkedFile()	PASS	0.005
+3a1785ed	WayFarMap.client.map.MapCleanerTest	cleanDoesNotFollowLinksToUnrelatedDirectories()	PASS	0.001
+3a1785ed	WayFarMap.client.map.MapCleanerTest	onlyRecognisedFilesCountAndColumnsBelongToThreeDimensions()	PASS	0.003
+3a1785ed	WayFarMap.client.map.MapCleanerTest	logCleanupPreservesUnrelatedFiles()	PASS	0.001
+3a1785ed	WayFarMap.client.map.MapFoldersTest	failedMoveDoesNotAuthorizeAccessToAnotherWorldAndCanRetry()	PASS	0.002
+3a1785ed	WayFarMap.client.map.MapFoldersTest	missingLegacyMarkerIsAllowedButAnUnreadableMarkerIsNot()	PASS	0.001
+3a1785ed	WayFarMap.client.map.MapIoLifecycleTest	cancellingARunningReadOnlyReleasesItsCountWhenItReturns()	PASS	0.002
+3a1785ed	WayFarMap.client.map.MapIoLifecycleTest	cancelledSnapshotReleasesPendingStateAndRetries()	PASS	0.02
+3a1785ed	WayFarMap.client.map.MapIoLifecycleTest	droppingQueuedReadsBalancesBothLayersExactlyOnce()	PASS	0.005
+3a1785ed	WayFarMap.client.map.MapIoLifecycleTest	rejectedIoNeverClaimsAnOutstandingTask()	PASS	0.001
+3a1785ed	WayFarMap.client.map.MapIoLifecycleTest	delayedSnapshotsCannotResurrectDeletedRegion()	PASS	0.03
+3a1785ed	WayFarMap.client.map.MapIoLifecycleTest	closingAfterInterruptionDrainsTheLastWriteAndRestoresTheFlag()	PASS	0.001
+3a1785ed	WayFarMap.client.map.MapRegionTest	readsAllPartsAndLegacyTimeFiles()	PASS	0.028
+3a1785ed	WayFarMap.client.map.MapRegionTest	failedSaveCannotEvictAndRetriesWithoutNewEdits()	PASS	0.037
+3a1785ed	WayFarMap.client.map.MapRegionTest	manualSaveReportsAnAlreadyQueuedAutosaveFailure()	PASS	0.011
+3a1785ed	WayFarMap.client.map.MapRegionTest	firstCompletionDoesNotReleaseASecondSnapshot()	PASS	0.001
+3a1785ed	WayFarMap.client.map.MapRegionTest	displayMissCannotAuthorizeOverwritingARestoredFile()	PASS	0.016
+3a1785ed	WayFarMap.client.map.MapRegionTest	[1] png	PASS	0.013
+3a1785ed	WayFarMap.client.map.MapRegionTest	[2] dat	PASS	0.027
+3a1785ed	WayFarMap.client.map.MapRegionTest	[3] time	PASS	0.023
+3a1785ed	WayFarMap.client.map.MapRegionTest	[4] light	PASS	0.023
+3a1785ed	WayFarMap.client.map.MapRegionTest	[5] magic	PASS	0.012
+3a1785ed	WayFarMap.client.map.MapRegionTest	[6] width	PASS	0.013
+3a1785ed	WayFarMap.client.map.MapRegionTest	[7] length	PASS	0.022
+3a1785ed	WayFarMap.client.map.MapRegionTest	[8] orphan	PASS	0.012
+3a1785ed	WayFarMap.client.map.MapRegionTest	damagedOwnershipStaysPrivateUntilPersonalScanEvenAfterQuarantineAndSave()	PASS	0.056
+3a1785ed	WayFarMap.client.map.MapRegionTest	cannotCreateWhenOneDamagedPartCannotBeMoved()	PASS	0.012
+3a1785ed	WayFarMap.client.map.MapRegionTest	unavailableSidecarPreventsCreateAndRetries()	PASS	0.031
+3a1785ed	WayFarMap.client.map.MapRegionTest	onlyOwnerMovesMultipleDamagedLayers()	PASS	0.019
+3a1785ed	WayFarMap.client.map.PendingRegionDiscoveryTest	incompletePublicationCannotAdvanceTheUploadCursor()	PASS	0.001
+3a1785ed	WayFarMap.client.map.PendingRegionDiscoveryTest	recoversBeforeSkippingAnOldImageAndItsBiomeLayer()	PASS	0.03
+3a1785ed	WayFarMap.client.map.PendingRegionDiscoveryTest	savedDimensionsIncludeUnpublishedRegionsButDoNotFollowLinkedDirectories()	PASS	0.008
+3a1785ed	WayFarMap.client.map.RegionLightTest	heightColorAndCombinedChanges(File)	PASS	0.017
+3a1785ed	WayFarMap.client.map.RegionLightTest	lightAloneInvalidatesReducedTileWithoutChangingRebuildInterval(File)	PASS	0.026
+3a1785ed	WayFarMap.client.map.RegionPathSafetyTest	deleteFlatRegionOnlyAffectsRealLayersOfItsWorld()	PASS	0.002
+3a1785ed	WayFarMap.client.map.RegionPathSafetyTest	accountLinkCannotDeleteOrBackfillAnotherPlayersMap()	PASS	0.001
+3a1785ed	WayFarMap.client.map.RegionPathSafetyTest	backfillDoesNotDiscoverLinkedWorldData()	PASS	0.0
+3a1785ed	WayFarMap.client.map.RegionPathSafetyTest	autosaveDoesNotCrossAnIntermediateLink()	PASS	0.002
+3a1785ed	WayFarMap.client.map.RegionPathSafetyTest	linkedSidecarDoesNotAuthorizeAnUploadCursor()	PASS	0.009
+3a1785ed	WayFarMap.client.map.RegionPathSafetyTest	outOfRangeDimensionDoesNotStopTheRestOfTheUpload()	PASS	0.001
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	deletedOwnerCannotPublishOrLeaveUncommittedLayers()	PASS	0.007
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	repeatedParallelReadsNeverCombineLayersFromDifferentSaves()	PASS	0.167
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	[1] 0	PASS	0.027
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	[2] 1	PASS	0.029
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	[3] 2	PASS	0.027
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	[4] 3	PASS	0.027
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	[5] 4	PASS	0.027
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	replacingWithAnUnlitRegionCannotResurrectOldLayers()	PASS	0.02
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	damagedTransactionIsNotAdoptedOrOverwrittenAsEmpty()	PASS	0.022
+3a1785ed	WayFarMap.client.map.RegionPublicationTest	failureWritingLastLayerDoesNotExposeHalfOfTheNewSnapshot()	PASS	0.026
+3a1785ed	WayFarMap.client.map.RegionViewportTest	boundariesOnBothAxesAndFractionalScales()	PASS	0.004
+3a1785ed	WayFarMap.client.map.RegionViewportTest	exactEdgeNeverSubmitsAnInvisibleNeighborToTheTextureQueue()	PASS	0.001
+3a1785ed	WayFarMap.client.map.UploadWindowTest	lostConfirmationRequiresARepeatBeforeProgressAdvances()	PASS	0.0
+3a1785ed	WayFarMap.client.map.UploadWindowTest	onlyACompletelySilentLayerIsAbandoned()	PASS	0.0
+3a1785ed	WayFarMap.client.map.UploadWindowTest	unreachableLayerCannotBeMarkedComplete()	PASS	0.0
+3a1785ed	WayFarMap.client.map.UploadWindowTest	eachLocalMapKeepsItsOwnIdentity(File)	PASS	0.001
+3a1785ed	WayFarMap.client.map.export.MapExportTest	exportCancellationLeavesTheGamesOwnSaveAlone()	PASS	0.103
+3a1785ed	WayFarMap.client.map.export.MapExportTest	interruptStopsPreparationWithoutPublishingAndRestoresTheFlag()	PASS	0.001
+3a1785ed	WayFarMap.client.map.export.MapExportTest	successfulDelayedSaveIsReadAfterCompletion()	PASS	0.063
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[1] true	PASS	0.012
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[2] false	PASS	0.011
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[1] true	PASS	0.092
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[2] false	PASS	0.071
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[1] 1	PASS	0.001
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[2] 2	PASS	0.001
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[3] 3	PASS	0.001
+3a1785ed	WayFarMap.client.map.export.MapExportTest	[4] 4	PASS	0.001
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	ordinarySparseLevelsAndLegacySiteWithoutPreviewAreStillRemovable()	PASS	0.013
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	onlyRecognisedExportsAreRemovedInBulk()	PASS	0.004
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	pictureNeverBorrowsAnExistingDirectoryOrOverwritesAnotherFile()	PASS	0.003
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	cancellationDuringTheLastBandPublishesNeitherPictureNorPage()	PASS	0.002
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	replacementWithSameFileCountAndBrokenManifestAreNotExports()	PASS	0.004
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	twoCompletedPicturesCannotBothClaimTheSameName()	PASS	0.002
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	[1] 0/2025_11.png	PASS	0.002
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	[2] 24/2025_11.png	PASS	0.002
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	[3] 0/-1_1.png	PASS	0.002
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	anUnrelatedFileInASiteProtectsTheEntireDirectory()	PASS	0.002
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	neitherListingNorCleanupFollowsSymbolicLinks()	PASS	0.003
+3a1785ed	WayFarMap.client.map.export.MapPicturesTest	pictureKeepsNormalPermissionsAndLeavesNoTemporaryFilesWhenTheTargetIsLinked()	PASS	0.003
+3a1785ed	WayFarMap.client.map.export.TilePyramidTest	sparseMapStillGetsAPageAndPreview()	PASS	0.401
+3a1785ed	WayFarMap.client.map.export.TilePyramidTest	checksSizesWithoutIntegerOverflow()	PASS	0.0
+3a1785ed	WayFarMap.client.map.export.TilePyramidTest	nearbyTilesStillGetBothPictures()	PASS	0.004
+3a1785ed	WayFarMap.client.map.export.TilePyramidTest	failureAndCancellationReleaseTheSource()	PASS	0.002
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	zeroLengthWithUnaccountedPayloadStillPreservesOriginal()	PASS	0.011
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	negativeLengthIsRejected()	PASS	0.004
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	impossibleLengthIsRejectedBeforeAllocation()	PASS	0.004
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	legacyZeroLengthEntryDoesNotHideFollowingChunks()	PASS	0.004
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	cutBodyKeepsOnlyCompleteChunks()	PASS	0.003
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	roundTrip()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	uncheckedWriteFailureIsRetriedWithoutAnotherEdit()	PASS	0.005
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	wrongMagic()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	unavailableBodyCannotBeEditedAndIsRetried()	PASS	0.005
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	unaccountedBytesArePreserved()	PASS	0.003
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	unavailableHeaderIsRetried()	PASS	0.005
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	cutHeader()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	newerFormatIsNotOverwritten()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.BlockStoreTest	failedSaveIsRetriedWithoutAnotherEdit()	PASS	0.003
+3a1785ed	WayFarMap.client.map.iso.ChunkBlocksTest	chargesModelArraysAndKeepsTheChargeStableWhenDrawing()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.ChunkBlocksTest	extendedMetadataChangesAreVisibleAtTheRightPosition()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.ClientDescriptionTest	openComputersCaseDoesNotSerializeServerStateOrOfferAPartialHash()	PASS	0.004
+3a1785ed	WayFarMap.client.map.iso.ClientDescriptionTest	unrelatedCaseKeepsBothHashesAndIgnoresCoordinates()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	failedWriteReleasesOtherPendingRegions()	PASS	0.024
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	shortAndTruncatedRecordsMissWithoutLosingTheirNeighbour()	PASS	0.08
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	rejectsInvalidHeightsOffsetsPaletteAndRuns()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	emptySingleAndLastSignedIndex()	PASS	0.016
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	firstUnsignedIndex()	PASS	0.028
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	negativeColumnStartWouldBreakMesh()	PASS	0.041
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	byteBudgetAlsoBoundsValidLookingRecordsAndPendingWrites()	PASS	0.004
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	fullHeightAndEndBeyondUnsignedShort()	PASS	0.019
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	oversizedRecordsAreSkippedBeforeAllocationAndValidNeighboursSurvive()	PASS	0.002
+3a1785ed	WayFarMap.client.map.iso.FreeColumnsTest	invalidRegionHeaderOrDuplicateIndexCannotPublishColumns()	PASS	0.002
+3a1785ed	WayFarMap.client.map.iso.FreeRegionRetriesTest	failedReadsBackOffIndependentlyAndRecover()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.FreeShotsTest	timeoutKeepsPartialImageAndOwnershipAcrossRequests()	PASS	0.006
+3a1785ed	WayFarMap.client.map.iso.FreeShotsTest	worldChangeClearsPendingBlocksAndIgnoresStaleFrames()	PASS	0.002
+3a1785ed	WayFarMap.client.map.iso.FreeShotsTest	worldChangeDuringEnumerationStopsOnlyTheActiveExport()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.FreeShotsTest	fatalErrorUnblocksAllWorkersAndAllowsAnotherExport()	PASS	0.003
+3a1785ed	WayFarMap.client.map.iso.FreeShotsTest	transparentBlockIsASuccessfulResultWithBlankTiles()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.FreeShotsTest	sparsePixelsAreFlippedFromFramebufferRowsAndRemainOpaque()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.FreeShotsTest	cancellationDoesNotRequireAnotherRenderTick()	PASS	0.202
+3a1785ed	WayFarMap.client.map.iso.FreeViewLidTest	fullColumnIsDistinctFromAnEmptyColumnAcrossTheRunsTexture()	PASS	0.002
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	oldMeshCannotBeCapturedDuringReplacementUpload()	PASS	0.011
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	oldMeshIsNotReadyWhileReplacementIsStillInThePlan()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	inaccessibleReplacementFinishesWithWarning()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	firstPictureFrameRechecksTheScreensCachedTileMetadata()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	aRebuiltMeshCanSettleAgain()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	fallbackTileDoesNotBlockPicture()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	visibleOldTileCannotSettleBeforeReplacement()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	removedChunkDoesNotKeepPicturePending()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	changedMeshesOutsideThisPictureDoNotBlockIt()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.FreeViewReadinessTest	resetStopsTheBenchmarkDuringWarmup()	PASS	0.002
+3a1785ed	WayFarMap.client.map.iso.IsoMapSaveTest	uncheckedWriterFailureAllowsAnUnchangedChunkToBeRecaptured()	PASS	0.006
+3a1785ed	WayFarMap.client.map.iso.IsoMapSaveTest	saveWaitsForPreviouslyCapturedChunks()	PASS	0.003
+3a1785ed	WayFarMap.client.map.iso.IsoMapSaveTest	failedBlockWriteIsReportedAndRetried()	PASS	0.002
+3a1785ed	WayFarMap.client.map.iso.LeverAccessTest	keepsTheCentreDistantBlocksAndOtherNeighbours()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.LeverAccessTest	leavesALiveFlowerAndItsEmittedLightIntact()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.LeverAccessTest	darkSlabRetriesOneBlockLowerButDoesNotExtendOtherSamples()	PASS	0.001
+3a1785ed	WayFarMap.client.map.iso.LeverAccessTest	mixedBrightnessUsesRecordedLightWhenTheNeighbourHasNoTile()	PASS	0.0
+3a1785ed	WayFarMap.client.map.iso.ModelSharingTest	proxyHashUsesTheChannelAndReadableBytesWithoutConsumingThePacket()	PASS	0.021
+3a1785ed	WayFarMap.client.map.iso.ModelSharingTest	largeModelsKeepOverlaysOnEitherSideOfThePlaneBoundary()	PASS	0.013
+3a1785ed	WayFarMap.client.map.iso.PendingSavesTest	waitsForTimedOutSaverOnlyWhenReusingItsFolder(Path)	PASS	0.001
+3a1785ed	WayFarMap.client.waypoint.WaypointManagerTest	placingPresetRecreatesMissingFileAndKeepsExistingPointsAcrossBothSaves()	PASS	0.003
+3a1785ed	WayFarMap.client.waypoint.WaypointManagerTest	anEditCannotReplaceAnUnreadableSave()	PASS	0.001
+3a1785ed	WayFarMap.io.JsonFileTest	twoDamagedCopiesSurviveLaterBackupRotation()	PASS	0.002
+3a1785ed	WayFarMap.io.JsonFileTest	damagedDocumentWithoutBackupIsStillPreserved()	PASS	0.0
+3a1785ed	WayFarMap.io.JsonFileTest	waypointRoundTripPreservesPreviousBytes()	PASS	0.0
+3a1785ed	WayFarMap.io.JsonFileTest	disappearingPrimaryIsRecreatedWithoutReplacingBackup()	PASS	0.0
+3a1785ed	WayFarMap.io.JsonFileTest	unavailableFileBlocksSavingUntilReadSucceeds()	PASS	0.0
+3a1785ed	WayFarMap.io.JsonFileTest	[1] 	PASS	0.002
+3a1785ed	WayFarMap.io.JsonFileTest	[2] null	PASS	0.002
+3a1785ed	WayFarMap.io.JsonFileTest	"[3] {""waypoints"":[{"	PASS	0.001
+3a1785ed	WayFarMap.io.JsonFileTest	[4] INVALID	PASS	0.001
+3a1785ed	WayFarMap.io.JsonFileTest	[5] []	PASS	0.001
+3a1785ed	WayFarMap.io.JsonFileTest	"[6] {""waypoints"":-1}"	PASS	0.001
+3a1785ed	WayFarMap.io.JsonFileTest	"[7] {""waypoints"":[{""x"":9223372036854775807}]}"	PASS	0.001
+3a1785ed	WayFarMap.io.JsonFileTest	[8] {}{}	PASS	0.002
+3a1785ed	WayFarMap.io.JsonFileTest	temporarilyUnavailableBackupBlocksWritesUntilRecovery()	PASS	0.001
+3a1785ed	WayFarMap.io.JsonFileTest	readFailurePartwayThroughIsNotSyntaxDamage()	PASS	0.0
+3a1785ed	WayFarMap.io.JsonFileTest	presetsRetryAfterBackupFails()	PASS	0.002
+3a1785ed	WayFarMap.io.SafeFileTest	preservesEveryBadCopy()	PASS	0.001
+3a1785ed	WayFarMap.io.SafeFileTest	publishesOnlyFinishedWrites()	PASS	0.001
+3a1785ed	WayFarMap.io.SafeFileTest	newFilesRespectUmaskAndReplacementsKeepTheirPermissions()	PASS	0.001
+3a1785ed	WayFarMap.io.SafeFileTest	distinguishesMissingFromUnreadable()	PASS	0.001
+3a1785ed	WayFarMap.share.BlockTestModeTest	fileSwitchRequiresExplicitOptInAndNeverCreatesFiles(File)	PASS	0.001
+3a1785ed	WayFarMap.share.ForgePayloadTest	poorlyCompressibleFullUploadFitsClientPayloadWithReceipt()	PASS	0.005
+3a1785ed	WayFarMap.share.ForgePayloadTest	fullWaypointSnapshotsSurviveServerPayloadFraming()	PASS	0.009
+3a1785ed	WayFarMap.share.HelloIntegrityTest	exactByteLimitKeepsGroupAndUuidAligned()	PASS	0.001
+3a1785ed	WayFarMap.share.HelloIntegrityTest	invalidLengthsAndPartialIdsAreIgnoredWithoutChangingTeams()	PASS	0.003
+3a1785ed	WayFarMap.share.HelloIntegrityTest	overlongTeamCannotShiftGroupOrMapIdentity()	PASS	0.001
+3a1785ed	WayFarMap.share.HelloTest	oldHelloWithAndWithoutGroupIsStillReadable()	PASS	0.0
+3a1785ed	WayFarMap.share.HelloTest	v5ReadersSeeAnEmptyGroupBeforeTheOptionalId()	PASS	0.001
+3a1785ed	WayFarMap.share.HelloTest	chunksOnlyAppendNonzeroReceipts()	PASS	0.001
+3a1785ed	WayFarMap.share.MapSyncHistoryTest	installationsAreIndependentAndOnlyTheOldestIsEvicted()	PASS	0.0
+3a1785ed	WayFarMap.share.ServerSaveTest	slowDiskAllowsNewSnapshotsAndShutdownWaitsForTheLatest()	PASS	0.001
+3a1785ed	WayFarMap.share.StressToolsTest	writesRequireTheDisposableWorldOrExplicitDevelopmentType()	PASS	0.001
+3a1785ed	WayFarMap.share.StressToolsTest	malformedToggleNeverEnablesFileMode()	PASS	0.002
+3a1785ed	WayFarMap.share.StressToolsTest	emptySelectionAndInvalidBoundsAreRejectedBeforeClearingChunks()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamFilesTest	doNotReplaceNewerTeamWaypoints()	PASS	0.002
+3a1785ed	WayFarMap.share.TeamFilesTest	distinguishMalformedPlayerNbtFromReadFailures()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamFilesTest	regionRoundTripAndLegacyTime()	PASS	0.002
+3a1785ed	WayFarMap.share.TeamFilesTest	teamWaypointFailureKeepsThePreviousFileAndAllowsRetry()	PASS	0.004
+3a1785ed	WayFarMap.share.TeamFilesTest	unavailableFileCannotBeUsedForUploadsAndCanBeReadAgain()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamFilesTest	preserveDamageBeforeStartingAnEmptyRegion()	PASS	0.005
+3a1785ed	WayFarMap.share.TeamMergeTest	incompleteTeamRestartsWithoutRewritingCommittedRegions()	PASS	0.004
+3a1785ed	WayFarMap.share.TeamPacketIntegrityTest	validCoordinateLimitsRoundTripWhileTruncatedRequestsAreNotDispatched()	PASS	0.003
+3a1785ed	WayFarMap.share.TeamPacketIntegrityTest	incompleteCompressedDataCannotBeAcknowledgedAsACompleteUpload()	PASS	0.0
+3a1785ed	WayFarMap.share.TeamPacketIntegrityTest	rejectsTruncatedReceiptAndInvalidLength()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamPacketIntegrityTest	invalidRequestCountsCannotAllocateNegativeArrays()	PASS	0.0
+3a1785ed	WayFarMap.share.TeamStoreTest	incompleteLayerIndexKeepsItsNeighborsAndRetriesAfterRecovery()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamStoreTest	secondLoginReceivesOwnNewerChunksFromAnotherInstallation()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamStoreTest	malformedDimensionDoesNotBreakOtherWorlds()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamStoreTest	lazyIndexIncludesUploadsNotYetOnDisk()	PASS	0.0
+3a1785ed	WayFarMap.share.TeamStoreTest	failedWriteAndRepeatedPacketWaitForDurableReceipt()	PASS	0.002
+3a1785ed	WayFarMap.share.TeamStoreTest	unavailablePlayersFileBlocksWritesUntilItCanBeRead()	PASS	0.002
+3a1785ed	WayFarMap.share.TeamStoreTest	temporarilyUnavailableDimensionDoesNotBecomeAnEmptyIndex()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamStoreTest	zeroFilledPlayersFileIsPreservedOnceAndReplaced()	PASS	0.001
+3a1785ed	WayFarMap.share.TeamWaypointDeliveryTest	delayedRepeatedAndMissingUpdatesPreserveLocalAndPreviousTeamData(File)	PASS	0.013
+3a1785ed	WayFarMap.share.TeamWaypointDeliveryTest	fullOrUpdatesOnlyNeverASequenceOfDestructiveSubsets()	PASS	0.082
+3a1785ed	WayFarMap.share.UploadLimitsTest	throttledAllocationWaitsUntilTheOldestReservationExpires()	PASS	0.001
+3a1785ed	WayFarMap.share.UploadLimitsTest	rateIsPerPlayerAndRollsOverWithoutBursts()	PASS	0.001
+3a1785ed	WayFarMap.share.UploadLimitsTest	includesBothEdgesAndRejectsOverflow()	PASS	0.0
+3a1785ed	WayFarMap.share.UploadQueueTest	carriesExcessIntoTheNextSecondAndCountsTheWriter()	PASS	0.0
+3a1785ed	WayFarMap.share.UploadQueueTest	oldClientsKeepThrottledPacketsWhileOtherUpdatesProceed()	PASS	0.001
+3a1785ed	WayFarMap.share.WaypointPacketsTest	splitByEncodedBytesEvenForThreeByteCharacters()	PASS	0.016
+3a1785ed	WayFarMap.share.WaypointSnapshotTest	fullListBoundariesPreserveEveryIdWithoutTrailingBytes()	PASS	0.003
+3a1785ed	WayFarMap.share.WaypointSnapshotTest	legacyOversizedFullListNeverDeletesAnything()	PASS	0.003
+3a1785ed	WayFarMap.share.WaypointSnapshotTest	senderRejectsOverLimitBeforeAppendingPartialData()	PASS	0.001
+3a1785ed	WayFarMap.share.WaypointSnapshotTest	negativeCountsTrailingBytesAndMissingFieldsCannotBecomeAFullReset()	PASS	0.003
+networkProbe	WayFarMap.share.MembershipProbeTest	backfillAcrossDimensionsSurvivesLostReceiptAndServerRestart()	PASS	0.06
 networkProbe	WayFarMap.share.MembershipProbeTest	senderLeavesBeforeBroadcastAndOnlyCurrentTeammatesReceiveData()	PASS	0.003
-networkProbe	WayFarMap.share.MembershipProbeTest	partialIndexDoesNotAdvanceTheCursorAndRetriesOnlyOnce()	PASS	0.386
-networkProbe	WayFarMap.share.MembershipProbeTest	noIncomingWaypointsAfterTeamChange()	PASS	0.001
-networkProbe	WayFarMap.share.MembershipProbeTest	noWaypointBroadcastAfterTeamChange()	PASS	0.0
-networkProbe	WayFarMap.share.MembershipProbeTest	machinesDoNotQueueMoreAfterFailure()	PASS	0.012
+networkProbe	WayFarMap.share.MembershipProbeTest	partialIndexDoesNotAdvanceTheCursorAndRetriesOnlyOnce()	PASS	0.395
+networkProbe	WayFarMap.share.MembershipProbeTest	noIncomingWaypointsAfterTeamChange()	PASS	0.002
+networkProbe	WayFarMap.share.MembershipProbeTest	noWaypointBroadcastAfterTeamChange()	PASS	0.001
+networkProbe	WayFarMap.share.MembershipProbeTest	machinesDoNotQueueMoreAfterFailure()	PASS	0.007
 networkProbe	WayFarMap.share.MembershipProbeTest	noStaleCatchupAfterTeamChange()	PASS	0.001
-networkProbe	WayFarMap.share.MembershipProbeTest	disabledTeamSupportDoesNotQueueData()	PASS	0.001
+networkProbe	WayFarMap.share.MembershipProbeTest	disabledTeamSupportDoesNotQueueData()	PASS	0.0
 networkProbe	WayFarMap.share.MembershipProbeTest	wirelessDoesNotQueueMoreAfterFailure()	PASS	0.004
