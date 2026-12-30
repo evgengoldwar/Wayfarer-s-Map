@@ -1,0 +1,27 @@
+// LWJGL 2 Linux natives link against the Java 8 JAWT ABI. Keep the Gradle JVM independent.
+allprojects { project ->
+    afterEvaluate {
+        if (project != project.rootProject) return
+        def sets = project.extensions.getByName('sourceSets')
+        def dependencies = sets.test.runtimeClasspath + sets.test.compileClasspath
+        def launcher = project.javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(8)
+        }
+        project.tasks.register('glProbePath') {
+            dependsOn('testClasses')
+            doLast {
+                def dir = project.layout.buildDirectory.dir('diagnostic/gl').get().asFile
+                dir.mkdirs()
+                new File(dir, 'classpath').text = dependencies.asPath
+                new File(dir, 'java').text = launcher.get().executablePath.asFile.path
+                def natives = dependencies.files.find { it.name.matches('lwjgl-platform-.*-natives-linux.jar') }
+                if (natives == null) throw new GradleException('LWJGL 2 Linux natives were not found')
+                project.copy {
+                    from project.zipTree(natives)
+                    include 'liblwjgl*.so'
+                    into new File(dir, 'native')
+                }
+            }
+        }
+    }
+}

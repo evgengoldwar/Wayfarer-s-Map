@@ -274,21 +274,25 @@ public final class FreeShots {
         if (framebuffer == null || framebuffer.width != side) {
             if (framebuffer != null) {
                 framebuffer.release();
+                framebuffer = null;
+                read = null;
             }
             if (!OwnFramebuffer.supported()) {
                 fail(block, "the graphics card has no framebuffers");
                 return;
             }
+            ByteBuffer pixels = BufferUtils.createByteBuffer(side * side * 4);
             framebuffer = new OwnFramebuffer(side, side, true);
-            read = BufferUtils.createByteBuffer(side * side * 4);
+            read = pixels;
         }
         // The middle of the block on the projection plane, and the ground point there.
         double tileBlocks = look.tileSize / look.pixelsPerBlock;
         double u = (block.bu * BLOCK + BLOCK / 2.0) * tileBlocks, v = (block.bv * BLOCK + BLOCK / 2.0) * tileBlocks;
         double[] ground = look.projection.unproject(u, v, IsoProjection.REFERENCE_Y);
 
-        int previous = GL11.glGetInteger(OwnFramebuffer.BINDING);
-        GL11.glPushAttrib(GL11.GL_VIEWPORT_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+        OwnFramebuffer.Bindings previous = new OwnFramebuffer.Bindings();
+        GL11.glPushAttrib(
+            GL11.GL_VIEWPORT_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_TRANSFORM_BIT);
         GL11.glMatrixMode(GL11.GL_PROJECTION);
         GL11.glPushMatrix();
         GL11.glLoadIdentity();
@@ -318,12 +322,20 @@ public final class FreeShots {
                 fail(block, "3D block " + block.bu + "," + block.bv + " not drawn");
             } else if (block.ready(view.settled(), System.nanoTime())) {
                 read.clear();
-                GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
-                GL11.glReadPixels(0, 0, side, side, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, read);
+                GL11.glPushClientAttrib(GL11.GL_CLIENT_PIXEL_STORE_BIT);
+                try {
+                    GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+                    GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+                    GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
+                    GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
+                    GL11.glReadPixels(0, 0, side, side, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, read);
+                } finally {
+                    GL11.glPopClientAttrib();
+                }
                 finish(block, split(read, look.tileSize), view.incomplete());
             }
         } finally {
-            OwnFramebuffer.bind(previous);
+            previous.restore();
             GL11.glMatrixMode(GL11.GL_PROJECTION);
             GL11.glPopMatrix();
             GL11.glMatrixMode(GL11.GL_MODELVIEW);

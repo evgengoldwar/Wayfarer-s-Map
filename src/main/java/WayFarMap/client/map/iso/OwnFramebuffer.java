@@ -47,6 +47,24 @@ final class OwnFramebuffer {
         return !supported() ? "none" : core ? "OpenGL 3.0" : "EXT_framebuffer_object";
     }
 
+    /** Core contexts may have separate read and draw targets. EXT has one binding for both. */
+    static final class Bindings {
+
+        private final int draw = GL11.glGetInteger(BINDING);
+        private final int read = core ? GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING) : draw;
+        private final int renderbuffer = GL11.glGetInteger(EXTFramebufferObject.GL_RENDERBUFFER_BINDING_EXT);
+
+        void restore() {
+            bind(draw);
+            if (core) {
+                if (read != draw) GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
+                GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, renderbuffer);
+            } else {
+                EXTFramebufferObject.glBindRenderbufferEXT(EXTFramebufferObject.GL_RENDERBUFFER_EXT, renderbuffer);
+            }
+        }
+    }
+
     /** Binds a framebuffer by its name (0 for the screen). */
     static void bind(int name) {
         if (core) {
@@ -64,7 +82,7 @@ final class OwnFramebuffer {
     OwnFramebuffer(int width, int height, boolean withDepth) {
         this.width = width;
         this.height = height;
-        int previous = GL11.glGetInteger(BINDING);
+        Bindings previous = new Bindings();
         int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try {
             texture = GlTextures.create();
@@ -99,7 +117,6 @@ final class OwnFramebuffer {
                         GL30.GL_DEPTH_ATTACHMENT,
                         GL30.GL_RENDERBUFFER,
                         depth);
-                    GL30.glBindRenderbuffer(GL30.GL_RENDERBUFFER, 0);
                 }
                 status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
                 if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
@@ -126,7 +143,6 @@ final class OwnFramebuffer {
                         EXTFramebufferObject.GL_DEPTH_ATTACHMENT_EXT,
                         renderbuffer,
                         depth);
-                    EXTFramebufferObject.glBindRenderbufferEXT(renderbuffer, 0);
                 }
                 status = EXTFramebufferObject.glCheckFramebufferStatusEXT(target);
                 if (status != EXTFramebufferObject.GL_FRAMEBUFFER_COMPLETE_EXT) {
@@ -137,7 +153,7 @@ final class OwnFramebuffer {
             delete();
             throw e;
         } finally {
-            bind(previous);
+            previous.restore();
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTexture);
         }
     }
@@ -171,7 +187,9 @@ final class OwnFramebuffer {
             depth = -1;
         }
         if (texture != -1) {
+            int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             GlTextures.delete(texture);
+            if (previous != texture && previous != 0) GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
             texture = -1;
         }
     }
