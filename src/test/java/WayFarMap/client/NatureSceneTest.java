@@ -1,10 +1,13 @@
 package WayFarMap.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
 import java.util.Set;
+
+import net.minecraft.world.chunk.Chunk;
 
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +15,39 @@ import WayFarMap.client.map.MapRegion;
 import WayFarMap.client.map.iso.FreeView;
 
 class NatureSceneTest {
+
+    public static final class ExtendedChunk extends Chunk {
+
+        private final short[] biomes = new short[256];
+
+        ExtendedChunk() {
+            super(null, 0, 0);
+        }
+
+        public short[] getBiomeShortArray() {
+            return biomes;
+        }
+
+        @Override
+        public byte[] getBiomeArray() {
+            throw new UnsupportedOperationException("EndlessIDs forbids the vanilla biome array");
+        }
+    }
+
+    @Test
+    void extendedBiomeStorageNeverTouchesTheVanillaArray() throws ReflectiveOperationException {
+        ExtendedChunk chunk = new ExtendedChunk();
+        AllBlocksTest.setNatureBiome(chunk, 1300);
+        for (short id : chunk.biomes) assertEquals(1300, id);
+    }
+
+    @Test
+    void ordinaryChunksUseUnsignedBytesAndRejectOutOfRangeBiomes() throws ReflectiveOperationException {
+        Chunk chunk = new Chunk(null, 0, 0);
+        AllBlocksTest.setNatureBiome(chunk, 240);
+        assertThrows(IllegalArgumentException.class, () -> AllBlocksTest.setNatureBiome(chunk, 1300));
+        for (byte id : chunk.getBiomeArray()) assertEquals(240, id & 255);
+    }
 
     @Test
     void islandCrossesFourRegionsAndHasDayAndNightShotsOfBothCaves() {

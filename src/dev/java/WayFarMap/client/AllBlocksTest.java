@@ -7,6 +7,7 @@ import java.io.PrintWriter;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -29,6 +30,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraft.world.biome.BiomeGenBase;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -3153,6 +3155,19 @@ public final class AllBlocksTest {
         return u < NATURE / 2 ? BiomeGenBase.forest : BiomeGenBase.swampland;
     }
 
+    /** The biome boundaries are on chunk lines. EndlessIDs forbids even reading the old byte array. */
+    static void setNatureBiome(Chunk chunk, int id) throws ReflectiveOperationException {
+        try {
+            short[] biomes = (short[]) chunk.getClass()
+                .getMethod("getBiomeShortArray")
+                .invoke(chunk);
+            Arrays.fill(biomes, (short) id);
+        } catch (NoSuchMethodException vanilla) {
+            if (id < 0 || id >= 255) throw new IllegalArgumentException("Invalid vanilla biome " + id);
+            Arrays.fill(chunk.getBiomeArray(), (byte) id);
+        }
+    }
+
     /** Verify what reached the client, not the server's own copy of the scene. */
     private void checkNature(World world) throws IOException {
         int middle = NATURE / 2;
@@ -3160,7 +3175,7 @@ public final class AllBlocksTest {
             for (int v = middle - 1; v <= middle; v++) {
                 int x = NX + u, z = NZ + v;
                 int actual = world.getChunkFromBlockCoords(x, z)
-                    .getBiomeArray()[(z & 15) * 16 + (x & 15)] & 255;
+                    .getBiomeGenForWorldCoords(x & 15, z & 15, world.getWorldChunkManager()).biomeID;
                 int expected = natureBiome(u, v).biomeID;
                 if (actual != expected) {
                     throw new IOException("Wrong biome at " + x + " " + z + ": " + actual + ", expected " + expected);
@@ -3216,7 +3231,7 @@ public final class AllBlocksTest {
      * under an overhang, ore in its walls, a lit chamber with lava), a lake with a sandy shore and a gravel and clay
      * bed, a waterfall off a cliff into it, trees, grass and flowers.
      */
-    private void buildNature(WorldServer w, FakePlayer fake) {
+    private void buildNature(WorldServer w, FakePlayer fake) throws ReflectiveOperationException {
         for (int cx = NX >> 4; cx < (NX + NATURE) >> 4; cx++) {
             for (int cz = NZ >> 4; cz < (NZ + NATURE) >> 4; cz++) {
                 w.theChunkProviderServer.loadChunk(cx, cz);
@@ -3227,7 +3242,6 @@ public final class AllBlocksTest {
             for (int v = 0; v < NATURE; v++) {
                 int x = NX + u, z = NZ + v, h = natureHeight(u, v);
                 net.minecraft.world.chunk.Chunk chunk = w.getChunkFromBlockCoords(x, z);
-                chunk.getBiomeArray()[(z & 15) * 16 + (x & 15)] = (byte) natureBiome(u, v).biomeID;
                 boolean shore = h >= WATER - 1 && h <= WATER + 1, under = h < WATER - 1;
                 Block top = h > G + 21 ? Blocks.stone
                     : shore ? Blocks.sand
@@ -3248,6 +3262,7 @@ public final class AllBlocksTest {
         for (int cx = NX >> 4; cx < (NX + NATURE) >> 4; cx++) {
             for (int cz = NZ >> 4; cz < (NZ + NATURE) >> 4; cz++) {
                 net.minecraft.world.chunk.Chunk chunk = w.getChunkFromChunkCoords(cx, cz);
+                setNatureBiome(chunk, natureBiome((cx << 4) - NX, (cz << 4) - NZ).biomeID);
                 chunk.generateSkylightMap();
                 chunk.isModified = true;
             }
