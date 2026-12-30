@@ -749,6 +749,7 @@ public class MapRegion implements PixelSource {
 
     /** Deletes the region's files (image, extra, light, times) in the folder. */
     public static void deleteFiles(File dimensionDir, int rx, int rz) {
+        if (!SafeFile.unlinked(dimensionDir)) return;
         File image = getFile(dimensionDir, rx, rz);
         synchronized (filesLock(image)) {
             try {
@@ -995,6 +996,7 @@ public class MapRegion implements PixelSource {
      * temporary I/O failure or an unrecognised journal as a corrupt PNG.
      */
     private static void recover(File image) throws IOException {
+        if (!SafeFile.unlinked(image)) throw new IOException("Linked region path " + image);
         File pending = journal(image);
         if (!present(pending)) {
             return;

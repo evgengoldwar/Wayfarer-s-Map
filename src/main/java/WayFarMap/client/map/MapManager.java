@@ -1183,6 +1183,11 @@ public class MapManager implements IResourceManagerReloadListener {
         int dimensionId = world.provider.dimensionId;
         File root = new File(mc.mcDataDir, "wayfarmap");
         File account = MapFolders.account(mc, root);
+        if (account == null || !MapFolders.unlinkedLayer(root, new File(account, "dim" + dimensionId))) {
+            WayFarMap.LOG.warn("Deferring map load for a linked account or dimension under {}", root);
+            retryOpenAt = System.currentTimeMillis() + 5000;
+            return;
+        }
         IsoMap.INSTANCE.awaitSaves(account);
         if (!MapFolders.migrate(mc, root, account)) {
             retryOpenAt = System.currentTimeMillis() + 5000;

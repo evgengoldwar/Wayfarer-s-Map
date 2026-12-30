@@ -370,6 +370,10 @@ public final class TeamMapClient {
 
         @Override
         public void run() {
+            if (!MapFolders.unlinkedLayer(worldDirectory, progressFile)) {
+                WayFarMap.LOG.warn("Team map: refusing linked account or cursor {}", progressFile);
+                return;
+            }
             // Only read the map once everything mapped so far is on disk; what is mapped from now on is uploaded
             // as it is mapped, so marking a layer as sent "up to when we started reading it" loses nothing.
             for (Future<?> save : saves) {

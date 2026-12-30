@@ -75,6 +75,22 @@ public final class SafeFile {
         void write(OutputStream output) throws IOException;
     }
 
+    /** Check every component of a managed data path. The launcher may itself be installed through a link. */
+    public static boolean unlinked(File file) {
+        Path path = file.toPath()
+            .toAbsolutePath()
+            .normalize();
+        while (path != null && path.getFileName() != null) {
+            if (Files.isSymbolicLink(path)) return false;
+            if ("wayfarmap".equals(
+                path.getFileName()
+                    .toString()))
+                break;
+            path = path.getParent();
+        }
+        return true;
+    }
+
     public static State failure(IOException error) {
         return error instanceof EOFException || error instanceof ZipException || error instanceof Damaged
             ? State.DAMAGED
@@ -85,6 +101,7 @@ public final class SafeFile {
     public static <T> Result<T> read(File file, Reader<T> reader) {
         Path path = file.toPath();
         try {
+            if (!unlinked(file)) throw new IOException("Linked data path " + file);
             InputStream raw;
             try {
                 raw = Files.newInputStream(path);
@@ -106,6 +123,7 @@ public final class SafeFile {
 
     /** Finish and sync the new contents before publishing them. Encoders may close their output stream. */
     public static void replace(File target, Writer body) throws IOException {
+        if (!unlinked(target)) throw new IOException("Linked data path " + target);
         Path path = target.toPath()
             .toAbsolutePath();
         Path parent = Files.createDirectories(path.getParent());
@@ -173,7 +191,7 @@ public final class SafeFile {
     private static boolean preserve(File file, boolean copy) {
         Path path = file.toPath();
         try {
-            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            if (!unlinked(file) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
                 return false;
             }
             for (long stamp = System.currentTimeMillis();; stamp++) {

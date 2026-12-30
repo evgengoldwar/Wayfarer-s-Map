@@ -422,8 +422,8 @@ public class GuiMapData extends ScaledScreen {
                 }
             }
         }
-        data.logs = MapCleaner.size(new File(root, "logs"));
-        data.cache = MapCleaner.size(new File(root, "cache"));
+        data.logs = MapCleaner.sizeLogs(new File(root, "logs"));
+        data.cache = MapCleaner.sizeLogs(new File(root, "cache"));
         data.countedAt = System.currentTimeMillis();
         return data;
     }

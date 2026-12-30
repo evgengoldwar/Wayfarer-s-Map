@@ -91,4 +91,35 @@ class RegionPathSafetyTest {
         new TeamMapClient.Backfill(world.toFile(), "test", Collections.emptyList(), true, 456).run();
         assertFalse(Files.exists(world.resolve("team-test.v3.dat")));
     }
+
+    @Test
+    void accountLinkCannotDeleteOrBackfillAnotherPlayersMap() throws Exception {
+        Path other = Files.createDirectory(folder.resolve("player-2"));
+        Path region = image(other.resolve("dim0"));
+        Path account = Files.createSymbolicLink(folder.resolve("player-1"), other);
+        manager(account).deleteFlatRegion(0, -1, 2);
+        assertTrue(Files.isRegularFile(region));
+        Files.delete(region);
+        new TeamMapClient.Backfill(account.toFile(), "test", Collections.emptyList(), true, 456).run();
+        assertFalse(Files.exists(other.resolve("team-test.v3.dat")));
+        assertFalse(MapFolders.ensureSeed(account.toFile(), "73"));
+        assertFalse(Files.exists(other.resolve("world.txt")));
+    }
+
+    @Test
+    void autosaveDoesNotCrossAnIntermediateLink() throws Exception {
+        Path external = Files.createDirectory(folder.resolve("external"));
+        Path dimension = Files.createDirectory(folder.resolve("dim0"));
+        Path layer = Files.createSymbolicLink(dimension.resolve("caves"), external)
+            .resolve("0");
+        MapDimension map = new MapDimension(0, layer.toFile(), null);
+        org.junit.jupiter.api.Assertions.assertNull(map.getRegion(0, 0, true));
+        MapRegion region = new MapRegion(0, 0);
+        region.setPixel(0, 0, 0xff123456);
+        org.junit.jupiter.api.Assertions.assertThrows(
+            java.io.IOException.class,
+            () -> MapRegion
+                .write(MapRegion.getFile(layer.toFile(), 0, 0), region.snapshotForSave(), new MapRegion.IoTrace()));
+        assertFalse(Files.exists(external.resolve("0/r.0.0.png")));
+    }
 }

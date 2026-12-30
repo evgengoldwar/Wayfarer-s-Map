@@ -143,7 +143,7 @@ final class FreeColumnsCache {
     private Region read(int rx, int rz) {
         Region region = new Region();
         File f = file(rx, rz);
-        if (!f.isFile()) {
+        if (!f.isFile() || !SafeFile.unlinked(f)) {
             return region;
         }
         long start = System.nanoTime();

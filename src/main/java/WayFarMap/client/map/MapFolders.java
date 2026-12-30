@@ -27,20 +27,19 @@ final class MapFolders {
         Path path = layer.toPath()
             .toAbsolutePath()
             .normalize();
-        if (!path.startsWith(root)) return false;
-        while (!path.equals(root)) {
-            if (Files.isSymbolicLink(path)) return false;
-            path = path.getParent();
-        }
-        return true;
+        return path.startsWith(root) && SafeFile.unlinked(layer);
     }
 
     static File account(Minecraft mc, File root) {
-        return accountDirectory(mc, new File(root, getWorldFolder(mc)));
+        File world = new File(root, getWorldFolder(mc));
+        if (!unlinkedLayer(root, world)) return null;
+        File account = accountDirectory(mc, world);
+        return unlinkedLayer(root, account) ? account : null;
     }
 
     /** The caller finishes pending saves before any existing account files are moved. */
     static boolean migrate(Minecraft mc, File root, File directory) {
+        if (!unlinkedLayer(root, directory)) return false;
         migrateOldSingleplayerFolder(mc, root, directory);
         return checkSameWorld(mc, directory);
     }
@@ -70,9 +69,9 @@ final class MapFolders {
                 .getUsername();
         }
         File account = new File(worldFolder, ACCOUNT_PREFIX + sanitize(id));
-        if (!account.exists()) {
+        if (SafeFile.unlinked(account) && !account.exists()) {
             File[] legacy = worldFolder.listFiles(
-                file -> !file.getName()
+                file -> !Files.isSymbolicLink(file.toPath()) && !file.getName()
                     .startsWith(ACCOUNT_PREFIX));
             if (legacy != null && legacy.length > 0 && account.mkdirs()) {
                 for (File file : legacy) {
@@ -103,6 +102,7 @@ final class MapFolders {
 
     /** Do not start the scanners or open the previous account's waypoints until the directory is safe. */
     static boolean ensureSeed(File directory, String seed) {
+        if (!SafeFile.unlinked(directory)) return false;
         File file = new File(directory, WORLD_FILE);
         try {
             if (!Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
@@ -171,14 +171,14 @@ final class MapFolders {
         String oldName = sanitize(server.getFolderName());
         File newWorld = account.getParentFile();
         File oldWorld = new File(new File(root, "singleplayer"), oldName);
-        if (oldName.equals(newWorld.getName()) || !oldWorld.isDirectory()) {
+        if (oldName.equals(newWorld.getName()) || !unlinkedLayer(root, oldWorld) || !oldWorld.isDirectory()) {
             return;
         }
         // Maps saved before per-account maps, directly in the old folder, go to an account first.
         File oldAccount = accountDirectory(mc, oldWorld);
         String seed = currentSeed(server);
         File source = null;
-        if (oldAccount.isDirectory()) {
+        if (unlinkedLayer(root, oldAccount) && oldAccount.isDirectory()) {
             String saved = savedSeed(oldAccount);
             if (saved == null || seed == null || saved.equals(seed)) {
                 source = oldAccount;
@@ -188,7 +188,7 @@ final class MapFolders {
             // Put aside when another world of the same old name was played: <account>-seed<seed>-<time>.
             String prefix = oldAccount.getName() + "-seed" + sanitize(seed) + "-";
             File[] aside = oldWorld.listFiles(
-                file -> file.isDirectory() && file.getName()
+                file -> Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS) && file.getName()
                     .startsWith(prefix));
             long newest = Long.MIN_VALUE;
             if (aside != null) {
@@ -223,7 +223,9 @@ final class MapFolders {
         File cache = new File(new File(root, "cache"), "singleplayer");
         File oldCache = new File(new File(cache, oldName), source.getName());
         File newCache = new File(new File(cache, newWorld.getName()), account.getName());
-        if (oldCache.isDirectory() && !newCache.exists()) {
+        if (unlinkedLayer(root, oldCache) && unlinkedLayer(root, newCache)
+            && oldCache.isDirectory()
+            && !newCache.exists()) {
             newCache.getParentFile()
                 .mkdirs();
             if (!oldCache.renameTo(newCache)) {
