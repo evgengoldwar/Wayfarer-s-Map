@@ -39,11 +39,16 @@ final class FreeColumnsCache {
     private static final int CHUNKS = 32;
     /** Regions read kept in memory (their chunks' columns compressed, a few hundred kilobytes each). */
     private static final int REGIONS_KEPT = 48;
+    // The encoder uses ordinary zlib. Even uncompressible data has much less than 6.25% overhead.
+    private static final int MAX_BLOB = FreeColumns.MAX_BYTES + FreeColumns.MAX_BYTES / 16 + 64;
+    private static final byte[] INVALID = new byte[0];
     /** Columns made are written after this long without more of their region (ms). */
     private static final long WRITE_AFTER_MS = 3000;
 
     private static final class Region {
 
+        long bytes;
+        boolean oversized;
         final long[] times = new long[CHUNKS * CHUNKS];
         final byte[][] blobs = new byte[CHUNKS * CHUNKS][];
     }
@@ -51,11 +56,14 @@ final class FreeColumnsCache {
     private static final class Pending {
 
         final Map<Integer, Object[]> chunks = new HashMap<>();
-        long lastChange;
+        long lastChange, bytes;
     }
 
     private final File directory;
     private final int signature;
+    /** Compressed data only. Keep the loader's LRU and the workers' pending data independently bounded. */
+    private final long budget;
+    private long retainedBytes, pendingBytes;
     private final LinkedHashMap<Long, Region> regions = new LinkedHashMap<>(64, 0.75f, true);
     /** Columns made and not written yet, by region: {time, compressed bytes}. */
     private final Map<Long, Pending> pending = new HashMap<>();
@@ -66,6 +74,16 @@ final class FreeColumnsCache {
     long chunksRead, chunksWritten, filesRead, filesWritten, readNanos, writeNanos;
 
     FreeColumnsCache(File directory) {
+        this(
+            directory,
+            Math.min(
+                24L << 20,
+                Runtime.getRuntime()
+                    .maxMemory() / 32));
+    }
+
+    FreeColumnsCache(File directory, long budget) {
+        this.budget = budget;
         this.directory = directory;
         this.signature = signature();
     }
@@ -119,6 +137,8 @@ final class FreeColumnsCache {
         } else {
             // A bad derived record is a miss. Let the loader rebuild just this chunk from its blocks.
             region.blobs[i] = null;
+            region.bytes -= blob.length;
+            retainedBytes -= blob.length;
         }
         return c;
     }
@@ -129,14 +149,19 @@ final class FreeColumnsCache {
         if (region == null) {
             region = read(rx, rz);
             regions.put(k, region);
-            Iterator<Region> it = regions.values()
-                .iterator();
-            while (regions.size() > REGIONS_KEPT && it.hasNext()) {
-                it.next();
-                it.remove();
-            }
+            retainedBytes += region.bytes;
+            trim();
         }
         return region;
+    }
+
+    private void trim() {
+        Iterator<Region> it = regions.values()
+            .iterator();
+        while ((regions.size() > REGIONS_KEPT || retainedBytes > budget) && it.hasNext()) {
+            retainedBytes -= it.next().bytes;
+            it.remove();
+        }
     }
 
     /** The region's file; an empty region if there is none or it can't be used. */
@@ -162,6 +187,23 @@ final class FreeColumnsCache {
                 if (i >= region.blobs.length || region.blobs[i] != null || length < 0 || length > 1 << 22) {
                     return new Region();
                 }
+                if (length > MAX_BLOB || length < 4) {
+                    // Preserve later valid neighbours without allocating a malformed record.
+                    region.blobs[i] = INVALID;
+                    while (length > 0) {
+                        int skipped = in.skipBytes(length);
+                        if (skipped <= 0) throw new IOException("Truncated WFC1 record");
+                        length -= skipped;
+                    }
+                    continue;
+                }
+                if (region.bytes + length > budget) {
+                    // A very large valid region can still be rebuilt from WFB1. Never replace its tail with
+                    // a partial index. Cache the refusal to avoid repeated reads while panning.
+                    region.oversized = true;
+                    return region;
+                }
+                region.bytes += length;
                 byte[] blob = new byte[length];
                 in.readFully(blob);
                 region.times[i] = time;
@@ -232,8 +274,19 @@ final class FreeColumnsCache {
             if (failed) {
                 return;
             }
-            Pending p = pending.computeIfAbsent(k, x -> new Pending());
-            p.chunks.put((cz & 31) << 5 | (cx & 31), new Object[] { c.time, blob });
+            int index = (cz & 31) << 5 | (cx & 31);
+            Pending p = pending.get(k);
+            Object[] old = p == null ? null : p.chunks.get(index);
+            long extra = blob.length - (old == null ? 0 : ((byte[]) old[1]).length);
+            // Optional derived data only. The caller already has the mesh and the authoritative blocks.
+            if (pendingBytes + extra > budget) return;
+            if (p == null) {
+                p = new Pending();
+                pending.put(k, p);
+            }
+            pendingBytes += extra;
+            p.bytes += extra;
+            p.chunks.put(index, new Object[] { c.time, blob });
             p.lastChange = System.currentTimeMillis();
         }
     }
@@ -257,16 +310,25 @@ final class FreeColumnsCache {
             Pending p;
             synchronized (this) {
                 p = pending.remove(k);
+                if (p != null) pendingBytes -= p.bytes;
             }
             if (p == null) {
                 continue;
             }
             Region region = region(rx, rz);
+            if (region.oversized) continue;
             for (Map.Entry<Integer, Object[]> e : p.chunks.entrySet()) {
-                region.times[e.getKey()] = (Long) e.getValue()[0];
-                region.blobs[e.getKey()] = (byte[]) e.getValue()[1];
+                int index = e.getKey();
+                byte[] old = region.blobs[index], next = (byte[]) e.getValue()[1];
+                int extra = next.length - (old == null ? 0 : old.length);
+                if (region.bytes + extra > budget) continue;
+                region.bytes += extra;
+                retainedBytes += extra;
+                region.times[index] = (Long) e.getValue()[0];
+                region.blobs[index] = next;
                 chunksWritten++;
             }
+            trim();
             writeFile(rx, rz, region);
             if (failed) {
                 return;
@@ -281,7 +343,7 @@ final class FreeColumnsCache {
             SafeFile.replace(f, stream -> {
                 int count = 0;
                 for (byte[] blob : region.blobs) {
-                    if (blob != null) {
+                    if (blob != null && blob != INVALID) {
                         count++;
                     }
                 }
@@ -291,7 +353,7 @@ final class FreeColumnsCache {
                     out.writeInt(count);
                     for (int i = 0; i < CHUNKS * CHUNKS; i++) {
                         byte[] blob = region.blobs[i];
-                        if (blob != null) {
+                        if (blob != null && blob != INVALID) {
                             out.writeShort(i);
                             out.writeLong(region.times[i]);
                             out.writeInt(blob.length);
@@ -307,6 +369,7 @@ final class FreeColumnsCache {
             synchronized (this) {
                 failed = true;
                 pending.clear();
+                pendingBytes = 0;
             }
         } finally {
             writeNanos += System.nanoTime() - start;

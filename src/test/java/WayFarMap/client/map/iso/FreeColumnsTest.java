@@ -191,4 +191,53 @@ class FreeColumnsTest {
         }
         assertNull(new FreeColumnsCache(directory.toFile()).get(0, 0, TIME));
     }
+
+    @Test
+    void oversizedRecordsAreSkippedBeforeAllocationAndValidNeighboursSurvive() throws Exception {
+        byte[] good = sample();
+        try (java.io.RandomAccessFile out = new java.io.RandomAccessFile(file().toFile(), "rw")) {
+            out.write(good, 0, 8);
+            out.writeInt(26);
+            for (int i = 1; i <= 25; i++) {
+                out.writeShort(i);
+                out.writeLong(TIME);
+                out.writeInt(4 << 20);
+                out.seek(out.getFilePointer() + (4 << 20));
+            }
+            out.write(good, 12, good.length - 12);
+        }
+        FreeColumnsCache cache = new FreeColumnsCache(directory.toFile());
+        assertNull(cache.get(1, 0, TIME));
+        assertNotNull(cache.get(0, 0, TIME));
+    }
+
+    @Test
+    void byteBudgetAlsoBoundsValidLookingRecordsAndPendingWrites() throws Exception {
+        byte[] good = sample();
+        int bytes = good.length - 26;
+        try (DataOutputStream out = new DataOutputStream(Files.newOutputStream(file()))) {
+            out.write(good, 0, 8);
+            out.writeInt(2);
+            out.write(good, 12, good.length - 12);
+            out.writeShort(1);
+            out.write(good, 14, good.length - 14);
+        }
+        FreeColumnsCache cache = new FreeColumnsCache(directory.toFile(), bytes);
+        assertNotNull(cache.get(0, 0, TIME));
+        assertNull(cache.get(1, 0, TIME));
+        byte[] previous = Files.readAllBytes(file());
+        cache.remember(2, 0, columns(0));
+        cache.write(true);
+        assertArrayEquals(previous, Files.readAllBytes(file()));
+        cache.remember(32, 0, columns(0));
+        cache.remember(32, 0, columns(0));
+        cache.remember(64, 0, columns(0));
+        assertNotNull(cache.get(32, 0, TIME));
+        assertNull(cache.get(64, 0, TIME));
+        cache.write(true);
+        cache.remember(64, 0, columns(0));
+        cache.write(true);
+        assertNotNull(cache.get(32, 0, TIME));
+        assertNotNull(cache.get(64, 0, TIME));
+    }
 }
