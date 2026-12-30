@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Queue;
+import java.util.concurrent.RejectedExecutionException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,5 +51,47 @@ class ClientJsonTest {
         assertFalse(store.writeFailed());
         assertEquals(replacement, new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
         assertFalse(Files.exists(folder.resolve("chargers.json.bak")));
+    }
+
+    @Test
+    void returningToWorldWaitsForAllQueuedLayerWritesWithoutBlockingOtherWorlds() throws IOException {
+        Path path = folder.resolve("chargers.json");
+        Files.write(path, "[1]".getBytes(StandardCharsets.UTF_8));
+        ClientJson oldSession = new ClientJson(path.toFile());
+        assertEquals(1, oldSession.load(int[].class)[0]);
+        Queue<Runnable> writes = new ArrayDeque<>();
+        oldSession.saveAsync(writes::add, "[2]");
+        oldSession.saveAsync(writes::add, "[3]");
+
+        ClientJson reopened = new ClientJson(
+            folder.resolve("./chargers.json")
+                .toFile());
+        assertTrue(
+            new ClientJson(
+                folder.resolve("other/chargers.json")
+                    .toFile()).shouldRead());
+        assertFalse(reopened.shouldRead());
+        writes.remove()
+            .run();
+        assertFalse(reopened.shouldRead());
+        writes.remove()
+            .run();
+        assertTrue(reopened.shouldRead());
+        assertEquals(3, reopened.load(int[].class)[0]);
+    }
+
+    @Test
+    void failedOrRejectedWriteReleasesTheReopenBarrier() throws IOException {
+        Path path = folder.resolve("drones.json");
+        ClientJson store = new ClientJson(path.toFile());
+        store.load(Object.class);
+        store.saveAsync(job -> { throw new RejectedExecutionException(); }, "{}");
+        assertTrue(store.writeFailed());
+        assertTrue(new ClientJson(path.toFile()).shouldRead());
+
+        Files.createDirectory(path);
+        store.saveAsync(Runnable::run, "{}");
+        assertTrue(store.writeFailed());
+        assertTrue(new ClientJson(path.toFile()).shouldRead());
     }
 }

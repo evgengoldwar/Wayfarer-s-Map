@@ -86,9 +86,13 @@ abstract class CoverageLayer<P extends CoverageLayer.Point> implements MachineSc
         File directory = MapManager.INSTANCE.getWorldDirectory();
         if (directory != null && !directory.equals(worldDirectory)) {
             saveNow();
+            seen.clear();
+            dirty = false;
             worldDirectory = directory;
             store = new ClientJson(new File(directory, fileName));
         }
+        // Keep incoming updates in the inbox until the previous session's last snapshot has been read.
+        if (store != null && store.awaitingWrite()) return;
         if (store != null && store.shouldRead()) {
             seen.clear();
             load(store);
