@@ -1,0 +1,26 @@
+// Validation only. This script neither sets a working directory nor accepts Minecraft terms.
+allprojects { project ->
+    afterEvaluate {
+        if (project != project.rootProject) return
+        project.tasks.named('runServer25').configure { task ->
+            task.doFirst {
+                def cwd = task.workingDir.canonicalFile
+                assert cwd == project.file('run/server').canonicalFile : 'Unexpected server directory'
+                def settings = new Properties()
+                def eula = new Properties()
+                new File(cwd,'server.properties').withInputStream { settings.load(it) }
+                new File(cwd,'eula.txt').withInputStream { eula.load(it) }
+                assert settings.getProperty('server-ip') == '127.0.0.1'
+                assert settings.getProperty('enable-rcon') == 'false'
+                assert settings.getProperty('enable-query') == 'false'
+                assert settings.getProperty('snooper-enabled') == 'false'
+                assert settings.getProperty('level-name') == 'WayFarMapTest'
+                assert Boolean.parseBoolean(eula.getProperty('eula', 'false')) : 'No previously accepted EULA'
+                assert task.extraArgs.get().contains('nogui') : 'Expected a headless server'
+                def base = task.class.superclass
+                println "CHECK task=${task.name} cwd=run/server eula=present loopback=true nogui=true"
+                println "CHECK runner=${base.name} source=${new File(base.protectionDomain.codeSource.location.toURI()).name}"
+            }
+        }
+    }
+}

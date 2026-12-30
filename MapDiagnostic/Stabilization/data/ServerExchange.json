@@ -1,0 +1,98 @@
+{
+  "revision": "366e5f5d",
+  "test": "local isolated Forge, 2 synthetic users, restore in empty profile",
+  "seconds": 228.1,
+  "status": "PASS",
+  "runs": {
+    "server": {
+      "mods": 70,
+      "exit": 0,
+      "build_successful": true,
+      "wfm_warnings_and_errors": 0,
+      "third_party_error_lines": 900,
+      "saved": true,
+      "shutdown": true,
+      "logins": 2
+    },
+    "first": {
+      "mods": 70,
+      "exit": 0,
+      "build_successful": true,
+      "wfm_warnings_and_errors": 0,
+      "third_party_error_lines": 927,
+      "probe_events": [
+        "initialized",
+        "loopback",
+        "seed",
+        "hello6",
+        "active",
+        "sent",
+        "liveSent",
+        "ack",
+        "liveAck",
+        "liveConfirmed",
+        "confirmed",
+        "cursor",
+        "wire",
+        "applied",
+        "closing"
+      ],
+      "verified_chunks_after_exit": 2
+    },
+    "second": {
+      "mods": 70,
+      "exit": 0,
+      "build_successful": true,
+      "wfm_warnings_and_errors": 0,
+      "third_party_error_lines": 927,
+      "probe_events": [
+        "initialized",
+        "loopback",
+        "seed",
+        "hello6",
+        "active",
+        "sent",
+        "wire",
+        "applied",
+        "liveSent",
+        "ack",
+        "liveAck",
+        "liveConfirmed",
+        "confirmed",
+        "cursor",
+        "closing"
+      ],
+      "verified_chunks_after_exit": 2
+    },
+    "restarted": {
+      "mods": 70,
+      "exit": 0,
+      "build_successful": true,
+      "wfm_warnings_and_errors": 0,
+      "third_party_error_lines": 898,
+      "saved": true,
+      "shutdown": true,
+      "logins": 1
+    },
+    "restored": {
+      "mods": 70,
+      "exit": 0,
+      "build_successful": true,
+      "wfm_warnings_and_errors": 0,
+      "third_party_error_lines": 927,
+      "probe_events": [
+        "initialized",
+        "loopback",
+        "empty",
+        "hello6",
+        "active",
+        "wire",
+        "wireSelf",
+        "applied",
+        "appliedSelf",
+        "closing"
+      ],
+      "verified_chunks_after_exit": 2
+    }
+  }
+}
