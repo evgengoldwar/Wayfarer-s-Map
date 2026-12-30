@@ -679,7 +679,11 @@ public final class BlockStore {
 
     /** Writes every changed region (saver thread of IsoMap, while its writer keeps storing chunks). */
     void save() {
-        save(SafeFile::replace);
+        saveChecked();
+    }
+
+    boolean saveChecked() {
+        return saveChecked(SafeFile::replace);
     }
 
     @FunctionalInterface
@@ -689,6 +693,11 @@ public final class BlockStore {
     }
 
     void save(RegionSink sink) {
+        saveChecked(sink);
+    }
+
+    private boolean saveChecked(RegionSink sink) {
+        boolean complete = true;
         for (Region region : regions.values()) {
             long[] times;
             short[] yMin, yMax;
@@ -715,6 +724,7 @@ public final class BlockStore {
                 write(sink, file, times, yMin, yMax, blobs);
                 saved = true;
             } catch (IOException | RuntimeException e) {
+                complete = false;
                 WayFarMap.LOG.warn("Could not save 3D map data " + file, e);
             } finally {
                 synchronized (region) {
@@ -737,6 +747,7 @@ public final class BlockStore {
             }
         }
         trimBlobs(null);
+        return complete;
     }
 
     private static void write(RegionSink sink, File file, long[] times, short[] yMin, short[] yMax, byte[][] blobs)

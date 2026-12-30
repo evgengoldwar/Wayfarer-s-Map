@@ -1,6 +1,7 @@
 package WayFarMap.client.map.iso;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
@@ -61,6 +63,15 @@ public final class IsoMap implements BlockStore.Listener {
         final int id;
         final File directory;
         final BlockStore store;
+        /** Failed captures have no dirty region to retry yet. Do not silently export the old stored chunk. */
+        final Set<Long> failedStores = ConcurrentHashMap.newKeySet();
+
+        void checkExport() {
+            if (!failedStores.isEmpty()) {
+                throw new IllegalStateException("Some 3D chunks could not be stored in dimension " + id);
+            }
+        }
+
         /** Dark, no sky and a ceiling (the Nether, not the End): dim at any time of day, lit only by lava and lamps. */
         volatile boolean noSky;
 
@@ -216,7 +227,7 @@ public final class IsoMap implements BlockStore.Listener {
             // The chunks still to be stored first, then everything saved.
             writer.shutdown();
             PendingSaves.awaitTermination(writer);
-            saver.submit(saveTask());
+            saver.submit(saveTask(null));
             pendingSaves.finish(worldDirectory, saver);
             writer = null;
             saver = null;
@@ -251,12 +262,22 @@ public final class IsoMap implements BlockStore.Listener {
         IsoLog.close();
     }
 
-    private Runnable saveTask() {
+    private Callable<Void> saveTask(Future<?> captured) {
         List<Dimension> all = new ArrayList<>(dimensions.values());
         return () -> {
+            if (captured != null) {
+                captured.get();
+            }
             IsoLog.saverStart("save all");
             try {
-                all.forEach(d -> d.store.save());
+                boolean complete = true;
+                for (Dimension dimension : all) {
+                    complete &= dimension.store.saveChecked();
+                }
+                if (!complete) {
+                    throw new IOException("Could not save all 3D map regions");
+                }
+                return null;
             } finally {
                 IsoLog.saverEnd("save all");
             }
@@ -1006,6 +1027,7 @@ public final class IsoMap implements BlockStore.Listener {
                 quietSignatures.remove(key);
                 writer.submit(() -> {
                     if (dimension.store.remove(cx, cz)) {
+                        dimension.failedStores.remove(key);
                         IsoLog.log("EMPTIED " + cx + "," + cz + " nothing left in it: taken off the map");
                     }
                 });
@@ -1092,6 +1114,7 @@ public final class IsoMap implements BlockStore.Listener {
         writer.submit(() -> {
             IsoLog.writerStart(trace);
             long[] timing = new long[7];
+            boolean failed = false;
             try {
                 ChunkBlocks before = dimension.store.chunk(cx, cz);
                 if (partial && before != null
@@ -1129,7 +1152,7 @@ public final class IsoMap implements BlockStore.Listener {
                 }
                 int[] box = blocks.changedBox(before);
                 if (!dimension.store.put(cx, cz, blocks, timing, box)) {
-                    writerResults.add(new long[] { dimensionId, key, RETRY, 0 });
+                    failed = true;
                     return;
                 }
                 if (timing[5] != 0) {
@@ -1139,9 +1162,16 @@ public final class IsoMap implements BlockStore.Listener {
                     IsoLog.chunkDiff(cx, cz, trace, before, blocks);
                 }
             } catch (RuntimeException e) {
+                failed = true;
                 WayFarMap.LOG.warn("Could not store chunk blocks for the 3D map", e);
                 IsoLog.log("STORE_FAILED " + cx + "," + cz + " " + e);
             } finally {
+                if (failed) {
+                    dimension.failedStores.add(key);
+                    writerResults.add(new long[] { dimensionId, key, RETRY, 0 });
+                } else {
+                    dimension.failedStores.remove(key);
+                }
                 IsoLog.stored(trace, cx, cz, 0, timing);
             }
         });
@@ -1250,6 +1280,7 @@ public final class IsoMap implements BlockStore.Listener {
                     if (dimension.store.remove((int) (key >> 32), (int) (long) key)) {
                         removed++;
                     }
+                    dimension.failedStores.remove(key);
                 } catch (RuntimeException e) {
                     WayFarMap.LOG.warn("Could not delete a chunk from the 3D map", e);
                 }
@@ -1275,7 +1306,8 @@ public final class IsoMap implements BlockStore.Listener {
         if (writer == null) {
             return null;
         }
-        return saver.submit(saveTask());
+        // The writer encodes captured chunks. The saver must not snapshot their stores before it gets that far.
+        return saver.submit(saveTask(writer.submit(() -> {})));
     }
 
     /** Resource packs changed: blocks look different. */

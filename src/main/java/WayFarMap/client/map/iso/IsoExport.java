@@ -67,6 +67,7 @@ public final class IsoExport implements TilePyramid.Source {
 
     @Override
     public void begin(TilePyramid.Progress progress) {
+        dimension.checkExport();
         FreeShots.begin(look, progress);
     }
 
