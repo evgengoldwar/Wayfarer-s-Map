@@ -93,6 +93,7 @@ public class MapManager implements IResourceManagerReloadListener {
     private final ScanTracker caveTracker = new ScanTracker(this, false);
     private int tick;
     private long lastAutosave;
+    private long retryOpenAt;
 
     private MapManager() {}
 
@@ -734,11 +735,12 @@ public class MapManager implements IResourceManagerReloadListener {
         Minecraft mc = Minecraft.getMinecraft();
         WorldClient world = mc.theWorld;
         if (world != currentWorld) {
-            MapExport.cancel();
             close();
             if (world != null) {
                 open(mc, world);
             }
+        } else if (world != null && surface == null && System.currentTimeMillis() >= retryOpenAt) {
+            open(mc, world);
         }
         if (world == null || mc.thePlayer == null || surface == null) {
             return;
@@ -1166,9 +1168,13 @@ public class MapManager implements IResourceManagerReloadListener {
         currentWorld = world;
         int dimensionId = world.provider.dimensionId;
         File root = new File(mc.mcDataDir, "wayfarmap");
-        worldDirectory = MapFolders.account(mc, root);
-        IsoMap.INSTANCE.awaitSaves(worldDirectory);
-        MapFolders.migrate(mc, root, worldDirectory);
+        File account = MapFolders.account(mc, root);
+        IsoMap.INSTANCE.awaitSaves(account);
+        if (!MapFolders.migrate(mc, root, account)) {
+            retryOpenAt = System.currentTimeMillis() + 5000;
+            return;
+        }
+        worldDirectory = account;
         dimensionDirectory = new File(worldDirectory, "dim" + dimensionId);
         // Name and sky saved so the world map can show this dimension from elsewhere.
         writeInfo(dimensionDirectory, world.provider);
@@ -1185,19 +1191,34 @@ public class MapManager implements IResourceManagerReloadListener {
         WayFarMap.LOG.info("Map data for dimension {} is stored in {}", dimensionId, dimensionDirectory);
     }
 
-    private void close() {
-        long start = System.nanoTime();
-        // Drain the single writer before collecting dirty regions. An earlier autosave may still fail.
-        try {
-            saveExecutor.submit(() -> {})
-                .get();
-        } catch (InterruptedException e) {
+    /** Never reopen or clean a directory while the old world's writer can still publish files into it. */
+    static void awaitClose(List<Future<?>> pending) {
+        boolean interrupted = false;
+        for (Future<?> future : pending) {
+            while (true) {
+                try {
+                    future.get();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                    WayFarMap.LOG.warn("Interrupted while draining map saves", e);
+                } catch (Exception e) {
+                    WayFarMap.LOG.warn("Error while saving the map", e);
+                    break;
+                }
+            }
+        }
+        if (interrupted) {
             Thread.currentThread()
                 .interrupt();
-            WayFarMap.LOG.warn("Interrupted while draining map saves", e);
-        } catch (Exception e) {
-            WayFarMap.LOG.warn("Could not drain pending map saves", e);
         }
+    }
+
+    private void close() {
+        MapExport.cancel();
+        long start = System.nanoTime();
+        // Drain the single writer before collecting dirty regions. An earlier autosave may still fail.
+        awaitClose(Collections.singletonList(saveExecutor.submit(() -> {})));
         List<Future<?>> pending = new ArrayList<>();
         int maps = 0;
         for (MapDimension map : allMaps()) {
@@ -1205,18 +1226,13 @@ public class MapManager implements IResourceManagerReloadListener {
             maps++;
         }
         // Wait so the data is on disk even if the game exits right after leaving the world.
-        for (Future<?> future : pending) {
-            try {
-                future.get();
-            } catch (Exception e) {
-                WayFarMap.LOG.warn("Error while saving the map", e);
-            }
-        }
+        awaitClose(pending);
         if (FlatLog.on()) {
             logSaveAll("CLOSE_SAVE", maps, pending.size(), System.nanoTime() - start);
         }
         for (MapDimension map : allMaps()) {
-            map.deleteTextures();
+            // Drop old-world reads as well as textures before the next world's requests enter the same pool.
+            map.retain((rx, rz) -> false);
         }
         // Saves the blocks of the 3D map and waits for it too.
         IsoMap.INSTANCE.close();

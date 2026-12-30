@@ -4,12 +4,14 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.server.integrated.IntegratedServer;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
 
 /** Resolves per-account map folders and migrates older single-player layouts before opening a map. */
 final class MapFolders {
@@ -21,9 +23,9 @@ final class MapFolders {
     }
 
     /** The caller finishes pending saves before any existing account files are moved. */
-    static void migrate(Minecraft mc, File root, File directory) {
+    static boolean migrate(Minecraft mc, File root, File directory) {
         migrateOldSingleplayerFolder(mc, root, directory);
-        checkSameWorld(mc, directory);
+        return checkSameWorld(mc, directory);
     }
 
     private static String getWorldFolder(Minecraft mc) {
@@ -73,42 +75,44 @@ final class MapFolders {
      * A single player world deleted and made again under the same name gets the same save folder, so it would show
      * the old world's map: the seed is saved with the map, and a map of another seed is put aside (not deleted).
      */
-    private static void checkSameWorld(Minecraft mc, File directory) {
-        IntegratedServer server = mc.getIntegratedServer();
-        if (!mc.isSingleplayer() || server == null
-            || server.worldServers == null
-            || server.worldServers.length == 0
-            || server.worldServers[0] == null) {
-            return;
+    private static boolean checkSameWorld(Minecraft mc, File directory) {
+        if (!mc.isSingleplayer()) {
+            return true;
         }
-        String seed = String.valueOf(server.worldServers[0].getSeed());
+        IntegratedServer server = mc.getIntegratedServer();
+        String seed = server == null ? null : currentSeed(server);
+        return seed != null && ensureSeed(directory, seed);
+    }
+
+    /** Do not start the scanners or open the previous account's waypoints until the directory is safe. */
+    static boolean ensureSeed(File directory, String seed) {
         File file = new File(directory, WORLD_FILE);
-        if (file.isFile()) {
-            String saved = null;
-            try {
-                saved = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
-            } catch (IOException e) {
-                WayFarMap.LOG.warn("Could not read {}", file, e);
-            }
-            if (saved != null && !saved.isEmpty() && !saved.equals(seed)) {
+        try {
+            if (!Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) || file.length() > 128) {
+                    throw new IOException("Cannot check map seed " + file);
+                }
+                String saved = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
+                if (seed.equals(saved)) {
+                    return true;
+                }
+                if (saved.isEmpty()) {
+                    throw new IOException("Empty map seed " + file);
+                }
                 File aside = new File(
                     directory.getParentFile(),
                     directory.getName() + "-seed" + sanitize(saved) + "-" + System.currentTimeMillis());
-                if (!directory.renameTo(aside)) {
-                    WayFarMap.LOG.warn("The map in {} is of another world but could not be moved", directory);
-                    return;
+                if (!Files.notExists(aside.toPath(), LinkOption.NOFOLLOW_LINKS) || !directory.renameTo(aside)) {
+                    throw new IOException("Could not move previous world's map to " + aside);
                 }
                 BiomePalette.clear();
                 WayFarMap.LOG.info("The map in {} is of another world (seed {}), moved to {}", directory, saved, aside);
-            } else if (seed.equals(saved)) {
-                return;
             }
-        }
-        try {
-            directory.mkdirs();
-            Files.write(file.toPath(), seed.getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not save the world's seed to {}", file, e);
+            SafeFile.replace(file, out -> out.write(seed.getBytes(StandardCharsets.UTF_8)));
+            return true;
+        } catch (IOException | SecurityException e) {
+            WayFarMap.LOG.warn("Deferring map load until the world can be identified in " + directory, e);
+            return false;
         }
     }
 

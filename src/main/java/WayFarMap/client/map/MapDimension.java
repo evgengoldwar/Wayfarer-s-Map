@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import WayFarMap.WayFarMap;
@@ -331,14 +334,7 @@ public class MapDimension {
         final File dir = directory, fallback = fallbackDirectory;
         final String name = label;
         final long asked = System.nanoTime();
-        READS_QUEUED.incrementAndGet();
-        loading.put(key, loadExecutor.submit(() -> {
-            try {
-                return readFile(dir, fallback, rx, rz, name, why, asked);
-            } finally {
-                READS_QUEUED.decrementAndGet();
-            }
-        }));
+        loading.put(key, submitRead(() -> readFile(dir, fallback, rx, rz, name, why, asked)));
         FlatLog.readAsked(label, rx, rz, why, loading.size() + lodLoading.size());
     }
 
@@ -381,21 +377,16 @@ public class MapDimension {
             final File dir = directory, fallback = fallbackDirectory;
             final String name = label;
             final long asked = System.nanoTime();
-            READS_QUEUED.incrementAndGet();
-            lodLoading.put(key, loadExecutor.submit(() -> {
-                try {
-                    Result<MapRegion> result = readFile(dir, fallback, rx, rz, name, "reduced", asked);
-                    MapRegion read = result.value;
-                    if (read == null) {
-                        return new Result<LodTile>(result.state, null, result.error);
-                    }
-                    long start = System.nanoTime();
-                    LodTile built = LodTile.of(read.pixelArray(), read.extraArray(), read.lightArray());
-                    FlatLog.lod(name, rx, rz, "file", System.nanoTime() - start);
-                    return new Result<>(State.OK, built, null);
-                } finally {
-                    READS_QUEUED.decrementAndGet();
+            lodLoading.put(key, submitRead(() -> {
+                Result<MapRegion> result = readFile(dir, fallback, rx, rz, name, "reduced", asked);
+                MapRegion read = result.value;
+                if (read == null) {
+                    return new Result<LodTile>(result.state, null, result.error);
                 }
+                long start = System.nanoTime();
+                LodTile built = LodTile.of(read.pixelArray(), read.extraArray(), read.lightArray());
+                FlatLog.lod(name, rx, rz, "file", System.nanoTime() - start);
+                return new Result<>(State.OK, built, null);
             }));
             FlatLog.readAsked(label, rx, rz, "reduced", loading.size() + lodLoading.size());
             return null;
@@ -418,6 +409,46 @@ public class MapDimension {
             retryAfter.put(key, System.currentTimeMillis() + 5000);
         }
         return tile;
+    }
+
+    <T> Future<T> submitRead(Callable<T> read) {
+        READS_QUEUED.incrementAndGet();
+        return submitIo(loadExecutor, () -> {
+            try {
+                return read.call();
+            } finally {
+                READS_QUEUED.decrementAndGet();
+            }
+        }, READS_QUEUED::decrementAndGet);
+    }
+
+    /**
+     * cancel(false) completes a Future even while its body is running. Either the body owns the cleanup until it
+     * actually returns, or cancellation claims it first and the body must not start.
+     */
+    private static <T> Future<T> submitIo(ExecutorService executor, Callable<T> body, Runnable skipped) {
+        AtomicBoolean claimed = new AtomicBoolean();
+        FutureTask<T> task = new FutureTask<T>(() -> {
+            if (!claimed.compareAndSet(false, true)) {
+                throw new CancellationException();
+            }
+            return body.call();
+        }) {
+
+            @Override
+            protected void done() {
+                if (isCancelled() && claimed.compareAndSet(false, true)) {
+                    skipped.run();
+                }
+            }
+        };
+        try {
+            executor.execute(task);
+        } catch (RuntimeException e) {
+            task.cancel(false);
+            throw e;
+        }
+        return task;
     }
 
     private <T> Result<T> await(Future<Result<T>> future, int rx, int rz) {
@@ -545,7 +576,10 @@ public class MapDimension {
                 boolean ok = false;
                 MapRegion.IoTrace trace = new MapRegion.IoTrace();
                 try {
-                    MapRegion.write(file, data, trace);
+                    if (region.deleted) {
+                        throw new IOException("Region deleted before save: " + file);
+                    }
+                    MapRegion.write(file, data, trace, region);
                     ok = true;
                 } catch (Exception e) {
                     WayFarMap.LOG.warn("Could not save map region " + file, e);
@@ -595,13 +629,10 @@ public class MapDimension {
                 }
                 return null;
             };
-            try {
-                futures.add(executor.submit(write));
-            } catch (RuntimeException e) {
+            futures.add(submitIo(executor, write, () -> {
                 region.onSaved(false);
                 SAVES_QUEUED.decrementAndGet();
-                throw e;
-            }
+            }));
         }
         FlatLog.saveRound(label, futures.size(), copyTotal);
         if (!pending.isEmpty()) {
@@ -621,23 +652,16 @@ public class MapDimension {
     }
 
     /**
-     * Forgets a region and deletes its files (render thread). A save of it under way is waited for first, or it would
-     * write the region back; changes not saved yet are dropped with it.
+     * Forgets the region on the render thread. A queued snapshot belongs to that instance, never to a new region at
+     * the same coordinates. Serialize only with publication of the files, without waiting for the writer's queue.
      */
     public void deleteRegion(int rx, int rz) {
         long key = key(rx, rz);
         MapRegion region = regions.remove(key);
         if (region != null) {
             region.deleteTexture();
-            long until = System.currentTimeMillis() + 3000;
-            while (region.isSaving() && System.currentTimeMillis() < until) {
-                try {
-                    Thread.sleep(2);
-                } catch (InterruptedException e) {
-                    Thread.currentThread()
-                        .interrupt();
-                    break;
-                }
+            synchronized (region.saveLock) {
+                region.deleted = true;
             }
         }
         LodTile tile = lods.remove(key);
@@ -655,14 +679,7 @@ public class MapDimension {
         retryAfter.remove(key);
         MapRegion.deleteFiles(directory, rx, rz);
         missing.remove(key);
-        FlatLog.log(
-            "DELETE " + label
-                + " r."
-                + rx
-                + "."
-                + rz
-                + (region == null ? " (not in memory)"
-                    : region.isSaving() ? " (a save of it was still running after 3 s: it may write it back)" : ""));
+        FlatLog.log("DELETE " + label + " r." + rx + "." + rz + (region == null ? " (not in memory)" : ""));
     }
 
     /** Releases everything farther than {@code radius} regions from the given one (see {@link #retain}). */
