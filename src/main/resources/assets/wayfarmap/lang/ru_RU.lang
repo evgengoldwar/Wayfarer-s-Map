@@ -575,6 +575,7 @@ wayfarmap.export.progress_of=Снимок карты %s/%s: %s%%
 wayfarmap.export.done=Снимок карты готов, нажмите, чтобы открыть:
 wayfarmap.export.partial=Участков с неполными данными — %s.
 wayfarmap.export.cancelled=Снимок карты остановлен.
+wayfarmap.export.save_failed=Не удалось сохранить все данные карты. Экспорт остановлен. Повторите попытку после устранения ошибки записи.
 wayfarmap.export.failed=Не удалось сохранить карту: %s
 wayfarmap.pictures.title=Снимки карты
 wayfarmap.pictures.subtitle=Снимки всей карты, сохраняются в screenshots/wayfarmap

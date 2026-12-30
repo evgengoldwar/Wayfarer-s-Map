@@ -575,6 +575,7 @@ wayfarmap.export.progress_of=Map picture %s/%s: %s%%
 wayfarmap.export.done=The map picture is ready, click to open:
 wayfarmap.export.partial=Some data is missing in %s areas.
 wayfarmap.export.cancelled=The map picture was stopped.
+wayfarmap.export.save_failed=Some map data could not be saved. Export stopped. Fix the write error and try again.
 wayfarmap.export.failed=Could not save the map: %s
 wayfarmap.pictures.title=Map pictures
 wayfarmap.pictures.subtitle=Pictures of the whole map, saved in screenshots/wayfarmap

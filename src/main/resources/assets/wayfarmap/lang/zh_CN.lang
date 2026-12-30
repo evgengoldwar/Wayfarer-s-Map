@@ -575,6 +575,7 @@ wayfarmap.export.progress_of=地图图片 %s/%s：%s%%
 wayfarmap.export.done=地图图片已准备完成，点击打开：
 wayfarmap.export.partial=有 %s 个区域的数据不完整。
 wayfarmap.export.cancelled=地图图片生成已停止。
+wayfarmap.export.save_failed=部分地图数据无法保存，已停止导出。请解决写入错误后重试。
 wayfarmap.export.failed=无法保存地图：%s
 wayfarmap.pictures.title=地图图片
 wayfarmap.pictures.subtitle=完整地图的图片，保存于 screenshots/wayfarmap
