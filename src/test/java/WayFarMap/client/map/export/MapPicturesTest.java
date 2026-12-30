@@ -218,5 +218,29 @@ class MapPicturesTest implements TilePyramid.Source, TilePyramid.Progress {
         Files.write(png, other);
         assertThrows(IOException.class, () -> TilePyramid.writePicture(this, png.toFile(), this));
         assertArrayEquals(other, Files.readAllBytes(png));
+        assertEquals(
+            2,
+            folder.toFile()
+                .list().length);
+    }
+
+    @Test
+    void pictureKeepsNormalPermissionsAndLeavesNoTemporaryFilesWhenTheTargetIsLinked() throws IOException {
+        Path reference = Files.createFile(folder.resolve("ordinary"));
+        Path picture = folder.resolve("picture.png");
+        TilePyramid.writePicture(this, picture.toFile(), this);
+        if (Files.getFileStore(folder)
+            .supportsFileAttributeView("posix")) {
+            assertEquals(Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(picture));
+        }
+        byte[] expected = Files.readAllBytes(picture);
+        Path link = Files.createSymbolicLink(folder.resolve("linked.png"), picture);
+        assertThrows(IOException.class, () -> TilePyramid.writePicture(this, link.toFile(), this));
+        assertTrue(Files.isSymbolicLink(link));
+        assertArrayEquals(expected, Files.readAllBytes(picture));
+        assertEquals(
+            3,
+            folder.toFile()
+                .list().length);
     }
 }

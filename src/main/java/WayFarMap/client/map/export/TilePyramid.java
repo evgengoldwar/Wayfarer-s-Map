@@ -239,24 +239,37 @@ public final class TilePyramid {
         // Never borrow (and later erase) a pre-existing directory, even if it has the old temporary name.
         File parent = file.getAbsoluteFile()
             .getParentFile();
+        if (!SafeFile.unlinked(parent)) throw new IOException("Linked picture directory " + parent);
         mkdirs(parent);
         File work = Files.createTempDirectory(parent.toPath(), ".wayfarmap-tiles-")
             .toFile();
-        File ready = new File(work, "picture.png");
         try {
             Set<Long> finest = renderFinest(source, wanted, work, progress, done, total);
             int[] b = bounds(finest);
             total[0] = done.get() + b[3] - b[1] + 1;
-            writeOverview(
-                finest,
-                work,
-                size,
-                ready,
-                progress,
-                () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
-            if (progress.cancelled()) throw new CancelledException();
-            // The name can collide with another export made in the same second. Keep the earlier picture.
-            Files.move(ready.toPath(), file.toPath());
+            // Sync in the existing output directory. On F2FS syncing in a newly created tile tree is costly.
+            // Reserve a hidden sibling with normal creation permissions. Never claim an existing file or link.
+            File ready = new File(parent, work.getName() + ".tmp");
+            Files.createFile(ready.toPath());
+            try {
+                writeOverview(
+                    finest,
+                    work,
+                    size,
+                    ready,
+                    progress,
+                    () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
+                if (progress.cancelled()) throw new CancelledException();
+                // The name can collide with another export made in the same second. Keep the earlier picture.
+                Files.move(ready.toPath(), file.toPath());
+            } catch (IOException | RuntimeException | Error failure) {
+                try {
+                    Files.deleteIfExists(ready.toPath());
+                } catch (IOException | SecurityException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
             progress.progress(total[0], total[0]);
             return finest.size();
         } finally {
