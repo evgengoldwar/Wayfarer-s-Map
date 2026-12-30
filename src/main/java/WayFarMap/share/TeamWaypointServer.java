@@ -3,6 +3,8 @@ package WayFarMap.share;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -54,20 +56,32 @@ final class TeamWaypointServer {
             return;
         }
         prune(teamId, store);
-        UUID id = player.getUniqueID();
-        ShareNetwork.Waypoints first = new ShareNetwork.Waypoints();
-        first.full = true;
+        for (ShareNetwork.Waypoints part : snapshot(player.getUniqueID(), store.waypoints.values())) {
+            ShareNetwork.sendTo(part, player);
+        }
+    }
+
+    /** Protocols 5 and 6 have no transaction ID. Never split the authoritative set across full resets. */
+    static List<ShareNetwork.Waypoints> snapshot(UUID player, Collection<SharedWaypoint> shared) {
         List<SharedWaypoint> theirs = new ArrayList<>();
-        for (SharedWaypoint waypoint : store.waypoints.values()) {
-            if (!id.equals(waypoint.owner)) {
-                first.ids.add(waypoint.id);
+        for (SharedWaypoint waypoint : shared) {
+            if (!player.equals(waypoint.owner)) {
                 theirs.add(waypoint);
             }
         }
-        ShareNetwork.sendTo(first, player);
-        for (ShareNetwork.Waypoints part : ShareNetwork.Waypoints.parts(new ArrayList<>(), theirs)) {
-            ShareNetwork.sendTo(part, player);
+        List<ShareNetwork.Waypoints> parts = ShareNetwork.Waypoints.parts(Collections.emptyList(), theirs);
+        if (theirs.size() > ShareNetwork.Waypoints.MAX_IDS) {
+            // Add/update everything, but keep old IDs until a complete reconciliation is possible.
+            WayFarMap.LOG.warn("Team waypoints: {} IDs exceed the snapshot limit. Sending updates only", theirs.size());
+        } else {
+            ShareNetwork.Waypoints first = new ShareNetwork.Waypoints();
+            first.full = true;
+            for (SharedWaypoint waypoint : theirs) {
+                first.ids.add(waypoint.id);
+            }
+            parts.add(0, first);
         }
+        return parts;
     }
 
     /** A player's own shared waypoints changed. */

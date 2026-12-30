@@ -148,7 +148,7 @@ public final class TeamMapServer {
                     onHello(player, (ShareNetwork.Hello) entry[1]);
                 } else if (entry[1] instanceof ShareNetwork.Waypoints) {
                     String team = knownTeams.get(player.getUniqueID());
-                    if (team != null && !team.isEmpty() && waypointCapable.contains(player.getUniqueID())) {
+                    if (sharesWaypoints(player, team)) {
                         waypoints.receive(player, team, (ShareNetwork.Waypoints) entry[1]);
                     }
                 } else if (entry[1] instanceof ShareNetwork.Chunks) {
@@ -313,9 +313,18 @@ public final class TeamMapServer {
     }
 
     private void sendWaypoints(EntityPlayerMP player, String team) {
-        if (team != null && waypointCapable.contains(player.getUniqueID())) {
+        if (sharesWaypoints(player, team)) {
             waypoints.sendAll(player, team);
         }
+    }
+
+    /** The periodic team-change notification can lag by 100 ticks. It is not an access check. */
+    private boolean sharesWaypoints(EntityPlayerMP player, String team) {
+        UUID id = player.getUniqueID();
+        return team != null && !team.isEmpty()
+            && waypointCapable.contains(id)
+            && team.equals(knownTeams.get(id))
+            && team.equals(SuTeams.teamId(player));
     }
 
     /** To the online members of a team whose client knows team waypoints, but for one of them. */
@@ -324,7 +333,7 @@ public final class TeamMapServer {
             .getConfigurationManager().playerEntityList) {
             EntityPlayerMP player = (EntityPlayerMP) o;
             UUID id = player.getUniqueID();
-            if (!id.equals(except) && waypointCapable.contains(id) && teamId.equals(knownTeams.get(id))) {
+            if (!id.equals(except) && sharesWaypoints(player, teamId)) {
                 ShareNetwork.sendTo(message, player);
             }
         }
@@ -612,6 +621,8 @@ public final class TeamMapServer {
                 syncs.remove(id);
                 return;
             }
+            // Stop before both delivery and cursor advancement, even between team-change polls.
+            if (teams.get(mapGroup(player)) != store) return;
             if (listing != null) {
                 if (!listing.isDone()) return;
                 for (int other : listing.get()) {

@@ -45,22 +45,27 @@ public final class WirelessServer {
     private final Set<UUID> capable = new HashSet<>();
     /** What each player was last sent: {infinite, points}. */
     private final Map<UUID, Object[]> sent = new HashMap<>();
-    private boolean broken;
+    private volatile boolean broken;
     private int tick;
 
     private WirelessServer() {}
 
     public void stop() {
+        reset(false);
+    }
+
+    /** Serialize the failure transition with receive so a late request cannot retain a player or world. */
+    private synchronized void reset(boolean disabled) {
         tick = 0;
-        broken = false;
+        broken = disabled;
         inbox.clear();
         capable.clear();
         sent.clear();
     }
 
     /** Queued by the message handler for the next tick. */
-    void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
-        if (isActive() && player != null && hello.protocol >= ShareNetwork.WIRELESS_PROTOCOL) {
+    synchronized void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
+        if (!broken && isActive() && player != null && hello.protocol >= ShareNetwork.WIRELESS_PROTOCOL) {
             inbox.add(new Object[] { player, hello });
         }
     }
@@ -96,8 +101,9 @@ public final class WirelessServer {
             }
         } catch (Throwable t) {
             // An AE2 version this doesn't fit: off for the session rather than failing every two seconds.
-            broken = true;
+            reset(true);
             WayFarMap.LOG.error("AE2 wireless coverage failed and is turned off until restart", t);
+            return;
         }
         capable.retainAll(online);
         sent.keySet()

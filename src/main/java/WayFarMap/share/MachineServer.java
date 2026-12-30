@@ -61,14 +61,19 @@ public final class MachineServer {
     private long nextRefresh = Long.MAX_VALUE;
     private final Set<UUID> due = new HashSet<>();
     private final Map<UUID, Long> nextPollution = new HashMap<>();
-    private boolean broken;
+    private volatile boolean broken;
     private int tick;
 
     private MachineServer() {}
 
     public void stop() {
+        reset(false);
+    }
+
+    /** Serialize the failure transition with receive so a late request cannot retain a player or world. */
+    private synchronized void reset(boolean disabled) {
         tick = 0;
-        broken = false;
+        broken = disabled;
         inbox.clear();
         asked.clear();
         sent.clear();
@@ -79,15 +84,15 @@ public final class MachineServer {
     }
 
     /** Queued by the message handler for the next tick. */
-    void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
-        if (player != null && hello.protocol >= ShareNetwork.MACHINES_PROTOCOL && isActive()) {
+    synchronized void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
+        if (!broken && player != null && hello.protocol >= ShareNetwork.MACHINES_PROTOCOL && isActive()) {
             inbox.add(new Object[] { player, hello });
         }
     }
 
     /** Queued by the message handler for the next tick. */
-    void receive(EntityPlayerMP player, ShareNetwork.MachineAsk ask) {
-        if (player != null && isActive()) {
+    synchronized void receive(EntityPlayerMP player, ShareNetwork.MachineAsk ask) {
+        if (!broken && player != null && isActive()) {
             inbox.add(new Object[] { player, ask });
         }
     }
@@ -166,9 +171,9 @@ public final class MachineServer {
                 }
             }
         } catch (Throwable t) {
-            broken = true;
-            WayFarMap.LOG
-                .error("The wireless chargers and drone centres layers failed and are turned off until restart", t);
+            reset(true);
+            WayFarMap.LOG.error("Machine and pollution layers failed and are turned off until restart", t);
+            return;
         }
         due.clear();
         asked.keySet()
