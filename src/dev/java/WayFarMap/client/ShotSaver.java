@@ -43,10 +43,14 @@ final class ShotSaver {
         if (buffer == null || buffer.capacity() < n) {
             buffer = BufferUtils.createIntBuffer(n);
         }
-        int pack = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
         int texture = fbo ? GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) : 0;
+        GL11.glPushClientAttrib(GL11.GL_CLIENT_PIXEL_STORE_BIT);
         try {
             GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+            GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
+            GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
+            GL11.glPixelStorei(GL11.GL_PACK_SWAP_BYTES, 0);
             buffer.clear();
             if (fbo) {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, fb.framebufferTexture);
@@ -56,7 +60,7 @@ final class ShotSaver {
             }
         } finally {
             if (fbo) GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, pack);
+            GL11.glPopClientAttrib();
         }
         int[] px = new int[n];
         buffer.get(px);

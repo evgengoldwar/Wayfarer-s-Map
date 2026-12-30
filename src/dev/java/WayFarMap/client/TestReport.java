@@ -1,10 +1,11 @@
 package WayFarMap.client;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -51,17 +52,46 @@ final class TestReport {
         }
     }
 
-    /** Interrupted PNGs from older builds may exist without a final IEND chunk. */
+    /** Check the PNG stream before resuming or publishing, without decoding another full frame into heap. */
     static boolean completeShot(File file) {
         if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return false;
-        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
-            if (in.length() < 45 || in.readLong() != 0x89504E470D0A1A0AL) return false;
-            in.seek(in.length() - 12);
-            return in.readInt() == 0 && in.readLong() == 0x49454E44AE426082L;
+        try (DataInputStream in = new DataInputStream(
+            new BufferedInputStream(Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)))) {
+            if (in.readLong() != 0x89504E470D0A1A0AL) return false;
+            byte[] buffer = new byte[16384];
+            CRC32 crc = new CRC32();
+            boolean header = false, data = false;
+            while (true) {
+                int length = in.readInt();
+                int type = in.readInt();
+                if (length < 0 || !header && type != 0x49484452) return false;
+                if (type == 0x49484452) {
+                    if (header || length != 13) return false;
+                    header = true;
+                } else if (type == 0x49444154 && length > 0) {
+                    data = true;
+                }
+                crc.reset();
+                for (int shift = 24; shift >= 0; shift -= 8) crc.update(type >>> shift);
+                for (int left = length; left > 0;) {
+                    int n = Math.min(buffer.length, left);
+                    in.readFully(buffer, 0, n);
+                    crc.update(buffer, 0, n);
+                    left -= n;
+                }
+                if ((int) crc.getValue() != in.readInt()) return false;
+                if (type == 0x49454E44) return length == 0 && data && in.read() == -1;
+            }
         } catch (IOException error) {
             System.err.println("Could not check screenshot " + file + ": " + error);
             return false;
         }
+    }
+
+    static boolean gameLog(String name) {
+        return name.equals("fml-client-latest.log") || name.equals("latest.log")
+            || name.equals("ForgeModLoader-client-0.log")
+            || name.matches("(?:view3d|3d|2d)-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\\.log");
     }
 
     static void publish(File dir, List<String> shots) throws IOException {
@@ -84,29 +114,50 @@ final class TestReport {
             files.add(timings);
             for (int step = 0; step < HudSweep.PICTURES; step++) expected.add(HudSweep.picture(step));
         }
-        for (String sub : new String[] { "logs", "screenshots", "wayfarmap-bench" }) {
-            Path path = root.resolve(sub);
-            if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) continue;
-            if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Invalid output: " + path);
-            try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(path)) {
+        Path logs = root.resolve("logs");
+        if (Files.isDirectory(logs, LinkOption.NOFOLLOW_LINKS)) {
+            try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(logs)) {
                 for (Path child : entries) {
-                    if (sub.equals("screenshots") && child.getFileName()
-                        .toString()
-                        .startsWith("sweep-")
-                        && !expected.contains(
-                            child.getFileName()
-                                .toString()))
-                        continue;
-                    if (Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) files.add(child);
+                    if (gameLog(
+                        child.getFileName()
+                            .toString())
+                        && Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) {
+                        files.add(child);
+                    }
                 }
             }
+        }
+        if (TestSettings.bench && !AllBlocksTest.NO_GRID) {
+            Path bench = root.resolve("wayfarmap-bench");
+            Path log = bench.resolve("bench.log");
+            if (!SafeFile.unlinked(log.toFile())) throw new IOException("Linked benchmark log");
+            boolean done = false;
+            int pictures = 0;
+            try (java.io.BufferedReader in = Files.newBufferedReader(log, StandardCharsets.UTF_8)) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    if (line.startsWith("snap failed")) throw new IOException(line);
+                    if (line.startsWith("snap ")) {
+                        String name = line.substring(5);
+                        if (!name.matches("[a-zA-Z0-9-]+")) throw new IOException("Bad benchmark name: " + name);
+                        Path shot = bench.resolve(name + ".png");
+                        if (!completeShot(shot.toFile())) throw new IOException("Incomplete benchmark shot " + shot);
+                        files.add(shot);
+                        pictures++;
+                    }
+                    done = line.equals("DONE");
+                }
+            }
+            if (!done || pictures == 0) throw new IOException("Incomplete camera benchmark");
+            files.add(log);
         }
         for (String name : expected) {
             Path shot = root.resolve("screenshots")
                 .resolve(name);
-            if (!completeShot(shot.toFile())) {
+            if (!SafeFile.unlinked(shot.toFile()) || !completeShot(shot.toFile())) {
                 throw new IOException("Missing screenshot: " + name);
             }
+            files.add(shot);
         }
         Path temp = Files.createTempFile(root, ".results-", ".tmp");
         try {

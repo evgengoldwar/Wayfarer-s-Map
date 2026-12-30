@@ -221,18 +221,21 @@ final class TestSettings {
         fill(kinds, p.getProperty("kinds", ""));
         // "only" is what it was called before.
         String re = p.getProperty("regex", p.getProperty("only", ""));
-        if (!setRegex(re)) {
+        boolean validGrid = setRegex(re);
+        if (!validGrid) {
             System.out.println("[wayfarmap allblocks] not a regular expression, left out: " + re);
             setRegex("");
         }
         bench = on(p.getProperty("bench"));
         sweep = on(p.getProperty("sweep"));
-        auto = on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
+        auto = validGrid && on(p.getProperty("auto", p.getProperty("quit"))); // "quit" was its half for the end
         nature = on(p.getProperty("nature"));
         game = !"false".equalsIgnoreCase(
             p.getProperty("game", "true")
                 .trim());
         multiblocks = multi(p.getProperty("multiblocks"));
+        // A missing CHOSEN filter means all controllers. Invalid input must not broaden a run.
+        if (!validGrid && multiblocks == Multi.CHOSEN) multiblocks = Multi.OFF;
         String mre = p.getProperty("multiRegex", "")
             .trim();
         try {
@@ -240,6 +243,8 @@ final class TestSettings {
             multiRegex = mre;
         } catch (RuntimeException e) {
             System.out.println("[wayfarmap allblocks] not a regular expression, left out: " + mre);
+            auto = false;
+            multiblocks = Multi.OFF;
             multiPattern = null;
             multiRegex = "";
         }

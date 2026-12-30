@@ -277,6 +277,7 @@ public final class AllBlocksTest {
     }
 
     private final List<Shot> shots = new ArrayList<>();
+    private final List<String> motionShots = new ArrayList<>();
     private int shotIndex = -1, shotFrames, settledFrames, ingameWait;
     private boolean snapPending, nightNow;
     private String lastArea;
@@ -875,7 +876,7 @@ public final class AllBlocksTest {
         "OpenComputers", "StorageDrawers", "TConstruct", "Forestry", "ArchitectureCraft", "bartworks", "miscutils",
         "tectech", "etfuturum", "~fluids" };
 
-    private void plan() {
+    void plan() throws IOException {
         if (!NO_GRID) {
             planGrid();
         }
@@ -886,6 +887,7 @@ public final class AllBlocksTest {
             planMultis();
         }
         applyTime();
+        if (shots.isEmpty()) throw new IOException("No shots planned. Check the multiblock selection and build log.");
         log(
             "planned " + shots.size()
                 + " shots ("
@@ -2049,14 +2051,19 @@ public final class AllBlocksTest {
             Class<?> camClass = Class.forName("WayFarMap.client.gui.IsoBench$Camera");
             java.lang.reflect.Constructor<?> c = benchClass.getDeclaredConstructor(camClass, File.class);
             c.setAccessible(true);
+            File previous = new File(out(), "wayfarmap-bench");
+            if (!WayFarMap.io.SafeFile.unlinked(previous)) throw new IOException("Linked benchmark folder");
+            if (previous.exists()) {
+                java.nio.file.Path keep = java.nio.file.Files.createTempDirectory(out().toPath(), "previous-bench-");
+                java.nio.file.Files.move(previous.toPath(), keep.resolve(previous.getName()));
+            }
             field("bench").set(map, c.newInstance(camera, out()));
             log("bench started");
             state = State.BENCH;
         } catch (Throwable t) {
             t.printStackTrace();
             log("bench failed to start: " + t);
-            motionFrame = 0;
-            state = State.MOTION;
+            runFailure = t;
         }
     }
 
@@ -2105,8 +2112,16 @@ public final class AllBlocksTest {
             return;
         }
         if (name != null) {
-            ShotSaver.save(out(), "ab-motion-" + name + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            String filename = "ab-motion-" + name + ".png";
+            ShotSaver.save(out(), filename, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            motionShots.add(filename);
         }
+    }
+
+    private static void copyLog(File source, File logs) throws IOException {
+        if (!source.isFile() || !WayFarMap.io.SafeFile.unlinked(source)) return;
+        File target = new File(logs, source.getName());
+        WayFarMap.io.SafeFile.replace(target, output -> java.nio.file.Files.copy(source.toPath(), output));
     }
 
     /** Drain the screenshot workers and snapshot the logs before publishing the verified archive. */
@@ -2116,14 +2131,12 @@ public final class AllBlocksTest {
         File logs = new File(dir, "logs");
         File[] view = new File(mc.mcDataDir, "wayfarmap/logs").listFiles();
         for (File f : view == null ? new File[0] : view) {
-            if (f.isFile() && f.lastModified() >= startedAt) {
-                org.apache.commons.io.FileUtils.copyFileToDirectory(f, logs);
-            }
+            if (TestReport.gameLog(f.getName()) && f.lastModified() >= startedAt) copyLog(f, logs);
         }
         for (String name : new String[] { "logs/fml-client-latest.log", "logs/latest.log",
             "ForgeModLoader-client-0.log" }) {
             File f = new File(mc.mcDataDir, name);
-            if (f.isFile()) org.apache.commons.io.FileUtils.copyFileToDirectory(f, logs);
+            copyLog(f, logs);
         }
         List<String> expected = new ArrayList<>();
         for (int i = 0; i < shots.size(); i++) {
@@ -2133,6 +2146,7 @@ public final class AllBlocksTest {
                 expected.add(shot.gameFile(i + 1));
             }
         }
+        expected.addAll(motionShots);
         TestReport.publish(dir, expected);
         System.out.println("[wayfarmap allblocks] results in " + dir);
     }

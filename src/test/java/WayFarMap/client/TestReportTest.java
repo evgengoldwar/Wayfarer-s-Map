@@ -156,6 +156,10 @@ class TestReportTest {
         Path shot = Files.createDirectories(root.resolve("screenshots"))
             .resolve("ab-map.png");
         ShotSaver.write(new int[1], 1, 1, 1, shot.toFile());
+        Files.createFile(shot.resolveSibling("holiday.png"));
+        Files.createFile(
+            Files.createDirectory(root.resolve("logs"))
+                .resolve("personal.log"));
         TestReport.publish(root.toFile(), Collections.singletonList("ab-map.png"));
         assertTrue(Files.isRegularFile(root.resolve("DONE")));
         Path archive = root.resolve(TestReport.ZIP);
@@ -163,6 +167,8 @@ class TestReportTest {
             assertNotNull(zip.getEntry("Test/allblocks.log"));
             assertNotNull(zip.getEntry("Test/screenshots/ab-map.png"));
             assertNull(zip.getEntry("Test/DONE"));
+            assertNull(zip.getEntry("Test/screenshots/holiday.png"));
+            assertNull(zip.getEntry("Test/logs/personal.log"));
             assertNull(zip.getEntry("Test/keep.txt"));
             assertNull(zip.getEntry("Test/" + TestReport.ZIP));
         }
@@ -179,6 +185,65 @@ class TestReportTest {
                     old.iterator()
                         .next()
                         .resolve(TestReport.ZIP)));
+        }
+    }
+
+    @Test
+    void damagedPixelsBehindAnIntactHeaderAndTrailerPreventCompletion() throws IOException {
+        Files.createFile(folder.resolve("allblocks.log"));
+        Path image = Files.createDirectory(folder.resolve("screenshots"))
+            .resolve("ab-map.png");
+        ShotSaver.write(new int[16], 4, 4, 4, image.toFile());
+        byte[] bytes = Files.readAllBytes(image);
+        java.nio.ByteBuffer png = java.nio.ByteBuffer.wrap(bytes);
+        png.position(8);
+        while (png.remaining() > 12) {
+            int length = png.getInt();
+            if (png.getInt() == 0x49444154 && length > 0) {
+                bytes[png.position()] ^= 1;
+                break;
+            }
+            png.position(png.position() + length + 4);
+        }
+        Files.write(image, bytes);
+        assertFalse(TestReport.completeShot(image.toFile()));
+        assertThrows(
+            IOException.class,
+            () -> TestReport.publish(folder.toFile(), Collections.singletonList("ab-map.png")));
+        assertFalse(Files.exists(folder.resolve("DONE")));
+    }
+
+    @Test
+    void benchmarkRequiresValidPicturesAndACompleteLogWithoutUnrelatedPhotos() throws IOException {
+        boolean grid = AllBlocksTest.NO_GRID;
+        try {
+            AllBlocksTest.NO_GRID = false;
+            TestSettings.bench = true;
+            Files.createFile(folder.resolve("allblocks.log"));
+            Path bench = Files.createDirectory(folder.resolve("wayfarmap-bench"));
+            Path log = Files.write(bench.resolve("bench.log"), "snap base\n".getBytes(StandardCharsets.UTF_8));
+            Files.write(bench.resolve("private.png"), new byte[] { 1, 2, 3 });
+            assertThrows(IOException.class, () -> TestReport.publish(folder.toFile(), Collections.emptyList()));
+            ShotSaver.write(
+                new int[1],
+                1,
+                1,
+                1,
+                bench.resolve("base.png")
+                    .toFile());
+            assertThrows(IOException.class, () -> TestReport.publish(folder.toFile(), Collections.emptyList()));
+            assertFalse(Files.exists(folder.resolve("DONE")));
+            Files.write(log, "snap base\nDONE\n".getBytes(StandardCharsets.UTF_8));
+            TestReport.publish(folder.toFile(), Collections.emptyList());
+            try (ZipFile zip = new ZipFile(
+                folder.resolve(TestReport.ZIP)
+                    .toFile())) {
+                String root = folder.getFileName() + "/wayfarmap-bench/";
+                assertNull(zip.getEntry(root + "private.png"));
+                assertNotNull(zip.getEntry(root + "base.png"));
+            }
+        } finally {
+            AllBlocksTest.NO_GRID = grid;
         }
     }
 }

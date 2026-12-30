@@ -2,10 +2,11 @@ package WayFarMap.client.gui;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -17,7 +18,9 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
+import WayFarMap.WayFarMap;
 import WayFarMap.client.map.iso.FreeView;
+import WayFarMap.io.SafeFile;
 
 /**
  * A scripted run over the 3D map for finding faults: turns it all the way round, tilts it, zooms through every
@@ -77,12 +80,21 @@ final class IsoBench {
     IsoBench(Camera camera, File gameDir) {
         this.camera = camera;
         dir = new File(gameDir, "wayfarmap-bench");
-        dir.mkdirs();
         PrintWriter w;
         try {
-            w = new PrintWriter(new FileWriter(new File(dir, "bench.log")));
+            File file = new File(dir, "bench.log");
+            if (!SafeFile.unlinked(file)) throw new IOException("Linked bench log: " + file);
+            Files.createDirectories(dir.toPath());
+            w = new PrintWriter(Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8));
         } catch (IOException e) {
-            w = new PrintWriter(System.out);
+            WayFarMap.LOG.warn("Cannot create camera benchmark log", e);
+            w = new PrintWriter(System.out) {
+
+                @Override
+                public void close() {
+                    flush();
+                }
+            };
         }
         log = w;
         yaw0 = camera.standardYaw();
@@ -391,7 +403,16 @@ final class IsoBench {
     private void snap(String name) {
         int w = Display.getWidth(), h = Display.getHeight();
         ByteBuffer buffer = BufferUtils.createByteBuffer(w * h * 4);
-        GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
+        GL11.glPushClientAttrib(GL11.GL_CLIENT_PIXEL_STORE_BIT);
+        try {
+            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+            GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
+            GL11.glPixelStorei(GL11.GL_PACK_SKIP_PIXELS, 0);
+            GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
+            GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buffer);
+        } finally {
+            GL11.glPopClientAttrib();
+        }
         BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
@@ -401,7 +422,9 @@ final class IsoBench {
             }
         }
         try {
-            ImageIO.write(image, "png", new File(dir, name + ".png"));
+            SafeFile.replace(
+                new File(dir, name + ".png"),
+                out -> { if (!ImageIO.write(image, "png", out)) throw new IOException("No PNG encoder"); });
         } catch (IOException e) {
             log.println("snap failed: " + e);
         }
