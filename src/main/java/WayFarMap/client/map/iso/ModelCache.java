@@ -806,28 +806,29 @@ final class ModelCache {
             return i >= 0 ? blocks.wholeMeta(i) : world.getBlockMetadata(x, y, z);
         }
 
-        long dataHash(int x, int y, int z) {
+        /** Absent tiles still mix zero. An uninspectable tile disables sharing of the whole neighbourhood. */
+        long mixData(long h, int x, int y, int z) {
             int i = index(x, y, z);
             if (i >= 0 && dataHashes[i] != 0) {
-                return dataHashes[i];
+                return ModelTagHash.mix(h, dataHashes[i]);
             }
             TileEntity te = world.getTileEntity(x, y, z);
             if (te == null) {
-                return 0;
+                return ModelTagHash.mix(h, 0);
             }
             long hash;
             if (i < 0) {
                 Long known = outside.get(te);
                 if (known != null) {
-                    return known;
+                    return ModelTagHash.mix(h, known);
                 }
                 hash = ModelCache.this.dataHash(te, x, y, z);
-                outside.put(te, hash);
+                if (hash != 0) outside.put(te, hash);
             } else {
                 hash = ModelCache.this.dataHash(te, x, y, z);
                 dataHashes[i] = hash;
             }
-            return hash;
+            return hash == 0 ? 0 : ModelTagHash.mix(h, hash);
         }
     }
 
@@ -852,7 +853,8 @@ final class ModelCache {
                         h = (h ^ (id | (long) meta << 16)) * 0x100000001B3L;
                         Block block = Block.getBlockById(id);
                         if (block != null && block.hasTileEntity(meta)) {
-                            h = (h ^ around.dataHash(nx, ny, nz)) * 0x100000001B3L;
+                            h = around.mixData(h, nx, ny, nz);
+                            if (h == 0) return 0;
                         }
                         // Told changed by the game, or given an overlay by GregTech (a casing: no tile entity).
                         Integer version = versionsCache.get(placeKey(nx, ny, nz));
@@ -1029,15 +1031,17 @@ final class ModelCache {
     private final Map<TileEntity, long[]> dataHashesCache = new java.util.WeakHashMap<>();
 
     private long dataHash(TileEntity te) {
+        // OpenComputers builds a Case description from its server-only machine. On the client it logs an
+        // exception internally and can return a partial packet, which cannot identify equivalent models.
+        String type = te.getClass()
+            .getName();
+        if (type.equals("li.cil.oc.common.tileentity.Case")) return 0;
         net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
         te.writeToNBT(tag);
         tag.removeTag("x");
         tag.removeTag("y");
         tag.removeTag("z");
-        long hash = ModelTagHash.text(
-            ModelTagHash.hash(tag),
-            te.getClass()
-                .getName());
+        long hash = ModelTagHash.text(ModelTagHash.hash(tag), type);
         // What the client was sent of it: the state a renderer draws from, which its saved data may not hold (a
         // Railcraft oven's place in its formed structure came after its first model, which was kept).
         hash = ModelTagHash.mix(hash, descriptionHash(te.getDescriptionPacket()));
