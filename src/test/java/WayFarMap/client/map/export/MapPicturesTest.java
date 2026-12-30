@@ -9,12 +9,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import javax.imageio.ImageIO;
 
@@ -242,5 +249,57 @@ class MapPicturesTest implements TilePyramid.Source, TilePyramid.Progress {
             3,
             folder.toFile()
                 .list().length);
+    }
+
+    @Test
+    void twoCompletedPicturesCannotBothClaimTheSameName() throws Exception {
+        Path target = folder.resolve("same.png");
+        CyclicBarrier ready = new CyclicBarrier(2);
+        Callable<Boolean> export = () -> {
+            TilePyramid.Progress simultaneous = new TilePyramid.Progress() {
+
+                private boolean lastBand;
+
+                @Override
+                public void progress(long done, long total) {
+                    if (done == 2 && done < total) lastBand = true;
+                }
+
+                @Override
+                public boolean cancelled() {
+                    if (lastBand) {
+                        lastBand = false;
+                        try {
+                            ready.await(10, TimeUnit.SECONDS);
+                        } catch (Exception failure) {
+                            throw new AssertionError(failure);
+                        }
+                    }
+                    return false;
+                }
+            };
+            try {
+                TilePyramid.writePicture(this, target.toFile(), simultaneous);
+                return true;
+            } catch (FileAlreadyExistsException occupied) {
+                return false;
+            }
+        };
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = workers.submit(export);
+            Future<Boolean> second = workers.submit(export);
+            assertTrue(first.get(15, TimeUnit.SECONDS) ^ second.get(15, TimeUnit.SECONDS));
+            assertEquals(
+                0xff123456,
+                ImageIO.read(target.toFile())
+                    .getRGB(0, 0));
+            assertEquals(
+                1,
+                folder.toFile()
+                    .list().length);
+        } finally {
+            workers.shutdownNow();
+        }
     }
 }

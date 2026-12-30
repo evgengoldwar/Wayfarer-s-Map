@@ -42,6 +42,7 @@ public final class TilePyramid {
     private static final long BAND_BYTES = 64L << 20;
     private static final long MAX_OVERVIEW_PIXELS = 1L << 31;
     private static final int MAX_LEVELS = 33;
+    private static final Object PICTURE_PUBLICATION = new Object();
 
     /** The finest tiles of a map. */
     public interface Source {
@@ -260,8 +261,11 @@ public final class TilePyramid {
                     progress,
                     () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
                 if (progress.cancelled()) throw new CancelledException();
-                // The name can collide with another export made in the same second. Keep the earlier picture.
-                Files.move(ready.toPath(), file.toPath());
+                // A provider can implement a no-replace move as an existence check followed by a rename.
+                // Keep rendering, syncing and progress callbacks outside the lock.
+                synchronized (PICTURE_PUBLICATION) {
+                    Files.move(ready.toPath(), file.toPath());
+                }
             } catch (IOException | RuntimeException | Error failure) {
                 try {
                     Files.deleteIfExists(ready.toPath());
