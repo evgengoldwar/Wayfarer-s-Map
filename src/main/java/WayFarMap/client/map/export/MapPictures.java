@@ -8,19 +8,23 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.image.BufferedImage;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
@@ -76,8 +80,7 @@ public final class MapPictures {
         }
     }
 
-    private static final Pattern TILE = Pattern.compile("-?\\d+_-?\\d+\\.png");
-    private static final Pattern LEVEL = Pattern.compile("[0-9]|[12][0-9]|3[0-2]");
+    private static final Pattern COORDINATES = Pattern.compile("(-?[0-9]{1,10}),(-?[0-9]{1,10})");
 
     private MapPictures() {}
 
@@ -408,8 +411,7 @@ public final class MapPictures {
             .startsWith(".")) return false;
         try {
             if (site) {
-                if (!directory(root) || !isMapSite(root) || !onlySiteFiles(root, 0)) return false;
-                TilePyramid.deleteTree(root);
+                return directory(root) && removeSite(root);
             } else {
                 if (!regular(root) || !root.getName()
                     .toLowerCase(Locale.ROOT)
@@ -423,43 +425,91 @@ public final class MapPictures {
         }
     }
 
-    /** Older sites also have the WFM script and tile tree. The page itself is published last. */
-    private static boolean isMapSite(File root) throws IOException {
-        File script = new File(root, "map.js");
-        if (!regular(script) || !regular(new File(root, "index.html"))
-            || !directory(new File(root, "tiles"))
-            || !regular(new File(root, "preview.png")) && !regular(new File(root, "overview.png"))) return false;
-        try (InputStream input = Files.newInputStream(script.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-            for (byte b : "var WFM = {\n".getBytes(StandardCharsets.US_ASCII)) {
-                if (input.read() != b) return false;
-            }
-            return true;
+    /**
+     * A file named like a tile may still be a user's picture. Check the exact file set against the script written
+     * by TilePyramid before deleting anything. Never recursively delete a second, possibly different, listing.
+     */
+    private static boolean removeSite(File root) throws IOException {
+        File script = new File(root, "map.js"), page = new File(root, "index.html"), tiles = new File(root, "tiles");
+        File preview = new File(root, "preview.png"), overview = new File(root, "overview.png");
+        boolean small = regular(preview), full = regular(overview);
+        String[] contents = root.list();
+        if (!regular(script) || !regular(page)
+            || !directory(tiles)
+            || !small && !full
+            || contents == null
+            || contents.length != 3 + (small ? 1 : 0) + (full ? 1 : 0)) return false;
+        String[] dirs = tiles.list();
+        if (dirs == null || dirs.length == 0 || dirs.length > Integer.SIZE + 1) return false;
+        List<String[]> levels = new ArrayList<>();
+        long count = 0;
+        for (int i = 0; i < dirs.length; i++) {
+            File dir = new File(tiles, String.valueOf(i));
+            String[] names = directory(dir) ? dir.list() : null;
+            if (names == null || names.length == 0) return false;
+            levels.add(names);
+            count += names.length;
         }
+        // Two signed 32-bit coordinates and separators per tile, plus the title and fixed fields. Bound readLine
+        // before opening an arbitrary map.js in a user's folder.
+        if (script.length() > 65536 + 24 * count) return false;
+        try (BufferedReader in = new BufferedReader(
+            new InputStreamReader(
+                Files.newInputStream(script.toPath(), LinkOption.NOFOLLOW_LINKS),
+                StandardCharsets.UTF_8))) {
+            if (!"var WFM = {".equals(in.readLine())) return false;
+            for (String field : new String[] { "title", "mode", "tile", "pixelsPerBlock", "maxZoom", "background" }) {
+                String line = in.readLine();
+                if (line == null || !line.startsWith("  " + field + ": ") || !line.endsWith(",")) return false;
+            }
+            // The first viewer version only had overview.png, without an overview field. Newer sites always
+            // have preview.png and announce the optional full-size image in the script.
+            String line = in.readLine();
+            if (small && full) {
+                if (line == null || !line.startsWith("  overview: [") || !line.endsWith("],")) return false;
+                line = in.readLine();
+            }
+            if (!"  levels: [".equals(line)) return false;
+            for (int i = 0; i < levels.size(); i++) {
+                File dir = new File(tiles, String.valueOf(i));
+                if (!matchesLevel(dir, levels.get(i), in.readLine())) return false;
+            }
+            if (!"  ]".equals(in.readLine()) || !"};".equals(in.readLine()) || in.readLine() != null) return false;
+        }
+        for (int i = 0; i < levels.size(); i++) {
+            File dir = new File(tiles, String.valueOf(i));
+            if (!directory(root) || !directory(tiles) || !directory(dir)) return false;
+            for (String name : levels.get(i)) Files.delete(new File(dir, name).toPath());
+            Files.delete(dir.toPath());
+        }
+        Files.delete(tiles.toPath());
+        if (small) Files.delete(preview.toPath());
+        if (full) Files.delete(overview.toPath());
+        Files.delete(page.toPath());
+        Files.delete(script.toPath());
+        Files.delete(root.toPath());
+        return true;
     }
 
-    /** Reject the entire selection before removing anything if it contains unrelated files or links. */
-    private static boolean onlySiteFiles(File folder, int depth) {
-        File[] children = folder.listFiles();
-        if (children == null) return false;
-        for (File child : children) {
-            String name = child.getName();
-            if (directory(child)) {
-                if (depth == 0 ? !name.equals("tiles")
-                    : depth != 1 || !LEVEL.matcher(name)
-                        .matches())
-                    return false;
-                if (!onlySiteFiles(child, depth + 1)) return false;
-            } else if (!regular(child)) {
-                return false;
-            } else if (depth == 0) {
-                if (!name.equals("index.html") && !name.equals("map.js")
-                    && !name.equals("preview.png")
-                    && !name.equals("overview.png")) return false;
-            } else if (depth != 2 || !TILE.matcher(name)
-                .matches()) {
-                    return false;
-                }
+    /** One line per level: [x0,y0,x1,y1,...], including negative coordinates and sparse maps. */
+    private static boolean matchesLevel(File dir, String[] names, String line) {
+        if (line == null || !line.startsWith("    [") || !line.endsWith("],")) return false;
+        Set<String> remaining = new HashSet<>(Arrays.asList(names));
+        Matcher pair = COORDINATES.matcher(line);
+        int start = 5, end = line.length() - 2;
+        try {
+            while (start < end) {
+                if (!pair.region(start, end)
+                    .lookingAt()) return false;
+                String name = Integer.parseInt(pair.group(1)) + "_" + Integer.parseInt(pair.group(2)) + ".png";
+                if (!remaining.remove(name) || !regular(new File(dir, name))) return false;
+                if (pair.end() == end) return remaining.isEmpty();
+                if (line.charAt(pair.end()) != ',') return false;
+                start = pair.end() + 1;
+            }
+        } catch (NumberFormatException invalidCoordinate) {
+            return false;
         }
-        return true;
+        return false;
     }
 }

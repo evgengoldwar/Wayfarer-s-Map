@@ -8,15 +8,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 
 import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class MapPicturesTest implements TilePyramid.Source, TilePyramid.Progress {
 
@@ -33,9 +38,11 @@ class MapPicturesTest implements TilePyramid.Source, TilePyramid.Progress {
         return 1;
     }
 
+    private Set<Long> tiles = Collections.singleton(TilePyramid.key(-1, 0));
+
     @Override
     public Set<Long> tiles() {
-        return Collections.singleton(TilePyramid.key(-1, 0));
+        return tiles;
     }
 
     @Override
@@ -111,6 +118,50 @@ class MapPicturesTest implements TilePyramid.Source, TilePyramid.Progress {
         assertTrue(Files.isRegularFile(keep));
         assertTrue(Files.isRegularFile(web.resolve("index.html")));
         assertTrue(Files.isRegularFile(web.resolve("tiles/0/-1_0.png")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0/2025_11.png", "24/2025_11.png", "0/-1_1.png" })
+    void unknownTileOrLevelProtectsBothExplicitAndBulkDeletion(String extra) throws IOException {
+        Path web = site(folder.resolve("site"));
+        Path keep = web.resolve("tiles")
+            .resolve(extra);
+        Files.createDirectories(keep.getParent());
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB), "png", keep.toFile());
+        MapPictures.Picture picture = MapPictures.list(folder.toFile())
+            .get(0);
+        assertFalse(MapPictures.delete(folder.toFile(), picture));
+        assertEquals(0, MapPictures.deleteAll(folder.toFile()));
+        assertTrue(Files.isRegularFile(keep));
+        assertTrue(Files.isRegularFile(web.resolve("tiles/0/-1_0.png")));
+    }
+
+    @Test
+    void replacementWithSameFileCountAndBrokenManifestAreNotExports() throws IOException {
+        Path web = site(folder.resolve("site"));
+        Path keep = Files.move(web.resolve("tiles/0/-1_0.png"), web.resolve("tiles/0/2025_11.png"));
+        Path other = site(folder.resolve("truncated"));
+        Path script = other.resolve("map.js");
+        Files.write(script, "var WFM = {\n  levels: [\n    [-1,0],\n".getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, MapPictures.deleteAll(folder.toFile()));
+        assertTrue(Files.isRegularFile(keep));
+        assertTrue(Files.isRegularFile(script));
+    }
+
+    @Test
+    void ordinarySparseLevelsAndLegacySiteWithoutPreviewAreStillRemovable() throws IOException {
+        tiles = new HashSet<>(Arrays.asList(TilePyramid.key(-5, 3), TilePyramid.key(0, -2)));
+        Path web = site(folder.resolve("levels"));
+        assertTrue(Files.isRegularFile(web.resolve("tiles/1/-3_1.png")));
+        Path old = site(folder.resolve("legacy"));
+        Files.delete(old.resolve("preview.png"));
+        Path script = old.resolve("map.js");
+        java.util.List<String> lines = Files.readAllLines(script, StandardCharsets.UTF_8);
+        lines.removeIf(line -> line.startsWith("  overview: "));
+        Files.write(script, lines, StandardCharsets.UTF_8);
+        assertEquals(2, MapPictures.deleteAll(folder.toFile()));
+        assertFalse(Files.exists(web));
+        assertFalse(Files.exists(old));
     }
 
     @Test
