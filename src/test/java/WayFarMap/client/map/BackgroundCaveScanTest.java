@@ -120,4 +120,33 @@ class BackgroundCaveScanTest {
         assertTrue(scan.enabled());
         assertEquals(0, scan.size());
     }
+
+    @Test
+    void coldLayerFilesDoNotSendThePlayersChunkBehindTheWholeViewDistance() {
+        scan.start(16, Collections.singleton(0L), 0, 0, 12);
+        for (int i = 1; i < 625; i++) scan.offer(i);
+        boolean[] ready = new boolean[16];
+        for (int tick = 0; tick < 32; tick++) {
+            scan.tick(4, (x, z, layer) -> {
+                if (!ready[layer]) {
+                    ready[layer] = true;
+                    return BackgroundCaveScan.Result.DEFERRED;
+                }
+                return record(x, z, layer);
+            });
+        }
+        assertTrue(mapped.contains("0/0/15"));
+        assertTrue(scan.size() > 600);
+    }
+
+    @Test
+    void persistentIoDelaysCannotStarveTheRestOfTheQueue() {
+        scan.start(1, Collections.emptyList(), 0, 0, 2);
+        for (int i = 0; i < 5; i++) scan.offer(i);
+        for (int tick = 0; tick < 5; tick++) {
+            scan.tick(4, (x, z, layer) -> z < 4 ? BackgroundCaveScan.Result.DEFERRED : record(x, z, layer));
+        }
+        assertEquals(Collections.singletonList("0/4/0"), mapped);
+        assertEquals(4, scan.size());
+    }
 }

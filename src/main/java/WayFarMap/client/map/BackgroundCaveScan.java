@@ -30,8 +30,14 @@ final class BackgroundCaveScan {
 
     private static final class Job {
 
+        final long key;
         int layer;
+        int waits;
         boolean changed;
+
+        Job(long key) {
+            this.key = key;
+        }
     }
 
     private final Map<Long, Job> jobs = new LinkedHashMap<>();
@@ -84,7 +90,7 @@ final class BackgroundCaveScan {
     /** Repeated changes coalesce. A busy chunk must still reach the top layer and yield to its neighbours. */
     void offer(long key) {
         if (!enabled()) return;
-        Job job = jobs.computeIfAbsent(key, k -> new Job());
+        Job job = jobs.computeIfAbsent(key, Job::new);
         if (job.layer != 0) job.changed = true;
     }
 
@@ -104,23 +110,34 @@ final class BackgroundCaveScan {
         if (jobs.isEmpty()) return;
         long start = clock.getAsLong();
         int attempts = Math.min(MAX_LAYERS_PER_TICK, limit);
-        int remaining = jobs.size();
-        while (attempts-- > 0 && remaining > 0 && clock.getAsLong() - start < BUDGET_NANOS) {
-            Iterator<Map.Entry<Long, Job>> it = jobs.entrySet()
-                .iterator();
-            Map.Entry<Long, Job> entry = it.next();
-            long key = entry.getKey();
-            Job job = entry.getValue();
-            Result result = scanner.scan((int) (key >> 32), (int) key, job.layer);
-            if (result == Result.MAPPED) {
+        Iterator<Job> it = jobs.values()
+            .iterator();
+        List<Job> later = null;
+        while (attempts > 0 && it.hasNext() && clock.getAsLong() - start < BUDGET_NANOS) {
+            Job job = it.next();
+            Result result;
+            do {
+                attempts--;
+                result = scanner.scan((int) (job.key >> 32), (int) job.key, job.layer);
+                if (result != Result.MAPPED) break;
                 completed++;
-                if (++job.layer < layers) continue;
-            }
+                job.waits = 0;
+                job.layer++;
+            } while (job.layer < layers && attempts > 0 && clock.getAsLong() - start < BUDGET_NANOS);
+
+            // A cold region normally becomes ready next tick. Keep its place near the player while giving
+            // other chunks a turn now. Only prolonged reads should yield to the entire queue.
+            if (result == Result.DEFERRED && ++job.waits < 4) continue;
+            if (result == Result.MAPPED && job.layer < layers) continue;
             it.remove();
-            remaining--;
-            // Region reads are asynchronous. Try another chunk instead of polling the same read this tick.
-            if (result == Result.DEFERRED) jobs.put(key, job);
-            else if (result == Result.MAPPED && job.changed) offer(key);
+            if (result == Result.DEFERRED || result == Result.MAPPED && job.changed) {
+                if (later == null) later = new ArrayList<>();
+                job.waits = 0;
+                later.add(result == Result.DEFERRED ? job : new Job(job.key));
+            }
+        }
+        if (later != null) {
+            for (Job job : later) jobs.put(job.key, job);
         }
         lastNanos = clock.getAsLong() - start;
     }
