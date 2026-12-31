@@ -21,6 +21,31 @@ class FreeViewReadinessTest {
     private FreeView view;
     private FreeView.Frame frame;
 
+    @Test
+    void highAndUndergroundTargetsChangePriorityWithoutShiftingTheViewBounds() {
+        for (int yaw = 0; yaw < 360; yaw += 45) {
+            IsoProjection p = IsoProjection.free(yaw, 30);
+            for (double y : new double[] { 12, 64, 130, 270 }) {
+                double[] center = p.unproject(p.u(-359.5, 280.5), p.v(-359.5, y, 280.5), IsoProjection.REFERENCE_Y);
+                FreeView.View view = new FreeView.View(p, center[0], center[1], 2.0, 960.0, 540.0, y);
+                FreeView.View original = new FreeView.View(
+                    p,
+                    center[0],
+                    center[1],
+                    2.0,
+                    960.0,
+                    540.0,
+                    IsoProjection.REFERENCE_Y);
+                assertEquals(-23, view.middleX);
+                assertEquals(17, view.middleZ);
+                assertEquals(original.fromX, view.fromX);
+                assertEquals(original.toX, view.toX);
+                assertEquals(original.fromZ, view.fromZ);
+                assertEquals(original.toZ, view.toZ);
+            }
+        }
+    }
+
     @BeforeEach
     void preparePicture() throws Exception {
         Constructor<FreeView> constructor = FreeView.class.getDeclaredConstructor();

@@ -31,6 +31,8 @@ final class MapCamera {
 
     double centerX;
     double centerZ;
+    /** Height of the point we centered on. The stored camera coordinates are projected onto REFERENCE_Y. */
+    double focusY = IsoProjection.REFERENCE_Y;
     /** Currently displayed scale; animates towards {@code Config.MAP_ZOOMS[zoomIndex]}. */
     double scale = Config.MAP_ZOOMS[zoomIndex];
 
@@ -112,6 +114,7 @@ final class MapCamera {
     /** Puts a world point in the middle of the screen (in 3D the point itself, not the ground below it). */
     void centerOn(double x, double y, double z) {
         flightStart = 0;
+        focusY = screen.isoShown() ? y : IsoProjection.REFERENCE_Y;
         if (screen.isoShown()) {
             IsoProjection p = IsoCamera.isoProjection();
             double toward = p.toward(x, z) + (IsoProjection.REFERENCE_Y - y) * p.cosE / p.sinE;

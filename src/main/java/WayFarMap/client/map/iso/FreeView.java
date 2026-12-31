@@ -301,7 +301,7 @@ public final class FreeView {
     // ---------------------------------------------------------------- what to draw
 
     /** The screen's view: which boxes of the world show. */
-    private static final class View {
+    static final class View {
 
         final IsoProjection p;
         final double centerX, centerZ, scale;
@@ -309,7 +309,8 @@ public final class FreeView {
         final int fromX, toX, fromZ, toZ;
         final int middleX, middleZ;
 
-        View(IsoProjection p, double centerX, double centerZ, double scale, double width, double height) {
+        View(IsoProjection p, double centerX, double centerZ, double scale, double width, double height,
+            double focusY) {
             this.p = p;
             this.centerX = centerX;
             this.centerZ = centerZ;
@@ -319,8 +320,11 @@ public final class FreeView {
             maxU = u0 + width / 2.0 / scale;
             minV = v0 - height / 2.0 / scale;
             maxV = v0 + height / 2.0 / scale;
-            middleX = (int) Math.floor(centerX) >> 4;
-            middleZ = (int) Math.floor(centerZ) >> 4;
+            int originX = (int) Math.floor(centerX) >> 4, originZ = (int) Math.floor(centerZ) >> 4;
+            // Keep visibility bounds on the original projection plane. Only the work order follows the target.
+            double[] target = p.unproject(u0, v0, focusY);
+            middleX = focusY == IsoProjection.REFERENCE_Y ? originX : (int) Math.floor(target[0]) >> 4;
+            middleZ = focusY == IsoProjection.REFERENCE_Y ? originZ : (int) Math.floor(target[1]) >> 4;
             double minX = centerX, maxX = centerX, minZ = centerZ, maxZ = centerZ;
             for (double su : new double[] { minU, maxU }) {
                 for (double sv : new double[] { minV, maxV }) {
@@ -333,10 +337,10 @@ public final class FreeView {
                     }
                 }
             }
-            fromX = Math.max(middleX - REACH, (int) Math.floor(minX) >> 4) - 1;
-            toX = Math.min(middleX + REACH, (int) Math.floor(maxX) >> 4) + 1;
-            fromZ = Math.max(middleZ - REACH, (int) Math.floor(minZ) >> 4) - 1;
-            toZ = Math.min(middleZ + REACH, (int) Math.floor(maxZ) >> 4) + 1;
+            fromX = Math.max(originX - REACH, (int) Math.floor(minX) >> 4) - 1;
+            toX = Math.min(originX + REACH, (int) Math.floor(maxX) >> 4) + 1;
+            fromZ = Math.max(originZ - REACH, (int) Math.floor(minZ) >> 4) - 1;
+            toZ = Math.min(originZ + REACH, (int) Math.floor(maxZ) >> 4) + 1;
         }
 
         boolean shows(double x0, double y0, double z0, double x1, double y1, double z1) {
@@ -413,6 +417,12 @@ public final class FreeView {
      */
     public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
         int height, int cutY, boolean keepDepth) {
+        draw(dimensionId, p, centerX, centerZ, scale, width, height, cutY, keepDepth, IsoProjection.REFERENCE_Y);
+    }
+
+    /** As above, prioritizing the world point at the height the camera is following. */
+    public void draw(int dimensionId, IsoProjection p, double centerX, double centerZ, double scale, int width,
+        int height, int cutY, boolean keepDepth, double focusY) {
         depthView = null;
         if (!offscreen && FreeShots.drawingOtherDimension(dimensionId)) {
             Theme.centered(
@@ -436,7 +446,7 @@ public final class FreeView {
         long uploaded = System.nanoTime();
         double pixelsPerBlock = scale * factor();
         int level = levelFor(pixelsPerBlock);
-        View view = new View(p, centerX, centerZ, scale, width, height);
+        View view = new View(p, centerX, centerZ, scale, width, height, focusY);
         if (!offscreen) {
             IsoMap.INSTANCE.focus(dimensionId, view.middleX, view.middleZ);
         }

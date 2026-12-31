@@ -989,7 +989,8 @@ public class GuiWorldMap extends ScaledScreen {
                 width,
                 height,
                 IsoCamera.isoCut,
-                true);
+                true,
+                camera.focusY);
             if (!otherDimension) {
                 // The mobs in sight and the player as their 3D models, in the map's depth: hidden by the blocks in
                 // front of them the same at any angle, zoom and cut.

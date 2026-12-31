@@ -47,6 +47,13 @@ class CaptureOrderTest {
     }
 
     @Test
+    void diagonalMotionNeverSkipsACornerOfTheInnerSquare() {
+        order.focus(0, -24, 16, 10);
+        order.focus(0, -23, 17, 20);
+        assertEquals(close, order.next(new LinkedHashSet<>(Arrays.asList(key(-21, 19), close)), none, none, false));
+    }
+
+    @Test
     void preferMotionWithinARingAndForgetTheViewWhenLeaving() {
         order.focus(-1, -24, 17, 10);
         order.focus(-1, -23, 17, 20);
