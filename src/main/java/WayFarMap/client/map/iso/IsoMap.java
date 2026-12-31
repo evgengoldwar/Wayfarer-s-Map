@@ -191,6 +191,13 @@ public final class IsoMap implements BlockStore.Listener {
     private long inProgressSince;
     private int inProgressTries;
 
+    private final CaptureOrder order = new CaptureOrder();
+    private boolean prioritizeView;
+
+    void focus(int dimensionId, int cx, int cz) {
+        order.focus(dimensionId, cx, cz, System.nanoTime());
+    }
+
     private IsoMap() {}
 
     /** A world was joined: its maps live in {@code worldDirectory/dim<id>/}. */
@@ -258,6 +265,7 @@ public final class IsoMap implements BlockStore.Listener {
         loading.clear();
         inProgress = null;
         lastCaptureDimension = Integer.MIN_VALUE;
+        order.reset();
         worldDirectory = null;
         IsoLog.close();
     }
@@ -358,7 +366,9 @@ public final class IsoMap implements BlockStore.Listener {
         unpark();
         // New land on the map first: while chunks that aren't on it yet wait, the one being finished gets a part of
         // the time; else most of it.
-        boolean newLand = next(freshQueue, true) != null;
+        prioritizeView = order.active(lastCaptureDimension, tickStart);
+        boolean central = prioritizeView && inProgress != null && order.central(inProgress);
+        boolean newLand = !central && next(freshQueue, true) != null;
         continueInProgress(world, start + (newLand ? budget / 3 : budget * 3 / 4));
         long end = start + budget;
         captureFrom(world, freshQueue, end);
@@ -390,6 +400,9 @@ public final class IsoMap implements BlockStore.Listener {
      * @param newOnly only chunks not stored with their blocks yet
      */
     private Long next(LinkedHashSet<Long> queue, boolean newOnly) {
+        if (prioritizeView && !newOnly) {
+            return order.next(queue, checking, unfinished, inProgress != null);
+        }
         Long unfinishedOne = null;
         for (Long key : queue) {
             if (checking.contains(key)) {
@@ -727,12 +740,7 @@ public final class IsoMap implements BlockStore.Listener {
     /** Why the chunk being copied as it is let go is copied, for the log. */
     private String unloadReason;
 
-    /** The surface map just scanned this chunk: its blocks are copied soon, unless they were lately (render thread). */
-    public void onChunkScanned(World world, Chunk chunk, boolean changed) {
-        if (!Config.record3d || writer == null) {
-            return;
-        }
-        int dimensionId = world.provider.dimensionId;
+    private void selectDimension(int dimensionId) {
         if (dimensionId != lastCaptureDimension) {
             IsoLog.log("DIMENSION " + lastCaptureDimension + " -> " + dimensionId + ": queues cleared");
             lastCapture.clear();
@@ -757,6 +765,15 @@ public final class IsoMap implements BlockStore.Listener {
             inProgress = null;
             lastCaptureDimension = dimensionId;
         }
+    }
+
+    /** The surface map just scanned this chunk: its blocks are copied soon, unless they were lately (render thread). */
+    public void onChunkScanned(World world, Chunk chunk, boolean changed) {
+        if (!Config.record3d || writer == null) {
+            return;
+        }
+        int dimensionId = world.provider.dimensionId;
+        selectDimension(dimensionId);
         long key = ((long) chunk.xPosition << 32) | (chunk.zPosition & 0xFFFFFFFFL);
         Long last = lastCapture.get(key);
         int cx = chunk.xPosition, cz = chunk.zPosition;
@@ -816,9 +833,16 @@ public final class IsoMap implements BlockStore.Listener {
      * copied now rather than once it settled, seconds later; it is copied again when it is scanned settled.
      */
     public void onChunkReady(World world, Chunk chunk) {
-        if (!Config.record3d || writer == null || world.provider.dimensionId != lastCaptureDimension) {
-            // Another dimension: the scan of the chunk once settled clears the queues first.
+        if (!Config.record3d || writer == null) {
             return;
+        }
+        // During the first scan the scanner walks from one corner. Only take this early batch when the view
+        // can order it around the camera. Otherwise the subsequent settled scan starts around the player.
+        if (world.provider.dimensionId != lastCaptureDimension) {
+            if (!order.active(world.provider.dimensionId, System.nanoTime())) {
+                return;
+            }
+            selectDimension(world.provider.dimensionId);
         }
         long key = ((long) chunk.xPosition << 32) | (chunk.zPosition & 0xFFFFFFFFL);
         if (lastCapture.containsKey(key) || freshQueue.contains(key) || loading.contains(key)) {

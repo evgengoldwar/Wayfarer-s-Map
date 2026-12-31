@@ -1,0 +1,61 @@
+package WayFarMap.client.map.iso;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+class CaptureOrderTest {
+
+    private static long key(int x, int z) {
+        return (long) x << 32 | z & 0xFFFFFFFFL;
+    }
+
+    private final CaptureOrder order = new CaptureOrder();
+    private final long center = key(-23, 17), close = key(-24, 16), far = key(-34, 20);
+    private final Set<Long> queue = new LinkedHashSet<>(Arrays.asList(far, close, center));
+    private final Set<Long> none = Collections.emptySet();
+
+    @Test
+    void finishTheCenterFirstAndSkipUnavailableChunksWithoutMovingThem() {
+        order.focus(0, -23, 17, 100);
+        Set<Long> pending = Collections.singleton(center);
+        assertEquals(center, order.next(queue, none, pending, false));
+        assertEquals(close, order.next(queue, none, pending, true));
+        assertEquals(close, order.next(queue, pending, none, false));
+        assertNull(order.next(queue, queue, none, false));
+        assertTrue(order.central(close));
+        assertFalse(order.central(far));
+        assertEquals(Arrays.asList(far, close, center), Arrays.asList(queue.toArray()));
+    }
+
+    @Test
+    void oldestHasABoundedWaitEvenWhenTheCameraKeepsRequestingTheCenter() {
+        order.focus(0, -23, 17, 100);
+        for (int i = 0; i < 7; i++) {
+            assertEquals(center, order.next(queue, none, none, false));
+        }
+        assertEquals(far, order.next(queue, none, none, false));
+        assertEquals(center, order.next(queue, none, none, false));
+    }
+
+    @Test
+    void preferMotionWithinARingAndForgetTheViewWhenLeaving() {
+        order.focus(-1, -24, 17, 10);
+        order.focus(-1, -23, 17, 20);
+        long behind = key(-24, 17), ahead = key(-22, 17);
+        assertEquals(ahead, order.next(new LinkedHashSet<>(Arrays.asList(behind, ahead)), none, none, false));
+        assertTrue(order.active(-1, 21));
+        assertFalse(order.active(0, 21));
+        assertFalse(order.active(-1, 300_000_020L));
+        order.reset();
+        assertFalse(order.active(-1, 22));
+    }
+}
