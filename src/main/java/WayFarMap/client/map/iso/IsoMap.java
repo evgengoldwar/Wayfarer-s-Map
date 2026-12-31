@@ -420,7 +420,7 @@ public final class IsoMap implements BlockStore.Listener {
      */
     private Long next(LinkedHashSet<Long> queue, boolean newOnly) {
         if (prioritizeView && !newOnly) {
-            return order.next(queue, checking, unfinished, inProgress != null);
+            return order.next(queue, checking, unfinished, inProgress != null, queue == captureQueue);
         }
         Long unfinishedOne = null;
         for (Long key : queue) {

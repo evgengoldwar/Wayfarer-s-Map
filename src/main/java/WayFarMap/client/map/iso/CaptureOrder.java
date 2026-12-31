@@ -6,7 +6,7 @@ import java.util.Set;
 final class CaptureOrder {
 
     private static final long VIEW_TIMEOUT = 2_000_000_000L;
-    private int dimension, cx, cz, dx, dz, served, contended;
+    private int dimension, cx, cz, dx, dz, freshServed, updatesServed, contended;
     private long lastFrame;
     private boolean focused, captured;
 
@@ -38,7 +38,7 @@ final class CaptureOrder {
 
     void reset() {
         focused = false;
-        served = contended = 0;
+        freshServed = updatesServed = contended = 0;
         dx = dz = 0;
     }
 
@@ -56,10 +56,12 @@ final class CaptureOrder {
     }
 
     /** Complete each square around the camera. Within it, prefer the side the camera is moving toward. */
-    Long next(Set<Long> queue, Set<Long> checking, Set<Long> unfinished, boolean busy) {
+    Long next(Set<Long> queue, Set<Long> checking, Set<Long> unfinished, boolean busy, boolean revisit) {
         Long best = null;
         long priority = Long.MAX_VALUE;
-        boolean oldest = (served & 7) == 7;
+        // Count each queue separately. When only one chunk fits in each frame, a shared counter
+        // could give every FIFO turn to the same queue that also goes first every eighth frame.
+        boolean oldest = ((revisit ? updatesServed : freshServed) & 7) == 7;
         for (Long key : queue) {
             if (checking.contains(key) || busy && unfinished.contains(key)) {
                 continue;
@@ -76,7 +78,11 @@ final class CaptureOrder {
             }
         }
         if (best != null) {
-            served++;
+            if (revisit) {
+                updatesServed++;
+            } else {
+                freshServed++;
+            }
         }
         return best;
     }
