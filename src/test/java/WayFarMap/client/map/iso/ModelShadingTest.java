@@ -24,6 +24,13 @@ class ModelShadingTest {
     }
 
     @Test
+    void unknownSurroundingsNeverBecomeShareableAndDistantKeysAreUnchanged() {
+        assertEquals(0L, ModelCache.shadingContext(0L, 0, 1, 0));
+        assertEquals(0L, ModelCache.shadingContext(0L, 102, 64, -201));
+        assertEquals(37L, ModelCache.shadingContext(37L, -376, 44, 213));
+    }
+
+    @Test
     void nearOriginAxesAreIndependentIncludingNegativePositions() {
         Set<Long> keys = new HashSet<>();
         for (int x = -4; x <= 5; x++) {

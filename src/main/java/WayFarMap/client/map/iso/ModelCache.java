@@ -469,7 +469,8 @@ final class ModelCache {
                         if (around == null) {
                             around = new Around(world, blocks, ox, oz);
                         }
-                        context = context(around, look, ox + lx, y, oz + lz);
+                        long surroundings = context(around, look, ox + lx, y, oz + lz);
+                        context = shadingContext(surroundings, ox + lx, y, oz + lz);
                         contextNanos += System.nanoTime() - c0;
                     }
                     if (inTime && model != null && model.lookKey == look && context != 0 && model.context == context) {
@@ -900,8 +901,11 @@ final class ModelCache {
      * margin around the observed rounding at coordinates from -2 to 2 for rotated, block-sized shapes.
      */
     static long shadingContext(long context, int x, int y, int z) {
+        if (context == 0) {
+            return 0;
+        }
         int position = shadingAxis(x) | shadingAxis(y) << 4 | shadingAxis(z) << 8;
-        return ModelTagHash.mix(context, position);
+        return position == 0 ? context : ModelTagHash.mix(context, position);
     }
 
     private static int shadingAxis(int coordinate) {
@@ -944,7 +948,6 @@ final class ModelCache {
                     }
                 }
             }
-            h = shadingContext(h, x, y, z);
             return h == 0 ? 1 : h;
         } catch (RuntimeException | LinkageError | StackOverflowError e) {
             if (!contextFailureLogged) {
