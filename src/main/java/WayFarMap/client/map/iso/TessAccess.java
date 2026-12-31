@@ -126,6 +126,10 @@ final class TessAccess {
         return hasColor.getBoolean(t);
     }
 
+    static boolean lit(Tessellator t) throws IllegalAccessException {
+        return hasBrightness.getBoolean(t);
+    }
+
     private static Field field(String... names) throws NoSuchFieldException {
         for (String name : names) {
             try {

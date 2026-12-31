@@ -830,25 +830,27 @@ final class ModelRecorder {
                 return true;
             }
             int vertices = TessAccess.vertexCount(tessellator);
-            if (vertices >= 4) {
-                RawQuads state = TessAccess.snapshot(tessellator);
-                if (state != null) {
-                    int[] raw = state.data;
-                    int count = raw.length / 8 & ~3;
-                    boolean colored = state.colored, lit = state.lit;
-                    int from = target.size;
-                    for (int v = 0; v < count; v++) {
-                        int b = v * 8;
-                        target.add(raw[b]);
-                        target.add(raw[b + 1]);
-                        target.add(raw[b + 2]);
-                        target.add(raw[b + 3]);
-                        target.add(raw[b + 4]);
-                        target.add(colored ? raw[b + 5] : -1);
-                        target.add(lit ? raw[b + 7] : FreeMesher.light(15, 15));
-                    }
-                    layerOverlays(target.data, from, target.size, 7, true);
+            if (vertices >= 4 && TessAccess.textured(tessellator)) {
+                // Consume before discard or any other renderer call. The target owns its vertices, and draw()
+                // still takes a separate snapshot when the result must outlive the tessellator's current state.
+                int[] raw = TessAccess.buffer(tessellator);
+                int ints = Math
+                    .min(raw.length, Math.min(TessAccess.index(tessellator), Math.multiplyExact(vertices, 8)));
+                if (ints < 0) throw new IllegalStateException("Negative tessellator index");
+                int count = ints / 8 & ~3;
+                boolean colored = TessAccess.colored(tessellator), lit = TessAccess.lit(tessellator);
+                int from = target.size, to = Math.addExact(from, count * FreeMesher.INTS);
+                if (to > target.data.length) {
+                    target.data = Arrays.copyOf(target.data, Math.max(to, target.data.length * 2));
                 }
+                int[] data = target.data;
+                for (int b = 0, at = from; at < to; b += 8, at += FreeMesher.INTS) {
+                    System.arraycopy(raw, b, data, at, 5);
+                    data[at + 5] = colored ? raw[b + 5] : -1;
+                    data[at + 6] = lit ? raw[b + 7] : FreeMesher.light(15, 15);
+                }
+                target.size = to;
+                layerOverlays(data, from, to, FreeMesher.INTS, true);
             }
             TessAccess.discard(tessellator);
             tessellator.startDrawingQuads();
