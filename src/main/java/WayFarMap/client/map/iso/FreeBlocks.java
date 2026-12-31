@@ -22,11 +22,10 @@ import net.minecraftforge.fluids.IFluidBlock;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
-import org.lwjgl.opengl.GL43;
+import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
 
 import WayFarMap.WayFarMap;
-import WayFarMap.client.GlTextures;
 
 /**
  * What the free 3D view knows of block kinds: how each is drawn up close (by the view's own builders off the render
@@ -284,7 +283,9 @@ final class FreeBlocks {
             }
             // The level where an icon of 16 pixels is 4 (or the most reduced one there is).
             int level = 0;
-            for (int l = 1; l <= 2; l++) {
+            // Some state trackers report calculated widths even for mip levels the game did not allocate.
+            int lastLevel = Math.min(2, Minecraft.getMinecraft().gameSettings.mipmapLevels);
+            for (int l = 1; l <= lastLevel; l++) {
                 if (GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, l, GL11.GL_TEXTURE_WIDTH) > 0) {
                     level = l;
                 }
@@ -326,52 +327,56 @@ final class FreeBlocks {
         }
     }
 
-    /** Keep readback away from the large atlas that Minecraft updates on every animation tick. */
+    /**
+     * Read only the chosen mip through a temporary read framebuffer. Getting the texture directly can
+     * stall the next animation updates of the main atlas. No draw target or atlas contents are changed.
+     */
     private static void readColors(int level, int width, int height, ByteBuffer buffer) {
         int target = GL11.GL_TEXTURE_2D;
         int format = GL11.glGetTexLevelParameteri(target, level, GL11.GL_TEXTURE_INTERNAL_FORMAT);
-        if (GLContext.getCapabilities().OpenGL43
-            && (format == GL11.GL_RGBA8 || format == GL11.GL_RGBA || format == 4)) {
-            int before = GL11.glGetError();
-            if (before != GL11.GL_NO_ERROR) {
-                WayFarMap.LOG.warn("Free 3D view: GL error {} before atlas copy", before);
+        try {
+            if (GLContext.getCapabilities().OpenGL30
+                && (format == GL11.GL_RGBA8 || format == GL11.GL_RGBA || format == 4)
+                && readFramebuffer(level, width, height, buffer)) {
+                return;
             }
-            int atlas = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-            int copy = GlTextures.create();
-            try {
-                GL11.glTexParameteri(target, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-                GL11.glTexImage2D(
-                    target,
-                    0,
-                    GL11.GL_RGBA8,
-                    width,
-                    height,
-                    0,
-                    GL11.GL_RGBA,
-                    GL11.GL_UNSIGNED_BYTE,
-                    (ByteBuffer) null);
-                int error = GL11.glGetError();
-                if (error == GL11.GL_NO_ERROR) {
-                    GL43.glCopyImageSubData(atlas, target, level, 0, 0, 0, copy, target, 0, 0, 0, 0, width, height, 1);
-                    error = GL11.glGetError();
-                }
-                if (error == GL11.GL_NO_ERROR) {
-                    GL11.glGetTexImage(target, 0, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
-                    error = GL11.glGetError();
-                    if (error == GL11.GL_NO_ERROR) {
-                        WayFarMap.LOG.debug("Free 3D view: read a temporary copy of atlas level {}", level);
-                        return;
-                    }
-                }
-                WayFarMap.LOG.warn("Free 3D view: GL error {} copying atlas, reading directly", error);
-            } catch (RuntimeException | LinkageError e) {
-                WayFarMap.LOG.warn("Free 3D view: cannot copy atlas, reading directly", e);
-            } finally {
-                GlTextures.delete(copy);
-                GL11.glBindTexture(target, atlas);
-            }
+        } catch (RuntimeException | LinkageError e) {
+            WayFarMap.LOG.warn("Free 3D view: cannot read atlas framebuffer, reading directly", e);
         }
         GL11.glGetTexImage(target, level, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
+    }
+
+    private static boolean readFramebuffer(int level, int width, int height, ByteBuffer buffer) {
+        int atlas = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int previous = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int framebuffer = GL30.glGenFramebuffers();
+        if (framebuffer == 0) return false;
+        try {
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer);
+            GL30.glFramebufferTexture2D(
+                GL30.GL_READ_FRAMEBUFFER,
+                GL30.GL_COLOR_ATTACHMENT0,
+                GL11.GL_TEXTURE_2D,
+                atlas,
+                level);
+            int status = GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER);
+            if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                WayFarMap.LOG
+                    .debug("Free 3D view: atlas level {} framebuffer status {}, reading directly", level, status);
+                return false;
+            }
+            GL11.glReadPixels(0, 0, width, height, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
+            int error = GL11.glGetError();
+            if (error != GL11.GL_NO_ERROR) {
+                WayFarMap.LOG.warn("Free 3D view: GL error {} reading atlas framebuffer, reading directly", error);
+                return false;
+            }
+            WayFarMap.LOG.debug("Free 3D view: read atlas level {} through framebuffer", level);
+            return true;
+        } finally {
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, previous);
+            GL30.glDeleteFramebuffers(framebuffer);
+        }
     }
 
     /** Average color (ARGB, alpha the share of pixels that show) of an icon; grey if not known. Any thread. */
