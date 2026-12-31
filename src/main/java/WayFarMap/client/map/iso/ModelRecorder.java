@@ -36,6 +36,8 @@ final class ModelRecorder {
     private ModelRecorder() {}
 
     private static final boolean LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
+    /** At most 64 KiB of unpublished quad data retained between calls. */
+    private static final ModelCache.Scratch RECORDING = new ModelCache.Scratch(16 << 10);
     private static boolean failedLogged;
     /** Whether a {@link #draw} of the block being made failed (threw), not drew nothing. */
     private static boolean drawFailed;
@@ -69,7 +71,7 @@ final class ModelRecorder {
         drawFailed = false;
         List<String> names = new ArrayList<>();
         Map<String, Integer> nameIndex = new HashMap<>();
-        int[] data = new int[QUAD * 8];
+        int[] data = RECORDING.take(QUAD * 8);
         int size = 0;
         for (int pass = 0; pass < 2; pass++) {
             boolean inPass;
@@ -192,7 +194,7 @@ final class ModelRecorder {
                     + (feedbackFailed ? ", feedback off" : "")
                     + why);
         }
-        Model result = new Model(look, Arrays.copyOf(data, size), names.toArray(new String[0]));
+        Model result = new Model(look, RECORDING.finish(data, size), names.toArray(new String[0]));
         // Nothing on purpose: its renderer drew nothing, or it has none and the block's own drew nothing (the hidden
         // blocks of a formed multiblock: a stargate's ring, an energy core's, Galacticraft's pads), not a box.
         result.nothing = size == 0 && (triedSpecial ? drewNothing : noRenderer && !drawFailed);

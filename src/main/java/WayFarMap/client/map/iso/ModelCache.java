@@ -30,6 +30,47 @@ final class ModelCache {
     private static final boolean OFF = Boolean.getBoolean("wayfarmap.noModels");
     private boolean contextFailureLogged;
 
+    /**
+     * One reusable array per calling thread. Taking it removes it from the slot before any renderer can re-enter.
+     * Only the used prefix is published, and an array transferred as-is never goes back into the slot. On failure
+     * the abandoned local array is simply collected.
+     */
+    static final class Scratch {
+
+        private final ThreadLocal<int[]> spare = new ThreadLocal<>();
+        private final int limit;
+
+        Scratch(int limit) {
+            this.limit = limit;
+        }
+
+        int[] take(int minimum) {
+            int[] data = spare.get();
+            if (data == null || data.length < minimum) {
+                return new int[minimum];
+            }
+            spare.set(null);
+            return data;
+        }
+
+        int[] finish(int[] data, int size) {
+            if (size == data.length) {
+                return data;
+            }
+            int[] result = Arrays.copyOf(data, size);
+            if (data.length <= limit) {
+                int[] idle = spare.get();
+                if (idle == null || idle.length < data.length) {
+                    spare.set(data);
+                }
+            }
+            return result;
+        }
+    }
+
+    /** At most 1 MiB retained for unpublished chunk quads. */
+    private static final Scratch PACKING = new Scratch(256 << 10);
+
     /** One block's model as made: its quads, with sprite indices into its own names. */
     static final class Model {
 
@@ -600,7 +641,7 @@ final class ModelCache {
         // Blocks that look the same share one shape: by the model made, then by what its quads are.
         java.util.IdentityHashMap<Model, Integer> shapeOf = new java.util.IdentityHashMap<>();
         Map<Long, int[]> shapesByHash = new HashMap<>();
-        int[] data = new int[Math.min(upperBound, 256 << 10)];
+        int[] data = PACKING.take(Math.min(upperBound, 256 << 10));
         int size = 0;
         // Kept in the order of their cells.
         int[] remap = new int[16];
@@ -673,7 +714,7 @@ final class ModelCache {
             modelCells,
             modelShapes,
             Arrays.copyOf(offsets, shapeCount + 1),
-            data.length == size ? data : Arrays.copyOf(data, size),
+            PACKING.finish(data, size),
             names.toArray(new String[0]));
     }
 
@@ -997,11 +1038,7 @@ final class ModelCache {
                 if (tag == null) {
                     return 0;
                 }
-                tag = (net.minecraft.nbt.NBTTagCompound) tag.copy();
-                tag.removeTag("x");
-                tag.removeTag("y");
-                tag.removeTag("z");
-                return ModelTagHash.hash(tag);
+                return ModelTagHash.withoutCoordinates(tag);
             }
             long hash = ModelTagHash.text(
                 0xCBF29CE484222325L,
@@ -1061,10 +1098,7 @@ final class ModelCache {
         if (type.equals("li.cil.oc.common.tileentity.Case")) return 0;
         net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
         te.writeToNBT(tag);
-        tag.removeTag("x");
-        tag.removeTag("y");
-        tag.removeTag("z");
-        long hash = ModelTagHash.text(ModelTagHash.hash(tag), type);
+        long hash = ModelTagHash.text(ModelTagHash.withoutCoordinates(tag), type);
         // What the client was sent of it: the state a renderer draws from, which its saved data may not hold (a
         // Railcraft oven's place in its formed structure came after its first model, which was kept).
         hash = ModelTagHash.mix(hash, descriptionHash(te.getDescriptionPacket()));

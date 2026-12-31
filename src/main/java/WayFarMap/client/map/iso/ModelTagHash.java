@@ -1,8 +1,7 @@
 package WayFarMap.client.map.iso;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.Arrays;
+import java.util.Set;
 
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagByte;
@@ -57,6 +56,30 @@ final class ModelTagHash {
         return visit(0xCBF29CE484222325L, tag);
     }
 
+    /** Skip only this tile's position, without modifying or deep-copying the packet owned by the mod. */
+    static long withoutCoordinates(NBTTagCompound tag) {
+        return compound(mix(0xCBF29CE484222325L, tag.getId()), tag, true);
+    }
+
+    private static long compound(long h, NBTTagCompound tag, boolean skipCoordinates) {
+        Set<?> entries = tag.func_150296_c();
+        String[] keys = new String[entries.size()];
+        int count = 0;
+        for (Object entry : entries) {
+            String key = (String) entry;
+            if (skipCoordinates && ("x".equals(key) || "y".equals(key) || "z".equals(key))) {
+                continue;
+            }
+            keys[count++] = key;
+        }
+        Arrays.sort(keys, 0, count);
+        h = mix(h, count);
+        for (int i = 0; i < count; i++) {
+            h = visit(text(h, keys[i]), tag.getTag(keys[i]));
+        }
+        return h;
+    }
+
     private static long visit(long h, NBTBase tag) {
         h = mix(h, tag.getId());
         switch (tag.getId()) {
@@ -79,25 +102,24 @@ final class ModelTagHash {
             case 8:
                 return text(h, ((NBTTagString) tag).func_150285_a_());
             case 9:
-                // 1.7.10 has no generic indexed getter. Pop a private copy from the end in linear time.
-                NBTTagList list = (NBTTagList) tag.copy();
-                h = mix(mix(h, list.func_150303_d()), list.tagCount());
-                for (int i = list.tagCount() - 1; i >= 0; i--) {
-                    h = visit(h, list.removeTag(i));
+                NBTTagList list = (NBTTagList) tag;
+                int type = list.func_150303_d(), count = list.tagCount();
+                h = mix(mix(h, type), count);
+                // Lists of compounds have an indexed getter in 1.7.10. Preserve the original reverse order.
+                if (type == 10) {
+                    for (int i = count - 1; i >= 0; i--) {
+                        h = visit(h, list.getCompoundTagAt(i));
+                    }
+                } else if (count != 0) {
+                    // There is no generic getter. Pop a private copy, never the source list.
+                    NBTTagList copy = (NBTTagList) list.copy();
+                    for (int i = count - 1; i >= 0; i--) {
+                        h = visit(h, copy.removeTag(i));
+                    }
                 }
                 return h;
             case 10:
-                NBTTagCompound compound = (NBTTagCompound) tag;
-                List<String> keys = new ArrayList<>();
-                for (Object key : compound.func_150296_c()) {
-                    keys.add((String) key);
-                }
-                Collections.sort(keys);
-                h = mix(h, keys.size());
-                for (String key : keys) {
-                    h = visit(text(h, key), compound.getTag(key));
-                }
-                return h;
+                return compound(h, (NBTTagCompound) tag, false);
             case 11:
                 int[] values = ((NBTTagIntArray) tag).func_150302_c();
                 h = mix(h, values.length);
