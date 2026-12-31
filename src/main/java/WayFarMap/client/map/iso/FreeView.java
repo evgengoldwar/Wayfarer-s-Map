@@ -1612,18 +1612,23 @@ public final class FreeView {
         }
     }
 
+    /** Replace a mesh for changed light and borders only while it is still the current recording. */
+    static boolean superseded(Near near, long time, long around, long recorded) {
+        if (near.time == time) {
+            return near.around == around || recorded > 0 && recorded != time;
+        }
+        return near.time == recorded;
+    }
+
     private void nearBuilt(FreeMesher.Result r) {
         long k = key(r.cx, r.cz);
         Near near = session.nears.get(k);
         if (near == null) {
             near = new Near(r.cx, r.cz);
             session.nears.put(k, near);
-        } else if (near.ready
-            && (near.time == r.time ? near.around == r.around : near.time == session.store.timeIfKnown(r.cx, r.cz))) {
-                // A result from a previous plan may already have been displayed, or overtaken by a newer recording.
-                // A changed neighbourhood at the same chunk time still needs a rebuild for light and exposed faces.
-                return;
-            }
+        } else if (near.ready && superseded(near, r.time, r.around, session.store.timeIfKnown(r.cx, r.cz))) {
+            return;
+        }
         if (near.pending != null) {
             deleteBuild(near.pending);
         }

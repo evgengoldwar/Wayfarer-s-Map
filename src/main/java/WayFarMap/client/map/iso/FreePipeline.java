@@ -571,7 +571,7 @@ final class FreePipeline {
         // Not built again for the plan made before its result was taken (a frame can take long): the next plan
         // asks for it again if it is still wanted.
         doneSincePlan.add(jobId);
-        inFlight.remove(jobId);
+        unclaim(jobId);
     }
 
     /** Jobs whose results the view took since the plan was made. */
@@ -822,7 +822,7 @@ final class FreePipeline {
                     built[job.kind].incrementAndGet();
                 } catch (FreeAccess.NotReady e) {
                     deferred.incrementAndGet();
-                    inFlight.remove(job.id);
+                    unclaim(job.id);
                     changed = true;
                     wake();
                 } catch (Throwable t) {
@@ -833,7 +833,7 @@ final class FreePipeline {
                         WayFarMap.LOG
                             .warn("Free 3D view: building {} {} {} failed at {}", job.kind, job.x, job.z, time, t);
                     }
-                    inFlight.remove(job.id);
+                    unclaim(job.id);
                 } finally {
                     if (pins != null) {
                         for (Unpacked u : pins) {
@@ -842,7 +842,7 @@ final class FreePipeline {
                     }
                     access.forget();
                     if (finished && job.kind == COLUMNS) {
-                        inFlight.remove(job.id);
+                        unclaim(job.id);
                     }
                     busyNanos.addAndGet(System.nanoTime() - start);
                     if (cpuStart > 0) {
@@ -851,6 +851,30 @@ final class FreePipeline {
                 }
             }
         }
+    }
+
+    // A burst of far meshes can hold back an updated central chunk for seconds. Allow at most one
+    // extra job for the camera's 3x3 square, counting both construction and waiting for upload.
+    private final AtomicLong centralJob = new AtomicLong(-1L);
+
+    boolean claim(Job job) {
+        boolean full = job.kind != COLUMNS && queuedBytes.get() >= QUEUE_BYTES;
+        if (full && (job.kind != NEAR || job.priority > 2 || centralJob.get() != -1)) {
+            return false;
+        }
+        if (!inFlight.add(job.id)) {
+            return false;
+        }
+        if (full && !centralJob.compareAndSet(-1, job.id)) {
+            inFlight.remove(job.id);
+            return false;
+        }
+        return true;
+    }
+
+    void unclaim(long id) {
+        centralJob.compareAndSet(id, -1);
+        inFlight.remove(id);
     }
 
     /** The next job of the most urgent region; waits (counted as idle) if there is none. Builder threads. */
@@ -863,14 +887,10 @@ final class FreePipeline {
                     break;
                 }
                 Job job = batch.jobs[i];
-                // Never wait on the render thread or block the jobs making columns.
-                if (job.kind != COLUMNS && queuedBytes.get() >= QUEUE_BYTES) {
-                    continue;
-                }
-                if (inFlight.add(job.id)) {
+                if (claim(job)) {
                     // A previous attempt could have failed while this batch was being published.
                     if (exhausted(job)) {
-                        inFlight.remove(job.id);
+                        unclaim(job.id);
                         continue;
                     }
                     return job;

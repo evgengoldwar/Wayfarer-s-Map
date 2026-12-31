@@ -115,4 +115,45 @@ class FreePipelinePriorityTest {
         assertSame(changed, pipeline.poll());
         assertEquals(0, queuedBytes());
     }
+
+    @Test
+    void fullQueueReservesExactlyOneCentralMeshUntilUploadOrCancellation() {
+        long[] far = near(7, 49), center = near(0, 0), diagonal = { FreePipeline.NEAR, 0, 1, 1, 2 };
+        pipeline.setPlan(Arrays.asList(center, diagonal, far));
+        finish(far, far, 64L << 20);
+        FreePipeline.Job first = new FreePipeline.Job(FreePipeline.NEAR, 0, 0, 0, 0, 0);
+        FreePipeline.Job next = new FreePipeline.Job(FreePipeline.NEAR, 0, 1, 1, 2, 0);
+        assertFalse(pipeline.claim(new FreePipeline.Job(FreePipeline.NEAR, 0, -2, 0, 4, 0)));
+        assertFalse(pipeline.claim(new FreePipeline.Job(FreePipeline.TILE, 1, 0, 0, 0, 0)));
+        assertTrue(pipeline.claim(first));
+        assertFalse(pipeline.claim(first));
+        FreePipeline.Job columns = new FreePipeline.Job(FreePipeline.COLUMNS, 0, 3, 0, 3, 0);
+        assertTrue(pipeline.claim(columns));
+        pipeline.unclaim(columns.id);
+        assertFalse(pipeline.claim(next));
+        pipeline.finish(first, center, 1024);
+        assertFalse(pipeline.claim(next));
+        assertSame(center, pipeline.poll());
+        assertTrue(pipeline.claim(next));
+        pipeline.unclaim(next.id);
+        assertTrue(pipeline.claim(first));
+        pipeline.setPlan(Collections.singletonList(far));
+        pipeline.finish(first, center, 1024);
+        assertTrue(pipeline.claim(next));
+        assertTrue(pipeline.claim(new FreePipeline.Job(FreePipeline.COLUMNS, 0, 3, 0, 3, 0)));
+        assertSame(far, pipeline.poll());
+    }
+
+    @Test
+    void neighbourOnlyUpdateCannotDelayNewlyRecordedModels() {
+        FreeView.Near near = new FreeView.Near(-22, 18);
+        near.time = 10;
+        near.around = 55;
+        assertTrue(FreeView.superseded(near, 10, 55, 10));
+        assertTrue(FreeView.superseded(near, 10, 56, 11));
+        assertTrue(FreeView.superseded(near, 9, 56, 10));
+        assertFalse(FreeView.superseded(near, 10, 56, 10));
+        assertFalse(FreeView.superseded(near, 10, 56, -1));
+        assertFalse(FreeView.superseded(near, 11, 55, 11));
+    }
 }
