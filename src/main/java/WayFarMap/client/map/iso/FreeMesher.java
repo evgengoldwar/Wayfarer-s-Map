@@ -68,7 +68,7 @@ final class FreeMesher {
         int cx, cz;
         long time, around;
         int[] opaque, translucent;
-        /** Blocks for the game's renderers: x | z << 4 | y << 8 (from the chunk's corner). */
+        /** Local x | z << 4 | y << 8, plus the render-thread flags above the coordinate bits. */
         int[] specials;
         FreeColumns columns;
         /** The chunk and the ones around it as built from (x + 1 + (z + 1) * 3), for the game's renderers. */
@@ -172,7 +172,9 @@ final class FreeMesher {
                         }
                         switch (FreeBlocks.draw(key)) {
                             case FreeBlocks.DRAW_CUBE:
-                                cube(key, ox + x, y, oz + z);
+                                if (!enclosedCube(blocks, x, y, z)) {
+                                    cube(key, ox + x, y, oz + z);
+                                }
                                 break;
                             case FreeBlocks.DRAW_LIQUID:
                                 liquid(key, ox + x, y, oz + z);
@@ -188,12 +190,13 @@ final class FreeMesher {
                                 }
                                 // Its recorded model here; the render thread only draws what needs the game's
                                 // renderers or textures of their own.
-                                int model = blocks.modelCells.length == 0 ? -1 : blocks.model(index);
-                                if (model >= 0 && model(blocks, model, ox + x, y, oz + z)) {
-                                    if (ModelQuads.hasTextures(blocks, model)) {
-                                        specials.add(x | z << 4 | y << 8 | SPECIAL_TEXTURES_ONLY);
+                                int model = blocks.model(index);
+                                if (model >= 0) {
+                                    int flags = model(blocks, model, ox + x, y, oz + z);
+                                    if (flags != 0) {
+                                        specials.add(x | z << 4 | y << 8 | flags);
                                     }
-                                } else if (model < 0 && blocks.modelsPending && FreeBlocks.tileEntity(key)) {
+                                } else if (blocks.modelsPending && FreeBlocks.tileEntity(key)) {
                                     // Its model is still to be made: a cube meanwhile, not the game's renderer on
                                     // the render thread (a chunk of thousands of them stalled the game). Not one
                                     // without a tile entity, which never has a model: the top of Thaumcraft's
@@ -225,38 +228,45 @@ final class FreeMesher {
 
     // ---------------------------------------------------------------- recorded models
 
-    /** In {@link Result#specials}: only the model's quads of textures of their own are left to draw. */
+    /** In {@link Result#specials}: the render thread draws the recorded model instead of the game renderer. */
+    static final int SPECIAL_MODEL = 1 << 17;
+    /** Of that model only the quads with their own textures are left to draw. */
     static final int SPECIAL_TEXTURES_ONLY = 1 << 16;
+    private final float[] modelPos = new float[12];
 
     /**
      * A block's recorded model, its quads of the block atlas: lit as recorded, at least as the place each faces.
-     * False if the atlas isn't ready (the render thread draws it all then).
+     * Returns the flags for the render thread, or zero when there is nothing left for it.
      */
-    private boolean model(ChunkBlocks blocks, int model, int x, int y, int z) {
+    private int model(ChunkBlocks blocks, int model, int x, int y, int z) {
         IIcon[] icons = ModelQuads.icons(blocks);
         if (icons == null) {
-            return false;
+            return SPECIAL_MODEL;
         }
         int[] data = blocks.modelData;
-        float[] p = new float[12];
+        float[] p = modelPos;
+        boolean missingIcon = false;
         long[] covers = ModelQuads.covers(blocks, icons);
         quartered = 0;
-        for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= blocks.quadsTo(model); q += BlockModels.QUAD) {
+        int end = blocks.quadsTo(model);
+        for (int q = blocks.quadsFrom(model); q + BlockModels.QUAD <= end; q += BlockModels.QUAD) {
             int head = data[q];
             int index = head & 0xFFFFFF;
             if (index >= icons.length || icons[index] == null) {
+                missingIcon = true;
                 continue;
             }
             if (TessGuard.wild(data, q)) {
                 // Drawn far from its block when it was taken: not part of it.
                 continue;
             }
-            if (covers != null && hidden(blocks, covers, data, q, x - ox, y, z - oz) || seam(data, q, x, y, z)) {
+            int side = ModelQuads.sideOf(data, q);
+            if (covers != null && hidden(blocks, covers, data, q, side, x - ox, y, z - oz) || seam(side, x, y, z)) {
                 hiddenQuads++;
                 continue;
             }
             modelQuads++;
-            IIcon icon = connected(icons[index], data, q, x, y, z);
+            IIcon icon = connected(icons[index], side, x, y, z);
             // Recorded in the see-through pass but solid (a stone shape of a block that can also be of glass): with
             // the solid blocks. See-through quads are drawn without depth, so its far sides showed through.
             Ints target = (head >>> 24) == 1 && !solid(data, q, icon) ? translucent : opaque;
@@ -302,10 +312,11 @@ final class FreeMesher {
                     rgba(color >> 16 & 255, color >> 8 & 255, color & 255, color >>> 24),
                     layered(light(blockLight, sky), layer));
             }
-            quad(target, icon, ModelQuads.sideOf(data, q), x, y, z);
+            quad(target, icon, side, x, y, z);
             tiles = null;
         }
-        return true;
+        // ModelQuads.icons leaves every non-atlas entry null. Atlas-only models need no second scan.
+        return missingIcon && ModelQuads.hasTextures(blocks, model) ? SPECIAL_MODEL | SPECIAL_TEXTURES_ONLY : 0;
     }
 
     /**
@@ -314,11 +325,10 @@ final class FreeMesher {
      * showed a grid where the game shows one pane. Only a quad flat on a side of its block, with the block's own icon
      * or a connected-texture tile of it, is swapped.
      */
-    private IIcon connected(IIcon icon, int[] data, int q, int x, int y, int z) {
+    private IIcon connected(IIcon icon, int side, int x, int y, int z) {
         if (icon == null || !ConnectedTextures.available()) {
             return icon;
         }
-        int side = ModelQuads.sideOf(data, q);
         if (side < 0) {
             return icon;
         }
@@ -346,8 +356,7 @@ final class FreeMesher {
      * mods' glass are recorded for a block alone, with all six sides; drawn as they were, a patch of glass showed every
      * inner face through its top (a grid, and glass far hazier than in the game).
      */
-    private boolean seam(int[] data, int q, int x, int y, int z) {
-        int side = ModelQuads.sideOf(data, q);
+    private boolean seam(int side, int x, int y, int z) {
         if (side < 0) {
             return false;
         }
@@ -394,8 +403,7 @@ final class FreeMesher {
      * Whether a quad of a model lies on a side of its block, against a block that covers it there: a whole cube, a
      * block deep inside others, or a model whose quads on the side facing it take all the quad's place.
      */
-    private boolean hidden(ChunkBlocks blocks, long[] covers, int[] data, int q, int lx, int y, int lz) {
-        int side = ModelQuads.sideOf(data, q);
+    private boolean hidden(ChunkBlocks blocks, long[] covers, int[] data, int q, int side, int lx, int y, int lz) {
         if (side < 0) {
             return false;
         }
@@ -447,6 +455,13 @@ final class FreeMesher {
     private boolean opaqueAt(int x, int y, int z) {
         int cell = access.cell(x, y, z);
         return cell == FreeAccess.BELOW || FreeBlocks.opaque(keyAt(cell, x, y, z));
+    }
+
+    /** Same six opaque-neighbour tests as cube, restricted to packed metadata within a section. */
+    static boolean enclosedCube(ChunkBlocks blocks, int x, int y, int z) {
+        return blocks.metas == null && (y & 15) != 0
+            && (y & 15) != 15
+            && ChunkBlocks.closedIn(blocks.cells, ChunkBlocks.index(x, y, z, blocks.yMin));
     }
 
     private void cube(int key, int x, int y, int z) {

@@ -38,6 +38,11 @@ final class FreeViewSpecials {
         return new Job(near);
     }
 
+    /** Recorded models and game renderers each have two passes over the same immutable build. */
+    static boolean inList(int cell, int list) {
+        return ((cell & FreeMesher.SPECIAL_MODEL) != 0) == (list < 2);
+    }
+
     static IBlockAccess accessFor(IBlockAccess original, Block block, int x, int y, int z) {
         if (block != Blocks.lever) return original;
         return new LeverAccess(original, x, y, z, "vazkii.botania.common.block.BlockFloatingSpecialFlower", Blocks.air);
@@ -140,11 +145,15 @@ final class FreeViewSpecials {
                     }
                     try {
                         for (; next < build.specials.length; next++) {
+                            int cell = build.specials[next];
+                            if (!inList(cell, list)) {
+                                continue;
+                            }
                             if (!first && System.nanoTime() > deadline) {
                                 return false;
                             }
                             first = false;
-                            drawSpecial(build.specials[next], pass, models, recorded, into, tessellator);
+                            drawSpecial(cell, pass, models, recorded, into, tessellator);
                         }
                     } finally {
                         into.take(tessellator);
@@ -168,9 +177,9 @@ final class FreeViewSpecials {
                 return;
             }
             // Drawn from its tile entity: the model the game made of it, if it was recorded.
-            int model = recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
+            int model = !models || recorded == null || y < recorded.yMin || y > recorded.yMax ? -1
                 : recorded.model(ChunkBlocks.index(cell & 15, y, cell >> 4 & 15, recorded.yMin));
-            if (model >= 0 != models) {
+            if (models && model < 0) {
                 return;
             }
             if (pass == 0) {
