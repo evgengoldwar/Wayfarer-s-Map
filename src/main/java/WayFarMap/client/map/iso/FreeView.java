@@ -1322,12 +1322,16 @@ public final class FreeView {
         // A slow frame can be followed by multiple client ticks, all before the next screen update.
         // Leave time for the live renderers capturing tile entities and for the next visible frame.
         tickUploadedAt = frame;
-        upload(tickBudget(IsoMap.INSTANCE.chunksQueued(), Config.isoCaptureMs));
+        int ready = session.pipeline == null ? 0 : session.pipeline.waiting();
+        upload(tickBudget(IsoMap.INSTANCE.chunksQueued(), Config.isoCaptureMs, ready));
     }
 
-    static long tickBudget(int capturing, int captureMs) {
+    static long tickBudget(int capturing, int captureMs, int ready) {
         if (capturing == 0) return TICK_UPLOAD_NANOS;
-        return Math.max(2_000_000L, TICK_UPLOAD_NANOS - captureMs * 500_000L);
+        // Do not let a full capture queue starve completed meshes. Increase the share gradually up to
+        // half the normal tick budget while renderers are also recording the world.
+        long minimum = 2_000_000L + Math.min(64, ready) * 62_500L;
+        return Math.max(minimum, TICK_UPLOAD_NANOS - captureMs * 500_000L);
     }
 
     /** Kept for the 3D map's tiles: the free view is drawn instead of them now; nothing to do ahead. */

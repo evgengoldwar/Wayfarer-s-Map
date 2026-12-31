@@ -334,6 +334,10 @@ public final class IsoMap implements BlockStore.Listener {
         }
     }
 
+    private static boolean showsLocal3d(Minecraft mc) {
+        return mc.currentScreen instanceof GuiWorldMap && ((GuiWorldMap) mc.currentScreen).showsLocal3d();
+    }
+
     /** @return whether the time ran out with chunks still waiting */
     private boolean tickCapture(World world) {
         drainWriterResults();
@@ -368,7 +372,7 @@ public final class IsoMap implements BlockStore.Listener {
         // New land on the map first: while chunks that aren't on it yet wait, the one being finished gets a part of
         // the time; else most of it.
         prioritizeView = order.active(lastCaptureDimension, tickStart);
-        if (prioritizeView && !(Minecraft.getMinecraft().currentScreen instanceof GuiWorldMap)) {
+        if (prioritizeView && !showsLocal3d(Minecraft.getMinecraft())) {
             order.reset();
             prioritizeView = false;
         }
@@ -850,7 +854,7 @@ public final class IsoMap implements BlockStore.Listener {
             if (!order.active(world.provider.dimensionId, System.nanoTime())) {
                 // A tick can run before the first draw. Keep the one-shot notification in that case, too.
                 Minecraft mc = Minecraft.getMinecraft();
-                if (!Config.isometric || !(mc.currentScreen instanceof GuiWorldMap) || mc.thePlayer == null) {
+                if (!showsLocal3d(mc) || mc.thePlayer == null) {
                     return;
                 }
                 focus(world.provider.dimensionId, mc.thePlayer.chunkCoordX, mc.thePlayer.chunkCoordZ);

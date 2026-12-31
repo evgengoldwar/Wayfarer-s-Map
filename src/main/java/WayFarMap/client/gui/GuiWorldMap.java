@@ -437,6 +437,11 @@ public class GuiWorldMap extends ScaledScreen {
         return Config.isometric && !layers.columnViewShown() && MapManager.INSTANCE.getViewCaveLayer() < 0;
     }
 
+    /** Only this view can prioritize recording from the current client world. */
+    public boolean showsLocal3d() {
+        return isoShown() && !MapManager.INSTANCE.isViewingOtherDimension();
+    }
+
     /** The scripted run over the 3D map, while one goes ({@link IsoBench}). */
     private IsoBench bench;
 

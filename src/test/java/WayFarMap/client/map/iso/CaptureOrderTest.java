@@ -55,9 +55,11 @@ class CaptureOrderTest {
         }
         order.focus(0, -23, 17, 101);
         assertTrue(order.startCapture());
-        assertEquals(12_000_000L, FreeView.tickBudget(0, 20));
-        assertEquals(2_000_000L, FreeView.tickBudget(100, 20));
-        assertEquals(9_500_000L, FreeView.tickBudget(100, 5));
+        assertEquals(12_000_000L, FreeView.tickBudget(0, 20, 0));
+        assertEquals(2_000_000L, FreeView.tickBudget(100, 20, 0));
+        assertEquals(4_000_000L, FreeView.tickBudget(100, 20, 32));
+        assertEquals(6_000_000L, FreeView.tickBudget(100, 20, 1000));
+        assertEquals(9_500_000L, FreeView.tickBudget(100, 5, 0));
     }
 
     @Test
