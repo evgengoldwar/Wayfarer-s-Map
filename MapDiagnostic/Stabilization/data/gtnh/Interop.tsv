@@ -1,3 +1,0 @@
-series	nether_gui_ms	dim_confirmed	dense_te_max	oc_warning	lever_fallback	broken	last_depth_ready	before	after
-cached	6249	3	94607	2	1	0	1	botania=flower-npe route=original ocCases=1 ocChunks=25 leverBroken=0	ocCases=1 ocChunks=25 leverBroken=0
-post	6200	2	94607	0	0	0	1	botania=ok route=accessFor raw=flower-npe light=b00070 ocCases=1 ocChunks=15 leverBroken=0	ocCases=1 ocChunks=25 leverBroken=0

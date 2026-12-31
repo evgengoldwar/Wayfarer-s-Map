@@ -1,4 +1,0 @@
-phase	exit_ms	ticks	tick_sum_ms	tick_median_ms	tick_max_ms
-s5-leave	236955	1838	232047.344	88.727	18887.443
-r1-exit	2231	1	24.893	24.893	24.893
-r2-exit	2269	1	22.134	22.134	22.134
