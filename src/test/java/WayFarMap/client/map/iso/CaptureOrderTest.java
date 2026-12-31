@@ -47,6 +47,20 @@ class CaptureOrderTest {
     }
 
     @Test
+    void catchUpTicksCannotSpendSeveralFrameBudgetsBeforeOneDraw() {
+        order.focus(0, -23, 17, 100);
+        assertTrue(order.startCapture());
+        for (int i = 0; i < 9; i++) {
+            assertFalse(order.startCapture());
+        }
+        order.focus(0, -23, 17, 101);
+        assertTrue(order.startCapture());
+        assertEquals(12_000_000L, FreeView.tickBudget(0, 20));
+        assertEquals(2_000_000L, FreeView.tickBudget(100, 20));
+        assertEquals(9_500_000L, FreeView.tickBudget(100, 5));
+    }
+
+    @Test
     void diagonalMotionNeverSkipsACornerOfTheInnerSquare() {
         order.focus(0, -24, 16, 10);
         order.focus(0, -23, 17, 20);
@@ -61,7 +75,7 @@ class CaptureOrderTest {
         assertEquals(ahead, order.next(new LinkedHashSet<>(Arrays.asList(behind, ahead)), none, none, false));
         assertTrue(order.active(-1, 21));
         assertFalse(order.active(0, 21));
-        assertFalse(order.active(-1, 300_000_020L));
+        assertFalse(order.active(-1, 2_100_000_020L));
         order.reset();
         assertFalse(order.active(-1, 22));
     }

@@ -27,6 +27,7 @@ import net.minecraft.world.chunk.Chunk;
 
 import WayFarMap.Config;
 import WayFarMap.WayFarMap;
+import WayFarMap.client.gui.GuiWorldMap;
 import WayFarMap.client.map.ChunkScanner;
 import WayFarMap.client.map.MapManager;
 import WayFarMap.share.DevStress;
@@ -367,6 +368,13 @@ public final class IsoMap implements BlockStore.Listener {
         // New land on the map first: while chunks that aren't on it yet wait, the one being finished gets a part of
         // the time; else most of it.
         prioritizeView = order.active(lastCaptureDimension, tickStart);
+        if (prioritizeView && !(Minecraft.getMinecraft().currentScreen instanceof GuiWorldMap)) {
+            order.reset();
+            prioritizeView = false;
+        }
+        if (prioritizeView && !order.startCapture()) {
+            return true;
+        }
         boolean central = prioritizeView && inProgress != null && order.central(inProgress);
         boolean newLand = !central && next(freshQueue, true) != null;
         continueInProgress(world, start + (newLand ? budget / 3 : budget * 3 / 4));
@@ -840,7 +848,12 @@ public final class IsoMap implements BlockStore.Listener {
         // can order it around the camera. Otherwise the subsequent settled scan starts around the player.
         if (world.provider.dimensionId != lastCaptureDimension) {
             if (!order.active(world.provider.dimensionId, System.nanoTime())) {
-                return;
+                // A tick can run before the first draw. Keep the one-shot notification in that case, too.
+                Minecraft mc = Minecraft.getMinecraft();
+                if (!Config.isometric || !(mc.currentScreen instanceof GuiWorldMap) || mc.thePlayer == null) {
+                    return;
+                }
+                focus(world.provider.dimensionId, mc.thePlayer.chunkCoordX, mc.thePlayer.chunkCoordZ);
             }
             selectDimension(world.provider.dimensionId);
         }

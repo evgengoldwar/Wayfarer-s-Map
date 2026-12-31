@@ -5,10 +5,10 @@ import java.util.Set;
 /** Render-thread ordering for the chunks that still need the live world and its mod renderers. */
 final class CaptureOrder {
 
-    private static final long VIEW_TIMEOUT = 250_000_000L;
+    private static final long VIEW_TIMEOUT = 2_000_000_000L;
     private int dimension, cx, cz, dx, dz, served;
     private long lastFrame;
-    private boolean focused;
+    private boolean focused, captured;
 
     void focus(int id, int x, int z, long now) {
         if (!focused || id != dimension || now - lastFrame > VIEW_TIMEOUT) {
@@ -22,10 +22,18 @@ final class CaptureOrder {
         cz = z;
         lastFrame = now;
         focused = true;
+        captured = false;
     }
 
     boolean active(int id, long now) {
         return focused && id == dimension && now - lastFrame <= VIEW_TIMEOUT;
+    }
+
+    /** Minecraft may run ten catch-up ticks before drawing again. Spend at most one full capture slice. */
+    boolean startCapture() {
+        if (captured) return false;
+        captured = true;
+        return true;
     }
 
     void reset() {

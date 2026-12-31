@@ -20,6 +20,7 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 
+import WayFarMap.Config;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.ScaledScreen;
 import WayFarMap.client.gui.ui.Theme;
@@ -1308,14 +1309,25 @@ public final class FreeView {
         }
     }
 
+    private int tickUploadedAt = -1;
+
     /**
      * Goes on handing finished drawings to the graphics card once a game tick while the map is open: frames may be
      * few while nothing moves. Render thread.
      */
     public void tick() {
-        if (session.store != null) {
-            upload(TICK_UPLOAD_NANOS);
+        if (session.store == null || tickUploadedAt == frame) {
+            return;
         }
+        // A slow frame can be followed by multiple client ticks, all before the next screen update.
+        // Leave time for the live renderers capturing tile entities and for the next visible frame.
+        tickUploadedAt = frame;
+        upload(tickBudget(IsoMap.INSTANCE.chunksQueued(), Config.isoCaptureMs));
+    }
+
+    static long tickBudget(int capturing, int captureMs) {
+        if (capturing == 0) return TICK_UPLOAD_NANOS;
+        return Math.max(2_000_000L, TICK_UPLOAD_NANOS - captureMs * 500_000L);
     }
 
     /** Kept for the 3D map's tiles: the free view is drawn instead of them now; nothing to do ahead. */
