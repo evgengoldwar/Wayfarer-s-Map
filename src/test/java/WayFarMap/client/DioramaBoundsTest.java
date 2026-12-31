@@ -107,6 +107,22 @@ class DioramaBoundsTest {
     }
 
     @Test
+    void adjacentCompassLettersStaySeparateEvenOnASmallRotatingCutout() {
+        DioramaBounds.Layout layout = new DioramaBounds.Layout(48);
+        layout.width = 40;
+        layout.height = 18;
+        double scale = layout.compassScale(3);
+        double radius = layout.compassRadius() - 5 * scale / SIN;
+        for (int angle = 0; angle < 360; angle++) {
+            double c = Math.cos(Math.toRadians(angle)), s = Math.sin(Math.toRadians(angle));
+            double dx = Math.abs(c + s) * radius;
+            double dy = Math.abs(s - c) * radius * SIN;
+            assertTrue(dx >= 6 * scale || dy >= 8 * scale);
+        }
+        assertEquals(0.5, layout.compassScale(0.5), EPS);
+    }
+
+    @Test
     void waypointOutlineFitsAfterTheSameTranslationAsTheTerrain() {
         for (int shift : new int[] { -24, 0, 24 }) {
             for (int x : new int[] { 0, 17, 53, 89, 100 }) {

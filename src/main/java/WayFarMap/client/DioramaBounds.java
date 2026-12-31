@@ -64,6 +64,12 @@ final class DioramaBounds {
             return Math.min(width, height / DioramaRenderer.SIN) / 2;
         }
 
+        double compassScale(double requested) {
+            // Reserve five font pixels to the rim and seven to the center on the shorter axis.
+            // At 45 degrees adjacent letters can align vertically, including their shadows.
+            return Math.min(requested, compassRadius() * DioramaRenderer.SIN / 12);
+        }
+
         static double marker(double coordinate, double shift, int size, int padding) {
             return Math.max(padding - shift, Math.min(size - padding - shift, coordinate));
         }

@@ -744,8 +744,7 @@ public class MinimapRenderer {
         double scale = Config.minimapCompassScale;
         if (layout != null) {
             half = layout.compassRadius();
-            // Leave room for opposite letters on a shallow cutout, even at the largest configured font.
-            scale = Math.min(scale, half * DioramaRenderer.SIN / 9);
+            scale = layout.compassScale(scale);
         }
         // Bigger letters sit further in from the edge.
         double edge = half - 5 * scale;
