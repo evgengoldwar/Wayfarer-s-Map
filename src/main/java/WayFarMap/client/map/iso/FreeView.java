@@ -451,6 +451,13 @@ public final class FreeView {
         if (!offscreen) {
             IsoMap.INSTANCE.focus(dimensionId, view.middleX, view.middleZ);
         }
+        // Overlap the first region header read with shader creation. Otherwise the first plan can be
+        // empty and even ready builders must wait for another client tick and texture update.
+        int rx = view.middleX >> 5, rz = view.middleZ >> 5;
+        if (!session.store.headerKnown(rx, rz)) {
+            session.pipeline.wantHeader(rx, rz);
+        }
+        boolean shaders = FreeShaders.ready();
         Frame f = new Frame();
         if (level == 0) {
             pickNear(view, f);
@@ -458,7 +465,6 @@ public final class FreeView {
             pickTiles(view, level, f);
         }
         prefetch(view, level, f);
-        boolean shaders = FreeShaders.ready();
         if (shaders) {
             // The lid's runs are kept ready also without a cut, so turning it on shows it at once.
             lid.update(f, System.nanoTime() + (cut != NO_CUT ? 6_000_000L : 1_500_000L));

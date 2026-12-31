@@ -18,6 +18,21 @@ import org.junit.jupiter.api.io.TempDir;
 
 class FreePipelinePriorityTest {
 
+    @Test
+    void adjacentChunksUseIndependentDecodeLocks() {
+        for (int z = 0; z <= 28; z++) {
+            for (int x = 0; x <= 28; x++) {
+                int mask = 0;
+                for (int i = 0; i < 16; i++) {
+                    int stripe = FreePipeline.decodeStripe((z + i / 4) * 32 + x + i % 4);
+                    assertTrue(stripe >= 0 && stripe < 16);
+                    mask |= 1 << stripe;
+                }
+                assertEquals(65535, mask);
+            }
+        }
+    }
+
     @TempDir
     Path folder;
     private FreePipeline pipeline;

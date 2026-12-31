@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.concurrent.locks.ReentrantLock;
 
 import WayFarMap.Config;
@@ -37,6 +38,12 @@ final class FreePipeline {
 
     static final int NEAR = 0, TILE = 1, COLUMNS = 2;
     private static final int CHUNKS = 32;
+
+    /** Spread each 4x4 neighbourhood over all sixteen decode locks, including chunks in the same column. */
+    static int decodeStripe(int index) {
+        return (index & 3) | ((index >>> 5) & 3) << 2;
+    }
+
     /** A chunk drawn block by block reads at most this many regions (the 3x3 chunks around it). */
     private static final int MIN_REGIONS = 4;
     /** Regions known to have no blocks kept as such at most (they cost no memory but a little bookkeeping). */
@@ -98,7 +105,7 @@ final class FreePipeline {
 
         final long[] times;
         /** The chunks unpacked so far. */
-        private final ChunkBlocks[] blocks;
+        private final AtomicReferenceArray<ChunkBlocks> blocks;
         /** The packed chunks not unpacked yet (null once unpacked). */
         private final byte[][] blobs;
         private final int[] sizes;
@@ -109,7 +116,7 @@ final class FreePipeline {
 
         Snapshot(long[] times, ChunkBlocks[] blocks, byte[][] blobs, int[] sizes) {
             this.times = times;
-            this.blocks = blocks;
+            this.blocks = new AtomicReferenceArray<>(blocks);
             this.blobs = blobs;
             this.sizes = sizes;
             long total = 0;
@@ -127,12 +134,12 @@ final class FreePipeline {
             if (times[i] == 0) {
                 return null;
             }
-            ChunkBlocks b = blocks[i];
+            ChunkBlocks b = blocks.get(i);
             if (b != null) {
                 return b;
             }
-            synchronized (locks[i & 15]) {
-                b = blocks[i];
+            synchronized (locks[decodeStripe(i)]) {
+                b = blocks.get(i);
                 if (b != null || blobs[i] == null) {
                     return b;
                 }
@@ -140,7 +147,7 @@ final class FreePipeline {
                 int cx = (owner == null ? 0 : owner.rx << 5) + (i & 31);
                 int cz = (owner == null ? 0 : owner.rz << 5) + (i >> 5);
                 b = decode(blob, cx, cz, times[i]);
-                blocks[i] = b;
+                blocks.set(i, b);
                 blobs[i] = null;
                 long change = (b == null ? 0 : b.weight()) - sizes[i];
                 ints.addAndGet(change);
@@ -151,11 +158,11 @@ final class FreePipeline {
         /** A copy to change (the same chunks, unpacked or not). */
         Snapshot copy(long[] newTimes) {
             synchronized (this) {
-                ChunkBlocks[] b = new ChunkBlocks[blocks.length];
+                ChunkBlocks[] b = new ChunkBlocks[blocks.length()];
                 byte[][] p = new byte[blobs.length][];
                 for (int i = 0; i < b.length; i++) {
-                    synchronized (locks[i & 15]) {
-                        b[i] = blocks[i];
+                    synchronized (locks[decodeStripe(i)]) {
+                        b[i] = blocks.get(i);
                         p[i] = blobs[i];
                     }
                 }
@@ -166,13 +173,14 @@ final class FreePipeline {
         /** Ints in memory of chunk {@code i}: actual once unpacked, otherwise estimated. */
         private long weight(int i) {
             // Called before publication, or under the chunk lock.
-            return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? sizes[i] : 0;
+            return blocks.get(i) != null ? blocks.get(i)
+                .weight() : blobs[i] != null ? sizes[i] : 0;
         }
 
         void set(int i, byte[] blob, int size) {
-            synchronized (locks[i & 15]) {
+            synchronized (locks[decodeStripe(i)]) {
                 ints.addAndGet(size - weight(i));
-                blocks[i] = null;
+                blocks.set(i, null);
                 blobs[i] = blob;
                 sizes[i] = size;
             }
