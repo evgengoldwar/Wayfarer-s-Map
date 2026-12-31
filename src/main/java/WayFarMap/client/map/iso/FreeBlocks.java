@@ -22,8 +22,11 @@ import net.minecraftforge.fluids.IFluidBlock;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL43;
+import org.lwjgl.opengl.GLContext;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.client.GlTextures;
 
 /**
  * What the free 3D view knows of block kinds: how each is drawn up close (by the view's own builders off the render
@@ -290,7 +293,7 @@ final class FreeBlocks {
             int[] pixels;
             if ((long) width * height <= 16L << 20) {
                 ByteBuffer buffer = BufferUtils.createByteBuffer(width * height * 4);
-                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, level, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
+                readColors(level, width, height, buffer);
                 IntBuffer ints = buffer.order(ByteOrder.nativeOrder())
                     .asIntBuffer();
                 pixels = new int[width * height];
@@ -321,6 +324,54 @@ final class FreeBlocks {
         } finally {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
         }
+    }
+
+    /** Keep readback away from the large atlas that Minecraft updates on every animation tick. */
+    private static void readColors(int level, int width, int height, ByteBuffer buffer) {
+        int target = GL11.GL_TEXTURE_2D;
+        int format = GL11.glGetTexLevelParameteri(target, level, GL11.GL_TEXTURE_INTERNAL_FORMAT);
+        if (GLContext.getCapabilities().OpenGL43
+            && (format == GL11.GL_RGBA8 || format == GL11.GL_RGBA || format == 4)) {
+            int before = GL11.glGetError();
+            if (before != GL11.GL_NO_ERROR) {
+                WayFarMap.LOG.warn("Free 3D view: GL error {} before atlas copy", before);
+            }
+            int atlas = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            int copy = GlTextures.create();
+            try {
+                GL11.glTexParameteri(target, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+                GL11.glTexImage2D(
+                    target,
+                    0,
+                    GL11.GL_RGBA8,
+                    width,
+                    height,
+                    0,
+                    GL11.GL_RGBA,
+                    GL11.GL_UNSIGNED_BYTE,
+                    (ByteBuffer) null);
+                int error = GL11.glGetError();
+                if (error == GL11.GL_NO_ERROR) {
+                    GL43.glCopyImageSubData(atlas, target, level, 0, 0, 0, copy, target, 0, 0, 0, 0, width, height, 1);
+                    error = GL11.glGetError();
+                }
+                if (error == GL11.GL_NO_ERROR) {
+                    GL11.glGetTexImage(target, 0, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
+                    error = GL11.glGetError();
+                    if (error == GL11.GL_NO_ERROR) {
+                        WayFarMap.LOG.debug("Free 3D view: read a temporary copy of atlas level {}", level);
+                        return;
+                    }
+                }
+                WayFarMap.LOG.warn("Free 3D view: GL error {} copying atlas, reading directly", error);
+            } catch (RuntimeException | LinkageError e) {
+                WayFarMap.LOG.warn("Free 3D view: cannot copy atlas, reading directly", e);
+            } finally {
+                GlTextures.delete(copy);
+                GL11.glBindTexture(target, atlas);
+            }
+        }
+        GL11.glGetTexImage(target, level, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, buffer);
     }
 
     /** Average color (ARGB, alpha the share of pixels that show) of an icon; grey if not known. Any thread. */
