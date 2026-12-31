@@ -6,28 +6,40 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.PixelInterleavedSampleModel;
 import java.awt.image.Raster;
 import java.awt.image.SampleModel;
+import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.EOFException;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.zip.CRC32;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import javax.imageio.IIOException;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.FileImageInputStream;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL14;
 
+import WayFarMap.WayFarMap;
 import WayFarMap.client.GlTextures;
+import WayFarMap.io.SafeFile;
+import WayFarMap.io.SafeFile.State;
 
 /**
  * A 512x512 block area of the map (32x32 chunks). Pixels are ARGB; a pixel with alpha 0 has not been explored. Each
@@ -116,10 +128,18 @@ public class MapRegion implements PixelSource {
     private long lastUpload;
     /** When the area waiting for upload was first changed (for the flat map log). */
     private long dirtySince;
+    /** Only the owning map may quarantine these, after a background read actually gets adopted. */
+    private List<File> damagedSides;
+    // Deletion and publication share this lock. Encoding a snapshot never blocks deletion.
+    final Object saveLock = new Object();
+    volatile boolean deleted;
     private volatile boolean saveDirty;
     /** For the log: when the region last went from saved to changed (0 while saved). */
     private volatile long unsavedSince;
-    private volatile boolean saving;
+    /** Updated under this region's lock, read by the render thread. */
+    private volatile int pendingSaves;
+    private int saveFailures;
+    private volatile long retrySaveAt;
     /** Incremented on every change, so derived images (e.g. search highlights) know when to rebuild. */
     private int changes;
     /** {@link #changes} when last saved, for the log. */
@@ -172,10 +192,8 @@ public class MapRegion implements PixelSource {
             light = new byte[SIZE * SIZE];
         }
         if (light[index] != (byte) level) {
-            if (((light[index] ^ level) & ~15) != 0) {
-                // The topography flags changed: images derived from them are rebuilt.
-                changes++;
-            }
+            // Reduced tiles depend on both the light level and the topography flags.
+            changes++;
             light[index] = (byte) level;
             markDirty();
             glowDirty = true;
@@ -610,9 +628,7 @@ public class MapRegion implements PixelSource {
                     changes++;
                 }
                 if (light != null && light[index] != 0) {
-                    light[index] = 0;
-                    markDirty();
-                    glowDirty = true;
+                    setLight(lx, lz, 0);
                 }
             }
         }
@@ -642,16 +658,22 @@ public class MapRegion implements PixelSource {
         return saveDirty;
     }
 
+    /** Manual saves and closing the map get a final attempt even during the autosave cooldown. */
+    boolean readyToSave(boolean force) {
+        return saveDirty && (force || System.currentTimeMillis() >= retrySaveAt);
+    }
+
     /** Copies the data for saving on another thread and clears the dirty flag. */
-    public Snapshot snapshotForSave() {
-        saveDirty = false;
-        saving = true;
-        return new Snapshot(
+    public synchronized Snapshot snapshotForSave() {
+        Snapshot snapshot = new Snapshot(
             pixels.clone(),
             extra != null ? extra.clone() : null,
             chunkTimes.clone(),
             fromTeam.clone(),
             light != null ? light.clone() : null);
+        saveDirty = false;
+        pendingSaves++;
+        return snapshot;
     }
 
     public static final class Snapshot {
@@ -673,11 +695,26 @@ public class MapRegion implements PixelSource {
 
     /** Whether a save of this region is queued or running, i.e. the file on disk may be out of date. */
     public boolean isSaving() {
-        return saving;
+        return pendingSaves != 0;
     }
 
-    public void onSaved() {
-        saving = false;
+    synchronized boolean saveFailed() {
+        return saveFailures != 0;
+    }
+
+    public synchronized void onSaved(boolean ok) {
+        if (ok) {
+            saveFailures = 0;
+            retrySaveAt = 0;
+        } else {
+            // Retry once at the next save, then back off to at most five minutes on a persistently failing disk.
+            saveFailures = Math.min(7, saveFailures + 1);
+            if (saveFailures > 1) {
+                retrySaveAt = System.currentTimeMillis() + Math.min(300000L, 10000L << (saveFailures - 2));
+            }
+            markDirty();
+        }
+        pendingSaves--;
     }
 
     public static File getFile(File dimensionDir, int rx, int rz) {
@@ -712,9 +749,22 @@ public class MapRegion implements PixelSource {
 
     /** Deletes the region's files (image, extra, light, times) in the folder. */
     public static void deleteFiles(File dimensionDir, int rx, int rz) {
+        if (!SafeFile.unlinked(dimensionDir)) return;
         File image = getFile(dimensionDir, rx, rz);
-        for (File file : new File[] { image, getExtraFile(image), getLightFile(image), getTimesFile(image) }) {
-            file.delete();
+        synchronized (filesLock(image)) {
+            try {
+                // Invalidate a pending publication first. A later read must never replay it after deletion.
+                boolean abandoned = Files.deleteIfExists(journal(image).toPath());
+                for (File part : parts(image)) {
+                    Files.deleteIfExists(part.toPath());
+                    // Without a journal these paths may belong to a live encoder outside the publication lock.
+                    if (abandoned && Files.isRegularFile(staged(part).toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                        Files.deleteIfExists(staged(part).toPath());
+                    }
+                }
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("Could not remove complete map region " + image, e);
+            }
         }
     }
 
@@ -834,6 +884,160 @@ public class MapRegion implements PixelSource {
     }
 
     public static void write(File file, Snapshot snapshot, IoTrace trace) throws IOException {
+        write(file, snapshot, trace, null);
+    }
+
+    // Fixed stripes avoid retaining paths for every world ever visited. Readers share only the publication
+    // lock with writers, so PNG compression and checksum calculation do not stall the client.
+    private static final Object[] READERS = new Object[64], WRITERS = new Object[64];
+    private static final int JOURNAL_VERSION = 0x57465201; // WFR, version 1
+
+    static {
+        for (int i = 0; i < READERS.length; i++) {
+            READERS[i] = new Object();
+            WRITERS[i] = new Object();
+        }
+    }
+
+    private static int stripe(File image) {
+        return image.getAbsoluteFile()
+            .toPath()
+            .normalize()
+            .hashCode() & (READERS.length - 1);
+    }
+
+    private static Object filesLock(File image) {
+        return READERS[stripe(image)];
+    }
+
+    private static File[] parts(File image) {
+        return new File[] { image, getExtraFile(image), getLightFile(image), getTimesFile(image) };
+    }
+
+    private static File journal(File image) {
+        return new File(image.getPath() + ".pending");
+    }
+
+    private static File staged(File part) {
+        return new File(part.getPath() + ".tmp");
+    }
+
+    private static boolean present(File file) throws IOException {
+        if (Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Cannot safely access " + file);
+        }
+        return true;
+    }
+
+    private static long checksum(File file, byte[] buffer) throws IOException {
+        CRC32 crc = new CRC32();
+        try (InputStream input = Files.newInputStream(file.toPath())) {
+            int n;
+            while ((n = input.read(buffer)) != -1) {
+                crc.update(buffer, 0, n);
+            }
+        }
+        return crc.getValue();
+    }
+
+    static void write(File file, Snapshot snapshot, IoTrace trace, MapRegion owner) throws IOException {
+        synchronized (WRITERS[stripe(file)]) {
+            synchronized (filesLock(file)) {
+                recover(file);
+            }
+            File[] files = parts(file);
+            for (File part : files) {
+                present(part); // Refuse to replace an unreadable path, directory or symbolic link.
+                File tmp = staged(part);
+                if (present(tmp)) {
+                    Files.delete(tmp.toPath());
+                }
+            }
+            try {
+                writeParts(file, snapshot, trace);
+                // The old generation remains visible until every stream, including its gzip trailer, is closed.
+                ByteBuffer manifest = ByteBuffer.allocate(4 + 8 * files.length);
+                manifest.putInt(JOURNAL_VERSION);
+                byte[] buffer = new byte[16384];
+                for (int i = 0; i < files.length; i++) {
+                    boolean absent = i == 1 && snapshot.extra == null || i == 2 && snapshot.light == null;
+                    manifest.putLong(absent ? -1L : checksum(staged(files[i]), buffer));
+                }
+                synchronized (owner == null ? file : owner.saveLock) {
+                    if (owner != null && owner.deleted) {
+                        throw new IOException("Region deleted while saving " + file);
+                    }
+                    synchronized (filesLock(file)) {
+                        SafeFile.replace(journal(file), out -> out.write(manifest.array()));
+                        publish(file, files, manifest, trace);
+                    }
+                }
+            } catch (IOException | RuntimeException failure) {
+                // A journal owns the remaining parts after a partial commit. Before that they are disposable.
+                if (Files.notExists(journal(file).toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    for (File part : files) {
+                        try {
+                            Files.deleteIfExists(staged(part).toPath());
+                        } catch (IOException | SecurityException cleanup) {
+                            failure.addSuppressed(cleanup);
+                        }
+                    }
+                }
+                throw failure;
+            }
+        }
+    }
+
+    /**
+     * Replay a completed staging step, including interruptions between any two moves. Never quarantine a
+     * temporary I/O failure or an unrecognised journal as a corrupt PNG.
+     */
+    private static void recover(File image) throws IOException {
+        if (!SafeFile.unlinked(image)) throw new IOException("Linked region path " + image);
+        File pending = journal(image);
+        if (!present(pending)) {
+            return;
+        }
+        File[] files = parts(image);
+        int length = 4 + 8 * files.length;
+        if (pending.length() != length) {
+            throw new IOException("Incomplete region journal " + pending);
+        }
+        ByteBuffer manifest = ByteBuffer.wrap(Files.readAllBytes(pending.toPath()));
+        if (manifest.remaining() != length || manifest.getInt() != JOURNAL_VERSION) {
+            throw new IOException("Unknown region journal " + pending);
+        }
+        byte[] buffer = new byte[16384];
+        for (int i = 0; i < files.length; i++) {
+            long expected = manifest.getLong();
+            if ((i == 1 || i == 2) && expected == -1L) {
+                continue;
+            }
+            File tmp = staged(files[i]);
+            File source = present(tmp) ? tmp : files[i];
+            if (!present(source) || checksum(source, buffer) != expected) {
+                throw new IOException("Incomplete region snapshot " + source);
+            }
+        }
+        publish(image, files, manifest, new IoTrace());
+    }
+
+    private static void publish(File image, File[] files, ByteBuffer manifest, IoTrace trace) throws IOException {
+        manifest.position(4);
+        for (File part : files) {
+            if (manifest.getLong() == -1L) {
+                Files.deleteIfExists(part.toPath());
+            } else if (present(staged(part))) {
+                replace(staged(part), part, trace);
+            }
+        }
+        Files.delete(journal(image).toPath());
+    }
+
+    private static void writeParts(File file, Snapshot snapshot, IoTrace trace) throws IOException {
         writeImage(file, snapshot.pixels, trace);
         if (snapshot.extra != null) {
             writeGzip(getExtraFile(file), snapshot.extra, "dat", trace);
@@ -848,7 +1052,8 @@ public class MapRegion implements PixelSource {
         long start = System.nanoTime();
         File timesFile = getTimesFile(file);
         File tmp = new File(timesFile.getPath() + ".tmp");
-        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(new FileOutputStream(tmp)))) {
+        try (DataOutputStream out = new DataOutputStream(
+            new GZIPOutputStream(Files.newOutputStream(tmp.toPath(), StandardOpenOption.CREATE_NEW)))) {
             for (long time : snapshot.chunkTimes) {
                 out.writeLong(time);
             }
@@ -858,18 +1063,17 @@ public class MapRegion implements PixelSource {
             }
         }
         long written = tmp.length();
-        replace(tmp, timesFile, trace);
         trace.part("time", System.nanoTime() - start, written, null);
     }
 
     private static void writeGzip(File target, byte[] data, String name, IoTrace trace) throws IOException {
         long start = System.nanoTime();
         File tmp = new File(target.getPath() + ".tmp");
-        try (OutputStream out = new GZIPOutputStream(new FileOutputStream(tmp))) {
+        try (OutputStream out = new GZIPOutputStream(
+            Files.newOutputStream(tmp.toPath(), StandardOpenOption.CREATE_NEW))) {
             out.write(data);
         }
         long written = tmp.length();
-        replace(tmp, target, trace);
         trace.part(name, System.nanoTime() - start, written, ratio(data.length, written));
     }
 
@@ -908,12 +1112,13 @@ public class MapRegion implements PixelSource {
         }
         File tmp = new File(file.getPath() + ".tmp");
         long encodeStart = System.nanoTime();
-        if (!ImageIO.write(image, "png", tmp)) {
-            throw new IOException("No PNG writer available");
+        try (OutputStream out = Files.newOutputStream(tmp.toPath(), StandardOpenOption.CREATE_NEW)) {
+            if (!ImageIO.write(image, "png", out)) {
+                throw new IOException("No PNG writer available");
+            }
         }
         trace.pngNanos = System.nanoTime() - encodeStart;
         long written = tmp.length();
-        replace(tmp, file, trace);
         trace.part(
             "png",
             System.nanoTime() - start,
@@ -925,20 +1130,148 @@ public class MapRegion implements PixelSource {
                 + ratio(SIZE * SIZE * 4L, written));
     }
 
+    /** A missing image with surviving sidecars is an incomplete region, not a free slot. */
+    static boolean missing(File image) throws IOException {
+        synchronized (filesLock(image)) {
+            recover(image);
+            return missingAfterRecovery(image);
+        }
+    }
+
+    private static boolean missingAfterRecovery(File image) throws IOException {
+        if (!Files.notExists(image.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        for (File part : new File[] { getExtraFile(image), getLightFile(image), getTimesFile(image) }) {
+            if (!Files.notExists(part.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                if (part.isFile()) {
+                    throw new SafeFile.Damaged("Missing image for " + part);
+                }
+                throw new IOException("Cannot check region file " + part);
+            }
+        }
+        return true;
+    }
+
+    /** Move the image first. After a partial failure, remaining sidecars still identify an incomplete region. */
+    static boolean setAside(File image) {
+        File[] parts = { image, getExtraFile(image), getLightFile(image), getTimesFile(image) };
+        for (File part : parts) {
+            if (!Files.notExists(part.toPath(), LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(part.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+        }
+        for (File part : parts) {
+            if (!Files.notExists(part.toPath(), LinkOption.NOFOLLOW_LINKS) && !SafeFile.setAside(part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Never move a sidecar read from a fallback folder, or one belonging to a cancelled background read. */
+    boolean preserveDamagedSides(File directory) {
+        if (damagedSides != null) {
+            for (File part : damagedSides) {
+                if (directory.equals(part.getParentFile()) && !SafeFile.setAside(part)) {
+                    WayFarMap.LOG.warn("Could not preserve damaged map layer " + part);
+                    return false;
+                }
+            }
+            damagedSides = null;
+        }
+        return true;
+    }
+
+    private void checkSide(File part, SafeFile.Result<?> result, IoTrace trace) throws IOException {
+        if (result.state == State.UNAVAILABLE) {
+            throw result.error;
+        }
+        if (result.state == State.DAMAGED) {
+            if (damagedSides == null) {
+                damagedSides = new ArrayList<>();
+            }
+            damagedSides.add(part);
+            trace.warn("Damaged layer " + part.getName() + ": " + result.error);
+            WayFarMap.LOG.warn("Reading map without damaged layer " + part, result.error);
+        }
+    }
+
+    /** Check dimensions before allocating the raster. ImageIO can decode a PNG without its final chunk. */
+    static BufferedImage readImage(File file) throws IOException {
+        if (!file.isFile()) {
+            throw new IOException("Cannot open region " + file);
+        }
+        try (FileImageInputStream input = new FileImageInputStream(file)) {
+            if (input.readLong() != 0x89504E470D0A1A0AL || input.readInt() != 13
+                || input.readInt() != 0x49484452
+                || input.readInt() != SIZE
+                || input.readInt() != SIZE) {
+                throw new SafeFile.Damaged("Invalid region PNG header " + file);
+            }
+            long length = input.length();
+            if (length < 0) {
+                throw new IOException("Cannot determine region file length " + file);
+            }
+            input.seek(length - 12);
+            if (input.readInt() != 0 || input.readLong() != 0x49454E44AE426082L) {
+                throw new SafeFile.Damaged("Missing region PNG end " + file);
+            }
+            input.seek(0);
+            ImageReader reader = ImageIO.getImageReadersByFormatName("png")
+                .next();
+            try {
+                reader.setInput(input);
+                return reader.read(0);
+            } catch (IIOException e) {
+                if (e.getCause() instanceof IOException) {
+                    throw (IOException) e.getCause();
+                }
+                throw new SafeFile.Damaged("Invalid region PNG " + file, e);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    /** A file linked from another account must not become part of this account's team upload. */
+    static MapRegion readForUpload(File image, int rx, int rz, boolean optional) throws IOException {
+        synchronized (filesLock(image)) {
+            for (File part : parts(image)) {
+                if (Files.isSymbolicLink(part.toPath())) throw new IOException("Linked region layer " + part);
+            }
+            recover(image);
+            return optional && missingAfterRecovery(image) ? null : readParts(image, rx, rz, new IoTrace());
+        }
+    }
+
     public static MapRegion read(File file, int rx, int rz) throws IOException {
         return read(file, rx, rz, new IoTrace());
     }
 
     public static MapRegion read(File file, int rx, int rz, IoTrace trace) throws IOException {
-        long start = System.nanoTime();
-        BufferedImage image = ImageIO.read(file);
-        trace.pngNanos = System.nanoTime() - start;
-        if (image == null || image.getWidth() != SIZE || image.getHeight() != SIZE) {
-            String what = image == null ? "not a readable image"
-                : "size " + image.getWidth() + "x" + image.getHeight() + " instead of " + SIZE + "x" + SIZE;
-            trace.part("png", trace.pngNanos, file.length(), "INVALID " + what);
-            throw new IOException("Invalid map region image " + file + ": " + what);
+        synchronized (filesLock(file)) {
+            recover(file);
+            return readParts(file, rx, rz, trace);
         }
+    }
+
+    private static boolean quarantinedTimes(File times) throws IOException {
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> matches = Files.newDirectoryStream(
+            times.toPath()
+                .toAbsolutePath()
+                .getParent(),
+            times.getName() + ".bad-*")) {
+            return matches.iterator()
+                .hasNext();
+        }
+    }
+
+    private static MapRegion readParts(File file, int rx, int rz, IoTrace trace) throws IOException {
+        long start = System.nanoTime();
+        BufferedImage image = readImage(file);
+        trace.pngNanos = System.nanoTime() - start;
         MapRegion region = new MapRegion(rx, rz);
         long copyStart = System.nanoTime();
         boolean fast = copyPixels(image, region.pixels);
@@ -956,44 +1289,52 @@ public class MapRegion implements PixelSource {
                 + FlatLog.ms(trace.pixelCopyNanos)
                 + " imageType="
                 + imageType(image.getType()));
-        region.extra = readGzip(getExtraFile(file), "dat", "heights lost, the map still shows", trace);
-        region.light = readGzip(getLightFile(file), "light", "night glow lost", trace);
+        region.extra = region.readGzip(getExtraFile(file), "dat", trace);
+        region.light = region.readGzip(getLightFile(file), "light", trace);
         region.lit = anyLit(region.light);
         File timesFile = getTimesFile(file);
-        boolean haveTimes = false;
         long timesStart = System.nanoTime();
-        if (timesFile.isFile()) {
-            String note = null;
-            try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(timesFile)))) {
+        SafeFile.Result<String> times = SafeFile.read(timesFile, raw -> {
+            try (DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(raw)))) {
                 for (int i = 0; i < region.chunkTimes.length; i++) {
                     region.chunkTimes[i] = in.readLong();
                 }
-                haveTimes = true;
-                try {
-                    for (int i = 0; i < region.fromTeam.length; i++) {
-                        region.fromTeam[i] = in.readLong();
-                    }
-                    // Older files may go on with bits no longer used: left unread.
-                } catch (EOFException e) {
-                    // Saved before it was kept: everything counts as ours.
-                    note = "old (no teammate bits)";
+                // A clean end immediately after the times is the old format. A partial bitset is damage.
+                in.mark(1);
+                if (in.read() < 0) {
+                    return "old (no teammate bits)";
                 }
-            } catch (IOException e) {
-                // Fall back to the file's date below.
-                note = "CORRUPT (" + e + "), times from the file's date";
-                trace.warn("time file unreadable: " + e);
+                in.reset();
+                for (int i = 0; i < region.fromTeam.length; i++) {
+                    region.fromTeam[i] = in.readLong();
+                }
+                // Some legacy files contain additional bits. Read through the gzip trailer to validate it.
+                while (in.read() != -1) {
+                    // Discard obsolete bits.
+                }
+                return null;
             }
-            trace.part("time", System.nanoTime() - timesStart, timesFile.length(), note);
+        });
+        region.checkSide(timesFile, times, trace);
+        if (times.state == State.DAMAGED) {
+            // A short stream or a bad checksum may have filled part of either array.
+            Arrays.fill(region.chunkTimes, 0L);
+            Arrays.fill(region.fromTeam, 0L);
+        }
+        if (times.state == State.OK) {
+            trace.part("time", System.nanoTime() - timesStart, timesFile.length(), times.value);
         } else {
             trace.part("time", 0, -1, "missing, times from the file's date");
-        }
-        if (!haveTimes) {
-            // Saved before chunk times existed: every explored chunk counts as mapped when the file was written.
+            // A genuine legacy map has no provenance bits. Damage (including a quarantined .time) must
+            // never turn another team's chunks into our own upload. A personal rescan clears the bit.
+            boolean unknownOwner = times.state == State.DAMAGED || quarantinedTimes(timesFile);
             long modified = file.lastModified();
             for (int cz = 0; cz < CHUNKS; cz++) {
                 for (int cx = 0; cx < CHUNKS; cx++) {
                     if (region.hasPixels(cx, cz)) {
-                        region.chunkTimes[cz * CHUNKS + cx] = modified;
+                        int index = cz * CHUNKS + cx;
+                        region.chunkTimes[index] = modified;
+                        if (unknownOwner) region.fromTeam[index >> 6] |= 1L << (index & 63);
                     }
                 }
             }
@@ -1054,23 +1395,26 @@ public class MapRegion implements PixelSource {
         return true;
     }
 
-    /** A gzip part of the region (heights or light), null if missing or unreadable (the rest is still fine). */
-    private static byte[] readGzip(File part, String name, String lost, IoTrace trace) {
-        if (!part.isFile()) {
-            trace.part(name, 0, -1, "missing");
-            return null;
-        }
+    /** Optional in old maps. If present, a full layer and a valid gzip trailer are required. */
+    private byte[] readGzip(File part, String name, IoTrace trace) throws IOException {
         long start = System.nanoTime();
-        byte[] data = new byte[SIZE * SIZE];
-        try (DataInputStream in = new DataInputStream(new GZIPInputStream(new FileInputStream(part)))) {
-            in.readFully(data);
-            trace.part(name, System.nanoTime() - start, part.length(), null);
-            return data;
-        } catch (IOException e) {
-            trace.part(name, System.nanoTime() - start, part.length(), "CORRUPT (" + e + ")");
-            trace.warn(name + " file unreadable, " + lost + ": " + e);
-            return null;
-        }
+        SafeFile.Result<byte[]> result = SafeFile.read(part, raw -> {
+            try (DataInputStream in = new DataInputStream(new GZIPInputStream(raw))) {
+                byte[] data = new byte[SIZE * SIZE];
+                in.readFully(data);
+                if (in.read() != -1) {
+                    throw new SafeFile.Damaged("Invalid layer length " + part);
+                }
+                return data;
+            }
+        });
+        checkSide(part, result, trace);
+        trace.part(
+            name,
+            System.nanoTime() - start,
+            part.length(),
+            result.state == State.OK ? null : result.state.name());
+        return result.value;
     }
 
     private static String imageType(int type) {

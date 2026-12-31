@@ -49,7 +49,12 @@
       : "Wheel or pinch to zoom, drag to move, 0 for the whole map"
   };
   document.getElementById("preview").textContent = T.preview;
-  document.getElementById("overview").textContent = T.overview + (M.overview ? " (" + M.overview[0] + "×" + M.overview[1] + ")" : "");
+  var overview = document.getElementById("overview");
+  if (M.overview) {
+    overview.textContent = T.overview + " (" + M.overview[0] + "×" + M.overview[1] + ")";
+  } else {
+    overview.style.display = "none";
+  }
   document.getElementById("title").textContent = M.title;
   document.title = M.title + " — WayFarMap";
   document.body.style.background = M.background;

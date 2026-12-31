@@ -1,0 +1,14 @@
+allprojects { project ->
+  afterEvaluate {
+    def sets = project.extensions.getByName('sourceSets')
+    def target = project.file('build/audit-cp')
+    def compile = project.file('build/audit-compile')
+    tasks.register("auditClasspath") {
+      dependsOn("testClasses")
+      doLast {
+        target.text = sets.test.runtimeClasspath.asPath
+        compile.text = sets.test.compileClasspath.asPath
+      }
+    }
+  }
+}

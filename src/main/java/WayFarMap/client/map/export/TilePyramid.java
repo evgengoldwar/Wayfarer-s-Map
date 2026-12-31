@@ -9,6 +9,7 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +25,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import javax.imageio.ImageIO;
 
+import WayFarMap.io.SafeFile;
+
 /**
  * Writes a map as a pyramid of PNG tiles with a page that shows it in a browser, zooming from the whole map down to
  * single blocks (like Dynmap's web map, without a server): {@code tiles/<level>/<x>_<y>.png}, where level 0 is the
@@ -37,10 +40,18 @@ public final class TilePyramid {
     private static final int PREVIEW_MAX = 4096;
     /** Memory for a band of rows of {@code overview.png}. */
     private static final long BAND_BYTES = 64L << 20;
-    private static final int MAX_LEVELS = 24;
+    private static final long MAX_OVERVIEW_PIXELS = 1L << 31;
+    private static final int MAX_LEVELS = 33;
+    private static final Object PICTURE_PUBLICATION = new Object();
 
     /** The finest tiles of a map. */
     public interface Source {
+
+        /** One export, including gaps between tile requests. */
+        default void begin(Progress progress) {}
+
+        /** Called after all render workers stop, even on failure or cancellation. */
+        default void end() {}
 
         /** Pixels per side of a tile. */
         int tileSize();
@@ -75,9 +86,12 @@ public final class TilePyramid {
         boolean cancelled();
 
         void progress(long done, long total);
+
+        /** A snapshot area was rendered with missing data. May be called on the render thread. */
+        default void incomplete() {}
     }
 
-    public static final class CancelledException extends Exception {
+    public static final class CancelledException extends IOException {
 
         private static final long serialVersionUID = 1L;
     }
@@ -94,7 +108,21 @@ public final class TilePyramid {
             return new long[] { 0, 0 };
         }
         int[] b = bounds(tiles);
-        return new long[] { (long) (b[2] - b[0] + 1) * size, (long) (b[3] - b[1] + 1) * size };
+        return new long[] { ((long) b[2] - b[0] + 1) * size, ((long) b[3] - b[1] + 1) * size };
+    }
+
+    /** One scanline must fit the band and the full PNG must be practical to stream. */
+    public static boolean fitsOverview(long width, long height) {
+        return width > 0 && height > 0
+            && width <= BAND_BYTES / 4
+            && height <= Integer.MAX_VALUE
+            && width <= MAX_OVERVIEW_PIXELS / height;
+    }
+
+    private static void checkOverview(long width, long height) throws IOException {
+        if (!fitsOverview(width, height)) {
+            throw new IOException("The map is too big for one picture: " + width + "x" + height);
+        }
     }
 
     private static int keyX(long key) {
@@ -112,6 +140,15 @@ public final class TilePyramid {
      */
     public static int write(Source source, Info info, File folder, Progress progress)
         throws IOException, CancelledException {
+        source.begin(progress);
+        try {
+            return writeSite(source, info, folder, progress);
+        } finally {
+            source.end();
+        }
+    }
+
+    private static int writeSite(Source source, Info info, File folder, Progress progress) throws IOException {
         int size = source.tileSize();
         File tiles = new File(folder, "tiles");
         Set<Long> wanted = source.tiles();
@@ -122,8 +159,9 @@ public final class TilePyramid {
         List<Set<Long>> levels = new ArrayList<>();
         Set<Long> finest = renderFinest(source, wanted, new File(tiles, "0"), progress, done, total);
         levels.add(finest);
-        int[] finestBounds = bounds(finest);
-        int tileRows = finestBounds[3] - finestBounds[1] + 1;
+        long[] picture = pictureSize(finest, size);
+        boolean overview = fitsOverview(picture[0], picture[1]);
+        long tileRows = overview ? picture[1] / size : 0;
         total[0] = done.get() + finest.size() / 3 + tileRows + 1;
 
         // Coarser levels: each tile from the four below it, half the size, until the map fits in a couple of tiles.
@@ -158,14 +196,18 @@ public final class TilePyramid {
         }
 
         writePreview(levels, tiles, size, new File(folder, "preview.png"));
-        writeOverview(
-            finest,
-            new File(tiles, "0"),
-            size,
-            new File(folder, "overview.png"),
-            progress,
-            () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
-        writeScript(levels, size, info, new File(folder, "map.js"));
+        if (overview) {
+            writeOverview(
+                finest,
+                new File(tiles, "0"),
+                size,
+                new File(folder, "overview.png"),
+                progress,
+                () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
+        }
+        if (progress.cancelled()) throw new CancelledException();
+        writeScript(levels, size, info, new File(folder, "map.js"), overview ? picture : null);
+        if (progress.cancelled()) throw new CancelledException();
         copyViewer(new File(folder, "index.html"));
         progress.progress(total[0], total[0]);
         return finest.size();
@@ -178,26 +220,69 @@ public final class TilePyramid {
      * @return the number of non-empty finest tiles
      */
     public static int writePicture(Source source, File file, Progress progress) throws IOException, CancelledException {
+        source.begin(progress);
+        try {
+            return writeImage(source, file, progress);
+        } finally {
+            source.end();
+        }
+    }
+
+    private static int writeImage(Source source, File file, Progress progress) throws IOException {
         int size = source.tileSize();
         Set<Long> wanted = source.tiles();
+        if (!wanted.isEmpty()) {
+            long[] picture = pictureSize(wanted, size);
+            checkOverview(picture[0], picture[1]);
+        }
         long[] total = { wanted.size() + 1 };
         AtomicLong done = new AtomicLong();
-        File work = new File(file.getParentFile(), "." + file.getName() + ".tiles");
+        // Never borrow (and later erase) a pre-existing directory, even if it has the old temporary name.
+        File parent = file.getAbsoluteFile()
+            .getParentFile();
+        if (!SafeFile.unlinked(parent)) throw new IOException("Linked picture directory " + parent);
+        mkdirs(parent);
+        File work = Files.createTempDirectory(parent.toPath(), ".wayfarmap-tiles-")
+            .toFile();
         try {
             Set<Long> finest = renderFinest(source, wanted, work, progress, done, total);
             int[] b = bounds(finest);
             total[0] = done.get() + b[3] - b[1] + 1;
-            writeOverview(
-                finest,
-                work,
-                size,
-                file,
-                progress,
-                () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
+            // Sync in the existing output directory. On F2FS syncing in a newly created tile tree is costly.
+            // Reserve a hidden sibling with normal creation permissions. Never claim an existing file or link.
+            File ready = new File(parent, work.getName() + ".tmp");
+            Files.createFile(ready.toPath());
+            try {
+                writeOverview(
+                    finest,
+                    work,
+                    size,
+                    ready,
+                    progress,
+                    () -> { progress.progress(done.incrementAndGet(), Math.max(total[0], done.get() + 1)); });
+                if (progress.cancelled()) throw new CancelledException();
+                // A provider can implement a no-replace move as an existence check followed by a rename.
+                // Keep rendering, syncing and progress callbacks outside the lock.
+                synchronized (PICTURE_PUBLICATION) {
+                    Files.move(ready.toPath(), file.toPath());
+                }
+            } catch (IOException | RuntimeException | Error failure) {
+                try {
+                    Files.deleteIfExists(ready.toPath());
+                } catch (IOException | SecurityException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
             progress.progress(total[0], total[0]);
             return finest.size();
         } finally {
-            deleteTree(work);
+            try {
+                deleteTree(work);
+            } catch (Throwable failure) {
+                java.util.logging.Logger.getLogger(TilePyramid.class.getName())
+                    .log(java.util.logging.Level.WARNING, "Could not remove temporary picture files " + work, failure);
+            }
         }
     }
 
@@ -223,15 +308,18 @@ public final class TilePyramid {
         return finest;
     }
 
-    /** Deletes a file or a folder with everything in it. */
-    static void deleteTree(File file) {
-        File[] children = file.listFiles();
-        if (children != null) {
+    /** Only for a tree created by this export or validated by the gallery. Never follow links during cleanup. */
+    static void deleteTree(File file) throws IOException {
+        if (Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            File[] children = file.listFiles();
+            if (children == null) throw new IOException("Cannot list " + file);
             for (File child : children) {
                 deleteTree(child);
             }
+        } else if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Not an ordinary export file: " + file);
         }
-        file.delete();
+        Files.delete(file.toPath());
     }
 
     private interface TileTask {
@@ -278,6 +366,19 @@ public final class TilePyramid {
             }
         } finally {
             pool.shutdownNow();
+            // The caller can remove the directory once the last writer has stopped.
+            boolean interrupted = false;
+            while (!pool.isTerminated()) {
+                try {
+                    pool.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            if (interrupted) {
+                Thread.currentThread()
+                    .interrupt();
+            }
         }
         if (progress.cancelled()) {
             throw new CancelledException();
@@ -294,9 +395,9 @@ public final class TilePyramid {
     }
 
     /** Tiles across the longer side of the area the tiles cover. */
-    private static int extent(Set<Long> keys) {
+    private static long extent(Set<Long> keys) {
         int[] b = bounds(keys);
-        return Math.max(b[2] - b[0], b[3] - b[1]) + 1;
+        return Math.max((long) b[2] - b[0], (long) b[3] - b[1]) + 1;
     }
 
     /** {minX, minY, maxX, maxY} of the tiles. */
@@ -364,51 +465,47 @@ public final class TilePyramid {
     private static void writeOverview(Set<Long> keys, File dir, int size, File file, Progress progress,
         Runnable tileRowDone) throws IOException, CancelledException {
         int[] b = bounds(keys);
-        long wide = (long) (b[2] - b[0] + 1) * size, high = (long) (b[3] - b[1] + 1) * size;
-        if (wide * 4 + 1 > Integer.MAX_VALUE || high > Integer.MAX_VALUE) {
-            throw new IOException("The map is too big for one picture: " + wide + "x" + high);
-        }
+        long wide = ((long) b[2] - b[0] + 1) * size, high = ((long) b[3] - b[1] + 1) * size;
+        checkOverview(wide, high);
         int width = (int) wide, height = (int) high;
         int bandRows = (int) Math.max(1, Math.min(size, BAND_BYTES / (4L * width)));
         int[] band = new int[bandRows * width];
-        File tmp = new File(file.getPath() + ".tmp");
-        try (PngStream png = new PngStream(Files.newOutputStream(tmp.toPath()), width, height)) {
-            for (int ty = b[1]; ty <= b[3]; ty++) {
-                for (int r0 = 0; r0 < size; r0 += bandRows) {
-                    if (progress.cancelled()) {
-                        throw new CancelledException();
-                    }
-                    int rows = Math.min(bandRows, size - r0);
-                    Arrays.fill(band, 0, rows * width, 0);
-                    for (int tx = b[0]; tx <= b[2]; tx++) {
-                        if (!keys.contains(key(tx, ty))) {
-                            continue;
+        SafeFile.replace(file, out -> {
+            try (PngStream png = new PngStream(out, width, height)) {
+                for (int j = 0; j < height / size; j++) {
+                    int ty = b[1] + j;
+                    for (int r0 = 0; r0 < size; r0 += bandRows) {
+                        if (progress.cancelled()) {
+                            throw new CancelledException();
                         }
-                        int[] pixels = readPng(new File(dir, tx + "_" + ty + ".png"), size);
-                        if (pixels == null) {
-                            continue;
+                        int rows = Math.min(bandRows, size - r0);
+                        Arrays.fill(band, 0, rows * width, 0);
+                        for (int i = 0; i < width / size; i++) {
+                            int tx = b[0] + i;
+                            if (!keys.contains(key(tx, ty))) {
+                                continue;
+                            }
+                            int[] pixels = readPng(new File(dir, tx + "_" + ty + ".png"), size);
+                            if (pixels == null) {
+                                continue;
+                            }
+                            for (int r = 0; r < rows; r++) {
+                                System.arraycopy(pixels, (r0 + r) * size, band, r * width + (tx - b[0]) * size, size);
+                            }
                         }
                         for (int r = 0; r < rows; r++) {
-                            System.arraycopy(pixels, (r0 + r) * size, band, r * width + (tx - b[0]) * size, size);
+                            png.row(band, r * width);
                         }
                     }
-                    for (int r = 0; r < rows; r++) {
-                        png.row(band, r * width);
-                    }
+                    tileRowDone.run();
                 }
-                tileRowDone.run();
             }
-        } catch (IOException | CancelledException | RuntimeException e) {
-            tmp.delete();
-            throw e;
-        }
-        if ((file.exists() && !file.delete()) || !tmp.renameTo(file)) {
-            throw new IOException("Could not write " + file);
-        }
+        });
     }
 
     /** {@code map.js}: the tiles of every level and how to show them (a script, so the page works from a file). */
-    private static void writeScript(List<Set<Long>> levels, int size, Info info, File file) throws IOException {
+    private static void writeScript(List<Set<Long>> levels, int size, Info info, File file, long[] overview)
+        throws IOException {
         StringBuilder s = new StringBuilder();
         s.append("var WFM = {\n");
         s.append("  title: \"")
@@ -431,12 +528,13 @@ public final class TilePyramid {
         s.append("  background: \"#")
             .append(String.format("%06X", info.background & 0xFFFFFF))
             .append("\",\n");
-        int[] b = bounds(levels.get(0));
-        s.append("  overview: [")
-            .append((long) (b[2] - b[0] + 1) * size)
-            .append(", ")
-            .append((long) (b[3] - b[1] + 1) * size)
-            .append("],\n");
+        if (overview != null) {
+            s.append("  overview: [")
+                .append(overview[0])
+                .append(", ")
+                .append(overview[1])
+                .append("],\n");
+        }
         s.append("  levels: [\n");
         for (Set<Long> keys : levels) {
             s.append("    [");

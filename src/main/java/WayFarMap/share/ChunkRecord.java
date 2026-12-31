@@ -5,6 +5,8 @@ import java.io.DataOutput;
 import java.io.IOException;
 import java.util.Arrays;
 
+import WayFarMap.io.SafeFile;
+
 /**
  * One chunk of a map as teammates share it: the 16x16 pixel colors, their extra bytes (surface: height to stand on)
  * and, for the surface, the biome of each column. {@code layer} is -1 for the surface, otherwise the cave layer.
@@ -52,7 +54,7 @@ public final class ChunkRecord {
             in.readFully(record.biomes);
         }
         if (record.layer < -1 || record.layer > 15) {
-            throw new IOException("Bad map layer " + record.layer);
+            throw new SafeFile.Damaged("Bad map layer " + record.layer);
         }
         return record;
     }

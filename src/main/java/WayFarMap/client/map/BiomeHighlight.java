@@ -6,7 +6,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.world.biome.BiomeGenBase;
 
 import org.lwjgl.BufferUtils;
@@ -93,59 +92,15 @@ public final class BiomeHighlight {
             java.util.Arrays.fill(matches, null);
             queryVersion++;
         }
-        double left = centerX - width / 2.0 / scale;
-        double top = centerZ - height / 2.0 / scale;
-        double right = left + width / scale;
-        double bottom = top + height / scale;
-        int rx0 = (int) Math.floor(left) >> MapRegion.SHIFT;
-        int rz0 = (int) Math.floor(top) >> MapRegion.SHIFT;
-        int rx1 = (int) Math.floor(right) >> MapRegion.SHIFT;
-        int rz1 = (int) Math.floor(bottom) >> MapRegion.SHIFT;
-
+        RegionRenderer regions = new RegionRenderer(centerX, centerZ, scale, x, y, width, height);
         GL11.glEnable(GL11.GL_TEXTURE_2D);
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glColor4f(1f, 1f, 1f, 1f);
-        Tessellator tessellator = Tessellator.instance;
         // Same resolution as the map under it.
         boolean lod = WayFarMap.client.MapDrawer.useLod(scale);
         buildsLeft = lod ? LOD_BUILDS_PER_FRAME : BUILDS_PER_FRAME;
-        for (int rx = rx0; rx <= rx1; rx++) {
-            for (int rz = rz0; rz <= rz1; rz++) {
-                PixelSource region = lod ? biomeMap.requestLod(rx, rz) : biomeMap.getLoadedRegion(rx, rz);
-                if (region == null) {
-                    continue;
-                }
-                double regionX = (double) rx * MapRegion.SIZE;
-                double regionZ = (double) rz * MapRegion.SIZE;
-                double bx0 = Math.max(left, regionX);
-                double bz0 = Math.max(top, regionZ);
-                double bx1 = Math.min(right, regionX + MapRegion.SIZE);
-                double bz1 = Math.min(bottom, regionZ + MapRegion.SIZE);
-                if (bx1 <= bx0 || bz1 <= bz0) {
-                    continue;
-                }
-                int texture = overlayTexture(region);
-                if (texture == -1) {
-                    continue;
-                }
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-                double u0 = (bx0 - regionX) / MapRegion.SIZE;
-                double v0 = (bz0 - regionZ) / MapRegion.SIZE;
-                double u1 = (bx1 - regionX) / MapRegion.SIZE;
-                double v1 = (bz1 - regionZ) / MapRegion.SIZE;
-                double sx0 = x + (bx0 - left) * scale;
-                double sy0 = y + (bz0 - top) * scale;
-                double sx1 = x + (bx1 - left) * scale;
-                double sy1 = y + (bz1 - top) * scale;
-                tessellator.startDrawingQuads();
-                tessellator.addVertexWithUV(sx0, sy1, 0, u0, v1);
-                tessellator.addVertexWithUV(sx1, sy1, 0, u1, v1);
-                tessellator.addVertexWithUV(sx1, sy0, 0, u1, v0);
-                tessellator.addVertexWithUV(sx0, sy0, 0, u0, v0);
-                tessellator.draw();
-            }
-        }
+        regions.overlay(biomeMap, lod, BiomeHighlight::overlayTexture);
     }
 
     /** Frees all overlay textures (e.g. when leaving the world). */

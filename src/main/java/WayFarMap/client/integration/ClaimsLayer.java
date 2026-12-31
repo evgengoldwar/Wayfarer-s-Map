@@ -56,12 +56,19 @@ public final class ClaimsLayer {
      * Chunks the player just unclaimed, with the time. ServerUtilities only marks unclaimed chunks invalid and drops
      * them in a later cleanup, and until then its map updates still list them; they stay hidden here meanwhile.
      */
-    private static final Map<Long, Long> unclaimed = new HashMap<>();
+    private static final Map<ChunkDimPos, Long> unclaimed = new HashMap<>();
     private static final long UNCLAIMED_MAX_MS = 60_000, UNCLAIMED_MIN_MS = 6000;
     private static boolean haveCounts;
     private static int claimed, maxClaimed, loaded, maxLoaded;
 
     private ClaimsLayer() {}
+
+    public static void reset() {
+        unclaimed.clear();
+        haveCounts = false;
+        claimed = maxClaimed = loaded = maxLoaded = 0;
+        lastRequest = lastValidate = lastCounts = 0;
+    }
 
     public static void register() {
         MinecraftForge.EVENT_BUS.register(new Listener());
@@ -130,26 +137,24 @@ public final class ClaimsLayer {
     }
 
     private static ClientClaimedChunks.ChunkData get(int chunkX, int chunkZ, int dimension) {
-        if (!unclaimed.isEmpty() && unclaimed.containsKey(pack(chunkX, chunkZ))) {
+        if (!unclaimed.isEmpty() && unclaimed.containsKey(new ChunkDimPos(chunkX, chunkZ, dimension))) {
             return null;
         }
         return NavigatorIntegration.CLAIMS.get(new ChunkDimPos(chunkX, chunkZ, dimension));
     }
 
     /** Stops hiding unclaimed chunks once the server no longer lists them (or after a minute). */
-    private static void expireUnclaimed(int dimension) {
+    private static void expireUnclaimed() {
         if (unclaimed.isEmpty()) {
             return;
         }
         long now = System.currentTimeMillis();
-        Iterator<Map.Entry<Long, Long>> it = unclaimed.entrySet()
+        Iterator<Map.Entry<ChunkDimPos, Long>> it = unclaimed.entrySet()
             .iterator();
         while (it.hasNext()) {
-            Map.Entry<Long, Long> entry = it.next();
+            Map.Entry<ChunkDimPos, Long> entry = it.next();
             long age = now - entry.getValue();
-            long packed = entry.getKey();
-            boolean listed = NavigatorIntegration.CLAIMS
-                .containsKey(new ChunkDimPos(unpackX(packed), unpackZ(packed), dimension));
+            boolean listed = NavigatorIntegration.CLAIMS.containsKey(entry.getKey());
             if (age > UNCLAIMED_MAX_MS || (age > UNCLAIMED_MIN_MS && !listed)) {
                 it.remove();
             }
@@ -215,7 +220,7 @@ public final class ClaimsLayer {
         int minChunkX = (int) Math.floor(left) >> 4, maxChunkX = (int) Math.floor(left + width / scale) >> 4;
         int minChunkZ = (int) Math.floor(top) >> 4, maxChunkZ = (int) Math.floor(top + height / scale) >> 4;
         update(minChunkX, maxChunkX, minChunkZ, maxChunkZ);
-        expireUnclaimed(dimension);
+        expireUnclaimed();
 
         double pixel = 1.0 / ScaledScreen.currentFactor();
         double cell = 16 * scale;
@@ -443,7 +448,7 @@ public final class ClaimsLayer {
         // Show the result before the server answers, the way ServerUtilities' own map integration does.
         long now = System.currentTimeMillis();
         for (ChunkCoordIntPair chunk : chunks) {
-            long packed = pack(chunk.chunkXPos, chunk.chunkZPos);
+            ChunkDimPos packed = new ChunkDimPos(chunk.chunkXPos, chunk.chunkZPos, dimension);
             if (action == UNCLAIM || action == UNLOAD_AND_UNCLAIM) {
                 unclaimed.put(packed, now);
             } else if (action == CLAIM || action == CLAIM_AND_LOAD) {

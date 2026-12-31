@@ -36,6 +36,8 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.client.integration.Mods;
+import WayFarMap.client.map.iso.TessGuard;
 
 /**
  * Mob icons drawn by the game itself: each kind of mob is drawn once by its own renderer into an off-screen buffer,
@@ -82,7 +84,19 @@ public final class MobIcons {
 
     private static Framebuffer framebuffer;
     private static IntBuffer readBuffer;
-    private static int failures;
+    private static final MobIconFailures RENDER_FAILURES = new MobIconFailures();
+
+    /** Several shots can be required for one icon. Only a failed map icon counts towards fallback. */
+    private static final class Capture {
+
+        Throwable failure;
+
+        void failed(Throwable error) {
+            failure = error;
+            WayFarMap.LOG.debug("Failed to render a mob icon", error);
+        }
+    }
+
     private static long frameStart;
     private static int takenThisFrame;
     private static Object iconWorld;
@@ -105,6 +119,7 @@ public final class MobIcons {
         MobIconOutline.clear();
         EntityIcons.resetOutlines();
         FAILED.clear();
+        RENDER_FAILURES.clear();
         iconWorld = null;
     }
 
@@ -147,7 +162,7 @@ public final class MobIcons {
     }
 
     private static Icon icon(EntityLivingBase entity) {
-        if (failures >= 5 || !OpenGlHelper.isFramebufferEnabled() || !initReflection()) {
+        if (!OpenGlHelper.isFramebufferEnabled() || !initReflection()) {
             return null;
         }
         Object world = Minecraft.getMinecraft().theWorld;
@@ -170,6 +185,9 @@ public final class MobIcons {
         if (icon != null) {
             return icon;
         }
+        if (RENDER_FAILURES.disabled()) {
+            return null;
+        }
         long now = System.currentTimeMillis();
         Long failedAt = FAILED.get(key);
         if (failedAt != null && now - failedAt < RETRY_MS) {
@@ -184,11 +202,18 @@ public final class MobIcons {
             return null;
         }
         takenThisFrame++;
-        int[] pixels = make(entity, (RendererLivingEntity) render, null);
+        Capture capture = new Capture();
+        int[] pixels = make(entity, (RendererLivingEntity) render, null, capture);
+        frameStart = System.nanoTime();
         if (pixels == null) {
+            if (capture.failure != null && RENDER_FAILURES.failed(entity.getClass())) {
+                WayFarMap.LOG
+                    .warn("Five different mob types failed to render off-screen, using skins", capture.failure);
+            }
             FAILED.put(key, now);
             return null;
         }
+        RENDER_FAILURES.clear();
         icon = new Icon(upload(pixels), new MobIconOutline(ICON, ICON, pixels, false));
         ICONS.put(key, icon);
         return icon;
@@ -235,6 +260,12 @@ public final class MobIcons {
      * a {@code trace}, what was tried and why is put in it (for {@link MobIconDump}).
      */
     static int[] make(EntityLivingBase entity, RendererLivingEntity render, Map<String, Object> trace) {
+        // Diagnostic captures must never affect the map's failure count.
+        return make(entity, render, trace, new Capture());
+    }
+
+    private static int[] make(EntityLivingBase entity, RendererLivingEntity render, Map<String, Object> trace,
+        Capture capture) {
         if (!initReflection()) {
             return null;
         }
@@ -246,7 +277,7 @@ public final class MobIcons {
             int[] whole = null;
             int[] box = null;
             for (int attempt = 0; attempt < 3; attempt++) {
-                whole = shot(entity, 0f, centerY, half, null, null);
+                whole = shot(entity, 0f, centerY, half, new ArrayList<>(), capture);
                 if (whole == null) {
                     return null;
                 }
@@ -266,7 +297,7 @@ public final class MobIcons {
             int wholeArea = count(whole);
             // A mob that moves by the clock (not by its ticks) differs from one picture to the next: no head can be
             // told from it.
-            int[] again = shot(entity, 0f, centerY, half, null, null);
+            int[] again = shot(entity, 0f, centerY, half, new ArrayList<>(), capture);
             boolean still = again != null && differing(whole, again) == 0;
             ModelBase main = model(mainModelField, render), pass = model(renderPassModelField, render);
             List<Integer> candidates = headCandidates(main);
@@ -293,7 +324,7 @@ public final class MobIcons {
                 hide.addAll(group(pass, passHead));
                 attempt.put("name", head == null ? null : head.boxName);
                 attempt.put("passPart", passHead != null);
-                int[] headless = shot(entity, 0f, centerY, half, hide);
+                int[] headless = shot(entity, 0f, centerY, half, hide, capture);
                 if (headless == null) {
                     attempt.put("result", "no picture without it");
                     continue;
@@ -308,7 +339,7 @@ public final class MobIcons {
                     continue;
                 }
                 // Its face in the skin when that is a proper face: sharp texture pixels, nothing in front of it.
-                int[] face = skinFace(entity, render, main, head, attempt);
+                int[] face = skinFace(entity, render, main, head, attempt, capture);
                 if (face != null) {
                     attempt.put("result", "chosen (face from the skin)");
                     if (trace != null) {
@@ -319,8 +350,8 @@ public final class MobIcons {
                 }
                 // The head up close: framed on what differed, drawn again with and without it.
                 float[] frame = frame(headBox, 0f, centerY, half);
-                int[] near = shot(entity, frame[0], frame[1], frame[2], new ArrayList<>());
-                int[] nearHeadless = shot(entity, frame[0], frame[1], frame[2], hide);
+                int[] near = shot(entity, frame[0], frame[1], frame[2], new ArrayList<>(), capture);
+                int[] nearHeadless = shot(entity, frame[0], frame[1], frame[2], hide, capture);
                 if (near == null || nearHeadless == null) {
                     attempt.put("result", "close-up failed");
                     continue;
@@ -339,16 +370,14 @@ public final class MobIcons {
                 trace.put("result", still ? "whole (no head part found)" : "whole (mob moves by the clock)");
                 trace.put("wholeFrame", frame);
             }
-            int[] near = shot(entity, frame[0], frame[1], frame[2], null, null);
+            int[] near = shot(entity, frame[0], frame[1], frame[2], new ArrayList<>(), capture);
             return near == null ? null : masked(near, null);
         } catch (Throwable t) {
             if (trace != null) {
                 trace.put("error", t.toString());
                 return null;
             }
-            if (++failures >= 5) {
-                WayFarMap.LOG.warn("Mob icons can't be drawn off-screen; their faces are cut out of the skins", t);
-            }
+            capture.failed(t);
             return null;
         } finally {
             pose.restore();
@@ -362,7 +391,7 @@ public final class MobIcons {
      * drawn by the game instead.
      */
     private static int[] skinFace(EntityLivingBase entity, RendererLivingEntity render, ModelBase model,
-        ModelRenderer head, Map<String, Object> attempt) {
+        ModelRenderer head, Map<String, Object> attempt, Capture capture) {
         if (head == null || model == null || !usableBoxes(head) || quadListField == null) {
             return null;
         }
@@ -396,7 +425,7 @@ public final class MobIcons {
         float scale = SIZE * 0.92f / Math.max(width, height);
         int fw = Math.round(width * scale), fh = Math.round(height * scale);
         int x0 = (SIZE - fw) / 2, y0 = (SIZE - fh) / 2;
-        int[] pixels = faceShot(texture, uv, x0, y0, fw, fh);
+        int[] pixels = faceShot(texture, uv, x0, y0, fw, fh, capture);
         if (pixels == null) {
             return null;
         }
@@ -422,7 +451,7 @@ public final class MobIcons {
     }
 
     /** The texture square {@code uv} drawn into the rectangle (x, y, w, h) of the buffer; pixels top row first. */
-    private static int[] faceShot(ResourceLocation texture, float[] uv, int x, int y, int w, int h) {
+    private static int[] faceShot(ResourceLocation texture, float[] uv, int x, int y, int w, int h, Capture capture) {
         Minecraft mc = Minecraft.getMinecraft();
         int previous = GL11.glGetInteger(FRAMEBUFFER_BINDING);
         GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
@@ -430,14 +459,12 @@ public final class MobIcons {
         GL11.glPushMatrix();
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
-        boolean bound = false;
         try {
             if (framebuffer == null) {
                 framebuffer = new Framebuffer(SIZE, SIZE, true);
                 readBuffer = BufferUtils.createIntBuffer(SIZE * SIZE);
             }
             framebuffer.bindFramebuffer(true);
-            bound = true;
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             GL11.glDisable(GL11.GL_STENCIL_TEST);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -479,16 +506,10 @@ public final class MobIcons {
             }
             return pixels;
         } catch (Throwable t) {
+            capture.failed(t);
             return null;
         } finally {
-            if (bound) {
-                Framebuffer game = mc.getFramebuffer();
-                if (game != null && previous != 0 && previous == game.framebufferObject) {
-                    game.bindFramebuffer(false);
-                } else {
-                    framebuffer.unbindFramebuffer();
-                }
-            }
+            OpenGlHelper.func_153171_g(OpenGlHelper.field_153198_e, previous);
             GL11.glMatrixMode(GL11.GL_PROJECTION);
             GL11.glPopMatrix();
             GL11.glMatrixMode(GL11.GL_MODELVIEW);
@@ -825,12 +846,12 @@ public final class MobIcons {
         if (hidePass != null) {
             parts.add(hidePass);
         }
-        return shot(entity, cx, cy, half, parts);
+        return shot(entity, cx, cy, half, parts, new Capture());
     }
 
     /** The same with all the given parts hidden. */
-    static int[] shot(EntityLivingBase entity, float cx, float cy, float half, List<ModelRenderer> hide) {
-        Minecraft mc = Minecraft.getMinecraft();
+    private static int[] shot(EntityLivingBase entity, float cx, float cy, float half, List<ModelRenderer> hide,
+        Capture capture) {
         int previous = GL11.glGetInteger(FRAMEBUFFER_BINDING);
         boolean[] hidden = new boolean[hide.size()];
         for (int i = 0; i < hidden.length; i++) {
@@ -841,14 +862,13 @@ public final class MobIcons {
         GL11.glPushMatrix();
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
-        boolean bound = false;
+        int[] stacks = TessGuard.stacks();
         try {
             if (framebuffer == null) {
                 framebuffer = new Framebuffer(SIZE, SIZE, true);
                 readBuffer = BufferUtils.createIntBuffer(SIZE * SIZE);
             }
             framebuffer.bindFramebuffer(true);
-            bound = true;
             // The map may be drawn clipped (a round minimap): nothing of that here.
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             GL11.glDisable(GL11.GL_STENCIL_TEST);
@@ -900,19 +920,18 @@ public final class MobIcons {
             }
             return pixels;
         } catch (Throwable t) {
+            Mods.finishTessellator();
+            TessGuard.restore(
+                stacks,
+                entity.getClass()
+                    .getName());
+            capture.failed(t);
             return null;
         } finally {
             for (int i = 0; i < hidden.length; i++) {
                 hide.get(i).isHidden = hidden[i];
             }
-            if (bound) {
-                Framebuffer game = mc.getFramebuffer();
-                if (game != null && previous != 0 && previous == game.framebufferObject) {
-                    game.bindFramebuffer(false);
-                } else {
-                    framebuffer.unbindFramebuffer();
-                }
-            }
+            OpenGlHelper.func_153171_g(OpenGlHelper.field_153198_e, previous);
             GL11.glMatrixMode(GL11.GL_PROJECTION);
             GL11.glPopMatrix();
             GL11.glMatrixMode(GL11.GL_MODELVIEW);

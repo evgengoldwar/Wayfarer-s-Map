@@ -150,6 +150,7 @@ public class GuiMapData extends ScaledScreen {
     private static volatile Data last;
     /** The count running now, if any. */
     private static volatile Thread counting;
+    private static File countingWorld;
     /** Dimension picked, null for all of them; kept between openings of the same world's data. */
     private static Integer picked;
     /** The world folder {@link #picked} is of: in another world it means nothing. */
@@ -321,7 +322,7 @@ public class GuiMapData extends ScaledScreen {
         buttonList.add(cache);
         if (!started) {
             started = true;
-            if (counting == null) {
+            if (!countingHere()) {
                 startCount();
             }
             countFound();
@@ -366,6 +367,10 @@ public class GuiMapData extends ScaledScreen {
      * Counts the sizes in the background: walking big maps' folders takes a while. A count started later (after a
      * cleaning) wins over one still running.
      */
+    private boolean countingHere() {
+        return counting != null && countingWorld.equals(worldDirectory());
+    }
+
     private void startCount() {
         File worldDirectory = worldDirectory();
         if (worldDirectory == null) {
@@ -374,13 +379,18 @@ public class GuiMapData extends ScaledScreen {
         File root = new File(mc.mcDataDir, "wayfarmap");
         Thread thread = new Thread(() -> {
             Data data = count(root, worldDirectory);
-            if (counting == Thread.currentThread()) {
-                last = data;
-                counting = null;
+            synchronized (GuiMapData.class) {
+                if (counting == Thread.currentThread()) {
+                    last = data;
+                    counting = null;
+                }
             }
         }, "Wayfarer's Map data");
         thread.setDaemon(true);
-        counting = thread;
+        synchronized (GuiMapData.class) {
+            countingWorld = worldDirectory;
+            counting = thread;
+        }
         thread.start();
     }
 
@@ -412,8 +422,8 @@ public class GuiMapData extends ScaledScreen {
                 }
             }
         }
-        data.logs = MapCleaner.size(new File(root, "logs"));
-        data.cache = MapCleaner.size(new File(root, "cache"));
+        data.logs = MapCleaner.sizeLogs(new File(root, "logs"));
+        data.cache = MapCleaner.sizeLogs(new File(root, "cache"));
         data.countedAt = System.currentTimeMillis();
         return data;
     }
@@ -584,7 +594,7 @@ public class GuiMapData extends ScaledScreen {
     }
 
     private void refresh() {
-        if (counting != null) {
+        if (countingHere()) {
             return;
         }
         armed = -1;
@@ -601,8 +611,9 @@ public class GuiMapData extends ScaledScreen {
             return;
         }
         armed = -1;
-        MapManager.INSTANCE.resetMaps("nothing: map reloaded (Map data screen)", BlockColors::clearCache);
-        toast = Lang.format("wayfarmap.data.reloaded");
+        boolean ready = MapManager.INSTANCE
+            .resetMaps("nothing: map reloaded (Map data screen)", BlockColors::clearCache);
+        toast = Lang.format(ready ? "wayfarmap.data.reloaded" : "wayfarmap.clean.busy");
         toastAt = System.currentTimeMillis();
     }
 
@@ -619,7 +630,7 @@ public class GuiMapData extends ScaledScreen {
                 : (id == ID_DEL_2D ? "2D map" : id == ID_DEL_3D ? "3D map" : "2D and 3D map")
                     + (dimension == null ? " of every dimension" : " of " + dimension.getName())
                     + " (Map data screen)";
-        MapManager.INSTANCE.resetMaps(what, () -> {
+        if (!MapManager.INSTANCE.resetMaps(what, () -> {
             if (id == ID_LOGS) {
                 freed[0] = MapCleaner.clearLogs(logsDirectory);
                 return;
@@ -637,7 +648,11 @@ public class GuiMapData extends ScaledScreen {
             } else {
                 freed[0] = (flat ? MapCleaner.delete2d(dimension) : 0) + (iso ? MapCleaner.delete3d(dimension) : 0);
             }
-        });
+        })) {
+            toast = Lang.format("wayfarmap.clean.busy");
+            toastAt = System.currentTimeMillis();
+            return;
+        }
         FlatLog.note("CLEANED " + what + " freedKB=" + (freed[0] >> 10));
         toast = Lang.format("wayfarmap.clean.done", bytes(freed[0]));
         toastAt = System.currentTimeMillis();
@@ -874,7 +889,7 @@ public class GuiMapData extends ScaledScreen {
             armed = -1;
         }
         Data data = visibleData();
-        boolean updating = counting != null;
+        boolean updating = countingHere();
         File world = worldDirectory();
         if (picked != null && (world == null || !world.equals(pickedWorld))) {
             picked = null;

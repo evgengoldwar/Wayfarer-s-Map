@@ -31,11 +31,13 @@ import org.lwjgl.opengl.GL11;
 
 import WayFarMap.Config;
 import WayFarMap.client.gui.ui.ScaledScreen;
+import WayFarMap.client.map.ChunkScanner;
 import WayFarMap.client.map.FlatLog;
 import WayFarMap.client.map.LodTile;
 import WayFarMap.client.map.MapDimension;
 import WayFarMap.client.map.MapManager;
 import WayFarMap.client.map.MapRegion;
+import WayFarMap.client.map.RegionRenderer;
 import WayFarMap.client.waypoint.WaypointRenderer;
 
 /** Shared drawing code of the minimap and the fullscreen map. */
@@ -181,20 +183,10 @@ public final class MapDrawer {
     private static int drawLayer(MapDimension dimension, double centerX, double centerZ, double scale, int x, int y,
         int width, int height, boolean minimap, float alpha, boolean pattern) {
         long frameStart = System.nanoTime();
-        int drawnCount = 0, loadingCount = 0, missingCount = 0, textureLimited = 0;
-        double left = centerX - width / 2.0 / scale;
-        double top = centerZ - height / 2.0 / scale;
-        double right = left + width / scale;
-        double bottom = top + height / scale;
-
-        int rx0 = floor(left) >> MapRegion.SHIFT;
-        int rz0 = floor(top) >> MapRegion.SHIFT;
-        int rx1 = floor(right) >> MapRegion.SHIFT;
-        int rz1 = floor(bottom) >> MapRegion.SHIFT;
-
+        RegionRenderer regions = new RegionRenderer(centerX, centerZ, scale, x, y, width, height);
         if (pattern && Config.unexploredPattern != Config.UNEXPLORED_NONE) {
             // Under the map: it only shows where nothing was explored (the map is transparent there).
-            drawUnexploredPattern(left, top, scale, x, y, width, height);
+            drawUnexploredPattern(regions.left, regions.top, scale, x, y, width, height);
         }
 
         GL11.glEnable(GL11.GL_TEXTURE_2D);
@@ -210,119 +202,85 @@ public final class MapDrawer {
         float[] tint = darkCave ? CAVE_TINT : dimNether ? NETHER_TINT : tint(night);
         GL11.glColor4f(tint[0], tint[1], tint[2], alpha);
 
-        Tessellator tessellator = Tessellator.instance;
         boolean lod = useLod(scale);
-        int newTextures = lod ? NEW_LOD_TEXTURES_PER_FRAME : NEW_TEXTURES_PER_FRAME;
-        for (int rx = rx0; rx <= rx1; rx++) {
-            for (int rz = rz0; rz <= rz1; rz++) {
-                // Regions on disk are read in the background; they pop in once loaded.
-                MapRegion region = null;
-                LodTile tile = null;
-                if (lod) {
-                    tile = dimension.requestLod(rx, rz);
-                    if (tile == null) {
-                        if (dimension.isKnownMissing(rx, rz)) {
-                            missingCount++;
-                        } else {
-                            loadingCount++;
-                        }
-                        continue;
-                    }
-                    if (!tile.hasTexture() && newTextures-- <= 0) {
-                        textureLimited++;
-                        continue;
-                    }
-                } else {
-                    region = dimension.requestRegion(rx, rz);
-                    if (region == null) {
-                        if (dimension.isKnownMissing(rx, rz)) {
-                            missingCount++;
-                        } else {
-                            loadingCount++;
-                        }
-                        continue;
-                    }
-                    if (!region.hasTexture() && newTextures-- <= 0) {
-                        textureLimited++;
-                        continue;
-                    }
-                }
-                drawnCount++;
-
-                // Part of the region that is inside the view, in block coordinates.
-                double regionX = (double) rx * MapRegion.SIZE;
-                double regionZ = (double) rz * MapRegion.SIZE;
-                double bx0 = Math.max(left, regionX);
-                double bz0 = Math.max(top, regionZ);
-                double bx1 = Math.min(right, regionX + MapRegion.SIZE);
-                double bz1 = Math.min(bottom, regionZ + MapRegion.SIZE);
-                if (bx1 <= bx0 || bz1 <= bz0) {
-                    continue;
-                }
-
-                if (lod) {
-                    tile.bindTexture();
-                } else {
-                    region.bindTexture();
-                }
-                double u0 = (bx0 - regionX) / MapRegion.SIZE;
-                double v0 = (bz0 - regionZ) / MapRegion.SIZE;
-                double u1 = (bx1 - regionX) / MapRegion.SIZE;
-                double v1 = (bz1 - regionZ) / MapRegion.SIZE;
-                double sx0 = x + (bx0 - left) * scale;
-                double sy0 = y + (bz0 - top) * scale;
-                double sx1 = x + (bx1 - left) * scale;
-                double sy1 = y + (bz1 - top) * scale;
-
-                tessellator.startDrawingQuads();
-                tessellator.addVertexWithUV(sx0, sy1, 0, u0, v1);
-                tessellator.addVertexWithUV(sx1, sy1, 0, u1, v1);
-                tessellator.addVertexWithUV(sx1, sy0, 0, u1, v0);
-                tessellator.addVertexWithUV(sx0, sy0, 0, u0, v0);
-                tessellator.draw();
-                if (night > 0.01f && (lod ? tile.hasLight() : region.hasLight())) {
-                    // At night, torches and lamps light up the map around them (zoomed out too).
-                    if (lod) {
-                        tile.bindGlowTexture();
+        FrameStats stats = new FrameStats();
+        stats.newTextures = lod ? NEW_LOD_TEXTURES_PER_FRAME : NEW_TEXTURES_PER_FRAME;
+        regions.draw((rx, rz) -> {
+            // Regions on disk are read in the background; they pop in once loaded.
+            MapRegion region = null;
+            LodTile tile = null;
+            if (lod) {
+                tile = dimension.requestLod(rx, rz);
+                if (tile == null) {
+                    if (dimension.isKnownMissing(rx, rz)) {
+                        stats.missingCount++;
                     } else {
-                        region.bindGlowTexture();
+                        stats.loadingCount++;
                     }
-                    GL11.glColor4f(1f, 1f, 1f, night * alpha);
-                    tessellator.startDrawingQuads();
-                    tessellator.addVertexWithUV(sx0, sy1, 0, u0, v1);
-                    tessellator.addVertexWithUV(sx1, sy1, 0, u1, v1);
-                    tessellator.addVertexWithUV(sx1, sy0, 0, u1, v0);
-                    tessellator.addVertexWithUV(sx0, sy0, 0, u0, v0);
-                    tessellator.draw();
-                    GL11.glColor4f(tint[0], tint[1], tint[2], alpha);
+                    return;
                 }
-                if (!lod && Config.edgeShadow) {
-                    // Over the map: a soft shadow along the edge of the explored land.
-                    region.bindShadowTexture(missingNeighbors(dimension, rx, rz));
-                    GL11.glColor4f(1f, 1f, 1f, alpha);
-                    tessellator.startDrawingQuads();
-                    tessellator.addVertexWithUV(sx0, sy1, 0, u0, v1);
-                    tessellator.addVertexWithUV(sx1, sy1, 0, u1, v1);
-                    tessellator.addVertexWithUV(sx1, sy0, 0, u1, v0);
-                    tessellator.addVertexWithUV(sx0, sy0, 0, u0, v0);
-                    tessellator.draw();
-                    GL11.glColor4f(tint[0], tint[1], tint[2], alpha);
+                if (!tile.hasTexture() && stats.newTextures-- <= 0) {
+                    stats.textureLimited++;
+                    return;
+                }
+            } else {
+                region = dimension.requestRegion(rx, rz);
+                if (region == null) {
+                    if (dimension.isKnownMissing(rx, rz)) {
+                        stats.missingCount++;
+                    } else {
+                        stats.loadingCount++;
+                    }
+                    return;
+                }
+                if (!region.hasTexture() && stats.newTextures-- <= 0) {
+                    stats.textureLimited++;
+                    return;
                 }
             }
-        }
+            stats.drawnCount++;
+
+            if (!regions.visible()) {
+                return;
+            }
+            if (lod) {
+                tile.bindTexture();
+            } else {
+                region.bindTexture();
+            }
+            regions.quad();
+            if (night > 0.01f && (lod ? tile.hasLight() : region.hasLight())) {
+                // At night, torches and lamps light up the map around them (zoomed out too).
+                if (lod) {
+                    tile.bindGlowTexture();
+                } else {
+                    region.bindGlowTexture();
+                }
+                GL11.glColor4f(1f, 1f, 1f, night * alpha);
+                regions.quad();
+                GL11.glColor4f(tint[0], tint[1], tint[2], alpha);
+            }
+            if (!lod && Config.edgeShadow) {
+                // Over the map: a soft shadow along the edge of the explored land.
+                region.bindShadowTexture(missingNeighbors(dimension, rx, rz));
+                GL11.glColor4f(1f, 1f, 1f, alpha);
+                regions.quad();
+                GL11.glColor4f(tint[0], tint[1], tint[2], alpha);
+            }
+        });
         GL11.glColor4f(1f, 1f, 1f, 1f);
         if (FlatLog.on()) {
             FlatLog.frame(
                 minimap,
                 lod,
-                (rx1 - rx0 + 1) * (rz1 - rz0 + 1),
-                drawnCount,
-                loadingCount,
-                missingCount,
-                textureLimited,
+                regions.count(),
+                stats.drawnCount,
+                stats.loadingCount,
+                stats.missingCount,
+                stats.textureLimited,
                 System.nanoTime() - frameStart);
         }
-        return loadingCount + textureLimited;
+        return stats.loadingCount + stats.textureLimited;
     }
 
     /** Which neighbors of the region don't exist (bits 1 west, 2 east, 4 north, 8 south), for its edge shadow. */
@@ -403,9 +361,12 @@ public final class MapDrawer {
         double left = centerX - width / 2.0 / scale;
         double top = centerZ - height / 2.0 / scale;
         // Chunks only when they are far enough apart to tell, and not when only the regions are asked for. With
-        // chunks only, they are drawn at any zoom and region borders are no stronger than the rest.
+        // chunks only, hide the grid at smaller scales instead of drawing region borders.
         boolean chunksOnly = Config.gridStyle == Config.GRID_CHUNKS;
-        boolean chunks = chunksOnly || Config.gridStyle != Config.GRID_REGIONS && 16 * scale >= 6;
+        if (chunksOnly && 16 * scale < 6) {
+            return;
+        }
+        boolean chunks = Config.gridStyle != Config.GRID_REGIONS && 16 * scale >= 6;
         int step = chunks ? 16 : MapRegion.SIZE;
 
         // Lines are placed and sized in real screen pixels: snapping to GUI pixels (2-4 screen pixels each) made them
@@ -701,8 +662,10 @@ public final class MapDrawer {
             // Dying (its death animation), or a leftover whose chunk the client no longer has: the server never
             // said it left (a lost packet), and it stayed drawn where it was.
                 || entity.getHealth() <= 0f
-                || !mc.theWorld.getChunkProvider()
-                    .chunkExists(MathHelper.floor_double(entity.posX) >> 4, MathHelper.floor_double(entity.posZ) >> 4)
+                || !ChunkScanner.isChunkReady(
+                    mc.theWorld,
+                    MathHelper.floor_double(entity.posX) >> 4,
+                    MathHelper.floor_double(entity.posZ) >> 4)
                 || Math.abs(entity.posY - playerY) > Config.entityVerticalRange
                 || entityColor(entity) == 0
                 || heightAlpha(entity, playerY) <= 0f) {
@@ -1441,8 +1404,9 @@ public final class MapDrawer {
         tessellator.draw();
     }
 
-    private static int floor(double value) {
-        int i = (int) value;
-        return value < i ? i - 1 : i;
+    /** Per-pass upload budget and diagnostics, including regions whose textures are not ready. */
+    private static final class FrameStats {
+
+        int newTextures, drawnCount, loadingCount, missingCount, textureLimited;
     }
 }

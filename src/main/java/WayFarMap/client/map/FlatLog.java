@@ -2,13 +2,12 @@ package WayFarMap.client.map;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -35,14 +34,14 @@ public final class FlatLog {
     private static final int FILES_KEPT = 8;
     /** Past this the detailed lines stop (the statistics and summaries go on). */
     private static final long MAX_BYTES = 200L << 20;
-    private static final int MAX_SAMPLES = 200_000;
+    private static final int MAX_SAMPLES = 8192;
 
     private static final long START = System.nanoTime();
-    private static final LinkedBlockingQueue<String> LINES = new LinkedBlockingQueue<>();
+    private static volatile LinkedBlockingQueue<String> lines = new LinkedBlockingQueue<>(8192);
     private static volatile File file;
     private static volatile boolean detailsStopped;
     private static final AtomicLong written = new AtomicLong();
-    private static Thread thread;
+    private static volatile Thread thread;
 
     /** Chunks seen by the scanner and not scanned yet: when first seen. */
     private static final Map<Long, Long> SEEN = new ConcurrentHashMap<>();
@@ -138,33 +137,20 @@ public final class FlatLog {
             return;
         }
         File directory = new File(new File(dataDirectory, "wayfarmap"), "logs");
-        if (!directory.isDirectory() && !directory.mkdirs()) {
-            return;
-        }
-        File[] old = directory.listFiles((d, name) -> name.startsWith("2d-") && name.endsWith(".log"));
-        if (old != null && old.length >= FILES_KEPT) {
-            Arrays.sort(
-                old,
-                (a, b) -> a.getName()
-                    .compareTo(b.getName()));
-            for (int i = 0; i <= old.length - FILES_KEPT; i++) {
-                old[i].delete();
-            }
-        }
-        File target = new File(
-            directory,
-            "2d-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date()) + ".log");
         BufferedWriter out;
+        File target;
         try {
-            out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8));
+            target = MapCleaner.nextLog(directory, "2d", FILES_KEPT);
+            out = Files.newBufferedWriter(target.toPath(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not create the flat map log " + target, e);
+            WayFarMap.LOG.warn("Could not create the 2d map log in " + directory, e);
             return;
         }
         file = target;
         detailsStopped = false;
         written.set(0);
-        LINES.clear();
+        LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>(8192);
+        lines = queue;
         for (List<Long> samples : SAMPLES) {
             samples.clear();
         }
@@ -191,10 +177,10 @@ public final class FlatLog {
             counter.set(0);
         }
         lastSummary = System.currentTimeMillis();
-        Thread writer = new Thread(() -> writeLines(out), "WayFarMap 2D log");
+        Thread writer = new Thread(() -> writeLines(out, queue), "WayFarMap 2D log");
         writer.setDaemon(true);
-        writer.start();
         thread = writer;
+        writer.start();
         WayFarMap.LOG.info("Flat map log: {}", target);
         Runtime runtime = Runtime.getRuntime();
         line(
@@ -256,7 +242,10 @@ public final class FlatLog {
         Thread writer = thread;
         if (writer != null) {
             summary("END");
-            LINES.add("\u0000");
+            if (!lines.offer("\u0000")) {
+                // The full queue must not prevent this writer from terminating.
+                writer.interrupt();
+            }
             try {
                 writer.join(5000);
             } catch (InterruptedException e) {
@@ -279,10 +268,10 @@ public final class FlatLog {
         ASKED.clear();
     }
 
-    private static void writeLines(BufferedWriter out) {
+    private static void writeLines(BufferedWriter out, LinkedBlockingQueue<String> queue) {
         try {
             while (true) {
-                String line = LINES.poll(500, TimeUnit.MILLISECONDS);
+                String line = queue.poll(500, TimeUnit.MILLISECONDS);
                 if (line == null) {
                     out.flush();
                     continue;
@@ -296,9 +285,15 @@ public final class FlatLog {
         } catch (IOException | InterruptedException e) {
             WayFarMap.LOG.warn("Flat map log stopped", e);
         } finally {
+            if (thread == Thread.currentThread()) {
+                file = null;
+            }
+            queue.clear();
             try {
                 out.close();
-            } catch (IOException ignored) {}
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("Map log close failed", e);
+            }
         }
     }
 
@@ -307,6 +302,9 @@ public final class FlatLog {
     }
 
     private static void line(String text) {
+        if (file == null) {
+            return;
+        }
         String line = String.format(Locale.ROOT, "%10.1f", (System.nanoTime() - START) / 1e6) + " ["
             + Thread.currentThread()
                 .getName()
@@ -323,11 +321,11 @@ public final class FlatLog {
         if (written.addAndGet(line.length() + 1) > MAX_BYTES && !summaryLine) {
             if (!detailsStopped) {
                 detailsStopped = true;
-                LINES.add("LOG over " + (MAX_BYTES >> 20) + " MB: detailed lines stop here");
+                lines.offer("LOG over " + (MAX_BYTES >> 20) + " MB: detailed lines stop here");
             }
             return;
         }
-        LINES.add(line);
+        lines.offer(line);
     }
 
     public static void log(String text) {

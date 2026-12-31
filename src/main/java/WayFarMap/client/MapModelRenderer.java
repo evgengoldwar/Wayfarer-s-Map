@@ -17,6 +17,8 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.client.integration.Mods;
+import WayFarMap.client.map.iso.TessGuard;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 /** The game's model renderer in a map camera. No dependency on either map's tiles or projection. */
@@ -57,6 +59,7 @@ public final class MapModelRenderer {
         RenderManager manager = RenderManager.instance;
         float viewY = manager.playerViewY, viewX = manager.playerViewX;
         boolean squeezed = false;
+        int[] stacks = null;
         GL11.glPushMatrix();
         try {
             drawingModels = true;
@@ -88,9 +91,17 @@ public final class MapModelRenderer {
             // The game draws the player that far below its position.
             GL11.glTranslatef(0f, entity.yOffset, 0f);
             float yaw = entity.prevRotationYaw + (entity.rotationYaw - entity.prevRotationYaw) * partialTicks;
+            stacks = TessGuard.stacks();
             RenderManager.instance.renderEntityWithPosYaw(entity, 0, 0, 0, yaw, partialTicks);
             return true;
         } catch (Throwable t) {
+            if (stacks != null) {
+                Mods.finishTessellator();
+                TessGuard.restore(
+                    stacks,
+                    entity.getClass()
+                        .getName());
+            }
             WayFarMap.LOG.warn(
                 "Could not draw " + entity.getClass()
                     .getName() + " on the 3D map; it is left out",

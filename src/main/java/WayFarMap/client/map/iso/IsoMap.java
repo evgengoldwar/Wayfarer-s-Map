@@ -1,6 +1,7 @@
 package WayFarMap.client.map.iso;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -11,12 +12,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
@@ -62,6 +63,15 @@ public final class IsoMap implements BlockStore.Listener {
         final int id;
         final File directory;
         final BlockStore store;
+        /** Failed captures have no dirty region to retry yet. Do not silently export the old stored chunk. */
+        final Set<Long> failedStores = ConcurrentHashMap.newKeySet();
+
+        void checkExport() {
+            if (!failedStores.isEmpty()) {
+                throw new IllegalStateException("Some 3D chunks could not be stored in dimension " + id);
+            }
+        }
+
         /** Dark, no sky and a ceiling (the Nether, not the End): dim at any time of day, lit only by lava and lamps. */
         volatile boolean noSky;
 
@@ -81,6 +91,7 @@ public final class IsoMap implements BlockStore.Listener {
      * chunks would wait for it before they show on the map.
      */
     private ExecutorService saver;
+    private final PendingSaves pendingSaves = new PendingSaves();
     private final Map<Long, Long> lastCapture = new HashMap<>();
     private int lastCaptureDimension = Integer.MIN_VALUE;
     /**
@@ -124,11 +135,10 @@ public final class IsoMap implements BlockStore.Listener {
     /** Chunks whose last copies changed only by noise: copied again seldom ({@link #NOISY_RECAPTURE_MS}). */
     private final Set<Long> noisy = new HashSet<>();
     /**
-     * What the writer did with chunks, for the render thread: {dimension, key, STORED or NOISE, the stored copy's
-     * signature for NOISE}.
+     * Writer results for the render thread: {dimension, key, STORED, RETRY or NOISE, old signature for NOISE}.
      */
     private final Queue<long[]> writerResults = new ConcurrentLinkedQueue<>();
-    private static final long STORED = 1, NOISE = 2;
+    private static final long STORED = 1, NOISE = 2, RETRY = 3;
     /**
      * Chunks copied before they settled (the 8 around them loaded, decoration maybe still arriving): copied again
      * when the surface map scans them settled, which costs next to nothing if they stayed the same.
@@ -186,6 +196,7 @@ public final class IsoMap implements BlockStore.Listener {
     /** A world was joined: its maps live in {@code worldDirectory/dim<id>/}. */
     public void open(File worldDirectory) {
         close();
+        awaitSaves(worldDirectory);
         this.worldDirectory = worldDirectory;
         IsoLog.open(Minecraft.getMinecraft().mcDataDir, worldDirectory);
         OldPictures.delete(Minecraft.getMinecraft().mcDataDir, worldDirectory);
@@ -204,17 +215,9 @@ public final class IsoMap implements BlockStore.Listener {
         });
     }
 
-    /** Lets the thread finish what it was given, for up to 30 seconds. */
-    private static void finish(ExecutorService executor) {
-        executor.shutdown();
-        try {
-            if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
-                WayFarMap.LOG.warn("Saving the 3D map took too long");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread()
-                .interrupt();
-        }
+    /** Call before reopening, moving or deleting a world directory (render thread). */
+    public void awaitSaves(File directory) {
+        pendingSaves.await(directory);
     }
 
     /** The world was left: saves the blocks, waits for it, and frees everything (render thread). */
@@ -222,9 +225,10 @@ public final class IsoMap implements BlockStore.Listener {
         FreeView.INSTANCE.reset();
         if (writer != null) {
             // The chunks still to be stored first, then everything saved.
-            finish(writer);
-            saver.submit(saveTask());
-            finish(saver);
+            writer.shutdown();
+            PendingSaves.awaitTermination(writer);
+            saver.submit(saveTask(null));
+            pendingSaves.finish(worldDirectory, saver);
             writer = null;
             saver = null;
         }
@@ -258,12 +262,22 @@ public final class IsoMap implements BlockStore.Listener {
         IsoLog.close();
     }
 
-    private Runnable saveTask() {
+    private Callable<Void> saveTask(Future<?> captured) {
         List<Dimension> all = new ArrayList<>(dimensions.values());
         return () -> {
+            if (captured != null) {
+                captured.get();
+            }
             IsoLog.saverStart("save all");
             try {
-                all.forEach(d -> d.store.save());
+                boolean complete = true;
+                for (Dimension dimension : all) {
+                    complete &= dimension.store.saveChecked();
+                }
+                if (!complete) {
+                    throw new IOException("Could not save all 3D map regions");
+                }
+                return null;
             } finally {
                 IsoLog.saverEnd("save all");
             }
@@ -414,7 +428,13 @@ public final class IsoMap implements BlockStore.Listener {
             if (result[0] != lastCaptureDimension) {
                 continue;
             }
-            if (result[2] == STORED) {
+            if (result[2] == RETRY) {
+                // Capture put the signatures in these maps before the writer knew the region was unavailable.
+                signatures.remove(result[1]);
+                quietSignatures.remove(result[1]);
+                storedSignatures.remove(result[1]);
+                storedQuietSignatures.remove(result[1]);
+            } else if (result[2] == STORED) {
                 storedAt.put(result[1], now);
                 noisy.remove(result[1]);
             } else {
@@ -990,7 +1010,7 @@ public final class IsoMap implements BlockStore.Listener {
                 }
             }
             modelsToMake = blocks != null && BlockModels.pending(cx, cz);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
             WayFarMap.LOG.debug("Could not copy chunk blocks for the 3D map", e);
             // Where it was thrown too: an exception thrown often loses its message (and its stack trace).
             StackTraceElement[] trace = e.getStackTrace();
@@ -1007,6 +1027,7 @@ public final class IsoMap implements BlockStore.Listener {
                 quietSignatures.remove(key);
                 writer.submit(() -> {
                     if (dimension.store.remove(cx, cz)) {
+                        dimension.failedStores.remove(key);
                         IsoLog.log("EMPTIED " + cx + "," + cz + " nothing left in it: taken off the map");
                     }
                 });
@@ -1093,12 +1114,13 @@ public final class IsoMap implements BlockStore.Listener {
         writer.submit(() -> {
             IsoLog.writerStart(trace);
             long[] timing = new long[7];
+            boolean failed = false;
             try {
                 ChunkBlocks before = dimension.store.chunk(cx, cz);
                 if (partial && before != null
                     && before.modelCells.length >= blocks.modelCells.length
                     && !blocks.blocksDiffer(before)) {
-                    // Its models were made before (in an earlier game): kept, and made from that copy.
+                    // Use stored models as placeholders while the current ones are being recorded.
                     BlockModels.seed(cx, cz, before);
                     IsoLog.log(
                         "STORE_KEPT " + cx
@@ -1129,7 +1151,10 @@ public final class IsoMap implements BlockStore.Listener {
                     return;
                 }
                 int[] box = blocks.changedBox(before);
-                dimension.store.put(cx, cz, blocks, timing, box);
+                if (!dimension.store.put(cx, cz, blocks, timing, box)) {
+                    failed = true;
+                    return;
+                }
                 if (timing[5] != 0) {
                     writerResults.add(new long[] { dimensionId, key, STORED, 0 });
                 }
@@ -1137,9 +1162,16 @@ public final class IsoMap implements BlockStore.Listener {
                     IsoLog.chunkDiff(cx, cz, trace, before, blocks);
                 }
             } catch (RuntimeException e) {
+                failed = true;
                 WayFarMap.LOG.warn("Could not store chunk blocks for the 3D map", e);
                 IsoLog.log("STORE_FAILED " + cx + "," + cz + " " + e);
             } finally {
+                if (failed) {
+                    dimension.failedStores.add(key);
+                    writerResults.add(new long[] { dimensionId, key, RETRY, 0 });
+                } else {
+                    dimension.failedStores.remove(key);
+                }
                 IsoLog.stored(trace, cx, cz, 0, timing);
             }
         });
@@ -1248,6 +1280,7 @@ public final class IsoMap implements BlockStore.Listener {
                     if (dimension.store.remove((int) (key >> 32), (int) (long) key)) {
                         removed++;
                     }
+                    dimension.failedStores.remove(key);
                 } catch (RuntimeException e) {
                     WayFarMap.LOG.warn("Could not delete a chunk from the 3D map", e);
                 }
@@ -1273,7 +1306,8 @@ public final class IsoMap implements BlockStore.Listener {
         if (writer == null) {
             return null;
         }
-        return saver.submit(saveTask());
+        // The writer encodes captured chunks. The saver must not snapshot their stores before it gets that far.
+        return saver.submit(saveTask(writer.submit(() -> {})));
     }
 
     /** Resource packs changed: blocks look different. */

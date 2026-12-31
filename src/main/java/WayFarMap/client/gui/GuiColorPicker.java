@@ -130,7 +130,7 @@ public class GuiColorPicker extends ScaledScreen {
         for (int i = 0; i < fields.length; i++) {
             int w = i == F_HEX ? FIELD_WIDTH + 14 : FIELD_WIDTH;
             fields[i] = new FlatTextField(fontRendererObj, fieldsX(), fieldY(i), w, FIELD_HEIGHT);
-            fields[i].setMaxStringLength(i == F_HEX ? 6 : 3);
+            fields[i].setMaxStringLength(32);
         }
         updateFields(-1);
 
@@ -163,21 +163,15 @@ public class GuiColorPicker extends ScaledScreen {
     private void applyField(int field) {
         String text = fields[field].getText()
             .trim();
-        if (field == F_HEX) {
-            if (text.length() == 6) {
-                try {
-                    setRgb(Integer.parseInt(text, 16));
-                } catch (NumberFormatException ignored) {
-                    return;
-                }
-            } else {
-                return;
-            }
+        boolean hex = field == F_HEX;
+        int value = ColorInput.parse(text, hex, MAX[field]);
+        if (value < 0) {
+            return;
+        }
+        if (hex) {
+            setRgb(value);
         } else {
-            if (text.isEmpty()) {
-                return;
-            }
-            setNumber(field, Integer.parseInt(text));
+            setNumber(field, value);
         }
         updateFields(field);
     }
@@ -275,7 +269,7 @@ public class GuiColorPicker extends ScaledScreen {
         }
         // Numbers only (hex digits in the hex field); keys that edit or move go through.
         boolean allowed = typedChar < ' ' || Character.isDigit(typedChar)
-            || focused == F_HEX && Character.digit(typedChar, 16) >= 0;
+            || focused == F_HEX && (typedChar == '#' || Character.digit(typedChar, 16) >= 0);
         if (allowed && fields[focused].textboxKeyTyped(typedChar, keyCode)) {
             applyField(focused);
         }

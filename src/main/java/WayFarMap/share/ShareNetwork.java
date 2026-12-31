@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
@@ -32,8 +33,10 @@ import io.netty.buffer.ByteBufOutputStream;
  */
 public final class ShareNetwork {
 
+    public static final int PROTOCOL = 6;
+    /** 6: per-installation cursors and durable upload acknowledgements. */
+    public static final int RECEIPTS_PROTOCOL = 6;
     /** 3: team waypoints ({@link Waypoints}), sent only when both sides say at least that. */
-    public static final int PROTOCOL = 5;
     public static final int WAYPOINTS_PROTOCOL = 3;
     /** 4: AE2 wireless access points ({@link Wireless}), sent only to clients that say at least that. */
     public static final int WIRELESS_PROTOCOL = 4;
@@ -78,6 +81,7 @@ public final class ShareNetwork {
         channel.registerMessage(SavedScanToServer.class, SavedScan.class, 19, Side.SERVER);
         channel.registerMessage(SavedScanToClient.class, SavedScan.class, 20, Side.CLIENT);
         channel.registerMessage(PollutionToClient.class, PollutionData.class, 21, Side.CLIENT);
+        channel.registerMessage(UploadAckToClient.class, UploadAck.class, 22, Side.CLIENT);
     }
 
     public static void sendToServer(IMessage message) {
@@ -102,6 +106,8 @@ public final class ShareNetwork {
          * Added later, at the end: null from an older server, which shares the map with the team.
          */
         public String mapGroup;
+        /** Optional client map identity. Older peers stop at team or mapGroup. */
+        public UUID mapId;
 
         public Hello() {}
 
@@ -116,22 +122,41 @@ public final class ShareNetwork {
 
         @Override
         public void fromBytes(ByteBuf buf) {
-            protocol = buf.readInt();
-            team = readString(buf);
-            mapGroup = buf.readableBytes() >= 2 ? readString(buf) : null;
+            try {
+                protocol = buf.readInt();
+                team = readString(buf);
+                mapGroup = buf.isReadable() ? readString(buf) : null;
+                mapId = protocol >= RECEIPTS_PROTOCOL && buf.isReadable() ? new UUID(buf.readLong(), buf.readLong())
+                    : null;
+            } catch (IOException | IndexOutOfBoundsException e) {
+                // An invalid hello must neither change teams nor initiate an upload.
+                WayFarMap.LOG.warn("Bad team map handshake", e);
+                buf.skipBytes(buf.readableBytes());
+                protocol = 0;
+                team = "";
+                mapGroup = null;
+                mapId = null;
+            }
         }
 
         @Override
         public void toBytes(ByteBuf buf) {
             buf.writeInt(protocol);
             writeString(buf, team);
-            if (mapGroup != null) {
-                writeString(buf, mapGroup);
+            boolean withId = protocol >= RECEIPTS_PROTOCOL && mapId != null;
+            if (mapGroup != null || withId) {
+                writeString(buf, mapGroup == null ? "" : mapGroup);
+            }
+            if (withId) {
+                buf.writeLong(mapId.getMostSignificantBits());
+                buf.writeLong(mapId.getLeastSignificantBits());
             }
         }
 
-        private static String readString(ByteBuf buf) {
-            byte[] bytes = new byte[Math.min(64, Math.max(0, buf.readShort()))];
+        private static String readString(ByteBuf buf) throws IOException {
+            int length = buf.readUnsignedShort();
+            if (length > 64) throw new IOException("Invalid team map ID length " + length);
+            byte[] bytes = new byte[length];
             buf.readBytes(bytes);
             return new String(bytes, StandardCharsets.UTF_8);
         }
@@ -149,6 +174,8 @@ public final class ShareNetwork {
         public int dimension;
         /** An upload of the map the player already had (any dimension, anywhere), not of chunks just mapped. */
         public boolean backfill;
+        /** Zero for unconfirmed uploads (legacy peers) and all server broadcasts. */
+        public long receipt;
         public final List<ChunkRecord> records = new ArrayList<>();
         /**
          * The records compressed, made on the first send: the server sends the same message to every teammate,
@@ -170,18 +197,35 @@ public final class ShareNetwork {
 
         @Override
         public void fromBytes(ByteBuf buf) {
-            dimension = buf.readInt();
-            backfill = buf.readBoolean();
-            byte[] data = new byte[Math.max(0, Math.min(buf.readInt(), buf.readableBytes()))];
-            buf.readBytes(data);
-            try (DataInputStream in = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(data)))) {
-                int count = in.readShort();
-                for (int i = 0; i < count && i < MAX_RECORDS * 2; i++) {
-                    records.add(ChunkRecord.read(in));
+            records.clear();
+            receipt = 0;
+            encoded = null;
+            try {
+                dimension = buf.readInt();
+                backfill = buf.readBoolean();
+                int length = buf.readInt();
+                // v5 ends at the zlib stream. v6 may append exactly one receipt.
+                int remaining = buf.readableBytes();
+                if (length <= 0 || length != remaining && length != remaining - 8) {
+                    throw new IOException("Invalid team map packet length");
                 }
-            } catch (IOException e) {
+                byte[] data = new byte[length];
+                buf.readBytes(data);
+                try (
+                    DataInputStream in = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(data)))) {
+                    int count = in.readShort();
+                    if (count < 0 || count > MAX_RECORDS * 2) throw new IOException("Invalid team map record count");
+                    for (int i = 0; i < count; i++) {
+                        records.add(ChunkRecord.read(in));
+                    }
+                    // Verify the end of the stream and its checksum before accepting the receipt.
+                    if (in.read() != -1) throw new IOException("Extra team map records");
+                }
+                if (buf.isReadable()) receipt = buf.readLong();
+            } catch (IOException | IndexOutOfBoundsException e) {
                 WayFarMap.LOG.warn("Bad team map message", e);
                 records.clear();
+                buf.skipBytes(buf.readableBytes());
             }
         }
 
@@ -205,6 +249,29 @@ public final class ShareNetwork {
             buf.writeBoolean(backfill);
             buf.writeInt(data.length);
             buf.writeBytes(data);
+            if (receipt != 0) buf.writeLong(receipt);
+        }
+    }
+
+    /** The server has persisted all chunks in this packet, or a more recent version of them. */
+    public static final class UploadAck implements IMessage {
+
+        public long receipt;
+
+        public UploadAck() {}
+
+        public UploadAck(long receipt) {
+            this.receipt = receipt;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buf) {
+            receipt = buf.readLong();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buf) {
+            buf.writeLong(receipt);
         }
     }
 
@@ -384,6 +451,17 @@ public final class ShareNetwork {
         }
     }
 
+    /** Both chunk selections and saved-region requests carry a count of 8-byte coordinate pairs. */
+    private static int pairCount(ByteBuf buf, int limit) {
+        int count = buf.readableBytes() < 4 ? -1 : buf.readInt();
+        if (count < 0 || count > limit || buf.readableBytes() != 8 * count) {
+            buf.skipBytes(buf.readableBytes());
+            WayFarMap.LOG.warn("Invalid map coordinate count {}", count);
+            return 0;
+        }
+        return count;
+    }
+
     /**
      * Chunks picked on the world map's chunk loading view: to load (generating those not made yet) and map, or to
      * take off the queue again.
@@ -417,11 +495,16 @@ public final class ShareNetwork {
 
         @Override
         public void fromBytes(ByteBuf buf) {
+            if (buf.readableBytes() < 11) {
+                buf.skipBytes(buf.readableBytes());
+                WayFarMap.LOG.warn("Truncated chunk selection");
+                return;
+            }
             remove = buf.readBoolean();
             with3d = buf.readBoolean();
             savedOnly = buf.readBoolean();
             seq = buf.readInt();
-            int count = Math.min(MAX, buf.readInt());
+            int count = pairCount(buf, MAX);
             chunks = new long[count];
             for (int i = 0; i < count; i++) {
                 chunks[i] = buf.readLong();
@@ -457,7 +540,7 @@ public final class ShareNetwork {
 
         @Override
         public void fromBytes(ByteBuf buf) {
-            int count = Math.min(MAX, buf.readInt());
+            int count = pairCount(buf, MAX);
             regions = new int[count * 2];
             for (int i = 0; i < regions.length; i++) {
                 regions[i] = buf.readInt();
@@ -606,28 +689,74 @@ public final class ShareNetwork {
      */
     public static final class Waypoints implements IMessage {
 
-        /** Waypoints per message: client packets are limited to 32 KB. */
+        /** One full ID snapshot must be atomic, otherwise each part deletes the preceding ones. */
+        public static final int MAX_PER_PLAYER = 512;
         public static final int MAX_PUTS = 8;
-        private static final int MAX_IDS = 8192;
+        private static final int MAX_BYTES = 32_700;
+        private static final int HEADER_BYTES = 1 + 4 + 4;
+        static final int MAX_IDS = 8192;
 
         public boolean full;
         public final List<UUID> ids = new ArrayList<>();
         public final List<SharedWaypoint> puts = new ArrayList<>();
 
+        /** Changes are independent packets. Measure the actual modified UTF-8 bytes used by writeUTF. */
+        public static List<Waypoints> parts(List<UUID> removed, List<SharedWaypoint> changed) {
+            List<Waypoints> result = new ArrayList<>();
+            int idsPerPacket = Math.min(MAX_IDS, (MAX_BYTES - HEADER_BYTES) / 16);
+            for (int i = 0; i < removed.size(); i += idsPerPacket) {
+                Waypoints packet = new Waypoints();
+                packet.ids.addAll(removed.subList(i, Math.min(i + idsPerPacket, removed.size())));
+                result.add(packet);
+            }
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            DataOutputStream counter = new DataOutputStream(buffer);
+            Waypoints packet = null;
+            int bytes = HEADER_BYTES;
+            for (SharedWaypoint waypoint : changed) {
+                buffer.reset();
+                try {
+                    waypoint.write(counter);
+                } catch (IOException e) {
+                    throw new IllegalArgumentException("Invalid waypoint text", e);
+                }
+                int size = buffer.size();
+                if (size + HEADER_BYTES > MAX_BYTES) throw new IllegalArgumentException("Waypoint too large");
+                if (packet == null || packet.puts.size() >= MAX_PUTS || bytes + size > MAX_BYTES) {
+                    packet = new Waypoints();
+                    result.add(packet);
+                    bytes = HEADER_BYTES;
+                }
+                packet.puts.add(waypoint);
+                bytes += size;
+            }
+            return result;
+        }
+
         @Override
         public void fromBytes(ByteBuf buf) {
+            ids.clear();
+            puts.clear();
             try (ByteBufInputStream in = new ByteBufInputStream(buf)) {
-                full = in.readBoolean();
-                int count = Math.min(MAX_IDS, in.readInt());
+                int flag = in.readUnsignedByte();
+                if (flag > 1) throw new IOException("Invalid team waypoint flag");
+                full = flag == 1;
+                int count = in.readInt();
+                if (count < 0 || count > MAX_IDS || in.available() < count * 16 + 4) {
+                    throw new IOException("Invalid team waypoint ID count " + count);
+                }
                 for (int i = 0; i < count; i++) {
                     ids.add(new UUID(in.readLong(), in.readLong()));
                 }
-                count = Math.min(MAX_PUTS, in.readInt());
+                count = in.readInt();
+                if (count < 0 || count > MAX_PUTS) throw new IOException("Invalid team waypoint count " + count);
                 for (int i = 0; i < count; i++) {
                     puts.add(SharedWaypoint.read(in));
                 }
+                if (in.available() != 0) throw new IOException("Trailing team waypoint data");
             } catch (IOException | RuntimeException e) {
                 WayFarMap.LOG.warn("Bad team waypoints message", e);
+                buf.skipBytes(buf.readableBytes());
                 full = false;
                 ids.clear();
                 puts.clear();
@@ -636,6 +765,9 @@ public final class ShareNetwork {
 
         @Override
         public void toBytes(ByteBuf buf) {
+            if (ids.size() > MAX_IDS || puts.size() > MAX_PUTS) {
+                throw new IllegalArgumentException("Team waypoints exceed the packet limits");
+            }
             try (ByteBufOutputStream out = new ByteBufOutputStream(buf)) {
                 out.writeBoolean(full);
                 out.writeInt(ids.size());
@@ -653,7 +785,7 @@ public final class ShareNetwork {
         }
     }
 
-    // Handlers run on the network thread; both sides only queue the message for their own thread.
+    // Forge dispatches on the main thread. Inboxes defer work to the corresponding tick.
 
     public static final class WaypointsToServer implements IMessageHandler<Waypoints, IMessage> {
 
@@ -695,7 +827,9 @@ public final class ShareNetwork {
 
         @Override
         public IMessage onMessage(LoadChunks message, MessageContext context) {
-            ChunkLoadServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
+            if (message.chunks.length > 0) {
+                ChunkLoadServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
+            }
             return null;
         }
     }
@@ -704,7 +838,9 @@ public final class ShareNetwork {
 
         @Override
         public IMessage onMessage(SavedRequest message, MessageContext context) {
-            ChunkLoadServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
+            if (message.regions.length > 0) {
+                ChunkLoadServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
+            }
             return null;
         }
     }
@@ -1028,11 +1164,23 @@ public final class ShareNetwork {
 
     public static final class HelloToServer implements IMessageHandler<Hello, IMessage> {
 
+        // Each login may start a new session. A disconnect must not retain a player or their world.
+        private static final WeakHashMap<EntityPlayerMP, Long> NEXT = new WeakHashMap<>();
+
+        static void reset() {
+            NEXT.clear();
+        }
+
         @Override
         public IMessage onMessage(Hello message, MessageContext context) {
-            TeamMapServer.receive(context.getServerHandler().playerEntity, message);
-            WirelessServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
-            MachineServer.INSTANCE.receive(context.getServerHandler().playerEntity, message);
+            if (message.protocol <= 0) return null;
+            EntityPlayerMP player = context.getServerHandler().playerEntity;
+            long now = System.currentTimeMillis();
+            if (player == null || now < NEXT.getOrDefault(player, 0L)) return null;
+            NEXT.put(player, now + 3000L);
+            TeamMapServer.receive(player, message);
+            WirelessServer.INSTANCE.receive(player, message);
+            MachineServer.INSTANCE.receive(player, message);
             return null;
         }
     }
@@ -1051,6 +1199,7 @@ public final class ShareNetwork {
 
         @Override
         public IMessage onMessage(Hello message, MessageContext context) {
+            if (message.protocol <= 0) return null;
             WayFarMap.proxy.receiveTeamMap(message);
             return null;
         }
@@ -1060,6 +1209,15 @@ public final class ShareNetwork {
 
         @Override
         public IMessage onMessage(Teammates message, MessageContext context) {
+            WayFarMap.proxy.receiveTeamMap(message);
+            return null;
+        }
+    }
+
+    public static final class UploadAckToClient implements IMessageHandler<UploadAck, IMessage> {
+
+        @Override
+        public IMessage onMessage(UploadAck message, MessageContext context) {
             WayFarMap.proxy.receiveTeamMap(message);
             return null;
         }

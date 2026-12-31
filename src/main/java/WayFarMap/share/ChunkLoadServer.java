@@ -2,10 +2,8 @@ package WayFarMap.share;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -40,7 +38,7 @@ import net.minecraftforge.event.world.ChunkWatchEvent;
 import WayFarMap.Config;
 import WayFarMap.Perf;
 import WayFarMap.WayFarMap;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import WayFarMap.io.SafeFile;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
@@ -63,6 +61,7 @@ public final class ChunkLoadServer {
     /** Chunks per packet, as the game sends them. */
     private static final int PER_PACKET = 5;
     private static final String FILE = "wayfarmap_chunkload.dat";
+    private final ServerSave saves = new ServerSave();
 
     /** One player's area being mapped. */
     private static final class Job {
@@ -254,6 +253,39 @@ public final class ChunkLoadServer {
     private final Map<UUID, Job> jobs = new HashMap<>();
     /** The last pick number each player's map sent ({@link ShareNetwork.LoadChunks#seq}). */
     private final Map<UUID, Integer> lastSeq = new HashMap<>();
+    /** A pick may be larger than one client packet. Hold its parts until the last short packet arrives. */
+    private static final int MAX_PICKED = 131072;
+
+    private static final class Pick {
+
+        final ShareNetwork.LoadChunks first;
+        final int dimension;
+        final java.util.Set<Long> chunks = new java.util.LinkedHashSet<>();
+        int quietTicks;
+        boolean overflow;
+
+        Pick(ShareNetwork.LoadChunks first, int dimension) {
+            this.first = first;
+            this.dimension = dimension;
+        }
+
+        void add(ShareNetwork.LoadChunks part) {
+            // Old clients have no final-part flag. A multiple of MAX ends with a short quiet period.
+            quietTicks = part.chunks.length == ShareNetwork.LoadChunks.MAX ? 10 : 0;
+            if (overflow) return;
+            for (long chunk : part.chunks) {
+                if (!UploadLimits.inside(unpackX(chunk), unpackZ(chunk))
+                    || (chunks.add(chunk) && chunks.size() > MAX_PICKED)) {
+                    overflow = true;
+                    chunks.clear();
+                    return;
+                }
+            }
+        }
+    }
+
+    private final Map<UUID, Pick> picks = new HashMap<>();
+
     /** Progress is saved this often while jobs run, so they go on after a restart. */
     private static final long SAVE_MS = 5000;
     private long lastSave;
@@ -340,7 +372,7 @@ public final class ChunkLoadServer {
                 if (regions && args[2].equalsIgnoreCase("full")) {
                     INSTANCE.beginFull(player, with3d);
                 } else {
-                    int radius = parseIntWithMin(sender, args[2], 1);
+                    int radius = parseIntBounded(sender, args[2], 1, 2048);
                     INSTANCE.begin(player, with3d, radius, regions);
                 }
             } else {
@@ -447,6 +479,7 @@ public final class ChunkLoadServer {
 
     private Job start(EntityPlayerMP player, boolean with3d, int cx, int cz, int radius, boolean savedOnly,
         boolean full, WorldServer world) {
+        picks.remove(player.getUniqueID());
         Job old = jobs.remove(player.getUniqueID());
         if (old != null) {
             release(old, old.previousOuter, null);
@@ -486,6 +519,7 @@ public final class ChunkLoadServer {
     }
 
     private void stop(EntityPlayerMP player) {
+        picks.remove(player.getUniqueID());
         Job job = jobs.remove(player.getUniqueID());
         // Told even with nothing running: the map may still show chunks queued from before.
         ended(player, seqOf(player), false);
@@ -517,22 +551,22 @@ public final class ChunkLoadServer {
 
     // ---------------------------------------------------------------- running
 
-    /** From the network thread: the player's client mapped a batch. */
+    /** Queued by the message handler: the player's client mapped a batch. */
     void receive(EntityPlayerMP player, ShareNetwork.LoadDone message) {
         inbox.add(new Object[] { player.getUniqueID(), message });
     }
 
-    /** From the network thread: chunks picked on the player's world map. */
+    /** Queued by the message handler: chunks picked on the player's world map. */
     void receive(EntityPlayerMP player, ShareNetwork.LoadChunks message) {
         inbox.add(new Object[] { player.getUniqueID(), message });
     }
 
-    /** From the network thread: the region loading view asks which chunks are saved. */
+    /** Queued by the message handler: the region loading view asks which chunks are saved. */
     void receive(EntityPlayerMP player, ShareNetwork.SavedRequest message) {
         inbox.add(new Object[] { player.getUniqueID(), message });
     }
 
-    /** From the network thread: the map asks which chunks of every region file are saved. */
+    /** Queued by the message handler: the map asks which chunks of every region file are saved. */
     void receive(EntityPlayerMP player, ShareNetwork.SavedScan message) {
         inbox.add(new Object[] { player.getUniqueID(), message });
     }
@@ -689,12 +723,10 @@ public final class ChunkLoadServer {
     /** A player just joined: told on the next tick instead of within the next few seconds. */
     private boolean toldAllowedPending;
 
-    @SubscribeEvent
     public void onPlayerLogin(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
         toldAllowedPending = true;
     }
 
-    @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         long perf = Perf.start();
         try {
@@ -712,7 +744,7 @@ public final class ChunkLoadServer {
         if (!scans.isEmpty()) {
             continueScans();
         }
-        if (jobs.isEmpty() && inbox.isEmpty()) {
+        if (jobs.isEmpty() && inbox.isEmpty() && picks.isEmpty()) {
             return;
         }
         Object[] next;
@@ -734,7 +766,7 @@ public final class ChunkLoadServer {
             if (next[1] instanceof ShareNetwork.LoadChunks) {
                 EntityPlayerMP player = online((UUID) next[0]);
                 if (player != null) {
-                    pick(player, (ShareNetwork.LoadChunks) next[1]);
+                    collect(player, (ShareNetwork.LoadChunks) next[1]);
                 }
                 continue;
             }
@@ -743,6 +775,16 @@ public final class ChunkLoadServer {
             if (job != null && job.waiting && done.job == job.id && done.index == job.index) {
                 batchDone(job);
             }
+        }
+        java.util.Iterator<Map.Entry<UUID, Pick>> iterator = picks.entrySet()
+            .iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Pick> entry = iterator.next();
+            Pick pick = entry.getValue();
+            if (pick.quietTicks-- > 0) continue;
+            EntityPlayerMP player = online(entry.getKey());
+            iterator.remove();
+            if (player != null) pick(player, pick);
         }
         long end = System.nanoTime() + Math.max(1, Config.chunkloadServerMs) * 1_000_000L;
         for (Job job : new ArrayList<>(jobs.values())) {
@@ -757,12 +799,31 @@ public final class ChunkLoadServer {
      * Chunks picked on the world map: added to (or taken off) the player's picked chunks job, which goes on with
      * what it hasn't done yet. Operators only, like the command.
      */
-    private void pick(EntityPlayerMP player, ShareNetwork.LoadChunks message) {
+    private void collect(EntityPlayerMP player, ShareNetwork.LoadChunks message) {
         if (!player.canCommandSenderUseCommand(2, "wf")) {
             player.addChatMessage(new ChatComponentTranslation("wayfarmap.chunkload.not_allowed"));
             return;
         }
-        lastSeq.put(player.getUniqueID(), Math.max(seqOf(player), message.seq));
+        UUID id = player.getUniqueID();
+        Pick previous = picks.get(id);
+        if (previous != null && previous.first.seq != message.seq) {
+            pick(player, previous);
+            previous = null;
+        }
+        if (previous == null) {
+            previous = new Pick(message, player.dimension);
+            picks.put(id, previous);
+        }
+        lastSeq.put(id, Math.max(seqOf(player), message.seq));
+        previous.add(message);
+    }
+
+    private void pick(EntityPlayerMP player, Pick pick) {
+        ShareNetwork.LoadChunks message = pick.first;
+        if (pick.overflow || pick.dimension != player.dimension || !player.canCommandSenderUseCommand(2, "wf")) {
+            ended(player, message.seq, false);
+            return;
+        }
         java.util.Set<Long> chunks = new java.util.LinkedHashSet<>();
         Job old = jobs.get(player.getUniqueID());
         if (old != null && old.selected != null && old.dimension == player.dimension && old.order != null) {
@@ -778,12 +839,16 @@ public final class ChunkLoadServer {
                 }
             }
         }
-        for (long chunk : message.chunks) {
+        for (long chunk : pick.chunks) {
             if (message.remove) {
                 chunks.remove(chunk);
             } else {
                 chunks.add(chunk);
             }
+        }
+        if (chunks.size() > MAX_PICKED) {
+            ended(player, message.seq, false);
+            return;
         }
         if (old != null) {
             jobs.remove(old.player);
@@ -826,7 +891,7 @@ public final class ChunkLoadServer {
         save();
         if (!message.remove) {
             player.addChatMessage(
-                new ChatComponentTranslation("wayfarmap.chunkload.picked", message.chunks.length, chunks.size()));
+                new ChatComponentTranslation("wayfarmap.chunkload.picked", pick.chunks.size(), chunks.size()));
         }
     }
 
@@ -1436,6 +1501,7 @@ public final class ChunkLoadServer {
 
     public void start() {
         jobs.clear();
+        picks.clear();
         inbox.clear();
         File file = file();
         if (file == null || !file.isFile()) {
@@ -1474,7 +1540,17 @@ public final class ChunkLoadServer {
         save();
         jobs.values()
             .forEach(ChunkLoadServer::unwatchAll);
+        reset();
+    }
+
+    void reset() {
+        saves.await();
+        scans.clear();
+        allowedCheckTicks = 0;
+        toldAllowedPending = false;
+        lastSave = 0;
         jobs.clear();
+        picks.clear();
         inbox.clear();
         toldAllowed.clear();
         lastSeq.clear();
@@ -1516,15 +1592,14 @@ public final class ChunkLoadServer {
         }
         NBTTagCompound root = new NBTTagCompound();
         root.setTag("jobs", list);
-        File parent = file.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-            return;
-        }
-        try (OutputStream out = new FileOutputStream(file)) {
-            CompressedStreamTools.writeCompressed(root, out);
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not save " + file, e);
-        }
+        // The compound and its arrays are detached from jobs before crossing the thread boundary.
+        saves.submit(() -> {
+            try {
+                SafeFile.replace(file, out -> CompressedStreamTools.writeCompressed(root, out));
+            } catch (IOException | RuntimeException e) {
+                WayFarMap.LOG.warn("Could not save " + file, e);
+            }
+        });
     }
 
     /** The picked chunks saved with a job, or null for a job of the commands. */

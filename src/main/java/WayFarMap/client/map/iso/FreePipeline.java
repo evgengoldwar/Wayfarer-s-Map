@@ -1,5 +1,6 @@
 package WayFarMap.client.map.iso;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
@@ -99,14 +101,22 @@ final class FreePipeline {
         private final ChunkBlocks[] blocks;
         /** The packed chunks not unpacked yet (null once unpacked). */
         private final byte[][] blobs;
-        /** Its owner's count of ints in memory; null until it has one. */
+        private final int[] sizes;
+        // A builder finishing an old snapshot can only adjust that snapshot's own weight.
+        final AtomicLong ints = new AtomicLong();
         volatile Unpacked owner;
         private final Object[] locks = new Object[16];
 
-        Snapshot(long[] times, ChunkBlocks[] blocks, byte[][] blobs) {
+        Snapshot(long[] times, ChunkBlocks[] blocks, byte[][] blobs, int[] sizes) {
             this.times = times;
             this.blocks = blocks;
             this.blobs = blobs;
+            this.sizes = sizes;
+            long total = 0;
+            for (int i = 0; i < sizes.length; i++) {
+                total += weight(i);
+            }
+            ints.set(total);
             for (int i = 0; i < locks.length; i++) {
                 locks[i] = new Object();
             }
@@ -129,15 +139,11 @@ final class FreePipeline {
                 byte[] blob = blobs[i];
                 int cx = (owner == null ? 0 : owner.rx << 5) + (i & 31);
                 int cz = (owner == null ? 0 : owner.rz << 5) + (i >> 5);
-                b = decode(blob, cx, cz);
+                b = decode(blob, cx, cz, times[i]);
                 blocks[i] = b;
                 blobs[i] = null;
-                long change = (b == null ? 0 : b.weight()) - blob.length / 4;
-                Unpacked u = owner;
-                if (u != null && u.ints.get() >= 0) {
-                    u.ints.addAndGet(change);
-                    residentInts.addAndGet(change);
-                }
+                long change = (b == null ? 0 : b.weight()) - sizes[i];
+                ints.addAndGet(change);
                 return b;
             }
         }
@@ -153,21 +159,22 @@ final class FreePipeline {
                         p[i] = blobs[i];
                     }
                 }
-                return new Snapshot(newTimes, b, p);
+                return new Snapshot(newTimes, b, p, sizes.clone());
             }
         }
 
-        /** Ints in memory of chunk {@code i}: unpacked, or a quarter of its packed bytes. */
-        long weight(int i) {
-            synchronized (locks[i & 15]) {
-                return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? blobs[i].length / 4 : 0;
-            }
+        /** Ints in memory of chunk {@code i}: actual once unpacked, otherwise estimated. */
+        private long weight(int i) {
+            // Called before publication, or under the chunk lock.
+            return blocks[i] != null ? blocks[i].weight() : blobs[i] != null ? sizes[i] : 0;
         }
 
-        void set(int i, byte[] blob) {
+        void set(int i, byte[] blob, int size) {
             synchronized (locks[i & 15]) {
+                ints.addAndGet(size - weight(i));
                 blocks[i] = null;
                 blobs[i] = blob;
+                sizes[i] = size;
             }
         }
     }
@@ -178,8 +185,6 @@ final class FreePipeline {
         final int rx, rz;
         final boolean empty;
         volatile Snapshot data;
-        /** Ints in memory (unpacked chunks, a quarter of the packed ones' bytes); -1 once dropped. */
-        final AtomicLong ints = new AtomicLong();
         /** Builders using it now; -1 once dropped (it can't be used any more). */
         final AtomicInteger users = new AtomicInteger();
         volatile long lastUsed = System.nanoTime();
@@ -189,7 +194,9 @@ final class FreePipeline {
             this.rz = rz;
             this.empty = empty;
             this.data = data;
-            data.owner = this;
+            if (!empty) {
+                data.owner = this;
+            }
         }
 
         boolean pin() {
@@ -261,7 +268,9 @@ final class FreePipeline {
             }
             version.incrementAndGet();
             changed = true;
-            cache.remember((int) (key >> 32), (int) key, c);
+            if (persistent) {
+                cache.remember((int) (key >> 32), (int) key, c);
+            }
         }
 
         long bytes() {
@@ -277,6 +286,8 @@ final class FreePipeline {
     // ---------------------------------------------------------------- state
 
     final BlockStore store;
+    final int generation;
+    private final FreeBlocks.Colors colors = FreeBlocks.colors();
     final Columns columns = new Columns();
     /** The chunks' columns on disk, for the view from afar after a restart. */
     final FreeColumnsCache cache;
@@ -284,8 +295,13 @@ final class FreePipeline {
     private final Runner runner;
     private volatile boolean closed;
 
+    /** All zero times, so get() never decodes a chunk or needs an owner. */
+    private final Snapshot emptySnapshot = new Snapshot(
+        new long[CHUNKS * CHUNKS],
+        new ChunkBlocks[0],
+        new byte[0][],
+        new int[0]);
     private final ConcurrentHashMap<Long, Unpacked> resident = new ConcurrentHashMap<>();
-    private final AtomicLong residentInts = new AtomicLong();
     private final AtomicInteger residentCount = new AtomicInteger();
 
     /** The plan as the view last gave it, and how many times it was given. */
@@ -293,6 +309,7 @@ final class FreePipeline {
     private final AtomicLong planVersion = new AtomicLong();
     /** Regions whose chunk lists the view asked for (it doesn't read files itself), by when asked. */
     private final Set<Long> headersWanted = ConcurrentHashMap.newKeySet();
+    private final FreeRegionRetries retries = new FreeRegionRetries();
     /** Regions the view read from (picking, the game's renderers) without them being in memory. */
     private final Set<Long> softWanted = ConcurrentHashMap.newKeySet();
     /** Jobs taken or waiting for the view to take their result: none is done twice at once. */
@@ -305,6 +322,9 @@ final class FreePipeline {
     private final Object signal = new Object(), loaderSignal = new Object();
     private volatile boolean changed = true;
 
+    private static final Map<File, Thread> WRITERS = new ConcurrentHashMap<>();
+    private final File directory;
+    private final boolean persistent;
     private Thread loader;
     private final List<Worker> workers = new ArrayList<>();
 
@@ -320,14 +340,25 @@ final class FreePipeline {
     private final Map<Long, TileWait> tileWaits = new HashMap<>();
 
     FreePipeline(BlockStore store, Runner runner, long columnsBudget) {
+        // Throughput benchmarks run alongside the live view: they may read its files, never publish their own.
+        this(store, runner, columnsBudget, 0, false);
+    }
+
+    FreePipeline(BlockStore store, Runner runner, long columnsBudget, int generation) {
+        this(store, runner, columnsBudget, generation, true);
+    }
+
+    private FreePipeline(BlockStore store, Runner runner, long columnsBudget, int generation, boolean persistent) {
+        this.persistent = persistent;
+        this.generation = generation;
         this.store = store;
         this.runner = runner;
         this.columnsBudget = columnsBudget;
-        this.cache = new FreeColumnsCache(
-            new java.io.File(
-                store.directory()
-                    .getParentFile(),
-                "columns"));
+        this.directory = new File(
+            store.directory()
+                .getParentFile(),
+            "columns").getAbsoluteFile();
+        this.cache = new FreeColumnsCache(directory);
     }
 
     static long key(int x, int z) {
@@ -370,10 +401,16 @@ final class FreePipeline {
     // ---------------------------------------------------------------- the view's side (render thread)
 
     void start(int workerCount) {
-        loader = new Thread(this::load, "WayFarMap 3D loader");
-        loader.setDaemon(true);
-        loader.setPriority(Thread.MIN_PRIORITY + 2);
-        loader.start();
+        synchronized (WRITERS) {
+            Thread previous = persistent ? WRITERS.get(directory) : null;
+            loader = new Thread(() -> loadAfter(previous), "WayFarMap 3D loader");
+            loader.setDaemon(true);
+            loader.setPriority(Thread.MIN_PRIORITY + 2);
+            if (persistent) {
+                WRITERS.put(directory, loader);
+            }
+            loader.start();
+        }
         setWorkers(workerCount);
     }
 
@@ -407,7 +444,6 @@ final class FreePipeline {
         wake();
         wakeWorkers();
         resident.clear();
-        residentInts.set(0);
         residentCount.set(0);
     }
 
@@ -418,6 +454,79 @@ final class FreePipeline {
         planVersion.incrementAndGet();
         changed = true;
         wake();
+    }
+
+    private static final long QUEUE_BYTES = 64L << 20;
+    private final AtomicLong queuedBytes = new AtomicLong();
+    private final ConcurrentLinkedQueue<Finished> results = new ConcurrentLinkedQueue<>();
+
+    private static final class Finished {
+
+        final Job job;
+        final Object mesh;
+        final long bytes;
+
+        Finished(Job job, Object mesh, long bytes) {
+            this.job = job;
+            this.mesh = mesh;
+            this.bytes = bytes;
+        }
+    }
+
+    private volatile Map<Long, Long> prefetched = new HashMap<>();
+
+    void rememberPrefetch(List<long[]> wanted) {
+        Map<Long, Long> next = new HashMap<>();
+        for (long[] w : wanted) {
+            if (w[4] >= 8_000_000L && w[0] != COLUMNS) {
+                next.put(Job.id(w[0], w[1], w[2], w[3]), w.length > 5 ? w[5] : 0);
+            }
+        }
+        prefetched = next;
+    }
+
+    private boolean wanted(Job job) {
+        for (long[] w : plan) {
+            if (job.id == Job.id(w[0], w[1], w[2], w[3]) && job.hash == (w.length > 5 ? w[5] : 0)) {
+                return true;
+            }
+        }
+        Long hash = prefetched.get(job.id);
+        return hash != null && hash == job.hash;
+    }
+
+    void finish(Job job, Object mesh, long bytes) {
+        if (closed || !wanted(job)) {
+            done(job.id);
+            return;
+        }
+        queuedBytes.addAndGet(bytes);
+        results.add(new Finished(job, mesh, bytes));
+    }
+
+    /** The consumer always makes progress, including when the queue is over budget. */
+    Object poll() {
+        Finished f;
+        while ((f = results.poll()) != null) {
+            long before = queuedBytes.getAndAdd(-f.bytes);
+            done(f.job.id);
+            if (before >= QUEUE_BYTES && before - f.bytes < QUEUE_BYTES) {
+                changed = true;
+                wake();
+            }
+            if (wanted(f.job)) {
+                return f.mesh;
+            }
+        }
+        return null;
+    }
+
+    int waiting() {
+        return results.size();
+    }
+
+    boolean hasResults() {
+        return !results.isEmpty();
     }
 
     /** The view is done with a job's result: it may be built again. */
@@ -433,7 +542,8 @@ final class FreePipeline {
 
     /** Asks for the chunk list of a region the view wants to look at. */
     void wantHeader(int rx, int rz) {
-        if (headersWanted.add(key(rx, rz))) {
+        long k = key(rx, rz);
+        if (retries.ready(k, System.nanoTime()) && headersWanted.add(k)) {
             changed = true;
             wake();
         }
@@ -561,7 +671,7 @@ final class FreePipeline {
             worker.access.limit(48);
             ChunkBlocks blocks = worker.access.chunk(cx, cz);
             if (blocks == null) {
-                return null;
+                return columnsAt(cx, cz, time);
             }
             c = FreeColumns.build(worker.access, blocks, cx, cz, time);
             columns.put(key(cx, cz), c);
@@ -576,8 +686,60 @@ final class FreePipeline {
 
     // ---------------------------------------------------------------- the builders
 
-    /** A builder thread and what it keeps between jobs. */
+    private static final int MAX_ATTEMPTS = 3;
+
+    private static final class Failures {
+
+        final long revision;
+        final int count;
+
+        Failures(long revision, int count) {
+            this.revision = revision;
+            this.count = count;
+        }
+    }
+
+    private final Map<Long, Failures> failures = new ConcurrentHashMap<>();
+
+    private long revision(Job job) {
+        return job.kind == TILE ? job.hash : store.timeIfKnown(job.x, job.z);
+    }
+
+    boolean unavailable(int rx, int rz) {
+        return retries.unavailable(key(rx, rz));
+    }
+
+    boolean exhausted(int kind, int level, int x, int z, long revision) {
+        Failures f = failures.get(Job.id(kind, level, x, z));
+        return f != null && f.count >= MAX_ATTEMPTS && f.revision == revision;
+    }
+
+    /** Keep retrying unavailable files, but do not hold up the current picture indefinitely. */
+    boolean regionsAvailable(int level, int x, int z) {
+        if (retries.hasFailures()) {
+            int side = level == 0 ? 1 : FreeLod.tileChunks(level);
+            // Match chunkReady/tileReady: the area and the ring of neighbouring chunks.
+            for (int rz = (z * side - 1) >> 5; rz <= ((z + 1) * side) >> 5; rz++) {
+                for (int rx = (x * side - 1) >> 5; rx <= ((x + 1) * side) >> 5; rx++) {
+                    if (unavailable(rx, rz)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    private boolean exhausted(Job job) {
+        Failures f = failures.get(job.id);
+        return f != null && f.count >= MAX_ATTEMPTS && f.revision == revision(job);
+    }
+
     final class Worker {
+
+        FreePipeline pipeline() {
+            return FreePipeline.this;
+        }
 
         final int number;
         final Thread thread;
@@ -592,7 +754,7 @@ final class FreePipeline {
 
         Worker(int number) {
             this.number = number;
-            thread = new Thread(this::work, "WayFarMap 3D builder " + number);
+            thread = new Thread(() -> FreeBlocks.withColors(colors, this::work), "WayFarMap 3D builder " + number);
             thread.setDaemon(true);
             thread.setPriority(Thread.MIN_PRIORITY + 1);
         }
@@ -607,6 +769,7 @@ final class FreePipeline {
                 long cpuStart = CPU.isCurrentThreadCpuTimeSupported() ? CPU.getCurrentThreadCpuTime() : 0;
                 Unpacked[] pins = null;
                 boolean finished = false;
+                long time = revision(job);
                 try {
                     if (job.kind != TILE) {
                         pins = pinAround(job.x, job.z);
@@ -616,6 +779,7 @@ final class FreePipeline {
                     }
                     access.forget();
                     runner.run(job, this);
+                    failures.remove(job.id);
                     finished = true;
                     jobs.incrementAndGet();
                     built[job.kind].incrementAndGet();
@@ -625,7 +789,13 @@ final class FreePipeline {
                     changed = true;
                     wake();
                 } catch (Throwable t) {
-                    WayFarMap.LOG.warn("Free 3D view: building {} {} {} failed", job.kind, job.x, job.z, t);
+                    Failures f = failures.compute(
+                        job.id,
+                        (k, old) -> new Failures(time, old == null || old.revision != time ? 1 : old.count + 1));
+                    if (f.count == 1) {
+                        WayFarMap.LOG
+                            .warn("Free 3D view: building {} {} {} failed at {}", job.kind, job.x, job.z, time, t);
+                    }
                     inFlight.remove(job.id);
                 } finally {
                     if (pins != null) {
@@ -656,7 +826,16 @@ final class FreePipeline {
                     break;
                 }
                 Job job = batch.jobs[i];
+                // Never wait on the render thread or block the jobs making columns.
+                if (job.kind != COLUMNS && queuedBytes.get() >= QUEUE_BYTES) {
+                    continue;
+                }
                 if (inFlight.add(job.id)) {
+                    // A previous attempt could have failed while this batch was being published.
+                    if (exhausted(job)) {
+                        inFlight.remove(job.id);
+                        continue;
+                    }
                     return job;
                 }
             }
@@ -677,6 +856,21 @@ final class FreePipeline {
     }
 
     // ---------------------------------------------------------------- the loader
+
+    /** Join on the new loader thread. The screen can redraw while the old loader flushes its cache. */
+    private void loadAfter(Thread previous) {
+        try {
+            if (previous != null) {
+                previous.join();
+            }
+            load();
+        } catch (InterruptedException e) {
+            Thread.currentThread()
+                .interrupt();
+        } finally {
+            WRITERS.remove(directory, Thread.currentThread());
+        }
+    }
 
     private void load() {
         long lastLog = System.nanoTime();
@@ -740,9 +934,14 @@ final class FreePipeline {
             long k = it.next();
             it.remove();
             int rx = (int) (k >> 32), rz = (int) k;
-            if (!store.headerKnown(rx, rz)) {
+            if (!store.headerKnown(rx, rz) && retries.ready(k, System.nanoTime())) {
                 long start = System.nanoTime();
                 store.loadHeader(rx, rz);
+                if (store.headerKnown(rx, rz)) {
+                    retries.succeeded(k);
+                } else {
+                    retries.failed(k, System.nanoTime());
+                }
                 headerNanos.addAndGet(System.nanoTime() - start);
                 headersRead.incrementAndGet();
             }
@@ -755,6 +954,10 @@ final class FreePipeline {
     /** Unpacks again the chunks recorded since their region was unpacked; forgets empty regions that got blocks. */
     private void refresh(boolean empties) {
         for (Unpacked u : resident.values()) {
+            long k = key(u.rx, u.rz);
+            if (!retries.ready(k, System.nanoTime())) {
+                continue;
+            }
             if (u.empty) {
                 if (empties && store.anyInRegion(u.rx, u.rz)) {
                     drop(u);
@@ -764,31 +967,33 @@ final class FreePipeline {
             Snapshot d = u.data;
             long[] times = null;
             Snapshot fresh = null;
-            long ints = 0;
+            int[] sizes = null;
             for (int i = 0; i < CHUNKS * CHUNKS; i++) {
                 int cx = (u.rx << 5) + (i & 31), cz = (u.rz << 5) + (i >> 5);
                 long now = store.timeIfKnown(cx, cz);
                 if (now < 0 || now == d.times[i]) {
                     continue;
                 }
+                Object[] got = store.chunkBlob(cx, cz);
+                if (got == null) {
+                    retries.failed(k, System.nanoTime());
+                    break; // Keep the old snapshot while the file is unavailable.
+                }
+                retries.succeeded(k);
                 if (fresh == null) {
                     times = d.times.clone();
                     fresh = d.copy(times);
+                    sizes = store.estimatedInts(u.rx, u.rz);
                 }
-                Object[] got = store.chunkBlob(cx, cz);
                 long time = (Long) got[0];
                 byte[] blob = (byte[]) got[1];
-                long old = fresh.weight(i);
                 times[i] = blob == null ? 0 : time;
-                fresh.set(i, blob);
-                ints += (blob == null ? 0 : blob.length / 4) - old;
+                fresh.set(i, blob, blob == null ? 0 : Math.max(sizes[i], blob.length / 4));
                 chunksRefreshed.incrementAndGet();
             }
             if (fresh != null) {
                 fresh.owner = u;
                 u.data = fresh;
-                u.ints.addAndGet(ints);
-                residentInts.addAndGet(ints);
             }
         }
     }
@@ -807,7 +1012,7 @@ final class FreePipeline {
         Set<Long> tilesNow = new java.util.HashSet<>();
         for (long[] w : wanted) {
             Job job = new Job((int) w[0], (int) w[1], (int) w[2], (int) w[3], w[4], w.length > 5 ? w[5] : 0);
-            if (!seen.add(job.id) || inFlight.contains(job.id) || doneSincePlan.contains(job.id)) {
+            if (!seen.add(job.id) || inFlight.contains(job.id) || doneSincePlan.contains(job.id) || exhausted(job)) {
                 continue;
             }
             if (job.kind == TILE) {
@@ -858,8 +1063,25 @@ final class FreePipeline {
         if (time <= 0) {
             return time == 0;
         }
-        FreeColumns c = columns.get(key(cx, cz));
-        return c != null && c.time == time;
+        return columnsAt(cx, cz, time) != null;
+    }
+
+    /** Decode failures outlive the region and column LRUs, but only for the failed revision. */
+    private final Map<Long, Long> failedDecodes = new ConcurrentHashMap<>();
+
+    FreeColumns columnsAt(int cx, int cz, long time) {
+        long k = key(cx, cz);
+        FreeColumns c = columns.get(k);
+        if (c != null && c.time == time) {
+            return c;
+        }
+        Long failed = failedDecodes.get(k);
+        if (failed == null || failed != time) {
+            return null;
+        }
+        c = FreeColumns.empty(time);
+        columns.put(k, c);
+        return c;
     }
 
     /**
@@ -898,8 +1120,7 @@ final class FreePipeline {
             return true;
         }
         if (!store.headerKnown(rx, rz)) {
-            headersWanted.add(k);
-            changed = true;
+            wantHeader(rx, rz);
             return false;
         }
         if (!store.anyInRegion(rx, rz)) {
@@ -908,16 +1129,7 @@ final class FreePipeline {
                 resident.values()
                     .removeIf(e -> e.empty);
             }
-            resident.put(
-                k,
-                new Unpacked(
-                    rx,
-                    rz,
-                    true,
-                    new Snapshot(
-                        new long[CHUNKS * CHUNKS],
-                        new ChunkBlocks[CHUNKS * CHUNKS],
-                        new byte[CHUNKS * CHUNKS][])));
+            resident.put(k, new Unpacked(rx, rz, true, emptySnapshot));
             return true;
         }
         Long had = regionPriority.get(k);
@@ -952,8 +1164,7 @@ final class FreePipeline {
             for (int rz = cz0 >> 5; rz <= (cz0 + side - 1) >> 5; rz++) {
                 for (int rx = cx0 >> 5; rx <= (cx0 + side - 1) >> 5; rx++) {
                     if (!store.headerKnown(rx, rz)) {
-                        headersWanted.add(key(rx, rz));
-                        changed = true;
+                        wantHeader(rx, rz);
                         wait.headersMissing = true;
                         continue;
                     }
@@ -1000,6 +1211,11 @@ final class FreePipeline {
             }
             all = false;
             Job columnsJob = new Job(COLUMNS, 0, cx, cz, job.priority, 0);
+            if (exhausted(columnsJob)) {
+                // A tile cannot complete without these columns. A new tile hash enables it again.
+                failures.put(job.id, new Failures(job.hash, MAX_ATTEMPTS));
+                return false;
+            }
             if (seen.add(columnsJob.id) && !inFlight.contains(columnsJob.id)) {
                 chunkReady(columnsJob, byRegion, regions, regionPriority);
             }
@@ -1012,40 +1228,73 @@ final class FreePipeline {
      * one in use, never below what one job needs). False if none was unpacked.
      */
     private boolean loadNext(List<Long> regions, Map<Long, Long> regionPriority) {
+        // A builder may have decoded a large model since the last pass, even if no more regions are needed.
+        makeRoom(regionPriority, Long.MIN_VALUE, 0, 0);
         for (long k : regions) {
-            if (resident.containsKey(k)) {
+            if (resident.containsKey(k) || !retries.ready(k, System.nanoTime())) {
                 continue;
             }
-            long priority = regionPriority.get(k);
-            long budget = regionBudget();
-            int limit = regionLimit();
-            while (residentCount.get() >= MIN_REGIONS
-                && (residentCount.get() >= limit || residentInts.get() * 4 >= budget)) {
-                Unpacked victim = null;
-                long victimPriority = Long.MIN_VALUE;
-                for (Unpacked u : resident.values()) {
-                    if (u.empty || u.users.get() != 0) {
-                        continue;
-                    }
-                    Long p = regionPriority.get(key(u.rx, u.rz));
-                    long up = p == null ? Long.MAX_VALUE : p;
-                    if (up <= priority) {
-                        continue;
-                    }
-                    if (victim == null || up > victimPriority || up == victimPriority && u.lastUsed < victim.lastUsed) {
-                        victim = u;
-                        victimPriority = up;
-                    }
-                }
-                if (victim == null || !drop(victim)) {
-                    // All in use or more urgent: looked at again shortly, once builders are done with one.
-                    return false;
-                }
+            int rx = (int) (k >> 32), rz = (int) k;
+            int[] sizes = store.estimatedInts(rx, rz);
+            long estimate = 0;
+            for (int size : sizes) {
+                estimate += size;
             }
-            unpack((int) (k >> 32), (int) k);
-            return true;
+            if (!makeRoom(regionPriority, regionPriority.get(k), 1, estimate)) {
+                return false;
+            }
+            if (unpack(rx, rz, sizes)) {
+                retries.succeeded(k);
+                return true;
+            }
+            retries.failed(k, System.nanoTime());
         }
         return false;
+    }
+
+    private long residentInts() {
+        long total = 0;
+        for (Unpacked u : resident.values()) {
+            if (!u.empty) {
+                total += u.data.ints.get();
+            }
+        }
+        return total;
+    }
+
+    private boolean makeRoom(Map<Long, Long> regionPriority, long priority, int incoming, long estimate) {
+        long budget = regionBudget() / 4;
+        int limit = regionLimit();
+        // Distant tiles can request many regions at the same priority. If no job can run with the
+        // current set, replace the oldest unpinned peer so the next set of columns can be built.
+        boolean replacePeer = incoming > 0 && idle();
+        while (residentCount.get() + incoming > limit || residentInts() + estimate > budget) {
+            Unpacked victim = null;
+            long victimPriority = Long.MIN_VALUE;
+            for (Unpacked u : resident.values()) {
+                if (u.empty || u.users.get() != 0) {
+                    continue;
+                }
+                Long p = regionPriority.get(key(u.rx, u.rz));
+                long up = p == null ? Long.MAX_VALUE : p;
+                // Keep enough requested regions to build a single job at a four-region corner.
+                if (up < priority || up == priority && !replacePeer
+                    || p != null && residentCount.get() + incoming <= MIN_REGIONS) {
+                    continue;
+                }
+                if (victim == null || up > victimPriority || up == victimPriority && u.lastUsed < victim.lastUsed) {
+                    victim = u;
+                    victimPriority = up;
+                }
+            }
+            if (victim == null) {
+                return residentCount.get() + incoming <= MIN_REGIONS;
+            }
+            if (!drop(victim)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean drop(Unpacked u) {
@@ -1054,7 +1303,6 @@ final class FreePipeline {
         }
         resident.remove(key(u.rx, u.rz), u);
         if (!u.empty) {
-            residentInts.addAndGet(-u.ints.getAndSet(-1));
             residentCount.decrementAndGet();
             dropped.incrementAndGet();
         }
@@ -1065,11 +1313,14 @@ final class FreePipeline {
      * Reads a region whole and hands it to the builders; its chunks are unpacked as they are read, by the builders side
      * by side (unpacking them all here, one after the other, kept the builders waiting most of the time).
      */
-    private void unpack(int rx, int rz) {
+    private boolean unpack(int rx, int rz, int[] sizes) {
         BlockStore.RegionBlobs got = store.regionBlobs(rx, rz);
+        if (got == null) {
+            // Do not publish an empty region on an I/O failure; other regions can still make progress.
+            return false;
+        }
         long[] times = got.times.clone();
         byte[][] blobs = new byte[CHUNKS * CHUNKS][];
-        long ints = 0;
         int count = 0;
         for (int i = 0; i < blobs.length; i++) {
             if (times[i] == 0) {
@@ -1080,14 +1331,12 @@ final class FreePipeline {
                 times[i] = 0;
                 continue;
             }
-            ints += blobs[i].length / 4;
+            sizes[i] = Math.max(sizes[i], blobs[i].length / 4);
             count++;
         }
-        Unpacked u = new Unpacked(rx, rz, false, new Snapshot(times, new ChunkBlocks[CHUNKS * CHUNKS], blobs));
-        u.ints.set(ints);
+        Unpacked u = new Unpacked(rx, rz, false, new Snapshot(times, new ChunkBlocks[CHUNKS * CHUNKS], blobs, sizes));
         long k = key(rx, rz);
         resident.put(k, u);
-        residentInts.addAndGet(ints);
         residentCount.incrementAndGet();
         regionsRead.incrementAndGet();
         readNanos.addAndGet(got.readNanos);
@@ -1107,24 +1356,34 @@ final class FreePipeline {
                 rz,
                 count,
                 got.readNanos / 1e6,
-                ints * 4 / 1048576.0,
+                got.bytes / 1048576.0,
                 residentCount.get(),
-                residentInts.get() * 4 / 1048576.0));
+                residentInts() * 4 / 1048576.0));
+        return true;
     }
 
     private final Map<Long, Long> readBefore = new HashMap<>();
 
-    private ChunkBlocks decode(byte[] blob, int cx, int cz) {
-        if (blob == null) {
+    private ChunkBlocks decode(byte[] blob, int cx, int cz, long time) {
+        long k = key(cx, cz);
+        Long failed = failedDecodes.get(k);
+        if (blob == null || failed != null && failed == time) {
             return null;
         }
         long start = System.nanoTime();
         try {
             ChunkBlocks blocks = ChunkBlocks.decode(blob);
+            if (failed != null) {
+                failedDecodes.remove(k, failed);
+            }
             chunksDecoded.incrementAndGet();
             return blocks;
-        } catch (IOException e) {
-            IsoLog.log("DECODE_FAILED " + cx + "," + cz + " " + e);
+        } catch (IOException | RuntimeException e) {
+            Long before = failedDecodes.put(k, time);
+            if (before == null || before != time) {
+                IsoLog.log("DECODE_FAILED " + cx + "," + cz + " time=" + time + " " + e);
+                columns.put(k, FreeColumns.empty(time));
+            }
             return null;
         } finally {
             chunkDecodeNanos.addAndGet(System.nanoTime() - start);
@@ -1200,7 +1459,7 @@ final class FreePipeline {
                 chunksRefreshed.get(),
                 dropped.get(),
                 residentCount.get(),
-                residentInts.get() * 4 / 1048576.0,
+                residentInts() * 4 / 1048576.0,
                 columns.bytes() / 1048576.0,
                 (Runtime.getRuntime()
                     .totalMemory()

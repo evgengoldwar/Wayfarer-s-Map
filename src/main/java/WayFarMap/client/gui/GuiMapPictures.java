@@ -14,8 +14,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,6 +31,7 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import WayFarMap.Config;
+import WayFarMap.WayFarMap;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.FlatButton;
 import WayFarMap.client.gui.ui.IconButton;
@@ -104,19 +107,40 @@ public class GuiMapPictures extends ScaledScreen {
         return thread;
     });
 
+    /** Only the numbers cross back to the screen. Labels are formatted on the render thread. */
+    private static final class IsoCount {
+
+        final int level, pixels;
+        final double minutes;
+        final long[] picture;
+
+        IsoCount(int level, IsoExport export) {
+            this.level = level;
+            pixels = (int) export.pixelsPerBlock();
+            Set<Long> tiles = export.tiles();
+            minutes = tiles.size() * SECONDS_PER_TILE / export.threads() / 60;
+            picture = TilePyramid.pictureSize(tiles, export.tileSize());
+        }
+    }
+
     /** One detail the map can be saved at. */
     private static final class Quality {
 
         /** 2D: pixels per block; 3D: the level. */
         final int value;
         final String label, size;
-        final boolean usable;
+        final boolean usable, fits;
 
-        Quality(int value, String label, String size, boolean usable) {
+        Quality(int value, String label, String size, boolean usable, boolean fits) {
             this.value = value;
             this.label = label;
             this.size = size;
             this.usable = usable;
+            this.fits = fits;
+        }
+
+        boolean enabled() {
+            return usable && (site || fits);
         }
     }
 
@@ -175,7 +199,7 @@ public class GuiMapPictures extends ScaledScreen {
     private static final class Shown {
 
         volatile BufferedImage read;
-        volatile boolean failed;
+        volatile boolean failed, released;
         DynamicTexture texture;
         int width, height;
         /** Fades the picture in once it is there. */
@@ -193,7 +217,16 @@ public class GuiMapPictures extends ScaledScreen {
             return texture != null;
         }
 
-        void release() {
+        synchronized void loaded(BufferedImage image) {
+            if (!released) {
+                failed = image == null;
+                read = image;
+            }
+        }
+
+        synchronized void release() {
+            released = true;
+            read = null;
             if (texture != null) {
                 texture.deleteGlTexture();
                 texture = null;
@@ -215,6 +248,7 @@ public class GuiMapPictures extends ScaledScreen {
     private final List<Quality> flatChoices = new ArrayList<>();
     /** Counted the first time 3D is picked (it reads the 3D map); null until then. */
     private List<Quality> isoChoices;
+    private Future<List<IsoCount>> counting;
 
     /** Every picture, and the ones the filter shows (what the grid and the big view go through). */
     private List<MapPictures.Picture> allPictures = new ArrayList<>();
@@ -224,6 +258,7 @@ public class GuiMapPictures extends ScaledScreen {
     private Set<File> seenAtOpen;
     /** Bytes the pictures folder takes, counted with the list. */
     private long folderBytes;
+    private Future<List<MapPictures.Picture>> listing;
     private int seenFinished = -1;
     private final Map<File, Shown> thumbs = new HashMap<>();
     private final Map<File, int[]> dimensions = new HashMap<>();
@@ -246,6 +281,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     /** Button waiting for its second click, and since when. */
     private int armed = -1;
+    private File armedFile;
     private long armedAt;
     /** A short message at the bottom, its color and when it was given (set from other threads too). */
     private volatile String toast;
@@ -355,39 +391,83 @@ public class GuiMapPictures extends ScaledScreen {
         long[] picture = { 0, 0 };
         List<Layer> chosen = chosenUsable();
         for (Layer layer : chosen) {
-            if (layer.size[0] * layer.size[1] > picture[0] * picture[1]) {
+            if (layer.size[0] * (double) layer.size[1] > picture[0] * (double) picture[1]) {
                 picture = layer.size;
             }
         }
         for (int pixels = 1; pixels <= 16; pixels *= 2) {
+            boolean fits = true;
+            for (Layer layer : chosen) {
+                fits &= TilePyramid.fitsOverview(layer.size[0] * pixels, layer.size[1] * pixels);
+            }
             flatChoices.add(
                 new Quality(
                     pixels,
                     Lang.format("wayfarmap.pictures.pixels", pixels),
                     picture[0] * pixels + "×" + picture[1] * pixels,
-                    !chosen.isEmpty()));
+                    !chosen.isEmpty(),
+                    fits));
         }
     }
 
-    /** The 3D map's details, from the least: pixels per block, the picture's size and about how long it takes. */
+    /** Capture the dimension here. Only the worker walks the block files. */
     private void countIso() {
-        isoChoices = new ArrayList<>();
-        for (int level = IsoExport.MAX_LEVEL; level >= 0; level--) {
-            IsoExport export = IsoExport.of(dimension, Config.isoRotation, level, false);
-            if (export == null) {
-                continue;
+        if (!iso || isoChoices != null || counting != null) {
+            return;
+        }
+        IsoExport[] levels = new IsoExport[IsoExport.MAX_LEVEL + 1];
+        for (int level = 0; level < levels.length; level++) {
+            levels[level] = IsoExport.of(dimension, Config.isoRotation, level, false);
+        }
+        counting = LOADER.submit(() -> {
+            List<IsoCount> counts = new ArrayList<>();
+            for (int level = levels.length - 1; level >= 0 && !Thread.currentThread()
+                .isInterrupted(); level--) {
+                if (levels[level] != null) {
+                    counts.add(new IsoCount(level, levels[level]));
+                }
             }
-            Set<Long> tiles = export.tiles();
-            double minutes = tiles.size() * SECONDS_PER_TILE / export.threads() / 60;
-            String time = minutes < 1 ? Lang.format("wayfarmap.pictures.under_minute")
-                : Lang.format("wayfarmap.pictures.minutes", (int) Math.ceil(minutes));
-            long[] picture = TilePyramid.pictureSize(tiles, export.tileSize());
+            return counts;
+        });
+    }
+
+    private void stopCounting() {
+        if (counting != null) {
+            counting.cancel(true);
+            counting = null;
+        }
+    }
+
+    private static <T> List<T> completed(Future<List<T>> task) {
+        try {
+            return task.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread()
+                .interrupt();
+        } catch (ExecutionException e) {
+            WayFarMap.LOG.warn("Could not read the map picture list or sizes", e.getCause());
+        }
+        return Collections.emptyList();
+    }
+
+    private void acceptCounts() {
+        if (counting == null || !counting.isDone()) {
+            return;
+        }
+        List<IsoCount> counts = completed(counting);
+        counting = null;
+        isoChoices = new ArrayList<>();
+        for (IsoCount count : counts) {
+            String time = count.minutes < 1 ? Lang.format("wayfarmap.pictures.under_minute")
+                : Lang.format("wayfarmap.pictures.minutes", (int) Math.ceil(count.minutes));
+            long[] picture = count.picture;
             isoChoices.add(
                 new Quality(
-                    level,
-                    Lang.format("wayfarmap.pictures.pixels", (int) export.pixelsPerBlock()),
+                    count.level,
+                    Lang.format("wayfarmap.pictures.pixels", count.pixels),
                     picture[0] + "×" + picture[1] + " · " + time,
-                    !tiles.isEmpty()));
+                    picture[0] > 0,
+                    TilePyramid.fitsOverview(picture[0], picture[1])));
         }
         isoQuality = Math.min(isoQuality, Math.max(0, isoChoices.size() - 1));
         boolean any = false;
@@ -402,10 +482,7 @@ public class GuiMapPictures extends ScaledScreen {
     }
 
     private List<Quality> choices() {
-        if (iso && isoChoices == null) {
-            countIso();
-        }
-        return iso ? isoChoices : flatChoices;
+        return iso ? (isoChoices == null ? Collections.emptyList() : isoChoices) : flatChoices;
     }
 
     private Quality chosen() {
@@ -424,7 +501,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     private boolean canMake() {
         Quality quality = chosen();
-        return quality != null && quality.usable && pictureCount() > 0;
+        return quality != null && quality.enabled() && pictureCount() > 0;
     }
 
     private void make() {
@@ -604,6 +681,7 @@ public class GuiMapPictures extends ScaledScreen {
         buttonList.add(deleteButton);
         buttonList.add(previousButton);
         buttonList.add(nextButton);
+        countIso();
         refresh();
     }
 
@@ -636,12 +714,28 @@ public class GuiMapPictures extends ScaledScreen {
 
     /** Lists the pictures again, letting go of the small pictures of the ones gone. */
     private void refresh() {
+        disarm();
         seenFinished = MapExport.finished();
+        stopListing();
+        File folder = MapExport.folder();
+        listing = LOADER.submit(() -> MapPictures.list(folder));
+    }
+
+    private void stopListing() {
+        if (listing != null) {
+            listing.cancel(true);
+            listing = null;
+        }
+    }
+
+    /** Keep the filter and the picture the user is looking at when the result reaches the render thread. */
+    private void setPictures(List<MapPictures.Picture> latest) {
         File shown = viewing >= 0 && viewing < pictures.size() ? pictures.get(viewing).root : null;
-        allPictures = MapPictures.list();
-        folderBytes = MapPictures.folderSize();
+        allPictures = latest;
+        folderBytes = 0;
         Set<File> present = new HashSet<>();
         for (MapPictures.Picture picture : allPictures) {
+            folderBytes += picture.bytes;
             present.add(picture.preview);
             kinds.computeIfAbsent(picture.root, file -> kindOf(picture));
         }
@@ -679,6 +773,7 @@ public class GuiMapPictures extends ScaledScreen {
 
     /** The pictures the filter lets through. */
     private void applyFilter() {
+        disarm();
         pictures = new ArrayList<>();
         for (MapPictures.Picture picture : allPictures) {
             if (passes(picture, filter)) {
@@ -784,11 +879,8 @@ public class GuiMapPictures extends ScaledScreen {
     private static Shown load(File file, int maxSide) {
         Shown shown = new Shown();
         LOADER.submit(() -> {
-            BufferedImage image = MapPictures.read(file, maxSide);
-            if (image == null) {
-                shown.failed = true;
-            } else {
-                shown.read = image;
+            if (!shown.released) {
+                shown.loaded(MapPictures.read(file, maxSide));
             }
         });
         return shown;
@@ -823,7 +915,7 @@ public class GuiMapPictures extends ScaledScreen {
             viewPanX = viewPanY = 0;
         }
         viewing = index;
-        armed = -1;
+        disarm();
     }
 
     private void closeBig() {
@@ -834,7 +926,7 @@ public class GuiMapPictures extends ScaledScreen {
         viewFile = null;
         viewing = -1;
         viewDragging = false;
-        armed = -1;
+        disarm();
     }
 
     private void flip(int by) {
@@ -867,6 +959,9 @@ public class GuiMapPictures extends ScaledScreen {
     /** Deletes the picture, saying how it went; the list is read again. */
     private void delete(MapPictures.Picture picture) {
         if (MapPictures.delete(picture)) {
+            List<MapPictures.Picture> remaining = new ArrayList<>(allPictures);
+            remaining.remove(picture);
+            setPictures(remaining);
             say(Lang.format("wayfarmap.pictures.deleted"), Theme.SUCCESS);
         } else {
             say(Lang.format("wayfarmap.pictures.delete_failed"), Theme.DANGER);
@@ -875,15 +970,25 @@ public class GuiMapPictures extends ScaledScreen {
 
     // ---------------------------------------------------------------- input
 
+    private void disarm() {
+        armed = -1;
+        armedFile = null;
+    }
+
     /** First click of a delete button: it asks again; true when this click confirms. */
     private boolean confirmed(int id) {
+        return confirmed(id, id == ID_VIEW_DELETE ? pictures.get(viewing).root : null);
+    }
+
+    private boolean confirmed(int id, File file) {
         long now = System.currentTimeMillis();
-        if (armed != id || now - armedAt > CONFIRM_MS) {
+        if (armed != id || !java.util.Objects.equals(armedFile, file) || now - armedAt > CONFIRM_MS) {
             armed = id;
+            armedFile = file;
             armedAt = now;
             return false;
         }
-        armed = -1;
+        disarm();
         return true;
     }
 
@@ -896,6 +1001,11 @@ public class GuiMapPictures extends ScaledScreen {
             case ID_2D:
             case ID_3D:
                 iso = button.id == ID_3D;
+                if (iso) {
+                    countIso();
+                } else {
+                    stopCounting();
+                }
                 break;
             case ID_MAKE:
                 if (MapExport.running()) {
@@ -912,6 +1022,7 @@ public class GuiMapPictures extends ScaledScreen {
             case ID_DELETE_ALL:
                 if (confirmed(ID_DELETE_ALL)) {
                     int deleted = MapPictures.deleteAll();
+                    setPictures(Collections.emptyList());
                     say(Lang.format("wayfarmap.pictures.deleted_all", deleted), Theme.SUCCESS);
                     refresh();
                 }
@@ -944,14 +1055,8 @@ public class GuiMapPictures extends ScaledScreen {
     }
 
     private void deleteViewed() {
-        int index = viewing;
-        delete(pictures.get(index));
+        delete(pictures.get(viewing));
         refresh();
-        if (pictures.isEmpty()) {
-            closeBig();
-        } else {
-            showBig(Math.min(index, pictures.size() - 1));
-        }
     }
 
     @Override
@@ -960,7 +1065,7 @@ public class GuiMapPictures extends ScaledScreen {
             boolean control = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
             if (keyCode == Keyboard.KEY_ESCAPE) {
                 if (armed != -1) {
-                    armed = -1;
+                    disarm();
                 } else {
                     closeBig();
                 }
@@ -992,7 +1097,7 @@ public class GuiMapPictures extends ScaledScreen {
         }
         if (keyCode == Keyboard.KEY_ESCAPE) {
             if (armed != -1) {
-                armed = -1;
+                disarm();
             } else {
                 mc.displayGuiScreen(parent);
             }
@@ -1083,7 +1188,7 @@ public class GuiMapPictures extends ScaledScreen {
         } else if (quick == 1) {
             MapPictures.open(picture.openable());
         } else if (quick == 2) {
-            if (confirmed(ID_CARD_DELETE + index)) {
+            if (confirmed(ID_CARD_DELETE, picture.root)) {
                 delete(picture);
                 refresh();
             }
@@ -1155,7 +1260,8 @@ public class GuiMapPictures extends ScaledScreen {
         List<Quality> list = choices();
         int row = Math.floorDiv(mouseY - qualityTop(), ROW);
         if (mouseY >= qualityTop() && row >= 0 && row < list.size()) {
-            if (list.get(row).usable || !iso) {
+            if (list.get(row)
+                .enabled()) {
                 if (iso) {
                     isoQuality = row;
                 } else {
@@ -1278,6 +1384,8 @@ public class GuiMapPictures extends ScaledScreen {
 
     @Override
     public void onGuiClosed() {
+        stopCounting();
+        stopListing();
         for (Shown shown : thumbs.values()) {
             shown.release();
         }
@@ -1289,11 +1397,15 @@ public class GuiMapPictures extends ScaledScreen {
 
     @Override
     public void drawScaled(int mouseX, int mouseY, float partialTicks) {
+        acceptCounts();
         if (MapExport.finished() != seenFinished) {
             refresh();
+        } else if (listing != null && listing.isDone()) {
+            setPictures(completed(listing));
+            listing = null;
         }
         if (armed != -1 && System.currentTimeMillis() - armedAt > CONFIRM_MS) {
-            armed = -1;
+            disarm();
         }
         tooltip = null;
         boolean big = viewing >= 0 && viewing < pictures.size();
@@ -1447,18 +1559,21 @@ public class GuiMapPictures extends ScaledScreen {
         List<Quality> list = choices();
         int selected = iso ? isoQuality : flatQuality;
         if (list.isEmpty()) {
-            String none = Lang.format("wayfarmap.pictures.no_3d");
+            String none = Lang.format(counting != null ? "wayfarmap.pictures.counting" : "wayfarmap.pictures.no_3d");
             Theme.text(fontRendererObj, none, x, qualityTop() + 3, Theme.TEXT_DISABLED);
         }
         for (int i = 0; i < list.size(); i++) {
             Quality quality = list.get(i);
             int y = qualityTop() + i * ROW;
-            boolean usable = quality.usable;
+            boolean usable = quality.enabled();
+            if (!usable && quality.usable && Theme.inside(mouseX, mouseY, x, y, x1, y + ROW)) {
+                tooltip = Collections.singletonList(Lang.format("wayfarmap.pictures.too_large"));
+            }
             boolean hovered = !running && usable && Theme.inside(mouseX, mouseY, x, y, x1, y + ROW);
             drawChoiceRow(x, y, x1, i == selected, hovered, usable && !running);
             int labelColor = usable ? Theme.TEXT : Theme.TEXT_DISABLED;
             Theme.text(fontRendererObj, quality.label, x + 14, y + 3, labelColor);
-            if (!usable && !iso) {
+            if (!quality.usable && !iso) {
                 continue;
             }
             int labelWidth = fontRendererObj.getStringWidth(quality.label);
@@ -1502,7 +1617,11 @@ public class GuiMapPictures extends ScaledScreen {
         int summaryY = makeButton.yPosition - 12;
         String summary;
         int color = Theme.TEXT_MUTED;
-        if (!iso && chosenUsable().isEmpty()) {
+        Quality selectedQuality = chosen();
+        if (selectedQuality != null && selectedQuality.usable && !selectedQuality.enabled()) {
+            summary = Lang.format("wayfarmap.pictures.too_large");
+            color = Theme.DANGER;
+        } else if (!iso && chosenUsable().isEmpty()) {
             summary = Lang.format(layers.isEmpty() ? "wayfarmap.pictures.no_map" : "wayfarmap.pictures.pick_layer");
             color = Theme.DANGER;
         } else if (!iso) {
@@ -1636,6 +1755,10 @@ public class GuiMapPictures extends ScaledScreen {
             Theme.outline(cx - 22, cy - 40, cx + 22, cy - 12, Theme.BORDER);
             Icons.draw(Icons.CAMERA, cx - Icons.width(Icons.CAMERA) / 2, cy - 30, Theme.TEXT_DISABLED);
             boolean none = allPictures.isEmpty();
+            if (listing != null) {
+                Theme.centered(fontRendererObj, Lang.format("wayfarmap.pictures.loading"), cx, cy, Theme.TEXT_MUTED);
+                return;
+            }
             Theme.centered(
                 fontRendererObj,
                 Lang.format(none ? "wayfarmap.pictures.empty" : "wayfarmap.pictures.empty_filter"),
@@ -1783,7 +1906,7 @@ public class GuiMapPictures extends ScaledScreen {
             int y0 = cy + thumbHeight - QUICK - 3;
             for (int q = 0; q < 3; q++) {
                 int x0 = quickX(cx, q);
-                boolean armedHere = q == 2 && armed == ID_CARD_DELETE + i;
+                boolean armedHere = q == 2 && armed == ID_CARD_DELETE && picture.root.equals(armedFile);
                 int background = armedHere ? Theme.DANGER
                     : q == quick ? (q == 2 ? Theme.DANGER_STRONG : Theme.ACCENT_DIM) : BADGE;
                 Theme.fill(x0, y0, x0 + QUICK, y0 + QUICK, Theme.blend(0, background, lit));

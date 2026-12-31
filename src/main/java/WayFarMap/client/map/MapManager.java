@@ -1,16 +1,14 @@
 package WayFarMap.client.map;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.ArrayDeque;
+import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,12 +19,10 @@ import java.util.concurrent.Future;
 
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProvider;
@@ -44,10 +40,13 @@ import WayFarMap.WayFarMap;
 import WayFarMap.client.MapDrawer;
 import WayFarMap.client.gui.GuiWorldMap;
 import WayFarMap.client.map.export.MapExport;
+import WayFarMap.client.map.iso.BlockModels;
 import WayFarMap.client.map.iso.FreeView;
 import WayFarMap.client.map.iso.IsoLog;
 import WayFarMap.client.map.iso.IsoMap;
+import WayFarMap.client.waypoint.Symbols;
 import WayFarMap.client.waypoint.WaypointManager;
+import WayFarMap.io.SafeFile;
 import WayFarMap.share.ChunkRecord;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -79,6 +78,7 @@ public class MapManager implements IResourceManagerReloadListener {
     private final Map<Integer, MapDimension> caveLayers = new HashMap<>();
     /** Cave layer shown and scanned, or -1 while the surface is shown. */
     private int activeCaveLayer = -1;
+    private int candidateLayer = -1, candidateSince;
     /** Cave layer chosen on the world map, or -1 to follow the player. */
     private int caveLayerOverride = -1;
     private boolean underground;
@@ -91,10 +91,11 @@ public class MapManager implements IResourceManagerReloadListener {
     /** The one of {@link #others} shown on the world map, or null to show the player's dimension. */
     private OtherDimension viewed;
 
-    private final ScanTracker surfaceTracker = new ScanTracker(true);
-    private final ScanTracker caveTracker = new ScanTracker(false);
+    private final ScanTracker surfaceTracker = new ScanTracker(this, true);
+    private final ScanTracker caveTracker = new ScanTracker(this, false);
     private int tick;
     private long lastAutosave;
+    private long retryOpenAt;
 
     private MapManager() {}
 
@@ -246,9 +247,8 @@ public class MapManager implements IResourceManagerReloadListener {
 
     private static void writeInfo(File directory, WorldProvider provider) {
         try {
-            directory.mkdirs();
             String text = provider.getDimensionName() + "\n" + provider.hasNoSky + "\n";
-            Files.write(new File(directory, INFO_FILE).toPath(), text.getBytes(StandardCharsets.UTF_8));
+            SafeFile.replace(new File(directory, INFO_FILE), out -> out.write(text.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {
             WayFarMap.LOG.warn("Could not save the dimension name to {}", directory, e);
         }
@@ -256,7 +256,9 @@ public class MapManager implements IResourceManagerReloadListener {
 
     private static DimensionInfo readInfo(File directory, int id) {
         try {
-            List<String> lines = Files.readAllLines(new File(directory, INFO_FILE).toPath(), StandardCharsets.UTF_8);
+            File info = new File(directory, INFO_FILE);
+            List<String> lines = SafeFile.unlinked(info) ? Files.readAllLines(info.toPath(), StandardCharsets.UTF_8)
+                : Collections.emptyList();
             if (!lines.isEmpty() && !lines.get(0)
                 .trim()
                 .isEmpty()) {
@@ -326,7 +328,8 @@ public class MapManager implements IResourceManagerReloadListener {
     }
 
     /** True if the folder or its biome / cave subfolders hold a saved region. */
-    private static boolean hasMapData(File directory) {
+    static boolean hasMapData(File directory) {
+        if (Files.isSymbolicLink(directory.toPath())) return false;
         File[] files = directory.listFiles();
         if (files == null) {
             return false;
@@ -336,8 +339,11 @@ public class MapManager implements IResourceManagerReloadListener {
                 if (hasMapData(file)) {
                     return true;
                 }
-            } else if (file.getName()
-                .endsWith(".png")) {
+            } else if ((file.getName()
+                .endsWith(".png")
+                || file.getName()
+                    .endsWith(".png.pending"))
+                && Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                     return true;
                 }
         }
@@ -393,8 +399,10 @@ public class MapManager implements IResourceManagerReloadListener {
     public List<Future<?>> saveAll() {
         List<Future<?>> pending = new ArrayList<>();
         for (MapDimension map : allMaps()) {
-            pending.addAll(map.save(saveExecutor));
+            pending.addAll(map.save(saveExecutor, true));
         }
+        // Include pending autosaves even when every dirty region already has a queued snapshot.
+        pending.add(saveExecutor.submit(() -> {}));
         Future<?> blocks = IsoMap.INSTANCE.save();
         if (blocks != null) {
             pending.add(blocks);
@@ -588,6 +596,9 @@ public class MapManager implements IResourceManagerReloadListener {
             return false;
         }
         MapRegion region = map.getRegion(rx, rz, true);
+        if (region == null) {
+            return false;
+        }
         // Teammates send the surface as they see it, with grass and flowers: the map without them gets it only where
         // it has nothing.
         MapRegion plantlessRegion = map.plantless() != null ? map.plantless()
@@ -632,7 +643,11 @@ public class MapManager implements IResourceManagerReloadListener {
                     BiomeGenBase[] all = BiomeGenBase.getBiomeGenArray();
                     BiomeGenBase biome = sentId >= 0 && sentId < all.length ? all[sentId] : null;
                     int biomeId = biomeMap.biomePalette()
-                        .valueOf(biome);
+                        .valueForScan(biome);
+                    if (biomeId < 0) {
+                        biomeRegion = null;
+                        continue;
+                    }
                     if (biome != null && biomeId != 0) {
                         // Same light relief as ChunkScanner, from the heights within the chunk.
                         int height = record.extra[i] & 0xFF;
@@ -650,25 +665,6 @@ public class MapManager implements IResourceManagerReloadListener {
         }
         FlatLog.shared(record.chunkX, record.chunkZ, "written");
         return true;
-    }
-
-    /**
-     * What the chunk looks like from above, as one number (heights and top blocks), for the log: a scan or a
-     * "changed" mark with the same signature can't change the map.
-     */
-    static long surfaceSignature(Chunk chunk) {
-        long hash = 1125899906842597L;
-        for (int z = 0; z < 16; z++) {
-            for (int x = 0; x < 16; x++) {
-                int y = chunk.getHeightValue(x, z);
-                hash = hash * 31 + y;
-                if (y > 0) {
-                    hash = hash * 31 + Block.getIdFromBlock(chunk.getBlock(x, y - 1, z));
-                    hash = hash * 31 + chunk.getBlockMetadata(x, y - 1, z);
-                }
-            }
-        }
-        return hash == 0 ? 1 : hash;
     }
 
     private MapDimension getCaveLayer(int layer) {
@@ -711,6 +707,7 @@ public class MapManager implements IResourceManagerReloadListener {
     @Override
     public void onResourceManagerReload(IResourceManager resourceManager) {
         BlockColors.clearCache();
+        Symbols.reload();
         IsoMap.INSTANCE.onResourcesReloaded();
     }
 
@@ -749,16 +746,18 @@ public class MapManager implements IResourceManagerReloadListener {
         Minecraft mc = Minecraft.getMinecraft();
         WorldClient world = mc.theWorld;
         if (world != currentWorld) {
-            MapExport.cancel();
             close();
             if (world != null) {
                 open(mc, world);
             }
+        } else if (world != null && surface == null && System.currentTimeMillis() >= retryOpenAt) {
+            open(mc, world);
         }
         if (world == null || mc.thePlayer == null || surface == null) {
             return;
         }
 
+        WaypointManager.INSTANCE.retry();
         tick++;
         // Time mapping chunks let go by the game since the last tick (they are let go while its packets are handled).
         long unloadsBefore = unloadNanos;
@@ -856,9 +855,20 @@ public class MapManager implements IResourceManagerReloadListener {
         boolean caves = Config.caveMode == Config.CAVES_ON || (Config.caveMode == Config.CAVES_AUTO && underground);
         int playerLayer = Math.max(0, Math.min(15, MathHelper.floor_double(player.boundingBox.minY) >> 4));
         int layer = !caves ? -1 : caveLayerOverride >= 0 ? caveLayerOverride : playerLayer;
+        if (layer != activeCaveLayer && activeCaveLayer >= 0 && caves && caveLayerOverride < 0 && !player.onGround) {
+            if (candidateLayer != layer) {
+                candidateLayer = layer;
+                candidateSince = tick;
+            }
+            double y = player.boundingBox.minY;
+            if (tick - candidateSince < 8 && y > activeCaveLayer * 16 - 2 && y < (activeCaveLayer + 1) * 16 + 2) {
+                return;
+            }
+        }
+        candidateLayer = -1;
         if (layer != activeCaveLayer) {
             activeCaveLayer = layer;
-            caveTracker.reset();
+            caveTracker.changeLayer();
         }
     }
 
@@ -1034,17 +1044,25 @@ public class MapManager implements IResourceManagerReloadListener {
             maps.addAll(other(dimensionId).all());
         }
         for (MapDimension map : maps) {
-            map.deleteRegion(rx, rz);
+            if (MapFolders.unlinkedLayer(worldDirectory, map.getDirectory())) map.deleteRegion(rx, rz);
         }
         // Cave layers not in memory have files too.
         File caves = new File(new File(worldDirectory, "dim" + dimensionId), "caves");
-        File[] layers = caves.listFiles(File::isDirectory);
+        File[] layers = caveFolders(caves);
         if (layers != null) {
             for (File layer : layers) {
                 MapRegion.deleteFiles(layer, rx, rz);
-                MapRegion.deleteFiles(new File(layer, MapDimension.PLANTLESS_FOLDER), rx, rz);
+                File bare = new File(layer, MapDimension.PLANTLESS_FOLDER);
+                if (Files.isDirectory(bare.toPath(), LinkOption.NOFOLLOW_LINKS)) MapRegion.deleteFiles(bare, rx, rz);
             }
         }
+    }
+
+    private File[] caveFolders(File caves) {
+        if (!MapFolders.unlinkedLayer(worldDirectory, caves)) return null;
+        return caves.listFiles(
+            file -> file.getName()
+                .matches("\\d+") && Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS));
     }
 
     /**
@@ -1064,7 +1082,7 @@ public class MapManager implements IResourceManagerReloadListener {
         maps.add(surface.plantless());
         maps.add(biomes);
         File caves = new File(dimensionDirectory, "caves");
-        File[] layers = caves.listFiles(File::isDirectory);
+        File[] layers = caveFolders(caves);
         if (layers != null) {
             for (File layer : layers) {
                 try {
@@ -1082,6 +1100,7 @@ public class MapManager implements IResourceManagerReloadListener {
                 maps.add(cave.plantless());
             }
         }
+        maps.removeIf(map -> map == null || !MapFolders.unlinkedLayer(worldDirectory, map.getDirectory()));
         // By region, so each region is read once.
         Map<Long, List<Long>> byRegion = new LinkedHashMap<>();
         for (long chunk : chunks) {
@@ -1143,12 +1162,16 @@ public class MapManager implements IResourceManagerReloadListener {
      * @param what what is deleted, for the 2D map log: the cleaning happens while its log is closed, so it is written
      *             at the start of the next one
      */
-    public void resetMaps(String what, Runnable delete) {
+    public boolean resetMaps(String what, Runnable delete) {
+        if (!MapExport.cancelAndWait()) {
+            FlatLog.note("CLEAN_DEFERRED export still running: " + what);
+            return false;
+        }
         File world = worldDirectory;
         FlatLog.note("CLEAN_START " + what + " world=" + world + ": maps saved and closed, then the files deleted");
         long start = System.nanoTime();
-        MapExport.cancel();
         close();
+        IsoMap.INSTANCE.awaitSaves(world);
         long closed = System.nanoTime();
         // Opened again by the next tick, as when a world is joined.
         delete.run();
@@ -1158,21 +1181,33 @@ public class MapManager implements IResourceManagerReloadListener {
                 + FlatLog.ms(closed - start)
                 + " deleteMs="
                 + FlatLog.ms(System.nanoTime() - closed));
+        return true;
     }
 
     private void open(Minecraft mc, WorldClient world) {
         currentWorld = world;
         int dimensionId = world.provider.dimensionId;
         File root = new File(mc.mcDataDir, "wayfarmap");
-        worldDirectory = accountDirectory(mc, new File(root, getWorldFolder(mc)));
-        migrateOldSingleplayerFolder(mc, root, worldDirectory);
-        checkSameWorld(mc, worldDirectory);
+        File account = MapFolders.account(mc, root);
+        if (account == null || !MapFolders.unlinkedLayer(root, new File(account, "dim" + dimensionId))) {
+            WayFarMap.LOG.warn("Deferring map load for a linked account or dimension under {}", root);
+            retryOpenAt = System.currentTimeMillis() + 5000;
+            return;
+        }
+        IsoMap.INSTANCE.awaitSaves(account);
+        if (!MapFolders.migrate(mc, root, account)) {
+            retryOpenAt = System.currentTimeMillis() + 5000;
+            return;
+        }
+        worldDirectory = account;
         dimensionDirectory = new File(worldDirectory, "dim" + dimensionId);
         // Name and sky saved so the world map can show this dimension from elsewhere.
         writeInfo(dimensionDirectory, world.provider);
         WaypointManager.INSTANCE.load(worldDirectory);
         // Once a world: its JourneyMap map and waypoints, before its maps are read.
-        JourneyMapImport.run(mc, worldDirectory);
+        if (WaypointManager.INSTANCE.isLoaded()) {
+            JourneyMapImport.run(mc, worldDirectory);
+        }
         surface = new MapDimension(dimensionId, dimensionDirectory, loadExecutor).withPlantless();
         biomes = new MapDimension(dimensionId, new File(dimensionDirectory, "biomes"), loadExecutor);
         lastAutosave = System.currentTimeMillis();
@@ -1181,34 +1216,57 @@ public class MapManager implements IResourceManagerReloadListener {
         WayFarMap.LOG.info("Map data for dimension {} is stored in {}", dimensionId, dimensionDirectory);
     }
 
+    /** Never reopen or clean a directory while the old world's writer can still publish files into it. */
+    static void awaitClose(List<Future<?>> pending) {
+        boolean interrupted = false;
+        for (Future<?> future : pending) {
+            while (true) {
+                try {
+                    future.get();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                    WayFarMap.LOG.warn("Interrupted while draining map saves", e);
+                } catch (Exception e) {
+                    WayFarMap.LOG.warn("Error while saving the map", e);
+                    break;
+                }
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread()
+                .interrupt();
+        }
+    }
+
     private void close() {
+        MapExport.cancel();
         long start = System.nanoTime();
+        // Drain the single writer before collecting dirty regions. An earlier autosave may still fail.
+        awaitClose(Collections.singletonList(saveExecutor.submit(() -> {})));
         List<Future<?>> pending = new ArrayList<>();
         int maps = 0;
         for (MapDimension map : allMaps()) {
-            pending.addAll(map.save(saveExecutor));
+            pending.addAll(map.save(saveExecutor, true));
             maps++;
         }
         // Wait so the data is on disk even if the game exits right after leaving the world.
-        for (Future<?> future : pending) {
-            try {
-                future.get();
-            } catch (Exception e) {
-                WayFarMap.LOG.warn("Error while saving the map", e);
-            }
-        }
+        awaitClose(pending);
         if (FlatLog.on()) {
             logSaveAll("CLOSE_SAVE", maps, pending.size(), System.nanoTime() - start);
         }
         for (MapDimension map : allMaps()) {
-            map.deleteTextures();
+            // Drop old-world reads as well as textures before the next world's requests enter the same pool.
+            map.retain((rx, rz) -> false);
         }
         // Saves the blocks of the 3D map and waits for it too.
         IsoMap.INSTANCE.close();
+        BlockModels.clear();
         FlatLog.close();
         // The maps of this world must not be faded from into the next world's.
         MapDrawer.forgetShownMaps();
         BiomeHighlight.clear();
+        BiomePalette.clear();
         Topography.clear();
         viewed = null;
         others.clear();
@@ -1236,777 +1294,19 @@ public class MapManager implements IResourceManagerReloadListener {
         FlatLog.saveAll(why, maps, queued, dirty, nanos, inMemory);
     }
 
-    private static String getWorldFolder(Minecraft mc) {
-        IntegratedServer server = mc.getIntegratedServer();
-        if (mc.isSingleplayer() && server != null) {
-            return "singleplayer" + File.separator + worldFolderName(server.getFolderName());
-        }
-        ServerData serverData = mc.func_147104_D(); // getCurrentServerData
-        String address = serverData != null && serverData.serverIP != null ? serverData.serverIP : "unknown";
-        return "multiplayer" + File.separator + sanitize(address);
-    }
-
-    private static final String ACCOUNT_PREFIX = "player-";
-
-    /**
-     * Each account has its own map and waypoints: several accounts playing from the same game folder (two
-     * players on one computer, or one launcher instance) must not see what the other explored. Maps saved before
-     * this, directly in the world folder, go to the first account that plays there.
-     */
-    private static File accountDirectory(Minecraft mc, File worldFolder) {
-        String id = mc.getSession()
-            .getPlayerID();
-        if (id == null || id.isEmpty()) {
-            id = mc.getSession()
-                .getUsername();
-        }
-        File account = new File(worldFolder, ACCOUNT_PREFIX + sanitize(id));
-        if (!account.exists()) {
-            File[] legacy = worldFolder.listFiles(
-                file -> !file.getName()
-                    .startsWith(ACCOUNT_PREFIX));
-            if (legacy != null && legacy.length > 0 && account.mkdirs()) {
-                for (File file : legacy) {
-                    if (!file.renameTo(new File(account, file.getName()))) {
-                        WayFarMap.LOG.warn("Could not move {} into {}", file, account);
-                    }
-                }
-                WayFarMap.LOG.info("Moved the map saved before per-account maps to {}", account);
-            }
-        }
-        return account;
-    }
-
-    private static final String WORLD_FILE = "world.txt";
-
-    /**
-     * A single player world deleted and made again under the same name gets the same save folder, so it would show
-     * the old world's map: the seed is saved with the map, and a map of another seed is put aside (not deleted).
-     */
-    private static void checkSameWorld(Minecraft mc, File directory) {
-        IntegratedServer server = mc.getIntegratedServer();
-        if (!mc.isSingleplayer() || server == null
-            || server.worldServers == null
-            || server.worldServers.length == 0
-            || server.worldServers[0] == null) {
-            return;
-        }
-        String seed = String.valueOf(server.worldServers[0].getSeed());
-        File file = new File(directory, WORLD_FILE);
-        if (file.isFile()) {
-            String saved = null;
-            try {
-                saved = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
-            } catch (IOException e) {
-                WayFarMap.LOG.warn("Could not read {}", file, e);
-            }
-            if (saved != null && !saved.isEmpty() && !saved.equals(seed)) {
-                File aside = new File(
-                    directory.getParentFile(),
-                    directory.getName() + "-seed" + sanitize(saved) + "-" + System.currentTimeMillis());
-                if (!directory.renameTo(aside)) {
-                    WayFarMap.LOG.warn("The map in {} is of another world but could not be moved", directory);
-                    return;
-                }
-                WayFarMap.LOG.info("The map in {} is of another world (seed {}), moved to {}", directory, saved, aside);
-            } else if (seed.equals(saved)) {
-                return;
-            }
-        }
-        try {
-            directory.mkdirs();
-            Files.write(file.toPath(), seed.getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not save the world's seed to {}", file, e);
-        }
-    }
-
-    private static String sanitize(String name) {
-        return name.replaceAll("[^a-zA-Z0-9._-]", "_");
-    }
-
-    /**
-     * The map folder of a single player world has the same name as the world's folder in {@code saves}, as Minecraft
-     * and other mods (Server Utilities backups) name it: "A B" and "A_B", or worlds named in Chinese, are other
-     * worlds and must not share a map. Minecraft already made the name safe for the file system when the world was
-     * made; only a name that could leave the {@code singleplayer} folder is changed.
-     */
-    static String worldFolderName(String folderName) {
-        if (folderName == null || folderName.trim()
-            .isEmpty() || folderName.equals(".") || folderName.equals("..")) {
-            return "_";
-        }
-        StringBuilder name = new StringBuilder(folderName.length());
-        for (int i = 0; i < folderName.length(); i++) {
-            char c = folderName.charAt(i);
-            name.append(c < 32 || "/\\:*?\"<>|".indexOf(c) >= 0 ? '_' : c);
-        }
-        return name.toString();
-    }
-
-    /**
-     * Maps of single player worlds were saved under a name with every character other than {@code a-z A-Z 0-9 . _ -}
-     * made {@code _}. This account's map there is moved to the folder named as in {@code saves}, the first time the
-     * world is played after the change. Several worlds could have shared that old folder: only a map of this world's
-     * seed is taken, the one in use there, or else the newest one put aside by {@link #checkSameWorld}. The 3D
-     * pictures cache is moved with it.
-     */
-    private static void migrateOldSingleplayerFolder(Minecraft mc, File root, File account) {
-        IntegratedServer server = mc.getIntegratedServer();
-        if (!mc.isSingleplayer() || server == null || account.exists()) {
-            return;
-        }
-        String oldName = sanitize(server.getFolderName());
-        File newWorld = account.getParentFile();
-        File oldWorld = new File(new File(root, "singleplayer"), oldName);
-        if (oldName.equals(newWorld.getName()) || !oldWorld.isDirectory()) {
-            return;
-        }
-        // Maps saved before per-account maps, directly in the old folder, go to an account first.
-        File oldAccount = accountDirectory(mc, oldWorld);
-        String seed = currentSeed(server);
-        File source = null;
-        if (oldAccount.isDirectory()) {
-            String saved = savedSeed(oldAccount);
-            if (saved == null || seed == null || saved.equals(seed)) {
-                source = oldAccount;
-            }
-        }
-        if (source == null && seed != null) {
-            // Put aside when another world of the same old name was played: <account>-seed<seed>-<time>.
-            String prefix = oldAccount.getName() + "-seed" + sanitize(seed) + "-";
-            File[] aside = oldWorld.listFiles(
-                file -> file.isDirectory() && file.getName()
-                    .startsWith(prefix));
-            long newest = Long.MIN_VALUE;
-            if (aside != null) {
-                for (File file : aside) {
-                    long time;
-                    try {
-                        time = Long.parseLong(
-                            file.getName()
-                                .substring(prefix.length()));
-                    } catch (NumberFormatException e) {
-                        continue;
-                    }
-                    if (time > newest) {
-                        newest = time;
-                        source = file;
-                    }
-                }
-            }
-        }
-        if (source == null) {
-            return;
-        }
-        if (!newWorld.isDirectory() && !newWorld.mkdirs()) {
-            WayFarMap.LOG.warn("Could not make {} to move the map of {} into", newWorld, source);
-            return;
-        }
-        if (!source.renameTo(account)) {
-            WayFarMap.LOG.warn("Could not move the map in {} to {}", source, account);
-            return;
-        }
-        WayFarMap.LOG.info("Moved the map in {} to {}, named as the world's folder in saves", source, account);
-        File cache = new File(new File(root, "cache"), "singleplayer");
-        File oldCache = new File(new File(cache, oldName), source.getName());
-        File newCache = new File(new File(cache, newWorld.getName()), account.getName());
-        if (oldCache.isDirectory() && !newCache.exists()) {
-            newCache.getParentFile()
-                .mkdirs();
-            if (!oldCache.renameTo(newCache)) {
-                WayFarMap.LOG.warn("Could not move the 3D map cache {} to {}", oldCache, newCache);
-            }
-            deleteIfEmpty(oldCache.getParentFile());
-        }
-        deleteIfEmpty(oldWorld);
-    }
-
-    private static void deleteIfEmpty(File directory) {
-        String[] files = directory.list();
-        if (files != null && files.length == 0 && !directory.delete()) {
-            WayFarMap.LOG.warn("Could not delete the empty folder {}", directory);
-        }
-    }
-
-    private static String currentSeed(IntegratedServer server) {
-        if (server.worldServers == null || server.worldServers.length == 0 || server.worldServers[0] == null) {
-            return null;
-        }
-        return String.valueOf(server.worldServers[0].getSeed());
-    }
-
-    /** The seed saved with a map by {@link #checkSameWorld}, null if none. */
-    private static String savedSeed(File directory) {
-        File file = new File(directory, WORLD_FILE);
-        if (!file.isFile()) {
-            return null;
-        }
-        try {
-            String saved = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).trim();
-            return saved.isEmpty() ? null : saved;
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not read {}", file, e);
-            return null;
-        }
-    }
-
-    private static long chunkKey(int cx, int cz) {
-        return ((long) cx << 32) | (cz & 0xFFFFFFFFL);
-    }
-
-    /** A chunk whose blocks changed is scanned again at most this often (ticks). */
-    private static final int CHANGED_RESCAN_TICKS = 40;
-    /** The same right around the player, where building shows at once. */
-    private static final int NEAR_CHANGED_RESCAN_TICKS = 10;
-    /** Ticks before the scan queue is built again once it ran empty. */
-    private static final int QUEUE_REBUILD_TICKS = 2;
-    /** Time per tick for scanning chunks into one map (besides the number of chunks in the settings). */
-    private static final long SCAN_BUDGET_NANOS = 3_000_000L;
     /** Time per tick for mapping chunks as the game lets them go. */
     private static final long UNLOAD_BUDGET_NANOS = 4_000_000L;
     /** Time spent on chunks let go since the last tick. */
     private long unloadNanos;
 
-    /**
-     * Ticks a new chunk's surface (heights and top blocks) must stay unchanged, with its 8 neighbours loaded, before
-     * it is first mapped: its decoration (snow, ice, trees) has arrived. Only changes of the surface count: the game
-     * marks chunks changed for light and water too, which kept many waiting until the timeout. Picked by replaying a
-     * flight's log (MARK / CHANGE / NEIGHBOURS lines) under other settings: against 10 ticks of no mark at all, chunks
-     * show 18% sooner on average and half as late at the 90th percentile, with no more snow or ice arriving late.
-     */
-    private static final int SETTLE_QUIET_TICKS = 20;
-    /** A new chunk is mapped after this long anyway (a neighbour not sent, flowing water that never settles). */
-    private static final int SETTLE_MAX_TICKS = 100;
-    /**
-     * The same at the edge of the view distance, whose outer neighbours come only when the player gets closer: they
-     * waited the whole 5 s. Replaying two flights' logs, 2 s brings the 90th percentile of the time to the map from
-     * 5 s to 2 s on a straight flight, with about the same snow and ice arriving after the first scan (6 chunks more
-     * of 8516).
-     */
-    private static final int SETTLE_EDGE_MAX_TICKS = 40;
+    int scanTick() {
+        return tick;
+    }
 
-    /** Decides which loaded chunks to (re)scan into one map, nearest and never scanned first. */
-    private final class ScanTracker {
-
-        private final Map<Long, Integer> lastScanTick = new HashMap<>();
-        /**
-         * New chunks not mapped yet: {tick first seen, tick of the last change seen}. A chunk is sent before the
-         * server decorated it (trees, snow, ores come as the chunks around it are made): it is mapped only once it
-         * is whole, so the map shows it finished at once instead of bare first.
-         */
-        private final Map<Long, int[]> settling = new HashMap<>();
-        /**
-         * Chunks last scanned without all 8 neighbours loaded (mostly at the edge of the view, mapped by timeout):
-         * their decoration (snow over half the chunk, trees) comes only once the neighbours are made, as the player
-         * gets closer, often seconds after. Their changes are picked up as quickly as those next to the player.
-         */
-        private final Set<Long> incomplete = new HashSet<>();
-        private final ArrayDeque<Long> queue = new ArrayDeque<>();
-        private int nextQueueBuild;
-        /** Chunk the player was in when the queue was built. */
-        private long queuedAround = Long.MIN_VALUE;
-        /** Whether this tracker maps the surface: it owns the chunks' changed marks (the cave one leaves them). */
-        private final boolean surface;
-
-        ScanTracker(boolean surface) {
-            this.surface = surface;
+    void consumeChange(Chunk chunk) {
+        if (chunk.isModified && activeCaveLayer >= 0) {
+            caveTracker.rememberChange(chunk);
         }
-
-        /** Forgets that a chunk was scanned (it is scanned again as a new one); the tick of its last scan, or -1. */
-        int forget(int chunkX, int chunkZ) {
-            incomplete.remove(chunkKey(chunkX, chunkZ));
-            Integer last = lastScanTick.remove(chunkKey(chunkX, chunkZ));
-            return last == null ? -1 : last;
-        }
-
-        /** Builds the queue again on the next tick (chunks were forgotten and are to be mapped at once). */
-        void requeue() {
-            queuedAround = Long.MIN_VALUE;
-        }
-
-        void reset() {
-            lastScanTick.clear();
-            incomplete.clear();
-            settling.clear();
-            queue.clear();
-            nextQueueBuild = 0;
-            queuedAround = Long.MIN_VALUE;
-        }
-
-        /**
-         * Whether a chunk never mapped is finished: all eight chunks around it are there (so the server decorated
-         * it) and its blocks stayed unchanged for a moment (the decoration arrived); or it waited long enough.
-         */
-        private boolean settled(WorldClient world, Chunk chunk, long key) {
-            int[] state = settling.get(key);
-            if (state == null) {
-                // First seen, last change of the surface, neighbours all loaded once (for the log), the surface then,
-                // the 3D map told it is ready.
-                state = new int[] { tick, tick, 0, signatureBits(chunk), 0 };
-                settling.put(key, state);
-                if (surface) {
-                    chunk.isModified = false;
-                    IsoLog.seen(chunk.xPosition, chunk.zPosition, allAroundReady(world, chunk));
-                    tell3dIfReady(world, chunk, state);
-                }
-                if (FlatLog.on()) {
-                    FlatLog.seen(
-                        chunk.xPosition,
-                        chunk.zPosition,
-                        missingNeighbours(world, chunk),
-                        where(chunk),
-                        surfaceSignature(chunk));
-                    if (surface) {
-                        FlatLog.arrived(chunk.xPosition, chunk.zPosition, ArrivalCheck.take(world, chunk));
-                        FlatLog.look(world, chunk, "seen");
-                    }
-                }
-                return false;
-            }
-            if (surface) {
-                tell3dIfReady(world, chunk, state);
-            }
-            if (surface && state[2] == 0 && FlatLog.on() && allAroundReady(world, chunk)) {
-                state[2] = 1;
-                FlatLog.neighboursReady(chunk.xPosition, chunk.zPosition);
-            }
-            if (tick - state[0] >= (atEdge(chunk) ? SETTLE_EDGE_MAX_TICKS : SETTLE_MAX_TICKS)) {
-                if (surface && IsoLog.enabled()) {
-                    IsoLog.settled(
-                        chunk.xPosition,
-                        chunk.zPosition,
-                        "timeout(neighboursReady=" + allAroundReady(world, chunk)
-                            + ", quietTicks="
-                            + (tick - state[1])
-                            + ")",
-                        tick - state[0]);
-                }
-                if (FlatLog.on()) {
-                    FlatLog.settled(
-                        chunk.xPosition,
-                        chunk.zPosition,
-                        true,
-                        tick - state[1],
-                        missingNeighbours(world, chunk),
-                        where(chunk),
-                        atEdge(chunk),
-                        tick - state[0]);
-                }
-                return true;
-            }
-            if (surface && chunk.isModified) {
-                chunk.isModified = false;
-                long signature = surfaceSignature(chunk);
-                if (signatureBits(signature) != state[3]) {
-                    // The surface changed: its decoration is still arriving.
-                    state[3] = signatureBits(signature);
-                    state[1] = tick;
-                }
-                if (FlatLog.on()) {
-                    FlatLog.marked(chunk.xPosition, chunk.zPosition, signature);
-                    FlatLog.look(world, chunk, "waiting");
-                }
-            }
-            if (tick - state[1] < SETTLE_QUIET_TICKS) {
-                return false;
-            }
-            if (!allAroundReady(world, chunk)) {
-                return false;
-            }
-            if (surface) {
-                IsoLog.settled(chunk.xPosition, chunk.zPosition, "quiet+neighbours", tick - state[0]);
-            }
-            if (FlatLog.on()) {
-                FlatLog.settled(
-                    chunk.xPosition,
-                    chunk.zPosition,
-                    false,
-                    tick - state[1],
-                    "",
-                    where(chunk),
-                    atEdge(chunk),
-                    tick - state[0]);
-            }
-            return true;
-        }
-
-        /**
-         * The 3D map copies a new chunk as soon as the 8 around it are loaded, without waiting for it to settle (a
-         * second or two): it copies it again once it is scanned settled, which costs nothing if it stayed the same.
-         */
-        private void tell3dIfReady(WorldClient world, Chunk chunk, int[] state) {
-            if (state[4] == 0 && allAroundReady(world, chunk)) {
-                state[4] = 1;
-                IsoMap.INSTANCE.onChunkReady(world, chunk);
-            }
-        }
-
-        /** The neighbours not loaded (for the log): "+x-z,-x" style, empty if all are. */
-        private String missingNeighbours(WorldClient world, Chunk chunk) {
-            StringBuilder missing = new StringBuilder();
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if ((dx != 0 || dz != 0)
-                        && !ChunkScanner.isChunkReady(world, chunk.xPosition + dx, chunk.zPosition + dz)) {
-                        if (missing.length() > 0) {
-                            missing.append(',');
-                        }
-                        missing.append(dx < 0 ? "-x" : dx > 0 ? "+x" : "")
-                            .append(dz < 0 ? "-z" : dz > 0 ? "+z" : "");
-                    }
-                }
-            }
-            return missing.toString();
-        }
-
-        /** Chunks from the player (the larger of x and z), for the log. */
-        private int distance(Chunk chunk) {
-            EntityPlayer player = Minecraft.getMinecraft().thePlayer;
-            if (player == null) {
-                return -1;
-            }
-            return Math.max(
-                Math.abs(chunk.xPosition - (MathHelper.floor_double(player.posX) >> 4)),
-                Math.abs(chunk.zPosition - (MathHelper.floor_double(player.posZ) >> 4)));
-        }
-
-        /** At the edge of the area the server sends: the chunks past it come only when the player gets closer. */
-        private boolean atEdge(Chunk chunk) {
-            return distance(chunk) >= Minecraft.getMinecraft().gameSettings.renderDistanceChunks;
-        }
-
-        private String where(Chunk chunk) {
-            return "distance=" + distance(chunk)
-                + "/"
-                + Minecraft.getMinecraft().gameSettings.renderDistanceChunks
-                + (atEdge(chunk) ? " (edge)" : "");
-        }
-
-        private int signatureBits(Chunk chunk) {
-            return signatureBits(surfaceSignature(chunk));
-        }
-
-        private int signatureBits(long signature) {
-            return (int) (signature ^ signature >>> 32);
-        }
-
-        private boolean allAroundReady(WorldClient world, Chunk chunk) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if ((dx != 0 || dz != 0)
-                        && !ChunkScanner.isChunkReady(world, chunk.xPosition + dx, chunk.zPosition + dz)) {
-                        return false;
-                    }
-                }
-            }
-            return true;
-        }
-
-        /** Maps a chunk now if it never was, or changed since (it is about to be let go by the game). */
-        void scanIfStale(WorldClient world, Chunk chunk, MapDimension map, MapDimension biomeMap) {
-            long key = chunkKey(chunk.xPosition, chunk.zPosition);
-            boolean scanned = lastScanTick.containsKey(key);
-            if (scanned && !chunk.isModified || chunk.isEmpty()) {
-                return;
-            }
-            int rx = chunk.xPosition >> (MapRegion.SHIFT - 4), rz = chunk.zPosition >> (MapRegion.SHIFT - 4);
-            // Only if its regions are in memory: waiting for the disk here would freeze the game.
-            if (!map.prepareRegion(rx, rz) | (biomeMap != null && !biomeMap.prepareRegion(rx, rz))) {
-                FlatLog.unloadScan(
-                    chunk.xPosition,
-                    chunk.zPosition,
-                    "SKIPPED region not in memory (being read), never scanned=" + !scanned);
-                IsoLog.log(
-                    "UNLOAD_SCAN_SKIPPED " + chunk.xPosition
-                        + ","
-                        + chunk.zPosition
-                        + " flat region not in memory, never scanned="
-                        + !scanned);
-                return;
-            }
-            FlatLog.unloadScan(chunk.xPosition, chunk.zPosition, scanned ? "scanned (changed)" : "scanned (never was)");
-            unloading = true;
-            try {
-                scanChunk(world, chunk, map, -1, biomeMap, rx, rz, scanned);
-            } finally {
-                unloading = false;
-            }
-            lastScanTick.put(key, tick);
-            settling.remove(key);
-        }
-
-        /** While a chunk let go by the game is scanned (for the log). */
-        private boolean unloading;
-
-        /**
-         * Maps a chunk of {@code /wf chunkload} now (its surface and biomes; not queued for the 3D map, the loading
-         * does that itself). False if its regions are still being read: tried again next tick.
-         */
-        boolean scanForLoad(WorldClient world, Chunk chunk, MapDimension map, MapDimension biomeMap, boolean with3d) {
-            int rx = chunk.xPosition >> (MapRegion.SHIFT - 4), rz = chunk.zPosition >> (MapRegion.SHIFT - 4);
-            boolean surfaceReady = map.prepareRegion(rx, rz);
-            boolean biomesReady = biomeMap == null || biomeMap.prepareRegion(rx, rz);
-            if (!surfaceReady || !biomesReady) {
-                FlatLog.deferred(
-                    chunk.xPosition,
-                    chunk.zPosition,
-                    map.label() + " (chunkload)",
-                    surfaceReady,
-                    biomesReady);
-                return false;
-            }
-            scanChunk(world, chunk, map, -1, biomeMap, rx, rz, false, false);
-            FlatLog.log("CHUNKLOAD_SCAN " + chunk.xPosition + "," + chunk.zPosition + (with3d ? " 3D" : " 2D"));
-            return true;
-        }
-
-        boolean scanCaveForLoad(WorldClient world, Chunk chunk, MapDimension map, int caveLayer) {
-            int rx = chunk.xPosition >> (MapRegion.SHIFT - 4), rz = chunk.zPosition >> (MapRegion.SHIFT - 4);
-            if (!map.prepareRegion(rx, rz)) {
-                FlatLog.deferred(chunk.xPosition, chunk.zPosition, map.label() + " (chunkload)", false, true);
-                return false;
-            }
-            scanChunk(world, chunk, map, caveLayer, null, rx, rz, false, false);
-            return true;
-        }
-
-        private void scanChunk(WorldClient world, Chunk chunk, MapDimension map, int caveLayer, MapDimension biomeMap,
-            int rx, int rz, boolean changed) {
-            scanChunk(world, chunk, map, caveLayer, biomeMap, rx, rz, changed, true);
-        }
-
-        /**
-         * @param changed scanned before, and its blocks changed since
-         * @param for3d   the 3D map is told (it copies the chunk's blocks soon)
-         */
-        private void scanChunk(WorldClient world, Chunk chunk, MapDimension map, int caveLayer, MapDimension biomeMap,
-            int rx, int rz, boolean changed, boolean for3d) {
-            int cx = chunk.xPosition, cz = chunk.zPosition;
-            try {
-                // The game marks a chunk changed when its blocks or light change (the client never saves chunks,
-                // so the mark is free to use): changes from now on bring the chunk up again.
-                boolean modified = chunk.isModified;
-                if (caveLayer < 0) {
-                    chunk.isModified = false;
-                }
-                MapRegion before = map.getLoadedRegion(rx, rz);
-                int changesBefore = before == null ? -1 : before.getChanges();
-                long onMapSince = before == null ? 0
-                    : before.getChunkTime(cx & (MapRegion.CHUNKS - 1), cz & (MapRegion.CHUNKS - 1));
-                ArrivalCheck.Snapshot arrived = caveLayer < 0 ? FlatLog.takeArrival(cx, cz) : null;
-                int[] arrival = null;
-                if (arrived != null) {
-                    arrival = new int[8];
-                    ArrivalCheck.compare(chunk, arrived, world.provider.hasNoSky, arrival);
-                }
-                long scanStart = System.nanoTime();
-                ChunkScanner.scan(world, chunk, map, caveLayer, biomeMap);
-                if (caveLayer < 0 && for3d) {
-                    IsoLog.scanned(cx, cz, changed, changed && modified, modified, System.nanoTime() - scanStart);
-                    // The 3D map keeps the surface's blocks.
-                    // Copied again soon only if its blocks really changed: a chunk scanned again on schedule is
-                    // copied again rarely, instead of taking the time of new chunks.
-                    IsoMap.INSTANCE.onChunkScanned(world, chunk, changed && modified);
-                }
-                MapRegion scanned = map.getLoadedRegion(rx, rz);
-                if (FlatLog.on()) {
-                    String why = !for3d ? "chunkload"
-                        : unloading ? (changed ? "unloading(changed)" : "unloading(never scanned)")
-                            : !changed ? "new" : modified ? "changed" : "rescan";
-                    FlatLog.scanned(
-                        cx,
-                        cz,
-                        caveLayer,
-                        why,
-                        System.nanoTime() - scanStart,
-                        scanned == null ? 0 : scanned.getChanges() - Math.max(0, changesBefore),
-                        before == null,
-                        map.label(),
-                        caveLayer < 0 ? surfaceSignature(chunk) : 0,
-                        onMapSince);
-                    if (arrival != null) {
-                        FlatLog.arrival(cx, cz, arrival, System.nanoTime() - arrived.at, why);
-                    }
-                    if (caveLayer < 0) {
-                        FlatLog.look(world, chunk, "scan:" + why);
-                    }
-                }
-                // The time says when the chunk last looked like this: kept if nothing changed, so a region scanned
-                // again and again isn't saved again each time (and teammates' newer versions still win).
-                boolean same = scanned != null && scanned == before
-                    && scanned.getChanges() == changesBefore
-                    && scanned.getChunkTime(cx & (MapRegion.CHUNKS - 1), cz & (MapRegion.CHUNKS - 1)) != 0;
-                if (scanned != null && !same) {
-                    scanned.setChunkTime(
-                        cx & (MapRegion.CHUNKS - 1),
-                        cz & (MapRegion.CHUNKS - 1),
-                        System.currentTimeMillis());
-                }
-                TeamMapClient.INSTANCE.onChunkScanned(map, biomeMap, caveLayer, cx, cz);
-            } catch (Exception e) {
-                WayFarMap.LOG.warn("Failed to map chunk " + cx + ", " + cz, e);
-            }
-        }
-
-        /** @param caveLayer layer to scan, or -1 for the surface */
-        void scan(Minecraft mc, WorldClient world, EntityPlayer player, MapDimension map, int caveLayer,
-            MapDimension biomeMap, int budget) {
-            long around = chunkKey(
-                MathHelper.floor_double(player.posX) >> 4,
-                MathHelper.floor_double(player.posZ) >> 4);
-            // Built again when the player moved to another chunk too: flying fast, the new chunks ahead come first
-            // instead of waiting for the old queue to be worked through.
-            if (queue.isEmpty() && tick >= nextQueueBuild || around != queuedAround) {
-                queue.clear();
-                buildQueue(mc, world, player);
-                nextQueueBuild = tick + QUEUE_REBUILD_TICKS;
-                queuedAround = around;
-            }
-            long tickStart = System.nanoTime();
-            long end = tickStart + SCAN_BUDGET_NANOS;
-            int budgetGiven = budget, deferredCount = 0;
-            boolean first = true;
-            while (budget > 0 && !queue.isEmpty() && (first || System.nanoTime() < end)) {
-                first = false;
-                long key = queue.poll();
-                int cx = (int) (key >> 32);
-                int cz = (int) key;
-                if (!ChunkScanner.isChunkReady(world, cx, cz)) {
-                    continue;
-                }
-                // Reading a region from disk takes tens of milliseconds: it is done in the background, and the
-                // chunk is scanned on a later tick instead of freezing the game (both reads start right away).
-                int rx = cx >> (MapRegion.SHIFT - 4), rz = cz >> (MapRegion.SHIFT - 4);
-                boolean surfaceReady = map.prepareRegion(rx, rz);
-                boolean biomesReady = biomeMap == null || biomeMap.prepareRegion(rx, rz);
-                if (!surfaceReady || !biomesReady) {
-                    if (surface) {
-                        IsoLog.scanDeferred(cx, cz);
-                    }
-                    FlatLog.deferred(cx, cz, map.label(), surfaceReady, biomesReady);
-                    deferredCount++;
-                    continue;
-                }
-                Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
-                scanChunk(world, chunk, map, caveLayer, biomeMap, rx, rz, lastScanTick.containsKey(key));
-                lastScanTick.put(key, tick);
-                settling.remove(key);
-                if (surface) {
-                    if (allAroundReady(world, chunk)) {
-                        incomplete.remove(key);
-                    } else {
-                        incomplete.add(key);
-                    }
-                }
-                budget--;
-            }
-            if (FlatLog.on()) {
-                FlatLog.tick(
-                    caveLayer,
-                    budgetGiven - budget,
-                    deferredCount,
-                    queue.size(),
-                    System.nanoTime() - tickStart,
-                    budgetGiven);
-            }
-        }
-
-        int queueSize() {
-            return queue.size();
-        }
-
-        int settlingSize() {
-            return settling.size();
-        }
-
-        private void buildQueue(Minecraft mc, WorldClient world, EntityPlayer player) {
-            long buildStart = System.nanoTime();
-            int loaded = 0, fresh = 0, changedCount = 0, rescans = 0;
-            int pcx = MathHelper.floor_double(player.posX) >> 4;
-            int pcz = MathHelper.floor_double(player.posZ) >> 4;
-            int radius = mc.gameSettings.renderDistanceChunks + 1;
-
-            // Forget chunks well out of range that the game has let go; they get rescanned when the player comes
-            // back. Flying fast, the game keeps chunks well past this range for a while: forgotten while still
-            // loaded, each was mapped again as "never scanned" when let go (over a hundred in one tick).
-            Iterator<Long> it = lastScanTick.keySet()
-                .iterator();
-            while (it.hasNext()) {
-                long key = it.next();
-                int cx = (int) (key >> 32);
-                int cz = (int) key;
-                if ((Math.abs(cx - pcx) > radius + 4 || Math.abs(cz - pcz) > radius + 4)
-                    && !ChunkScanner.isChunkReady(world, cx, cz)) {
-                    it.remove();
-                    incomplete.remove(key);
-                }
-            }
-            Iterator<Long> waiting = settling.keySet()
-                .iterator();
-            while (waiting.hasNext()) {
-                long key = waiting.next();
-                if (Math.abs((int) (key >> 32) - pcx) > radius + 4 || Math.abs((int) key - pcz) > radius + 4) {
-                    waiting.remove();
-                }
-            }
-
-            List<long[]> candidates = new ArrayList<>();
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    int cx = pcx + dx;
-                    int cz = pcz + dz;
-                    long key = chunkKey(cx, cz);
-                    Integer last = lastScanTick.get(key);
-                    int distance = Math.max(Math.abs(dx), Math.abs(dz));
-                    if (!ChunkScanner.isChunkReady(world, cx, cz)) {
-                        continue;
-                    }
-                    loaded++;
-                    boolean changed = false;
-                    if (last == null && !settled(world, world.getChunkFromChunkCoords(cx, cz), key)) {
-                        continue;
-                    }
-                    if (last != null) {
-                        // Keep the area around the player up to date; far chunks rarely change, except right after
-                        // they arrive: trees, snow and ores are added as the chunks around them are made, after the
-                        // chunk itself was sent (flying fast, the map would keep chunks without them).
-                        // Changes are caught by the chunk's changed mark: scanning again without one is only a
-                        // fallback, now and then.
-                        int interval = distance <= 1 ? 200 : distance <= 4 ? 600 : 1200;
-                        int changedInterval = distance <= 1 || incomplete.contains(key) ? NEAR_CHANGED_RESCAN_TICKS
-                            : CHANGED_RESCAN_TICKS;
-                        changed = tick - last >= changedInterval && world.getChunkFromChunkCoords(cx, cz).isModified;
-                        if (tick - last < interval && !changed) {
-                            continue;
-                        }
-                    }
-                    if (last == null) {
-                        fresh++;
-                    } else if (changed) {
-                        changedCount++;
-                    } else {
-                        rescans++;
-                    }
-                    long priority = (last == null ? 0 : changed ? 500 : 1000) + distance;
-                    candidates.add(new long[] { priority, key });
-                }
-            }
-            Collections.sort(candidates, (a, b) -> Long.compare(a[0], b[0]));
-            for (long[] candidate : candidates) {
-                queue.add(candidate[1]);
-            }
-            if (FlatLog.on()) {
-                FlatLog.queueBuilt(
-                    surface ? -1 : activeCaveLayer,
-                    radius,
-                    loaded,
-                    fresh,
-                    changedCount,
-                    rescans,
-                    settling.size(),
-                    System.nanoTime() - buildStart);
-            }
-        }
+        chunk.isModified = false;
     }
 }

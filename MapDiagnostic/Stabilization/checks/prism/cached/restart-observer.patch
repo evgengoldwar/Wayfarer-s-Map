@@ -1,0 +1,13 @@
+--- post/Sweep.java
++++ resume/Sweep.java
+@@ -159,2 +159,6 @@
+-  data.println("unix_ms\tstage\tinterval_ms\tframes\tticks\theap\tcommitted\tmax\tnonheap\tdirect\tmapped\tthreads\tx\ty\tz\tdim\tchunks\tclientTileEntities\tentities\tscreen\twidth\theight\tradius\tviewDim\tbufferNear\tbufferTiles\tnearKept\tcols\tqueued\tbacklog\tspecialsQueue\tbroken\tdrawnNear\tdrawnTiles\tlevel\treadyFrames\tpendingFrames\tincomplete\tmapDraws\topened\tclosed\tregions\ttextureCount\tpendingIO\tpause\tworkers\tdropped\tworldOpen\tcentralChunks\tcentralTileEntities\tbuiltNear\tbuiltTiles\tbuiltColumns\tmapThreads");
+-  event("init "+pid+" "+System.getProperty("java.version")+" max="+Runtime.getRuntime().maxMemory());
++  if(!world())throw new IllegalStateException("not in local world");
++  List<String> lines=Files.readAllLines(plan.toPath());
++  while(idx<lines.size()&&!lines.get(idx).startsWith("z-dense "))idx++;
++  if(idx>=lines.size())throw new IllegalStateException("resume stage missing");
++  name="z-redirect";action="idle";phaseLength=0;
++  event("observation resumed at portal, independent frame counter");
+@@ -162,0 +167 @@
++  begin(last,"z-redirect dim 3500 0");

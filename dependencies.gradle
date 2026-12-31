@@ -34,15 +34,20 @@
  * For more details, see https://docs.gradle.org/8.0.1/userguide/java_library_plugin.html#sec:java_library_configurations_graph
  */
 dependencies {
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")
+    // Headless scene tests create the same NIO buffers as the Minecraft 1.7.10 renderer.
+    testRuntimeOnly("org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209") { transitive = false }
+
     // Optional VisualProspecting (GTNH fork) integration: ore veins and underground fluids on the map.
     // Pulls in Navigator, GT5-Unofficial, NEI and GTNHLib for compiling; none of them is needed at runtime.
-    api("com.github.GTNewHorizons:VisualProspecting:1.5.41:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:VisualProspecting:1.5.41:dev")
     // Optional ServerUtilities integration: chunk claims and chunk loading from the map.
-    api("com.github.GTNewHorizons:ServerUtilities:2.4.13:dev")
-    api("it.unimi.dsi:fastutil:8.5.18")
+    devOnlyNonPublishable("com.github.GTNewHorizons:ServerUtilities:2.4.13:dev")
+    devOnlyNonPublishable("it.unimi.dsi:fastutil:8.5.18")
     // Optional TCNodeTracker integration: the Thaumcraft aura nodes it recorded, on the map.
-    api("com.github.GTNewHorizons:TCNodeTracker:1.4.6:dev")
-    api("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
+    devOnlyNonPublishable("com.github.GTNewHorizons:TCNodeTracker:1.4.6:dev")
+    devOnlyNonPublishable("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
     // Optional OpenBlocks integration: a mixin into its grave removes the death waypoint once the grave is gone.
     compileOnly("com.github.GTNewHorizons:OpenBlocks:1.12.22-GTNH:dev") { transitive = false }
     compileOnly("com.github.GTNewHorizons:OpenModsLib:0.10.14:dev") { transitive = false }
@@ -51,3 +56,5 @@ dependencies {
     // Optional Opis integration: the slowest and the loaded chunks of the server, on the maps.
     compileOnly("com.github.GTNewHorizons:Opis:1.4.12-mapless:dev") { transitive = false }
 }
+
+tasks.named("test") { useJUnitPlatform() }

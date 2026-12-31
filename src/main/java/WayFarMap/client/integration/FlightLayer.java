@@ -1,39 +1,19 @@
 package WayFarMap.client.integration;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Queue;
-import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.EmptyChunk;
-
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 
 import WayFarMap.Config;
-import WayFarMap.WayFarMap;
+import WayFarMap.client.ClientJson;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Icons;
-import WayFarMap.client.map.MapManager;
 import WayFarMap.share.Chargers;
 import WayFarMap.share.FlightZones;
 import WayFarMap.share.GtMeta;
@@ -52,37 +32,31 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * ({@code share.MachineServer}), its square is the range it has without power, grayed. A spire is known to the
  * client but for its Aer boost, which the client counts down itself from what was last sent.
  */
-public final class FlightLayer implements MachineScanner.Layer {
+public final class FlightLayer extends MachineCoverage<FlightLayer.Seen> {
 
     public static final FlightLayer INSTANCE = new FlightLayer();
 
     private static final int MAGLEV_COLOR = 0xE040FB, SPIRE_COLOR = 0x00E5FF;
     private static final int INACTIVE_COLOR = 0xFF3030;
     private static final int UNKNOWN_COLOR = 0xB0BEC5;
-    private static final long SAVE_DELAY_MS = 5000;
-    /** How long the server's word about a machine stands over what the client sees. */
-    private static final long SERVER_FRESH_MS = 5000;
     private static final long TICK_MS = 50;
-    private static final String FILE_NAME = "flight.json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
-        .create();
 
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "WayFarMap flight saver");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    private FlightLayer() {}
+    private FlightLayer() {
+        super(
+            "flight.json",
+            "WayFarMap flight saver",
+            Mods.Addon.FLIGHT,
+            Mods::isFlightAvailable,
+            ShareNetwork.MachineList.FLIGHT);
+    }
 
     /**
      * A machine the client saw. A pylon: its tier, switched on ({@code active}) and powered (-1 not known, 0 or 1,
      * from the server). A spire: its pylons as {@code tier}, built ({@code active}), refuelling ({@code working}) and
      * until when its Aer boost lasts.
      */
-    private static final class Seen {
+    static final class Seen extends CoverageLayer.Point {
 
-        final int kind, x, y, z;
         int tier, powered = -1;
         boolean active = true, working = true;
         long boostUntil;
@@ -92,86 +66,25 @@ public final class FlightLayer implements MachineScanner.Layer {
         long serverAt;
 
         Seen(int kind, int x, int y, int z) {
-            this.kind = kind;
-            this.x = x;
-            this.y = y;
-            this.z = z;
+            super(kind, x, y, z);
         }
-    }
-
-    private final Queue<ShareNetwork.MachineList> inbox = new ConcurrentLinkedQueue<>();
-    /** The server has the mod and answers; what it was last asked. */
-    private boolean serverAnswers;
-    private String asked;
-    private final Map<Integer, Map<Long, Seen>> seen = new HashMap<>();
-    private File worldDirectory;
-    private boolean inWorld, dirty;
-    private long dirtySince;
-
-    /** From the network thread. */
-    public void receive(ShareNetwork.MachineList message) {
-        inbox.add(message);
     }
 
     // ---------------------------------------------------------------- client tick
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !Mods.isFlightAvailable()) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null || mc.thePlayer == null) {
-            if (inWorld) {
-                inWorld = false;
-                saveNow();
-                seen.clear();
-                serverAnswers = false;
-                asked = null;
-                worldDirectory = null;
-                inbox.clear();
-            }
-            return;
-        }
-        inWorld = true;
-        File directory = MapManager.INSTANCE.getWorldDirectory();
-        if (directory != null && !directory.equals(worldDirectory)) {
-            saveNow();
-            worldDirectory = directory;
-            load();
-        }
-        try {
-            ShareNetwork.MachineList message;
-            while ((message = inbox.poll()) != null) {
-                apply(message);
-            }
-        } catch (Throwable t) {
-            Mods.fail(Mods.Addon.FLIGHT, t);
-        }
-        if (dirty && System.currentTimeMillis() - dirtySince > SAVE_DELAY_MS) {
-            saveNow();
-        }
+        tick(event);
     }
 
     // ---------------------------------------------------------------- MachineScanner
 
-    private final Set<Long> present = new HashSet<>();
     /** Spire controllers met in the sweep: read at its end, as the spire on top is looked up in the world. */
     private final List<TileEntity> controllers = new ArrayList<>();
 
     @Override
-    public Mods.Addon addon() {
-        return Mods.Addon.FLIGHT;
-    }
-
-    @Override
-    public boolean scans() {
-        return inWorld && Mods.isFlightAvailable();
-    }
-
-    @Override
     public void sweepStart() {
-        present.clear();
+        super.sweepStart();
         controllers.clear();
     }
 
@@ -213,23 +126,13 @@ public final class FlightLayer implements MachineScanner.Layer {
             }
         }
         controllers.clear();
-        Map<Long, Seen> points = seen.get(dimension);
-        if (points != null) {
-            for (Iterator<Map.Entry<Long, Seen>> it = points.entrySet()
-                .iterator(); it.hasNext();) {
-                Map.Entry<Long, Seen> entry = it.next();
-                Seen point = entry.getValue();
-                if (present.contains(entry.getKey()) || !isLoaded(world, point.x, point.z)) {
-                    continue;
-                }
-                TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
-                if (kindAt(tile) != point.kind && !(point.kind == FlightZones.KIND_MAGLEV && GtMeta.isPending(tile))) {
-                    it.remove();
-                    markDirty();
-                }
-            }
-        }
-        ask(Minecraft.getMinecraft());
+        super.sweepEnd(world, dimension);
+    }
+
+    @Override
+    boolean missing(World world, Seen point) {
+        TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
+        return kindAt(tile) != point.kind && !(point.kind == FlightZones.KIND_MAGLEV && GtMeta.isPending(tile));
     }
 
     private void readSpire(int dimension, TileEntity tile, long now) {
@@ -259,33 +162,16 @@ public final class FlightLayer implements MachineScanner.Layer {
             : FlightZones.isController(tile) ? FlightZones.KIND_SPIRE : -1;
     }
 
-    private static boolean isLoaded(World world, int x, int z) {
-        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
-        return !(chunk instanceof EmptyChunk) && chunk.isChunkLoaded;
-    }
-
-    private Seen seenAt(int dimension, int kind, int x, int y, int z) {
-        Map<Long, Seen> points = seen.computeIfAbsent(dimension, d -> new HashMap<>());
-        long key = pack(x, y, z);
-        Seen point = points.get(key);
-        if (point == null || point.kind != kind) {
-            point = new Seen(kind, x, y, z);
-            points.put(key, point);
-            markDirty();
-        }
-        return point;
-    }
-
-    private static long pack(int x, int y, int z) {
-        return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | y & 0xFFF;
+    @Override
+    Seen createPoint(int kind, int x, int y, int z) {
+        return new Seen(kind, x, y, z);
     }
 
     // ---------------------------------------------------------------- the server
 
     /** What the server says about the machines seen; it is told only about those. */
-    private void apply(ShareNetwork.MachineList message) {
-        boolean first = !serverAnswers;
-        serverAnswers = true;
+    @Override
+    void apply(ShareNetwork.MachineList message) {
         long now = System.currentTimeMillis();
         for (MachinePoint p : message.points) {
             Seen point = seenAt(p.dimension, p.kind, p.x, p.y, p.z);
@@ -300,63 +186,21 @@ public final class FlightLayer implements MachineScanner.Layer {
             } else {
                 // Answers come every couple of seconds while it lasts.
                 point.boostUntil = p.mode == 1 ? Math.max(point.boostUntil, now + SERVER_FRESH_MS) : 0;
-                if (point.tier != p.tier || point.working != p.active) {
+                if (point.tier != p.tier || point.working != p.active || (p.active && !point.active)) {
                     point.tier = p.tier;
                     point.working = p.active;
+                    // A working spire is built. An idle one may simply have no power.
+                    if (p.active) {
+                        point.active = true;
+                    }
                     markDirty();
                 }
             }
             point.serverAt = now;
         }
-        if (first) {
-            ask(Minecraft.getMinecraft());
-        }
-    }
-
-    /** Tells the server where the machines seen are, the current dimension's first, when that changed. */
-    private void ask(Minecraft mc) {
-        if (!serverAnswers || mc.theWorld == null) {
-            return;
-        }
-        int current = mc.theWorld.provider.dimensionId;
-        List<int[]> positions = new ArrayList<>();
-        StringBuilder key = new StringBuilder();
-        for (boolean here : new boolean[] { true, false }) {
-            for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
-                if ((dimension.getKey() == current) != here) {
-                    continue;
-                }
-                for (Seen p : dimension.getValue()
-                    .values()) {
-                    if (positions.size() < ShareNetwork.MachineAsk.MAX) {
-                        positions.add(new int[] { dimension.getKey(), p.x, p.y, p.z });
-                        key.append(dimension.getKey())
-                            .append(',')
-                            .append(p.x)
-                            .append(',')
-                            .append(p.y)
-                            .append(',')
-                            .append(p.z)
-                            .append(';');
-                    }
-                }
-            }
-        }
-        if (!key.toString()
-            .equals(asked)) {
-            asked = key.toString();
-            ShareNetwork.sendToServer(new ShareNetwork.MachineAsk(ShareNetwork.MachineList.FLIGHT, positions));
-        }
     }
 
     // ---------------------------------------------------------------- storage
-
-    private void markDirty() {
-        if (!dirty) {
-            dirty = true;
-            dirtySince = System.currentTimeMillis();
-        }
-    }
 
     /**
      * The file: {@code {"machines": [{kind, dimension, x, y, z, tier, powered, active, working}, ...]}}, kind "maglev"
@@ -375,37 +219,26 @@ public final class FlightLayer implements MachineScanner.Layer {
         }
     }
 
-    private void load() {
-        seen.clear();
-        File file = new File(worldDirectory, FILE_NAME);
-        if (file.isFile()) {
-            try (Reader in = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
-                Saved saved = GSON.fromJson(in, Saved.class);
-                if (saved != null && saved.machines != null) {
-                    for (Saved.Entry e : saved.machines) {
-                        if (e == null) {
-                            continue;
-                        }
-                        int kind = "spire".equals(e.kind) ? FlightZones.KIND_SPIRE : FlightZones.KIND_MAGLEV;
-                        Seen point = seenAt(e.dimension, kind, e.x, e.y, e.z);
-                        point.tier = e.tier;
-                        point.powered = e.powered == 0 || e.powered == 1 ? e.powered : -1;
-                        point.active = e.active;
-                        point.working = e.working;
-                    }
+    @Override
+    void load(ClientJson store) {
+        Saved saved = store.load(Saved.class);
+        if (saved != null && saved.machines != null) {
+            for (Saved.Entry e : saved.machines) {
+                if (e == null) {
+                    continue;
                 }
-            } catch (IOException | RuntimeException e) {
-                WayFarMap.LOG.warn("Could not read " + file, e);
+                int kind = "spire".equals(e.kind) ? FlightZones.KIND_SPIRE : FlightZones.KIND_MAGLEV;
+                Seen point = seenAt(e.dimension, kind, e.x, e.y, e.z);
+                point.tier = e.tier;
+                point.powered = e.powered == 0 || e.powered == 1 ? e.powered : -1;
+                point.active = e.active;
+                point.working = e.working;
             }
         }
-        dirty = false;
     }
 
-    private void saveNow() {
-        if (!dirty || worldDirectory == null) {
-            return;
-        }
-        dirty = false;
+    @Override
+    Saved snapshot() {
         Saved saved = new Saved();
         for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
             for (Seen p : dimension.getValue()
@@ -423,20 +256,7 @@ public final class FlightLayer implements MachineScanner.Layer {
                 saved.machines.add(e);
             }
         }
-        File file = new File(worldDirectory, FILE_NAME);
-        String content = GSON.toJson(saved);
-        WRITER.execute(() -> {
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer out = Files.newBufferedWriter(tmp.toPath(), StandardCharsets.UTF_8)) {
-                out.write(content);
-            } catch (IOException e) {
-                WayFarMap.LOG.warn("Could not write " + file, e);
-                return;
-            }
-            if (!(file.delete() || !file.exists()) || !tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not replace " + file);
-            }
-        });
+        return saved;
     }
 
     // ---------------------------------------------------------------- what is shown

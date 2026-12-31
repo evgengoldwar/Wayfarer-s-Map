@@ -2,15 +2,13 @@ package WayFarMap.client.map.iso;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -22,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import WayFarMap.Config;
 import WayFarMap.Perf;
 import WayFarMap.WayFarMap;
+import WayFarMap.client.map.MapCleaner;
 
 /**
  * A detailed log of how chunks get onto the 3D map, for finding why some take long: every step of a chunk (seen by
@@ -39,11 +38,11 @@ public final class IsoLog {
     private static final int MAX_DONE = 200_000;
 
     private static final long START = System.nanoTime();
-    private static final LinkedBlockingQueue<String> LINES = new LinkedBlockingQueue<>();
+    private static volatile LinkedBlockingQueue<String> lines = new LinkedBlockingQueue<>(8192);
     private static volatile File file;
     private static volatile boolean detailsStopped;
     private static final AtomicLong written = new AtomicLong();
-    private static Thread thread;
+    private static volatile Thread thread;
 
     /** A chunk on its way to the 3D map; all times {@link System#nanoTime()}, 0 if not reached. */
     static final class Trace {
@@ -149,37 +148,24 @@ public final class IsoLog {
             return;
         }
         File directory = new File(new File(dataDirectory, "wayfarmap"), "logs");
-        if (!directory.isDirectory() && !directory.mkdirs()) {
-            WayFarMap.LOG.warn("Could not create {}", directory);
-            return;
-        }
-        File[] old = directory.listFiles((d, name) -> name.startsWith("3d-") && name.endsWith(".log"));
-        if (old != null && old.length >= FILES_KEPT) {
-            Arrays.sort(
-                old,
-                (a, b) -> a.getName()
-                    .compareTo(b.getName()));
-            for (int i = 0; i <= old.length - FILES_KEPT; i++) {
-                old[i].delete();
-            }
-        }
-        String name = "3d-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date()) + ".log";
-        File target = new File(directory, name);
         BufferedWriter out;
+        File target;
         try {
-            out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8));
+            target = MapCleaner.nextLog(directory, "3d", FILES_KEPT);
+            out = Files.newBufferedWriter(target.toPath(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not create the 3D map log " + target, e);
+            WayFarMap.LOG.warn("Could not create the 3d map log in " + directory, e);
             return;
         }
         file = target;
         detailsStopped = false;
         written.set(0);
-        LINES.clear();
-        Thread writer = new Thread(() -> writeLines(out), "WayFarMap 3D log");
+        LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>(8192);
+        lines = queue;
+        Thread writer = new Thread(() -> writeLines(out, queue), "WayFarMap 3D log");
         writer.setDaemon(true);
-        writer.start();
         thread = writer;
+        writer.start();
         WayFarMap.LOG.info("3D map log: {}", target);
         Perf.reset();
         Perf.on = true;
@@ -317,7 +303,10 @@ public final class IsoLog {
         }
         summary("END");
         Perf.on = false;
-        LINES.add("\u0000");
+        if (!lines.offer("\u0000")) {
+            // The full queue must not prevent this writer from terminating.
+            writer.interrupt();
+        }
         try {
             writer.join(5000);
         } catch (InterruptedException e) {
@@ -329,8 +318,10 @@ public final class IsoLog {
         TRACES.clear();
         SEEN.clear();
         SETTLED.clear();
-        DONE.clear();
-        DONE_NAMES.clear();
+        synchronized (DONE) {
+            DONE.clear();
+            DONE_NAMES.clear();
+        }
         CHANGED_BY.clear();
         TILE_COUNTS.clear();
         VIEW_TIMES.clear();
@@ -338,10 +329,10 @@ public final class IsoLog {
         viewKey = null;
     }
 
-    private static void writeLines(BufferedWriter out) {
+    private static void writeLines(BufferedWriter out, LinkedBlockingQueue<String> queue) {
         try {
             while (true) {
-                String line = LINES.poll(500, TimeUnit.MILLISECONDS);
+                String line = queue.poll(500, TimeUnit.MILLISECONDS);
                 if (line == null) {
                     out.flush();
                     continue;
@@ -355,9 +346,15 @@ public final class IsoLog {
         } catch (IOException | InterruptedException e) {
             WayFarMap.LOG.warn("3D map log stopped", e);
         } finally {
+            if (thread == Thread.currentThread()) {
+                file = null;
+            }
+            queue.clear();
             try {
                 out.close();
-            } catch (IOException ignored) {}
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("Map log close failed", e);
+            }
         }
     }
 
@@ -371,6 +368,9 @@ public final class IsoLog {
     }
 
     private static void line(String text) {
+        if (file == null) {
+            return;
+        }
         long now = System.nanoTime();
         String line = String.format(Locale.ROOT, "%10.1f", (now - START) / 1e6) + " ["
             + Thread.currentThread()
@@ -382,11 +382,11 @@ public final class IsoLog {
             && !text.startsWith("END")) {
             if (!detailsStopped) {
                 detailsStopped = true;
-                LINES.add("LOG over " + (MAX_BYTES >> 20) + " MB: per-chunk lines stop here");
+                lines.offer("LOG over " + (MAX_BYTES >> 20) + " MB: per-chunk lines stop here");
             }
             return;
         }
-        LINES.add(line);
+        lines.offer(line);
     }
 
     /** Any line (public for the scanner). */
@@ -781,9 +781,11 @@ public final class IsoLog {
             .append(" writerBacklogAtSubmit=")
             .append(t.writerBacklog);
         line(b.toString());
-        if (DONE.size() < MAX_DONE) {
-            DONE.add(phases);
-            DONE_NAMES.add(t.cx + "," + t.cz + " " + t.reason);
+        synchronized (DONE) {
+            if (DONE.size() < MAX_DONE) {
+                DONE.add(phases);
+                DONE_NAMES.add(t.cx + "," + t.cz + " " + t.reason);
+            }
         }
         if ("fresh".equals(t.reason)) {
             freshStored.incrementAndGet();

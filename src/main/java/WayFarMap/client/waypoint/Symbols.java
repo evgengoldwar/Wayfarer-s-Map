@@ -56,6 +56,13 @@ public final class Symbols {
     /** The atlas texture its smaller copies were made for (made again if the resources are reloaded). */
     private static int prepared = -1;
 
+    /** A resource pack can replace the index or reuse the same texture id with different filtering. */
+    public static void reload() {
+        prepared = -1;
+        names = null;
+        positions = null;
+    }
+
     private Symbols() {}
 
     private static void load() {

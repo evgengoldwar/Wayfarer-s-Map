@@ -1,0 +1,20 @@
+--- stress/Sweep.java
++++ cached/Sweep.java
+@@ -32 +32 @@
+- final File dir=new File("probe-runs","run-"+pid+"-stress");
++ final File dir=new File("probe-runs","run-"+pid);
+@@ -240 +240,7 @@
+-   try{if(p.field_71093_bK!=d)p.func_71027_c(d);serverNote="dimension="+p.field_71093_bK;}
++   try{if(p.field_71093_bK!=d)p.func_71027_c(d);
++    if(d==-1){
++     p.func_71033_a(net.minecraft.world.WorldSettings.GameType.CREATIVE);
++     p.field_71075_bZ.field_75101_c=true;p.field_71075_bZ.field_75100_b=true;p.field_71075_bZ.field_75102_a=true;p.func_71016_p();
++     p.field_71135_a.func_147364_a(8.5,145.0,8.5,20,62);
++    }
++    serverNote="dimension="+p.field_71093_bK;}
+@@ -308 +314,4 @@
+-    case "refs":refs();details();direct();poolInfo();break;
++    case "refs":
++     if(name.equals("z-interop")){requireWorld();event(Interop.run());}
++     if(name.equals("z-observe")){requireWorld();event(Interop.observe());}
++     refs();details();direct();poolInfo();break;

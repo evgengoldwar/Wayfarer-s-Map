@@ -106,9 +106,10 @@ public class KeyHandler {
     public static final KeyBinding MINIMAP_ITEMS = unbound("minimap_items", CATEGORY_MINIMAP);
     public static final KeyBinding MINIMAP_LIGHT = unbound("minimap_light", CATEGORY_MINIMAP);
 
-    private static final KeyBinding[] UNBOUND = { MODE_BLOCKS, MODE_PLANTLESS, MODE_TOPO, MODE_BIOMES, ORES, FLUIDS,
-        CLAIMS, POWERFAILS, NODES, WIRELESS, CHARGERS, DRONES, GUARDS, OPIS_TIMES, OPIS_LOADED, FLIGHT, CHUNK_GRID,
-        HOSTILE_MOBS, PASSIVE_MOBS, AMBIENT_MOBS, FRIENDLY_MOBS, PETS, PLAYERS, ITEMS, LIGHT, MINIMAP_MODE_BLOCKS,
+    private static final KeyBinding[] BINDINGS = { OPEN_MAP, TOGGLE_MINIMAP, ZOOM_IN, ZOOM_OUT, NEW_WAYPOINT,
+        WAYPOINT_LIST, CAVE_MODE, MODE_BLOCKS, MODE_PLANTLESS, MODE_TOPO, MODE_BIOMES, ORES, FLUIDS, CLAIMS, POWERFAILS,
+        NODES, WIRELESS, CHARGERS, DRONES, GUARDS, OPIS_TIMES, OPIS_LOADED, FLIGHT, CHUNK_GRID, HOSTILE_MOBS,
+        PASSIVE_MOBS, AMBIENT_MOBS, FRIENDLY_MOBS, PETS, PLAYERS, ITEMS, LIGHT, MINIMAP_MODE_BLOCKS,
         MINIMAP_MODE_PLANTLESS, MINIMAP_MODE_TOPO, MINIMAP_MODE_BIOMES, MINIMAP_ORES, MINIMAP_FLUIDS, MINIMAP_CLAIMS,
         MINIMAP_POWERFAILS, MINIMAP_NODES, MINIMAP_WIRELESS, MINIMAP_CHARGERS, MINIMAP_DRONES, MINIMAP_GUARDS,
         MINIMAP_OPIS_TIMES, MINIMAP_OPIS_LOADED, MINIMAP_FLIGHT, MINIMAP_CHUNK_GRID, MINIMAP_HOSTILE_MOBS,
@@ -147,20 +148,30 @@ public class KeyHandler {
     }
 
     public void register() {
-        ClientRegistry.registerKeyBinding(OPEN_MAP);
-        ClientRegistry.registerKeyBinding(TOGGLE_MINIMAP);
-        ClientRegistry.registerKeyBinding(ZOOM_IN);
-        ClientRegistry.registerKeyBinding(ZOOM_OUT);
-        ClientRegistry.registerKeyBinding(NEW_WAYPOINT);
-        ClientRegistry.registerKeyBinding(WAYPOINT_LIST);
-        ClientRegistry.registerKeyBinding(CAVE_MODE);
-        for (KeyBinding key : UNBOUND) {
+        for (KeyBinding key : BINDINGS) {
             ClientRegistry.registerKeyBinding(key);
         }
     }
 
     @SubscribeEvent
     public void onKeyInput(InputEvent.KeyInputEvent event) {
+        handleInput();
+    }
+
+    @SubscribeEvent
+    public void onMouseInput(InputEvent.MouseInputEvent event) {
+        handleInput();
+    }
+
+    private static void handleInput() {
+        if (Keyboard.isKeyDown(Keyboard.KEY_F3)) {
+            for (KeyBinding key : BINDINGS) {
+                while (key.isPressed()) {
+                    // Consume the debug chord so it cannot fire on the next key or mouse event.
+                }
+            }
+            return;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.currentScreen != null || mc.theWorld == null) {
             return;

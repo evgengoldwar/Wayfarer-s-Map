@@ -1,0 +1,16 @@
+server-ip=127.0.0.1
+server-port=25679
+enable-rcon=false
+enable-query=false
+online-mode=true
+white-list=true
+max-players=1
+snooper-enabled=false
+allow-flight=false
+enable-command-block=false
+level-name=WayFarMapTest
+level-type=FLAT
+generate-structures=false
+level-seed=314159265
+view-distance=4
+motd=WayFarMap local check

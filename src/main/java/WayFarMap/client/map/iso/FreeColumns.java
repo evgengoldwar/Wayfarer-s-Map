@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 
 import net.minecraft.block.Block;
 import net.minecraft.util.IIcon;
@@ -22,7 +23,7 @@ final class FreeColumns {
     /** Lowest and highest height kept of the chunk, as recorded. */
     final int yMin, yMax;
     /** Where each column's runs start ({@code z * 16 + x}), and the end. */
-    final short[] start;
+    final int[] start;
     /** Per run: top << 24 | bottom << 16 | palette index. */
     final int[] runs;
     /** Per run: the tint of its blocks (RGB 565). */
@@ -35,7 +36,7 @@ final class FreeColumns {
      */
     final boolean toSave;
 
-    private FreeColumns(long time, int yMin, int yMax, short[] start, int[] runs, short[] tints, boolean toSave) {
+    private FreeColumns(long time, int yMin, int yMax, int[] start, int[] runs, short[] tints, boolean toSave) {
         this.toSave = toSave;
         this.time = time;
         this.yMin = yMin;
@@ -43,6 +44,11 @@ final class FreeColumns {
         this.start = start;
         this.runs = runs;
         this.tints = tints;
+    }
+
+    /** Missing data for one corrupt chunk revision. Never save a placeholder to disk. */
+    static FreeColumns empty(long time) {
+        return new FreeColumns(time, 0, -1, new int[257], new int[0], new short[0], false);
     }
 
     static int top(int run) {
@@ -58,7 +64,7 @@ final class FreeColumns {
     }
 
     long bytes() {
-        return 64 + start.length * 2L + runs.length * 6L;
+        return 64 + start.length * 4L + runs.length * 6L;
     }
 
     /** The run of the column holding height y, -1 if none. */
@@ -81,7 +87,7 @@ final class FreeColumns {
 
     /** Builds a chunk's columns from its blocks. Any thread, with that thread's access. */
     static FreeColumns build(FreeAccess access, ChunkBlocks blocks, int cx, int cz, long time) {
-        short[] start = new short[257];
+        int[] start = new int[257];
         int capacity = 1024, count = 0;
         int[] runs = new int[capacity];
         short[] tints = new short[capacity];
@@ -90,7 +96,7 @@ final class FreeColumns {
         java.util.HashMap<Integer, Integer> modelKeys = null;
         boolean exact = true;
         for (int column = 0; column < 256; column++) {
-            start[column] = (short) count;
+            start[column] = count;
             int x = column & 15, z = column >> 4;
             int runIndex = -1, runTop = -1, runTint = 0;
             for (int y = blocks.yMax; y >= blocks.yMin; y--) {
@@ -99,7 +105,7 @@ final class FreeColumns {
                     // Drawn from its model: as the model looks (left out if small and thin).
                     int model = blocks.model(ChunkBlocks.index(x, y, z, blocks.yMin));
                     if (model >= 0) {
-                        int lod = BlockModels.lodKey(blocks, model, key);
+                        int lod = ModelLod.lodKey(blocks, model, key);
                         if (lod > 0) {
                             // Only a model with colors: one left out (thin, see-through) would leave out the cells of
                             // the same block not drawn yet, as holes from afar (an ArchitectureCraft roof).
@@ -181,7 +187,7 @@ final class FreeColumns {
                 tints[count++] = (short) 0xFFFF;
             }
         }
-        start[256] = (short) count;
+        start[256] = count;
         return new FreeColumns(
             time,
             blocks.yMin,
@@ -194,18 +200,23 @@ final class FreeColumns {
 
     // ---------------------------------------------------------------- on disk
 
+    // WFC1: two heights, run count, 257 low words of offsets, palette length. Even a full chunk has
+    // at most 65,535 palette entries, 12 bytes per model key and 6 bytes per run.
+    static final int HEADER_BYTES = 8 + 257 * 2 + 2;
+    static final int MAX_BYTES = HEADER_BYTES + 65535 * 12 + 65536 * 6;
+
     /**
      * The columns as bytes that stay good from one game to the next: the blocks of the runs by their keys (a model's
      * look by its two colors, as its id in {@link BlockModels} is only for this game). Not compressed.
      */
     byte[] pack() {
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(256 * 2 + runs.length * 6 + 64);
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(HEADER_BYTES + runs.length * 6 + 64);
         java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
         try {
             out.writeShort(yMin);
             out.writeShort(yMax);
             out.writeInt(runs.length);
-            for (short s : start) {
+            for (int s : start) {
                 out.writeShort(s);
             }
             // The blocks of this chunk, numbered from 0 here.
@@ -226,7 +237,7 @@ final class FreeColumns {
             for (int key : keys) {
                 out.writeInt(key);
                 if (key >>> 20 != 0) {
-                    int[] colors = BlockModels.lodColors(key);
+                    int[] colors = ModelLod.lodColors(key);
                     out.writeInt(colors == null ? 0 : colors[0]);
                     out.writeInt(colors == null ? 0 : colors[1]);
                 }
@@ -249,35 +260,64 @@ final class FreeColumns {
         try {
             int yMin = in.getShort(), yMax = in.getShort();
             int count = in.getInt();
-            if (count < 0 || count > 256 * 256) {
+            if (yMin < 0 || yMax < yMin || yMax > 255 || count < 0 || count > 256 * (yMax + 1)) {
                 return null;
             }
-            short[] start = new short[257];
-            for (int i = 0; i < 257; i++) {
-                start[i] = in.getShort();
+            int[] start = new int[257];
+            for (int i = 0; i < start.length; i++) {
+                int offset = in.getShort() & 0xFFFF;
+                // Only the final offset can reach 65,536. WFC1 already stores that value in full in count.
+                if (i == 256 && count == 65536 && offset == 0) {
+                    offset = count;
+                }
+                int previous = i == 0 ? 0 : start[i - 1];
+                if (offset < previous || offset > count || offset - previous > 256 || i == 0 && offset != 0) {
+                    return null;
+                }
+                start[i] = offset;
             }
-            if (start[256] != count) {
+            int paletteSize = in.getShort() & 0xFFFF;
+            if (start[256] != count || paletteSize > count || in.remaining() < paletteSize * 4 + count * 6) {
                 return null;
             }
-            int[] indices = new int[in.getShort() & 0xFFFF];
+            // Validate before allocating global palette or model IDs that live for the whole game.
+            int palette = in.position();
+            for (int i = 0; i < paletteSize; i++) {
+                int key = in.getInt();
+                if (key >>> 20 != 0) {
+                    in.getLong();
+                }
+            }
+            if (in.remaining() != count * 6) {
+                return null;
+            }
+            int[] runs = new int[count];
+            short[] tints = new short[count];
+            for (int column = 0; column < 256; column++) {
+                int ceiling = yMax + 1;
+                for (int r = start[column]; r < start[column + 1]; r++) {
+                    int run = in.getInt();
+                    if (index(run) >= paletteSize || bottom(run) > top(run) || top(run) >= ceiling) {
+                        return null;
+                    }
+                    runs[r] = run;
+                    tints[r] = in.getShort();
+                    ceiling = bottom(run);
+                }
+            }
+            in.position(palette);
+            int[] indices = new int[paletteSize];
             for (int i = 0; i < indices.length; i++) {
                 int key = in.getInt();
                 if (key >>> 20 != 0) {
                     int top = in.getInt(), side = in.getInt();
-                    int id = top == 0 && side == 0 ? 0 : BlockModels.lodId(top, side);
+                    int id = top == 0 && side == 0 ? 0 : ModelLod.lodId(top, side);
                     key = id == 0 ? key & 0xFFFFF : (key & 0xFFFFF) | id << 20;
                 }
                 indices[i] = Palette.index(key);
             }
-            int[] runs = new int[count];
-            short[] tints = new short[count];
             for (int r = 0; r < count; r++) {
-                int top = in.get() & 255, bottom = in.get() & 255, n = in.getShort() & 0xFFFF;
-                if (n >= indices.length) {
-                    return null;
-                }
-                runs[r] = top << 24 | bottom << 16 | indices[n];
-                tints[r] = in.getShort();
+                runs[r] = runs[r] & 0xFFFF0000 | indices[index(runs[r])];
             }
             return new FreeColumns(time, yMin, yMax, start, runs, tints, false);
         } catch (java.nio.BufferUnderflowException e) {
@@ -307,8 +347,6 @@ final class FreeColumns {
          */
         private static volatile int[] keys = new int[256];
         private static int size;
-        /** Per index, worked out on first use: average colors of the top and of the sides (ARGB), 0 if not yet. */
-        private static volatile int[] tops = new int[256], sides = new int[256];
 
         private Palette() {}
 
@@ -328,8 +366,6 @@ final class FreeColumns {
                 if (size == keys.length) {
                     int[] k = Arrays.copyOf(keys, size * 2);
                     k[size] = key;
-                    tops = Arrays.copyOf(tops, size * 2);
-                    sides = Arrays.copyOf(sides, size * 2);
                     keys = k;
                 } else {
                     keys[size] = key;
@@ -355,29 +391,27 @@ final class FreeColumns {
         }
 
         private static int color(int index, int side) {
-            int[] colors = side == 1 ? tops : sides;
-            int value = index < colors.length ? colors[index] : 0;
+            FreeBlocks.Colors colors = FreeBlocks.colors();
+            if (!colors.cacheable()) {
+                return work(index, side);
+            }
+            AtomicIntegerArray palette = side == 1 ? colors.tops : colors.sides;
+            int value = palette.get(index);
             if (value == 0) {
-                // Worked out by whoever gets there first; at worst twice, the same.
                 value = work(index, side);
-                synchronized (Palette.class) {
-                    int[] now = side == 1 ? tops : sides;
-                    if (index < now.length) {
-                        now[index] = value;
-                    }
-                }
+                palette.set(index, value);
             }
             return value;
         }
 
         private static int work(int index, int side) {
-            int[] model = BlockModels.lodColors(key(index));
+            int[] model = ModelLod.lodColors(key(index));
             if (model != null) {
                 int value = model[side == 1 ? 0 : 1];
                 logColor(index, side, "model", value);
                 return value;
             }
-            IIcon icon = FreeBlocks.icon(key(index), side);
+            IIcon icon = FreeBlocks.icon(key(index) & 0xFFFFF, side);
             int value = FreeBlocks.average(icon);
             if (value == 0) {
                 logColor(
@@ -404,12 +438,6 @@ final class FreeColumns {
                         + " from "
                         + from);
             }
-        }
-
-        /** Colors are worked out again (the atlas changed). */
-        static synchronized void clearColors() {
-            Arrays.fill(tops, 0);
-            Arrays.fill(sides, 0);
         }
     }
 }

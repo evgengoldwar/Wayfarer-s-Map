@@ -1,39 +1,21 @@
 package WayFarMap.client.integration;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.EmptyChunk;
-
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 
 import WayFarMap.Config;
-import WayFarMap.WayFarMap;
+import WayFarMap.client.ClientJson;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Icons;
-import WayFarMap.client.map.MapManager;
 import WayFarMap.share.ShareNetwork;
 import WayFarMap.share.WirelessPoint;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -52,37 +34,26 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * learned when the player opens the access point's screen; until then the circle is the range without boosters,
  * grayed. Those are kept in {@code ae2_wireless.json} of the world's map folder.
  */
-public final class WirelessLayer implements MachineScanner.Layer {
+public final class WirelessLayer extends CoverageLayer<WirelessLayer.Seen> {
 
     public static final WirelessLayer INSTANCE = new WirelessLayer();
 
     private static final int ACTIVE_COLOR = 0x4FC3F7;
     private static final int INACTIVE_COLOR = 0xFF3030;
     private static final int UNKNOWN_COLOR = 0xB0BEC5;
-    private static final long SAVE_DELAY_MS = 5000;
-    private static final String FILE_NAME = "ae2_wireless.json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
-        .create();
 
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "WayFarMap AE2 wireless saver");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    private WirelessLayer() {}
+    private WirelessLayer() {
+        super("ae2_wireless.json", "WayFarMap AE2 wireless saver", Mods.Addon.AE2_WIRELESS, Mods::isAe2Loaded);
+    }
 
     /** An access point the client saw itself; range 0 until its screen was opened. */
-    private static final class Seen {
+    static final class Seen extends CoverageLayer.Point {
 
-        final int x, y, z;
         double range;
         boolean active;
 
-        Seen(int x, int y, int z) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
+        Seen(int kind, int x, int y, int z) {
+            super(kind, x, y, z);
         }
     }
 
@@ -90,13 +61,8 @@ public final class WirelessLayer implements MachineScanner.Layer {
     /** From the server; null while it sent none (no mod, no AE2 there). */
     private List<WirelessPoint> fromServer;
     private boolean infinite;
-    /** Seen by the client: dimension -> packed position -> access point. */
-    private final Map<Integer, Map<Long, Seen>> seen = new HashMap<>();
-    private File worldDirectory;
-    private boolean inWorld, dirty;
-    private long dirtySince;
 
-    /** From the network thread. */
+    /** Queued on the client thread and applied on the next client tick. */
     public void receive(ShareNetwork.Wireless message) {
         inbox.add(message);
     }
@@ -105,29 +71,18 @@ public final class WirelessLayer implements MachineScanner.Layer {
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !Mods.isAe2Loaded()) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null || mc.thePlayer == null) {
-            if (inWorld) {
-                inWorld = false;
-                saveNow();
-                seen.clear();
-                fromServer = null;
-                infinite = false;
-                worldDirectory = null;
-                inbox.clear();
-            }
-            return;
-        }
-        inWorld = true;
-        File directory = MapManager.INSTANCE.getWorldDirectory();
-        if (directory != null && !directory.equals(worldDirectory)) {
-            saveNow();
-            worldDirectory = directory;
-            load();
-        }
+        tick(event);
+    }
+
+    @Override
+    void clearSession() {
+        fromServer = null;
+        infinite = false;
+        inbox.clear();
+    }
+
+    @Override
+    void update(Minecraft mc) {
         ShareNetwork.Wireless message;
         while ((message = inbox.poll()) != null) {
             fromServer = message.points;
@@ -138,16 +93,13 @@ public final class WirelessLayer implements MachineScanner.Layer {
         } catch (Throwable t) {
             Mods.fail(Mods.Addon.AE2_WIRELESS, t);
         }
-        if (dirty && System.currentTimeMillis() - dirtySince > SAVE_DELAY_MS) {
-            saveNow();
-        }
     }
 
     private void learnOpenRange(int dimension, double[] open) {
         if (open == null) {
             return;
         }
-        Seen point = seenAt(dimension, (int) open[0], (int) open[1], (int) open[2], true);
+        Seen point = seenAt(dimension, 0, (int) open[0], (int) open[1], (int) open[2]);
         boolean active = open[4] != 0;
         if (point.range != open[3] || point.active != active) {
             point.range = open[3];
@@ -158,30 +110,13 @@ public final class WirelessLayer implements MachineScanner.Layer {
 
     // ---------------------------------------------------------------- MachineScanner
 
-    private final Set<Long> present = new HashSet<>();
-
-    @Override
-    public Mods.Addon addon() {
-        return Mods.Addon.AE2_WIRELESS;
-    }
-
-    @Override
-    public boolean scans() {
-        return inWorld && Mods.isAe2Loaded();
-    }
-
-    @Override
-    public void sweepStart() {
-        present.clear();
-    }
-
     @Override
     public void see(int dimension, TileEntity tile, Object gtMachine) {
         int[] found = Ae2WirelessClient.accessPoint(tile);
         if (found == null) {
             return;
         }
-        Seen point = seenAt(dimension, found[0], found[1], found[2], true);
+        Seen point = seenAt(dimension, 0, found[0], found[1], found[2]);
         present.add(pack(found[0], found[1], found[2]));
         boolean active = found[3] != 0;
         if (point.active != active) {
@@ -190,55 +125,17 @@ public final class WirelessLayer implements MachineScanner.Layer {
         }
     }
 
-    /** Drops the access points whose loaded chunk no longer has them. */
     @Override
-    public void sweepEnd(World world, int dimension) {
-        Map<Long, Seen> points = seen.get(dimension);
-        if (points != null) {
-            for (Iterator<Map.Entry<Long, Seen>> it = points.entrySet()
-                .iterator(); it.hasNext();) {
-                Map.Entry<Long, Seen> entry = it.next();
-                Seen point = entry.getValue();
-                if (present.contains(entry.getKey()) || !isLoaded(world, point.x, point.z)) {
-                    continue;
-                }
-                if (!Ae2WirelessClient.isAccessPoint(world, point.x, point.y, point.z)) {
-                    it.remove();
-                    markDirty();
-                }
-            }
-        }
+    boolean missing(World world, Seen point) {
+        return !Ae2WirelessClient.isAccessPoint(world, point.x, point.y, point.z);
     }
 
-    private static boolean isLoaded(World world, int x, int z) {
-        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
-        return !(chunk instanceof EmptyChunk) && chunk.isChunkLoaded;
-    }
-
-    private Seen seenAt(int dimension, int x, int y, int z, boolean create) {
-        Map<Long, Seen> points = seen.computeIfAbsent(dimension, d -> new HashMap<>());
-        long key = pack(x, y, z);
-        Seen point = points.get(key);
-        if (point == null && create) {
-            point = new Seen(x, y, z);
-            points.put(key, point);
-            markDirty();
-        }
-        return point;
-    }
-
-    private static long pack(int x, int y, int z) {
-        return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | y & 0xFFF;
+    @Override
+    Seen createPoint(int kind, int x, int y, int z) {
+        return new Seen(kind, x, y, z);
     }
 
     // ---------------------------------------------------------------- storage
-
-    private void markDirty() {
-        if (!dirty) {
-            dirty = true;
-            dirtySince = System.currentTimeMillis();
-        }
-    }
 
     /** The file: {@code {"accessPoints": [{dimension, x, y, z, range, active}, ...]}}, range 0 when unknown. */
     private static final class Saved {
@@ -253,34 +150,23 @@ public final class WirelessLayer implements MachineScanner.Layer {
         }
     }
 
-    private void load() {
-        seen.clear();
-        File file = new File(worldDirectory, FILE_NAME);
-        if (file.isFile()) {
-            try (Reader in = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
-                Saved saved = GSON.fromJson(in, Saved.class);
-                if (saved != null && saved.accessPoints != null) {
-                    for (Saved.Entry e : saved.accessPoints) {
-                        if (e == null) {
-                            continue;
-                        }
-                        Seen point = seenAt(e.dimension, e.x, e.y, e.z, true);
-                        point.range = Math.max(0, e.range);
-                        point.active = e.active;
-                    }
+    @Override
+    void load(ClientJson store) {
+        Saved saved = store.load(Saved.class);
+        if (saved != null && saved.accessPoints != null) {
+            for (Saved.Entry e : saved.accessPoints) {
+                if (e == null) {
+                    continue;
                 }
-            } catch (IOException | RuntimeException e) {
-                WayFarMap.LOG.warn("Could not read " + file, e);
+                Seen point = seenAt(e.dimension, 0, e.x, e.y, e.z);
+                point.range = Math.max(0, e.range);
+                point.active = e.active;
             }
         }
-        dirty = false;
     }
 
-    private void saveNow() {
-        if (!dirty || worldDirectory == null) {
-            return;
-        }
-        dirty = false;
+    @Override
+    Saved snapshot() {
         Saved saved = new Saved();
         for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
             for (Seen p : dimension.getValue()
@@ -295,20 +181,7 @@ public final class WirelessLayer implements MachineScanner.Layer {
                 saved.accessPoints.add(e);
             }
         }
-        File file = new File(worldDirectory, FILE_NAME);
-        String content = GSON.toJson(saved);
-        WRITER.execute(() -> {
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer out = Files.newBufferedWriter(tmp.toPath(), StandardCharsets.UTF_8)) {
-                out.write(content);
-            } catch (IOException e) {
-                WayFarMap.LOG.warn("Could not write " + file, e);
-                return;
-            }
-            if (!(file.delete() || !file.exists()) || !tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not replace " + file);
-            }
-        });
+        return saved;
     }
 
     // ---------------------------------------------------------------- what is shown

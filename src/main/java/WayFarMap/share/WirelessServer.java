@@ -14,7 +14,6 @@ import net.minecraft.server.MinecraftServer;
 
 import WayFarMap.WayFarMap;
 import cpw.mods.fml.common.Loader;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
@@ -41,30 +40,36 @@ public final class WirelessServer {
         return active;
     }
 
-    /** Hellos from the network thread. */
+    /** Hellos to process on the next tick. */
     private final Queue<Object[]> inbox = new ConcurrentLinkedQueue<>();
     private final Set<UUID> capable = new HashSet<>();
     /** What each player was last sent: {infinite, points}. */
     private final Map<UUID, Object[]> sent = new HashMap<>();
-    private boolean broken;
+    private volatile boolean broken;
     private int tick;
 
     private WirelessServer() {}
 
     public void stop() {
+        reset(false);
+    }
+
+    /** Serialize the failure transition with receive so a late request cannot retain a player or world. */
+    private synchronized void reset(boolean disabled) {
+        tick = 0;
+        broken = disabled;
         inbox.clear();
         capable.clear();
         sent.clear();
     }
 
-    /** From the network thread. */
-    void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
-        if (isActive() && player != null && hello.protocol >= ShareNetwork.WIRELESS_PROTOCOL) {
+    /** Queued by the message handler for the next tick. */
+    synchronized void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
+        if (!broken && isActive() && player != null && hello.protocol >= ShareNetwork.WIRELESS_PROTOCOL) {
             inbox.add(new Object[] { player, hello });
         }
     }
 
-    @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || broken) {
             return;
@@ -96,8 +101,9 @@ public final class WirelessServer {
             }
         } catch (Throwable t) {
             // An AE2 version this doesn't fit: off for the session rather than failing every two seconds.
-            broken = true;
+            reset(true);
             WayFarMap.LOG.error("AE2 wireless coverage failed and is turned off until restart", t);
+            return;
         }
         capable.retainAll(online);
         sent.keySet()

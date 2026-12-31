@@ -123,20 +123,19 @@ final class WelcomeWindow {
         dotWidth[0].set(18);
         languageChosen[language()].set(1);
         layoutChosen[layout()].set(1);
-        themeChosen[theme()].set(1);
+        int selected = theme();
+        if (selected >= 0) {
+            themeChosen[selected].set(1);
+        }
     }
 
     private static int theme() {
-        return Math.max(0, Math.min(Theme.NAMES.length - 1, Config.uiTheme));
+        return Config.uiTheme >= 0 && Config.uiTheme < Theme.NAMES.length ? Config.uiTheme : -1;
     }
 
     /** Chooses the look of the mod's screens: this window too takes it at once. */
     private static void chooseTheme(int i) {
-        if (Config.uiTheme != i) {
-            Config.uiTheme = i;
-            Config.save();
-            Theme.apply(i);
-        }
+        Theme.choose(i);
     }
 
     private static int themeRows() {
@@ -1156,7 +1155,10 @@ final class WelcomeWindow {
                     chooseLayout((layout() + 1) % LAYOUTS.length);
                 } else if (page == THEME_PAGE) {
                     int step = keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_W ? -THEME_COLUMNS : THEME_COLUMNS;
-                    chooseTheme(Math.floorMod(theme() + step, Theme.NAMES.length));
+                    int selected = theme();
+                    chooseTheme(
+                        selected < 0 ? (step > 0 ? 0 : Theme.NAMES.length - 1)
+                            : Math.floorMod(selected + step, Theme.NAMES.length));
                 }
                 return Click.NONE;
             default:

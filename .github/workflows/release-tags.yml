@@ -10,5 +10,7 @@ permissions:
 
 jobs:
   release-tags:
-    uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/release-tags.yml@master
-    secrets: inherit
+    uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/release-tags.yml@e6c8aba835c506d70947c5f5c6919b1d719db8c6
+    secrets:
+      MAVEN_USER: ${{ secrets.MAVEN_USER }}
+      MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}

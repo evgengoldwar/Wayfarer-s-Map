@@ -17,7 +17,8 @@ import WayFarMap.client.map.export.TilePyramid;
  */
 public final class FlatExport implements TilePyramid.Source {
 
-    private static final Pattern REGION = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.png");
+    // The first save may have a complete journal but no published PNG yet. Reading it finishes publication.
+    private static final Pattern REGION = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.png(?:\\.pending)?");
     private static final int SIZE = MapRegion.SIZE;
     /** Regions read lately, shared by the threads: a region gives scale x scale tiles. */
     private static final int CACHED_REGIONS = 8;
@@ -151,7 +152,7 @@ public final class FlatExport implements TilePyramid.Source {
             }
         }
         File file = MapRegion.getFile(directory, rx, rz);
-        if (fallbackDirectory != null && !file.isFile()) {
+        if (fallbackDirectory != null && MapRegion.missing(file)) {
             file = MapRegion.getFile(fallbackDirectory, rx, rz);
         }
         MapRegion read = MapRegion.read(file, rx, rz);

@@ -1,0 +1,5 @@
+allprojects {
+  tasks.withType(Test).configureEach {
+    jvmArgs "-javaagent:${rootDir.parent}/jacocoagent.jar=destfile=${rootDir.parent}/${rootDir.name}.exec,includes=WayFarMap.*,excludes=WayFarMap.Tags,append=false"
+  }
+}

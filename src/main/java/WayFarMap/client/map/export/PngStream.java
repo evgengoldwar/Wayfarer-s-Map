@@ -1,10 +1,18 @@
 package WayFarMap.client.map.export;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.Closeable;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.util.Arrays;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
@@ -16,6 +24,7 @@ import java.util.zip.DeflaterOutputStream;
 final class PngStream implements Closeable {
 
     private static final byte[] SIGNATURE = { (byte) 137, 80, 78, 71, 13, 10, 26, 10 };
+    private static final byte[] SOFTWARE = "Software\0WayFarMap".getBytes(StandardCharsets.US_ASCII);
     private static final int CHUNK = 1 << 16;
 
     private final DataOutputStream out;
@@ -39,10 +48,31 @@ final class PngStream implements Closeable {
         header[8] = 8; // bits per channel
         header[9] = 6; // RGBA
         chunk("IHDR", header, header.length);
+        chunk("tEXt", SOFTWARE, SOFTWARE.length);
         deflated = new DeflaterOutputStream(idat, deflater, CHUNK);
         previous = new byte[width * 4];
         current = new byte[width * 4];
         filtered = new byte[width * 4 + 1];
+    }
+
+    /** Only new exports carry this attribution. A name or the PNG extension alone is not proof of ownership. */
+    static boolean isExport(File file) throws IOException {
+        try (DataInputStream in = new DataInputStream(
+            new BufferedInputStream(Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)))) {
+            byte[] signature = new byte[SIGNATURE.length];
+            in.readFully(signature);
+            if (!Arrays.equals(signature, SIGNATURE) || in.readInt() != 13 || in.readInt() != 0x49484452) {
+                return false; // IHDR
+            }
+            if (in.skipBytes(17) != 17 || in.readInt() != SOFTWARE.length || in.readInt() != 0x74455874) {
+                return false; // 13-byte header, CRC, then tEXt
+            }
+            byte[] value = new byte[SOFTWARE.length];
+            in.readFully(value);
+            return Arrays.equals(value, SOFTWARE);
+        } catch (EOFException shortFile) {
+            return false;
+        }
     }
 
     /** Adds the next row: {@code width} ARGB pixels from the offset. */

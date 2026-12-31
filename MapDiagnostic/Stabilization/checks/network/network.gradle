@@ -1,0 +1,39 @@
+// Isolated test JVM only. The production JAR and default source sets never see the fixture classes.
+allprojects { project ->
+    afterEvaluate {
+        if (project != project.rootProject) return
+        def sets = project.extensions.getByName('sourceSets')
+        def checkDir = project.file('MapDiagnostic/Stabilization/checks/network')
+        def output = project.layout.buildDirectory.dir('diagnostic/network')
+        def dependencies = sets.test.runtimeClasspath + sets.test.compileClasspath
+        def compile = project.tasks.register('compileNetworkProbe', JavaCompile) {
+            dependsOn('testClasses')
+            source(project.fileTree(new File(checkDir, 'fixture')) { include '**/*.java' })
+            destinationDirectory.set(output)
+            classpath = dependencies
+            options.encoding = 'UTF-8'
+            options.compilerArgs.add('-proc:none')
+            sourceCompatibility = '1.8'
+            targetCompatibility = '1.8'
+        }
+        def test = project.tasks.named('test', Test)
+        def protocol = project.layout.buildDirectory.dir('diagnostic/protocol')
+        project.tasks.register('networkCodecPath') {
+            dependsOn('testClasses')
+            doLast {
+                def dir = protocol.get().asFile
+                dir.mkdirs()
+                new File(dir, 'classpath').text = dependencies.asPath
+                new File(dir, 'java').text = test.get().javaLauncher.get().executablePath.asFile.path
+            }
+        }
+        project.tasks.register('networkProbe', Test) {
+            dependsOn(compile)
+            testClassesDirs = project.files(output)
+            classpath = testClassesDirs + dependencies
+            javaLauncher.set(test.get().javaLauncher)
+            useJUnitPlatform()
+            testLogging { events 'passed', 'failed' }
+        }
+    }
+}

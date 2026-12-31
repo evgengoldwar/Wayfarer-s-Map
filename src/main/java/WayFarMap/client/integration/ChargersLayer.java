@@ -1,24 +1,12 @@
 package WayFarMap.client.integration;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Queue;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,20 +14,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.EmptyChunk;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.oredict.OreDictionary;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-
 import WayFarMap.Config;
-import WayFarMap.WayFarMap;
+import WayFarMap.client.ClientJson;
 import WayFarMap.client.Lang;
 import WayFarMap.client.gui.ui.Icons;
-import WayFarMap.client.map.MapManager;
 import WayFarMap.share.Chargers;
 import WayFarMap.share.GtMeta;
 import WayFarMap.share.MachinePoint;
@@ -66,7 +48,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * A GregTech long range of thousands of blocks covers most of the dimension: such a charger gets no circle, only its
  * mark and the range in its tooltip.
  */
-public final class ChargersLayer implements MachineScanner.Layer {
+public final class ChargersLayer extends MachineCoverage<ChargersLayer.Seen> {
 
     public static final ChargersLayer INSTANCE = new ChargersLayer();
 
@@ -76,38 +58,29 @@ public final class ChargersLayer implements MachineScanner.Layer {
     private static final int UNKNOWN_COLOR = 0xB0BEC5;
     /** Ranges above this are not drawn as circles. */
     private static final double MAX_CIRCLE = 4096;
-    private static final long SAVE_DELAY_MS = 5000;
     /** How long after a right click the charger's chat answer is waited for. */
     private static final long ANSWER_MS = 2000;
-    /** How long the server's word about a charger stands over what the client sees. */
-    private static final long SERVER_FRESH_MS = 5000;
-    private static final String FILE_NAME = "chargers.json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
-        .create();
     private static final Pattern NUMBER = Pattern.compile("\\d(?:[\\d.,\\u00a0\\u202f ]*\\d)?");
 
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "WayFarMap chargers saver");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    private ChargersLayer() {}
+    private ChargersLayer() {
+        super(
+            "chargers.json",
+            "WayFarMap chargers saver",
+            Mods.Addon.CHARGERS,
+            Mods::isChargersAvailable,
+            ShareNetwork.MachineList.CHARGERS);
+    }
 
     /** A charger the client saw itself. */
-    private static final class Seen {
+    static final class Seen extends CoverageLayer.Point {
 
-        final int kind, x, y, z;
         int tier, mode = Chargers.MODE_UNKNOWN;
         boolean active, foreign;
         /** When the server last told about it. */
         long serverAt;
 
         Seen(int kind, int x, int y, int z) {
-            this.kind = kind;
-            this.x = x;
-            this.y = y;
-            this.z = z;
+            super(kind, x, y, z);
         }
     }
 
@@ -130,81 +103,27 @@ public final class ChargersLayer implements MachineScanner.Layer {
         }
     }
 
-    private final Queue<ShareNetwork.MachineList> inbox = new ConcurrentLinkedQueue<>();
-    /** The server has the mod and answers; what it was last asked. */
-    private boolean serverAnswers;
-    private String asked;
-    private final Map<Integer, Map<Long, Seen>> seen = new HashMap<>();
     private Click click;
-    private File worldDirectory;
-    private boolean inWorld, dirty;
-    private long dirtySince;
-
-    /** From the network thread. */
-    public void receive(ShareNetwork.MachineList message) {
-        inbox.add(message);
-    }
 
     // ---------------------------------------------------------------- client tick
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !Mods.isChargersAvailable()) {
-            return;
-        }
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld == null || mc.thePlayer == null) {
-            if (inWorld) {
-                inWorld = false;
-                saveNow();
-                seen.clear();
-                serverAnswers = false;
-                asked = null;
-                worldDirectory = null;
-                click = null;
-                inbox.clear();
-            }
-            return;
-        }
-        inWorld = true;
-        File directory = MapManager.INSTANCE.getWorldDirectory();
-        if (directory != null && !directory.equals(worldDirectory)) {
-            saveNow();
-            worldDirectory = directory;
-            load();
-        }
-        try {
-            ShareNetwork.MachineList message;
-            while ((message = inbox.poll()) != null) {
-                apply(message);
-            }
-            finishClick();
-        } catch (Throwable t) {
-            Mods.fail(Mods.Addon.CHARGERS, t);
-        }
-        if (dirty && System.currentTimeMillis() - dirtySince > SAVE_DELAY_MS) {
-            saveNow();
-        }
+        tick(event);
+    }
+
+    @Override
+    void clearSession() {
+        super.clearSession();
+        click = null;
+    }
+
+    @Override
+    void afterMessages() {
+        finishClick();
     }
 
     // ---------------------------------------------------------------- MachineScanner
-
-    private final Set<Long> present = new HashSet<>();
-
-    @Override
-    public Mods.Addon addon() {
-        return Mods.Addon.CHARGERS;
-    }
-
-    @Override
-    public boolean scans() {
-        return inWorld && Mods.isChargersAvailable();
-    }
-
-    @Override
-    public void sweepStart() {
-        present.clear();
-    }
 
     @Override
     public void see(int dimension, TileEntity tile, Object gtMachine) {
@@ -213,26 +132,10 @@ public final class ChargersLayer implements MachineScanner.Layer {
         }
     }
 
-    /** Drops the chargers whose loaded chunk no longer has them, and asks the server about those seen. */
     @Override
-    public void sweepEnd(World world, int dimension) {
-        Map<Long, Seen> points = seen.get(dimension);
-        if (points != null) {
-            for (Iterator<Map.Entry<Long, Seen>> it = points.entrySet()
-                .iterator(); it.hasNext();) {
-                Map.Entry<Long, Seen> entry = it.next();
-                Seen point = entry.getValue();
-                if (present.contains(entry.getKey()) || !isLoaded(world, point.x, point.z)) {
-                    continue;
-                }
-                TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
-                if (kindAt(tile) != point.kind && !(point.kind == Chargers.KIND_GT && GtMeta.isPending(tile))) {
-                    it.remove();
-                    markDirty();
-                }
-            }
-        }
-        ask(Minecraft.getMinecraft());
+    boolean missing(World world, Seen point) {
+        TileEntity tile = world.getTileEntity(point.x, point.y, point.z);
+        return kindAt(tile) != point.kind && !(point.kind == Chargers.KIND_GT && GtMeta.isPending(tile));
     }
 
     /** Records the tile entity if it is a charger; false if it isn't one. */
@@ -263,33 +166,16 @@ public final class ChargersLayer implements MachineScanner.Layer {
             : Chargers.isEnderIoCharger(tile) ? Chargers.KIND_ENDERIO : -1;
     }
 
-    private static boolean isLoaded(World world, int x, int z) {
-        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
-        return !(chunk instanceof EmptyChunk) && chunk.isChunkLoaded;
-    }
-
-    private Seen seenAt(int dimension, int kind, int x, int y, int z) {
-        Map<Long, Seen> points = seen.computeIfAbsent(dimension, d -> new HashMap<>());
-        long key = pack(x, y, z);
-        Seen point = points.get(key);
-        if (point == null || point.kind != kind) {
-            point = new Seen(kind, x, y, z);
-            points.put(key, point);
-            markDirty();
-        }
-        return point;
-    }
-
-    private static long pack(int x, int y, int z) {
-        return ((long) x & 0x3FFFFFF) << 38 | ((long) z & 0x3FFFFFF) << 12 | y & 0xFFF;
+    @Override
+    Seen createPoint(int kind, int x, int y, int z) {
+        return new Seen(kind, x, y, z);
     }
 
     // ---------------------------------------------------------------- the server
 
     /** What the server says about the chargers seen; it is told only about those. */
-    private void apply(ShareNetwork.MachineList message) {
-        boolean first = !serverAnswers;
-        serverAnswers = true;
+    @Override
+    void apply(ShareNetwork.MachineList message) {
         long now = System.currentTimeMillis();
         for (MachinePoint p : message.points) {
             Seen point = seenAt(p.dimension, p.kind, p.x, p.y, p.z);
@@ -310,45 +196,6 @@ public final class ChargersLayer implements MachineScanner.Layer {
                 markDirty();
             }
             point.serverAt = now;
-        }
-        if (first) {
-            ask(Minecraft.getMinecraft());
-        }
-    }
-
-    /** Tells the server where the chargers seen are, the current dimension's first, when that changed. */
-    private void ask(Minecraft mc) {
-        if (!serverAnswers || mc.theWorld == null) {
-            return;
-        }
-        int current = mc.theWorld.provider.dimensionId;
-        List<int[]> positions = new ArrayList<>();
-        StringBuilder key = new StringBuilder();
-        for (boolean here : new boolean[] { true, false }) {
-            for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
-                if ((dimension.getKey() == current) != here) {
-                    continue;
-                }
-                for (Seen p : dimension.getValue()
-                    .values()) {
-                    if (positions.size() < ShareNetwork.MachineAsk.MAX) {
-                        positions.add(new int[] { dimension.getKey(), p.x, p.y, p.z });
-                        key.append(dimension.getKey())
-                            .append(',')
-                            .append(p.x)
-                            .append(',')
-                            .append(p.y)
-                            .append(',')
-                            .append(p.z)
-                            .append(';');
-                    }
-                }
-            }
-        }
-        if (!key.toString()
-            .equals(asked)) {
-            asked = key.toString();
-            ShareNetwork.sendToServer(new ShareNetwork.MachineAsk(ShareNetwork.MachineList.CHARGERS, positions));
         }
     }
 
@@ -448,16 +295,9 @@ public final class ChargersLayer implements MachineScanner.Layer {
 
     // ---------------------------------------------------------------- storage
 
-    private void markDirty() {
-        if (!dirty) {
-            dirty = true;
-            dirtySince = System.currentTimeMillis();
-        }
-    }
-
     /**
-     * The file: {@code {"chargers": [{kind, dimension, x, y, z, tier, mode, active, foreign}, ...]}}, mode -1 unknown,
-     * foreign: locked by another player, as the server said.
+     * The file: {@code {"chargers": [{kind, dimension, x, y, z, tier, mode, active}, ...]}}, mode -1 unknown.
+     * Ownership is specific to the current session.
      */
     private static final class Saved {
 
@@ -468,41 +308,29 @@ public final class ChargersLayer implements MachineScanner.Layer {
             String kind;
             int dimension, x, y, z, tier;
             int mode = Chargers.MODE_UNKNOWN;
-            boolean active, foreign;
+            boolean active;
         }
     }
 
-    private void load() {
-        seen.clear();
-        File file = new File(worldDirectory, FILE_NAME);
-        if (file.isFile()) {
-            try (Reader in = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
-                Saved saved = GSON.fromJson(in, Saved.class);
-                if (saved != null && saved.chargers != null) {
-                    for (Saved.Entry e : saved.chargers) {
-                        if (e == null) {
-                            continue;
-                        }
-                        int kind = "enderio".equals(e.kind) ? Chargers.KIND_ENDERIO : Chargers.KIND_GT;
-                        Seen point = seenAt(e.dimension, kind, e.x, e.y, e.z);
-                        point.tier = e.tier;
-                        point.mode = e.mode >= 0 && e.mode <= 2 ? e.mode : Chargers.MODE_UNKNOWN;
-                        point.active = e.active;
-                        point.foreign = e.foreign;
-                    }
+    @Override
+    void load(ClientJson store) {
+        Saved saved = store.load(Saved.class);
+        if (saved != null && saved.chargers != null) {
+            for (Saved.Entry e : saved.chargers) {
+                if (e == null) {
+                    continue;
                 }
-            } catch (IOException | RuntimeException e) {
-                WayFarMap.LOG.warn("Could not read " + file, e);
+                int kind = "enderio".equals(e.kind) ? Chargers.KIND_ENDERIO : Chargers.KIND_GT;
+                Seen point = seenAt(e.dimension, kind, e.x, e.y, e.z);
+                point.tier = e.tier;
+                point.mode = e.mode >= 0 && e.mode <= 2 ? e.mode : Chargers.MODE_UNKNOWN;
+                point.active = e.active;
             }
         }
-        dirty = false;
     }
 
-    private void saveNow() {
-        if (!dirty || worldDirectory == null) {
-            return;
-        }
-        dirty = false;
+    @Override
+    Saved snapshot() {
         Saved saved = new Saved();
         for (Map.Entry<Integer, Map<Long, Seen>> dimension : seen.entrySet()) {
             for (Seen p : dimension.getValue()
@@ -516,24 +344,10 @@ public final class ChargersLayer implements MachineScanner.Layer {
                 e.tier = p.tier;
                 e.mode = p.mode;
                 e.active = p.active;
-                e.foreign = p.foreign;
                 saved.chargers.add(e);
             }
         }
-        File file = new File(worldDirectory, FILE_NAME);
-        String content = GSON.toJson(saved);
-        WRITER.execute(() -> {
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer out = Files.newBufferedWriter(tmp.toPath(), StandardCharsets.UTF_8)) {
-                out.write(content);
-            } catch (IOException e) {
-                WayFarMap.LOG.warn("Could not write " + file, e);
-                return;
-            }
-            if (!(file.delete() || !file.exists()) || !tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not replace " + file);
-            }
-        });
+        return saved;
     }
 
     // ---------------------------------------------------------------- what is shown

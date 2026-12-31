@@ -2,13 +2,10 @@ package WayFarMap.client.map.iso;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
-import java.util.Date;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,6 +20,7 @@ import org.lwjgl.opengl.GL11;
 
 import WayFarMap.Config;
 import WayFarMap.WayFarMap;
+import WayFarMap.client.map.MapCleaner;
 
 /**
  * A log of the 3D map while it is open and looked at, for catching what it draws wrong: every view (zoom, turn,
@@ -37,18 +35,19 @@ public final class ViewLog {
     /** Past this only the important lines are written, so a long session doesn't fill the disk. */
     private static final long MAX_BYTES = 100L << 20;
     private static final long START = System.nanoTime();
-    private static final LinkedBlockingQueue<String> LINES = new LinkedBlockingQueue<>();
+    private static final LinkedBlockingQueue<String> LINES = new LinkedBlockingQueue<>(8192);
     private static final AtomicLong written = new AtomicLong();
     /** Lines written once (per block, per kind of problem). */
     private static final Set<String> ONCE = ConcurrentHashMap.newKeySet();
     private static volatile File file;
+    private static volatile boolean failed;
     private static Thread thread;
 
     private ViewLog() {}
 
     /** Whether lines are taken. */
     public static boolean on() {
-        return Config.logView3d;
+        return Config.logView3d && !failed;
     }
 
     /** A line of a kind; the file is started with the first one. */
@@ -117,30 +116,21 @@ public final class ViewLog {
     }
 
     private static synchronized boolean start() {
+        if (failed) {
+            return false;
+        }
         if (file != null) {
             return true;
         }
         try {
             File directory = new File(new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap"), "logs");
-            if (!directory.isDirectory() && !directory.mkdirs()) {
-                return false;
-            }
-            File[] old = directory.listFiles((d, n) -> n.startsWith("view3d-") && n.endsWith(".log"));
-            if (old != null && old.length >= FILES_KEPT) {
-                Arrays.sort(old, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
-                for (int i = 0; i <= old.length - FILES_KEPT; i++) {
-                    old[i].delete();
-                }
-            }
-            File made = new File(
-                directory,
-                "view3d-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date()) + ".log");
-            BufferedWriter out = new BufferedWriter(
-                new OutputStreamWriter(new FileOutputStream(made), StandardCharsets.UTF_8));
+            File made = MapCleaner.nextLog(directory, "view3d", FILES_KEPT);
+            BufferedWriter out = Files
+                .newBufferedWriter(made.toPath(), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
             thread = new Thread(() -> write(out), "WayFarMap 3D view log");
             thread.setDaemon(true);
-            thread.start();
             file = made;
+            thread.start();
             LINES.offer(
                 "LEGEND times in ms. OPEN = the 3D map opened (the game, the graphics card, Angelica). VIEW = "
                     + "the view changed: level (0 = block by block, n = cubes of 2^(n-1) blocks), pixels a block, "
@@ -165,6 +155,8 @@ public final class ViewLog {
                     + "them.");
             return true;
         } catch (IOException | RuntimeException e) {
+            failed = true;
+            file = null;
             WayFarMap.LOG.warn("3D view log could not be started", e);
             return false;
         }
@@ -184,9 +176,16 @@ public final class ViewLog {
                 out.flush();
             }
         } catch (IOException | InterruptedException e) {
+            WayFarMap.LOG.warn("3D view log stopped", e);
+        } finally {
+            failed = true;
+            file = null;
+            LINES.clear();
             try {
                 out.close();
-            } catch (IOException ignored) {}
+            } catch (IOException e) {
+                WayFarMap.LOG.warn("3D view log close failed", e);
+            }
         }
     }
 }

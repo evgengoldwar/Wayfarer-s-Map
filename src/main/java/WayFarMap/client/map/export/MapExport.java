@@ -2,14 +2,20 @@ package WayFarMap.client.map.export;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Queue;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.event.ClickEvent;
@@ -45,13 +51,14 @@ public final class MapExport {
         }
     }
 
-    private static final class Job {
+    static final class Job {
 
         /** The picture, or the folder of the page. */
         final File folder;
         final boolean site;
         final String label;
         volatile long done, total;
+        volatile int incomplete;
         /** Set when finished: the message for the chat. */
         volatile String result;
         volatile boolean failed;
@@ -64,17 +71,25 @@ public final class MapExport {
     }
 
     /** The pictures asked for at once, made one after the other. */
-    private static final class Batch {
+    static final class Batch {
 
         final int size;
+        final File root;
         volatile int index;
         volatile Job job;
         volatile boolean cancelled;
         volatile boolean waitingForSave = true;
         volatile boolean over;
+        final java.util.concurrent.CountDownLatch stopped = new java.util.concurrent.CountDownLatch(1);
 
-        Batch(int size) {
+        Batch(int size, File root) {
             this.size = size;
+            this.root = root;
+        }
+
+        void stop() {
+            over = true;
+            stopped.countDown();
         }
     }
 
@@ -153,7 +168,24 @@ public final class MapExport {
         return new File(new File(Minecraft.getMinecraft().mcDataDir, "screenshots"), "wayfarmap");
     }
 
-    /** Stops the running export, and the pictures still waiting; what was written so far stays. */
+    /** Called before deleting files that may still be read by a picture worker. */
+    public static boolean cancelAndWait() {
+        Batch current = batch;
+        if (current == null || current.over) {
+            return true;
+        }
+        current.cancelled = true;
+        try {
+            return current.stopped.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread()
+                .interrupt();
+            WayFarMap.LOG.warn("Interrupted while stopping the map export", e);
+            return false;
+        }
+    }
+
+    /** Stops the running export, and the pictures still waiting. */
     public static void cancel() {
         Batch current = batch;
         if (current != null) {
@@ -181,29 +213,67 @@ public final class MapExport {
             return;
         }
         String date = new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss").format(new Date());
-        Batch current = new Batch(requests.size());
+        Batch current = new Batch(requests.size(), folder());
         batch = current;
-        List<Future<?>> saving = MapManager.INSTANCE.saveAll();
-        List<Request> copy = new ArrayList<>(requests);
-        Thread thread = new Thread(() -> run(current, copy, date, site, saving), "WayFarMap export");
-        thread.setDaemon(true);
-        thread.setPriority(Thread.MIN_PRIORITY + 1);
-        thread.start();
+        try {
+            List<Future<?>> saving = MapManager.INSTANCE.saveAll();
+            List<Request> copy = new ArrayList<>(requests);
+            Thread thread = new Thread(() -> run(current, copy, date, site, saving), "WayFarMap export");
+            thread.setDaemon(true);
+            thread.setPriority(Thread.MIN_PRIORITY + 1);
+            thread.start();
+        } catch (RuntimeException e) {
+            WayFarMap.LOG.warn("Could not start the map export", e);
+            preparationFailed(current, site);
+            current.stop();
+        }
     }
 
-    private static void run(Batch current, List<Request> requests, String date, boolean site, List<Future<?>> saving) {
-        try {
-            for (Future<?> future : saving) {
-                future.get();
+    /** Drain failed saves too. Only cancellation of the export itself may abandon the wait, never the writes. */
+    private static boolean saved(Batch current, List<Future<?>> saving) throws InterruptedException {
+        boolean ok = true;
+        for (Future<?> future : saving) {
+            while (!current.cancelled) {
+                try {
+                    future.get(100, TimeUnit.MILLISECONDS);
+                    break;
+                } catch (TimeoutException waiting) {
+                    // Recheck export cancellation without cancelling a save needed by the game.
+                    continue;
+                } catch (ExecutionException | CancellationException e) {
+                    WayFarMap.LOG.warn("Could not save the map before exporting it", e);
+                    ok = false;
+                    break;
+                }
             }
-        } catch (Throwable t) {
-            WayFarMap.LOG.warn("Could not save the map before exporting it", t);
+            if (current.cancelled) {
+                return false;
+            }
         }
-        current.waitingForSave = false;
+        return ok && !current.cancelled
+            && !Thread.currentThread()
+                .isInterrupted();
+    }
+
+    private static void preparationFailed(Batch current, boolean site) {
+        Job job = new Job(current.root, site, null);
+        job.failed = true;
+        job.result = current.cancelled ? "cancelled" : "save_failed";
+        current.job = job;
+        ENDED.add(job);
+        finished++;
+    }
+
+    static void run(Batch current, List<Request> requests, String date, boolean site, List<Future<?>> saving) {
         try {
+            if (!saved(current, saving)) {
+                preparationFailed(current, site);
+                return;
+            }
+            current.waitingForSave = false;
             for (int i = 0; i < requests.size() && !current.cancelled; i++) {
                 Request request = requests.get(i);
-                File folder = new File(folder(), safe(request.name) + "_" + date + (site ? "" : ".png"));
+                File folder = new File(current.root, safe(request.name) + "_" + date + (site ? "" : ".png"));
                 Job job = new Job(folder, site, request.label);
                 current.index = i;
                 current.job = job;
@@ -211,12 +281,18 @@ public final class MapExport {
                 ENDED.add(job);
                 finished++;
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread()
+                .interrupt();
+            WayFarMap.LOG.warn("Interrupted while preparing the map export", e);
+            preparationFailed(current, site);
         } finally {
-            current.over = true;
+            current.stop();
         }
     }
 
     private static void write(Batch current, Job job, Request request) {
+        boolean created = false;
         try {
             TilePyramid.Progress progress = new TilePyramid.Progress() {
 
@@ -230,26 +306,54 @@ public final class MapExport {
                     job.total = total;
                     job.done = done;
                 }
+
+                @Override
+                public void incomplete() {
+                    job.incomplete++;
+                }
             };
+            File root = job.folder.getParentFile();
+            if (Files.isSymbolicLink(
+                root.getParentFile()
+                    .toPath())
+                || Files.isSymbolicLink(root.toPath())) {
+                throw new IOException("Refusing to export through a symbolic link: " + root);
+            }
+            Files.createDirectories(root.toPath());
             int tiles;
             if (job.site) {
+                Files.createDirectory(job.folder.toPath());
+                created = true;
                 tiles = TilePyramid.write(request.source, request.info, job.folder, progress);
             } else {
-                File parent = job.folder.getParentFile();
-                if (!parent.isDirectory() && !parent.mkdirs()) {
-                    throw new IOException("Could not create " + parent);
+                if (Files.exists(job.folder.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Picture already exists: " + job.folder);
                 }
                 tiles = TilePyramid.writePicture(request.source, job.folder, progress);
             }
             WayFarMap.LOG.info("Exported the map ({} tiles) to {}", tiles, job.folder);
+            if (job.incomplete > 0) {
+                WayFarMap.LOG.warn("3D map export completed with {} incomplete areas: {}", job.incomplete, job.folder);
+            }
             job.result = "done";
-        } catch (TilePyramid.CancelledException e) {
+        } catch (TilePyramid.CancelledException | CancellationException e) {
             job.failed = true;
             job.result = "cancelled";
         } catch (Throwable t) {
             WayFarMap.LOG.warn("Could not export the map", t);
             job.failed = true;
             job.result = t.getMessage() == null ? t.toString() : t.getMessage();
+        } finally {
+            if (created && job.failed) {
+                try {
+                    TilePyramid.deleteTree(job.folder);
+                    if (job.folder.exists()) {
+                        WayFarMap.LOG.warn("Incomplete export could not be removed: {}", job.folder);
+                    }
+                } catch (Throwable failure) {
+                    WayFarMap.LOG.warn("Failed to clean up " + job.folder, failure);
+                }
+            }
         }
     }
 
@@ -281,6 +385,12 @@ public final class MapExport {
             style.setChatClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, open.getAbsolutePath()));
             link.setChatStyle(style);
             message.appendSibling(link);
+            if (current.incomplete > 0) {
+                message.appendSibling(
+                    new ChatComponentText(" " + Lang.format("wayfarmap.export.partial", current.incomplete)));
+            }
+        } else if ("save_failed".equals(current.result)) {
+            message = new ChatComponentText(EnumChatFormatting.RED + Lang.format("wayfarmap.export.save_failed"));
         } else if ("cancelled".equals(current.result)) {
             message = new ChatComponentText(Lang.format("wayfarmap.export.cancelled"));
         } else {

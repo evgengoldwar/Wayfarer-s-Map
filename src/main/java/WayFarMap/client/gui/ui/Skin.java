@@ -1,10 +1,17 @@
 package WayFarMap.client.gui.ui;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.Callable;
+
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
@@ -12,7 +19,6 @@ import net.minecraft.client.renderer.texture.TextureUtil;
 
 import org.lwjgl.opengl.GL11;
 
-import WayFarMap.WayFarMap;
 import WayFarMap.client.GlTextures;
 
 /**
@@ -89,6 +95,31 @@ public final class Skin {
         loadTried = false;
     }
 
+    /** Check the header before allocating pixels, for both resource packs and local files. */
+    static BufferedImage readAtlas(InputStream stream) throws IOException {
+        try (ImageInputStream input = ImageIO.createImageInputStream(stream)) {
+            if (input == null) {
+                throw new IOException("cannot open image stream");
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new IOException("unrecognized image format");
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input, true, true);
+                int width = reader.getWidth(0), height = reader.getHeight(0);
+                int limit = Math.min(4096, GL11.glGetInteger(GL11.GL_MAX_TEXTURE_SIZE));
+                if (width <= 0 || height <= 0 || width > limit || height > limit) {
+                    throw new IOException("atlas size " + width + "x" + height + " outside 1.." + limit);
+                }
+                return reader.read(0);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
     /** The atlas uploaded; false when it couldn't be read. Render thread. */
     private boolean ready() {
         if (texture >= 0) {
@@ -101,8 +132,7 @@ public final class Skin {
         try {
             BufferedImage image = source.call();
             if (image == null) {
-                WayFarMap.LOG.warn("Theme atlas {} is not a picture", description);
-                return false;
+                throw new IOException("empty atlas");
             }
             // Sprites reaching out of the picture are left out (the part keeps its colors).
             for (java.util.Iterator<Map.Entry<String, Sprite>> it = sprites.entrySet()
@@ -127,7 +157,7 @@ public final class Skin {
             textureWidth = image.getWidth();
             textureHeight = image.getHeight();
             return true;
-        } catch (Exception e) {
+        } catch (Exception | OutOfMemoryError e) {
             ThemeLoader.problem(description, "the atlas could not be read: " + e);
             ThemeLoader.writeProblems();
             if (texture >= 0) {

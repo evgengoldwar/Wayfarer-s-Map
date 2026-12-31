@@ -144,6 +144,17 @@ public final class ThaumcraftNodes {
 
     private static String[] searchTokens = {};
 
+    public static void reset() {
+        cachedNodes = null;
+        cachedSources = null;
+        cachedAt = 0;
+        cachedSize = 0;
+        cachedDimension = Integer.MIN_VALUE;
+        tracked = null;
+        searchTokens = new String[0];
+        hovered = null;
+    }
+
     /** Nodes found, per dimension, for the statistics. */
     public static Map<Integer, Integer> countFound() {
         Map<Integer, Integer> byDimension = new HashMap<>();

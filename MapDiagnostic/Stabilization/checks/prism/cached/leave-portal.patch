@@ -1,0 +1,8 @@
+--- cached/Sweep.java
++++ post/Sweep.java
+@@ -245,0 +246,5 @@
++    if(d==0 && p.field_71093_bK==0){
++     p.func_71033_a(net.minecraft.world.WorldSettings.GameType.CREATIVE);
++     p.field_71075_bZ.field_75101_c=true;p.field_71075_bZ.field_75100_b=true;p.field_71075_bZ.field_75102_a=true;p.func_71016_p();
++     p.field_71135_a.func_147364_a(-120.5,214,-216.5,20,62);
++    }

@@ -4,6 +4,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import net.minecraft.client.renderer.Tessellator;
 
@@ -197,6 +198,16 @@ public final class Mods {
         }
     }
 
+    /** Optional layer data obtained outside the draw call, such as a tooltip. */
+    public static <T> T get(Addon addon, Supplier<T> supplier) {
+        try {
+            return supplier.get();
+        } catch (Throwable t) {
+            fail(addon, t);
+            return null;
+        }
+    }
+
     /** Turns the layer off for the session after the other mod threw, outside of drawing too. */
     public static void fail(Addon addon, Throwable t) {
         switch (addon) {
@@ -240,7 +251,7 @@ public final class Mods {
     }
 
     /** Ends a batch the failed layer had started, if any. */
-    private static void finishTessellator() {
+    public static void finishTessellator() {
         try {
             Tessellator.instance.draw();
         } catch (Throwable ignored) {

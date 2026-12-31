@@ -67,6 +67,7 @@ public class GuiEditWaypoint extends ScaledScreen {
     private final List<GuiTextField> fields = new ArrayList<>();
     private FlatButton deleteButton;
     private boolean confirmDelete;
+    private int invalidCoordinate = -1;
     private int left, top;
 
     /** Editor for a new waypoint at the given position. */
@@ -113,17 +114,18 @@ public class GuiEditWaypoint extends ScaledScreen {
         fields.clear();
         buttonList.clear();
 
-        nameField = field(left, top + 24, 220, edited.name, 48);
-        xField = field(left, top + 58, 70, String.valueOf(edited.x), 9);
-        yField = field(left + 75, top + 58, 70, String.valueOf(edited.y), 4);
-        zField = field(left + 150, top + 58, 70, String.valueOf(edited.z), 9);
+        // Preserve the text as typed, including a partial coordinate or group name.
+        nameField = field(left, top + 24, 220, nameField == null ? edited.name : nameField.getText(), 48);
+        xField = field(left, top + 58, 70, xField == null ? String.valueOf(edited.x) : xField.getText(), 9);
+        yField = field(left + 75, top + 58, 70, yField == null ? String.valueOf(edited.y) : yField.getText(), 4);
+        zField = field(left + 150, top + 58, 70, zField == null ? String.valueOf(edited.z) : zField.getText(), 9);
         if (preset) {
             // A preset has no place: it takes the one clicked on the map.
             fields.remove(xField);
             fields.remove(yField);
             fields.remove(zField);
         }
-        newGroupField = field(left, top + 107, 170, "", 32);
+        newGroupField = field(left, top + 107, 170, newGroupField == null ? "" : newGroupField.getText(), 32);
         ((FlatTextField) newGroupField).setHint(Lang.format("wayfarmap.gui.new_group_hint"));
         nameField.setFocused(true);
 
@@ -246,20 +248,26 @@ public class GuiEditWaypoint extends ScaledScreen {
         if (preset) {
             return true;
         }
-        try {
-            edited.x = Integer.parseInt(
-                xField.getText()
-                    .trim());
-            edited.y = Integer.parseInt(
-                yField.getText()
-                    .trim());
-            edited.z = Integer.parseInt(
-                zField.getText()
-                    .trim());
-            return true;
-        } catch (NumberFormatException e) {
-            return false;
+        GuiTextField[] coordinates = { xField, yField, zField };
+        int[] values = new int[coordinates.length];
+        for (int axis = 0; axis < coordinates.length; axis++) {
+            try {
+                values[axis] = Integer.parseInt(
+                    coordinates[axis].getText()
+                        .trim());
+            } catch (NumberFormatException e) {
+                invalidCoordinate = axis;
+                for (GuiTextField field : fields) {
+                    field.setFocused(field == coordinates[axis]);
+                }
+                return false;
+            }
         }
+        invalidCoordinate = -1;
+        edited.x = values[0];
+        edited.y = values[1];
+        edited.z = values[2];
+        return true;
     }
 
     /** A new waypoint is shared when put into a group that shares its new ones. */
@@ -449,7 +457,10 @@ public class GuiEditWaypoint extends ScaledScreen {
         }
         for (GuiTextField field : fields) {
             if (field.isFocused()) {
-                field.textboxKeyTyped(typedChar, keyCode);
+                if (field.textboxKeyTyped(typedChar, keyCode) && invalidCoordinate >= 0
+                    && field == (invalidCoordinate == 0 ? xField : invalidCoordinate == 1 ? yField : zField)) {
+                    invalidCoordinate = -1;
+                }
             }
         }
     }
@@ -515,6 +526,11 @@ public class GuiEditWaypoint extends ScaledScreen {
         }
         for (GuiTextField field : fields) {
             field.drawTextBox();
+        }
+
+        if (invalidCoordinate >= 0) {
+            int x = left + 75 * invalidCoordinate;
+            Theme.outline(x, top + 58, x + 70, top + 76, Theme.DANGER);
         }
 
         // Color sample: the chosen outline color with its hex code; dimmed while the outline is off.

@@ -347,7 +347,7 @@ public final class ChunkBlocks {
                 h = (h ^ value) * 0x100000001B3L;
             }
         }
-        h = modelHash(h, false);
+        h = modelHash(metadataHash(h), false);
         // 0 stands for "no signature".
         return h == 0 ? 1 : h;
     }
@@ -368,8 +368,18 @@ public final class ChunkBlocks {
                 h = (h ^ value) * 0x100000001B3L;
             }
         }
-        h = modelHash(h, true);
+        h = modelHash(metadataHash(h), true);
         return h == 0 ? 1 : h;
+    }
+
+    private long metadataHash(long h) {
+        if (metas != null) {
+            for (short meta : metas) {
+                // The low nibble is already included in cells, with noise removed in the quiet signature.
+                h = (h ^ (meta & 0xFFF0)) * 0x100000001B3L;
+            }
+        }
+        return h;
     }
 
     /**
@@ -387,6 +397,9 @@ public final class ChunkBlocks {
         }
         for (int i = 0; i < cells.length; i++) {
             int a = old.cells[i], b = cells[i];
+            if ((wholeMeta(i) & 0xFFF0) != (old.wholeMeta(i) & 0xFFF0)) {
+                return false;
+            }
             if (a != b && BlockNoise.quiet(a) != BlockNoise.quiet(b)
                 && !(BlockNoise.airOrLiquid(a) && BlockNoise.airOrLiquid(b))) {
                 return false;
@@ -410,7 +423,7 @@ public final class ChunkBlocks {
         }
         int[] box = { 16, 256, 16, -1, -1, -1 };
         for (int i = 0; i < cells.length; i++) {
-            if (old.cells[i] != cells[i]) {
+            if (old.cells[i] != cells[i] || old.wholeMeta(i) != wholeMeta(i)) {
                 include(box, i);
             }
         }
@@ -648,7 +661,7 @@ public final class ChunkBlocks {
                     if (offsets[i] >= 0 && offsets[i] <= offsets[i + 1]
                         && offsets[i + 1] <= length
                         && offsets[i + 1] - offsets[i] <= 256 * BlockModels.QUAD) {
-                        BlockModels.layerOverlays(data, offsets[i], offsets[i + 1], 8);
+                        ModelQuads.layerOverlays(data, offsets[i], offsets[i + 1], 8);
                     }
                 }
             }
@@ -739,6 +752,17 @@ public final class ChunkBlocks {
 
     /** Memory it takes, roughly, in ints. */
     int weight() {
-        return cells.length + 4 * 256;
+        // Charge derived arrays up front: eviction must subtract the same weight even after first use.
+        int shapes = modelOffsets.length - 1;
+        return cells.length + 4 * 256
+            + (metas == null ? 0 : (metas.length + 1) / 2)
+            + modelCells.length
+            + modelShapes.length
+            + modelOffsets.length
+            + modelData.length
+            + modelSprites.length * 2
+            + shapes * (1 + 24 * 2)
+            + (modelDataHashes == null ? 0 : modelDataHashes.length * 2)
+            + (modelOrder == null ? 0 : modelOrder.length);
     }
 }

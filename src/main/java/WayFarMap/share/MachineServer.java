@@ -16,7 +16,6 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 
 import WayFarMap.WayFarMap;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
@@ -37,6 +36,7 @@ public final class MachineServer {
     public static final MachineServer INSTANCE = new MachineServer();
 
     private static final int INTERVAL_TICKS = 40;
+    private static final long REFRESH_MS = 3000L;
 
     public static boolean isActive() {
         return chargers() || drones()
@@ -57,34 +57,46 @@ public final class MachineServer {
     /** Per player, per layer: the positions asked about. */
     private final Map<UUID, List<int[]>[]> asked = new HashMap<>();
     private final Map<UUID, ShareNetwork.MachineList[]> sent = new HashMap<>();
+    private final Map<UUID, long[]> refresh = new HashMap<>();
+    private long nextRefresh = Long.MAX_VALUE;
     private final Set<UUID> due = new HashSet<>();
-    private boolean broken;
+    private final Map<UUID, Long> nextPollution = new HashMap<>();
+    private volatile boolean broken;
     private int tick;
 
     private MachineServer() {}
 
     public void stop() {
+        reset(false);
+    }
+
+    /** Serialize the failure transition with receive so a late request cannot retain a player or world. */
+    private synchronized void reset(boolean disabled) {
+        tick = 0;
+        broken = disabled;
         inbox.clear();
         asked.clear();
         sent.clear();
+        refresh.clear();
+        nextRefresh = Long.MAX_VALUE;
+        nextPollution.clear();
         due.clear();
     }
 
-    /** From the network thread. */
-    void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
-        if (player != null && hello.protocol >= ShareNetwork.MACHINES_PROTOCOL && isActive()) {
+    /** Queued by the message handler for the next tick. */
+    synchronized void receive(EntityPlayerMP player, ShareNetwork.Hello hello) {
+        if (!broken && player != null && hello.protocol >= ShareNetwork.MACHINES_PROTOCOL && isActive()) {
             inbox.add(new Object[] { player, hello });
         }
     }
 
-    /** From the network thread. */
-    void receive(EntityPlayerMP player, ShareNetwork.MachineAsk ask) {
-        if (player != null && isActive()) {
+    /** Queued by the message handler for the next tick. */
+    synchronized void receive(EntityPlayerMP player, ShareNetwork.MachineAsk ask) {
+        if (!broken && player != null && isActive()) {
             inbox.add(new Object[] { player, ask });
         }
     }
 
-    @SubscribeEvent
     @SuppressWarnings("unchecked")
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || broken) {
@@ -100,6 +112,7 @@ public final class MachineServer {
             if (entry[1] instanceof ShareNetwork.Hello) {
                 asked.put(id, new List[ShareNetwork.MachineList.LAYERS]);
                 sent.remove(id);
+                refresh.remove(id);
                 if (chargers()) {
                     ShareNetwork.sendTo(new ShareNetwork.MachineList(ShareNetwork.MachineList.CHARGERS), player);
                 }
@@ -119,13 +132,17 @@ public final class MachineServer {
                 ShareNetwork.MachineAsk ask = (ShareNetwork.MachineAsk) entry[1];
                 List<int[]>[] layers = asked.get(id);
                 if (layers != null) {
+                    if (ask.layer == ShareNetwork.MachineList.POLLUTION
+                        && System.currentTimeMillis() < nextPollution.getOrDefault(id, 0L)) continue;
                     layers[ask.layer] = ask.positions;
                     due.add(id);
                 }
             }
         }
-        boolean round = ++tick >= INTERVAL_TICKS;
+        long now = System.currentTimeMillis();
+        boolean round = ++tick >= INTERVAL_TICKS || now >= nextRefresh;
         if (round) {
+            nextRefresh = Long.MAX_VALUE;
             tick = 0;
         } else if (due.isEmpty()) {
             return;
@@ -141,26 +158,31 @@ public final class MachineServer {
                 if (layers != null && (round || due.contains(id))) {
                     for (int layer = 0; layer < layers.length; layer++) {
                         if (layer == ShareNetwork.MachineList.POLLUTION) {
-                            // Answered when asked, as often as the client asks, not every round.
+                            // One scan per player per second, even across repeated handshakes.
                             if (layers[layer] != null && due.contains(id)) {
+                                nextPollution.put(id, System.currentTimeMillis() + 1000L);
                                 pollution(player, layers[layer]);
                                 layers[layer] = null;
                             }
                         } else if (layers[layer] != null) {
-                            answer(player, layer, layers[layer]);
+                            answer(player, layer, layers[layer], now);
                         }
                     }
                 }
             }
         } catch (Throwable t) {
-            broken = true;
-            WayFarMap.LOG
-                .error("The wireless chargers and drone centres layers failed and are turned off until restart", t);
+            reset(true);
+            WayFarMap.LOG.error("Machine and pollution layers failed and are turned off until restart", t);
+            return;
         }
         due.clear();
         asked.keySet()
             .retainAll(online);
         sent.keySet()
+            .retainAll(online);
+        refresh.keySet()
+            .retainAll(online);
+        nextPollution.keySet()
             .retainAll(online);
     }
 
@@ -206,7 +228,7 @@ public final class MachineServer {
         ShareNetwork.sendTo(data, player);
     }
 
-    private void answer(EntityPlayerMP player, int layer, List<int[]> positions) {
+    private void answer(EntityPlayerMP player, int layer, List<int[]> positions, long now) {
         ShareNetwork.MachineList list = new ShareNetwork.MachineList(layer);
         double enderIoRange = layer == ShareNetwork.MachineList.CHARGERS && Chargers.isEnderIoAvailable()
             ? Chargers.enderIoRange()
@@ -256,11 +278,15 @@ public final class MachineServer {
         }
         ShareNetwork.MachineList[] last = sent
             .computeIfAbsent(player.getUniqueID(), k -> new ShareNetwork.MachineList[ShareNetwork.MachineList.LAYERS]);
-        if (list.equals(last[layer])) {
-            return;
+        long[] deadlines = refresh
+            .computeIfAbsent(player.getUniqueID(), k -> new long[ShareNetwork.MachineList.LAYERS]);
+        // Clients discard answers after five seconds, even when the machines have not changed.
+        if (now >= deadlines[layer] || !list.equals(last[layer])) {
+            ShareNetwork.sendTo(list, player);
+            last[layer] = list;
+            deadlines[layer] = now + REFRESH_MS;
         }
-        last[layer] = list;
-        ShareNetwork.sendTo(list, player);
+        nextRefresh = Math.min(nextRefresh, deadlines[layer]);
     }
 
     private static void charger(ShareNetwork.MachineList list, EntityPlayerMP player, TileEntity tile, int dimension,

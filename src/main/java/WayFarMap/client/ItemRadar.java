@@ -16,6 +16,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import WayFarMap.Config;
+import WayFarMap.client.map.ChunkScanner;
 import cpw.mods.fml.common.registry.GameData;
 
 /**
@@ -177,8 +178,10 @@ public final class ItemRadar {
                 continue;
             }
             // A leftover whose chunk the client no longer has (the server never said it was picked up).
-            if (!world.getChunkProvider()
-                .chunkExists(MathHelper.floor_double(entity.posX) >> 4, MathHelper.floor_double(entity.posZ) >> 4)) {
+            if (!ChunkScanner.isChunkReady(
+                world,
+                MathHelper.floor_double(entity.posX) >> 4,
+                MathHelper.floor_double(entity.posZ) >> 4)) {
                 continue;
             }
             if (stack != null && !hidden.isEmpty() && isJunk(stack, hidden)) {

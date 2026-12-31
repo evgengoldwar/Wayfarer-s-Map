@@ -12,7 +12,6 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 
 import WayFarMap.WayFarMap;
-import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
@@ -24,7 +23,7 @@ public final class TeleportServer {
 
     public static final TeleportServer INSTANCE = new TeleportServer();
 
-    /** Requests from the network thread, handled on the server's tick. */
+    /** Requests handled on the next server tick. */
     private final Queue<Object[]> inbox = new ConcurrentLinkedQueue<>();
 
     private TeleportServer() {}
@@ -34,12 +33,11 @@ public final class TeleportServer {
         inbox.clear();
     }
 
-    /** From the network thread. */
+    /** Queued by the message handler for the next tick. */
     void receive(EntityPlayerMP player, ShareNetwork.TeleportRequest message) {
         inbox.add(new Object[] { player, message });
     }
 
-    @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;

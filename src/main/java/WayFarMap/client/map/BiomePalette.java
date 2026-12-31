@@ -1,18 +1,22 @@
 package WayFarMap.client.map;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.LinkOption;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import net.minecraft.world.biome.BiomeGenBase;
 
 import WayFarMap.WayFarMap;
+import WayFarMap.io.SafeFile;
 
 /**
  * Which biome each value of a biome map's extra byte stands for. The byte holds 1-255 (0 = unknown), so a biome with
@@ -35,9 +39,19 @@ public final class BiomePalette {
     private final boolean[] taken = new boolean[256];
     private final Map<BiomeGenBase, Integer> values = new IdentityHashMap<>();
     private boolean loaded;
+    private byte[] original;
+    private boolean warned;
+    private long failedAt;
 
     private BiomePalette(File directory) {
         this.file = new File(directory, FILE);
+    }
+
+    /** The next map can reuse the same folder after its files were deleted or moved. */
+    static void clear() {
+        synchronized (PALETTES) {
+            PALETTES.clear();
+        }
     }
 
     /** The palette of the biome map in the folder. */
@@ -48,12 +62,17 @@ public final class BiomePalette {
         }
     }
 
-    /** The value to store for the biome, 1-255; 0 when all 255 are taken (it shows as unknown). */
-    public synchronized int valueOf(BiomeGenBase biome) {
+    /** Values 1-255 identify biomes. Zero denotes an unknown biome or an unavailable mapping. */
+    public int valueOf(BiomeGenBase biome) {
+        return Math.max(0, valueForScan(biome));
+    }
+
+    /** A storage failure (-1) must leave existing pixels intact. A full palette still draws the colour with id 0. */
+    synchronized int valueForScan(BiomeGenBase biome) {
         if (biome == null) {
             return 0;
         }
-        load();
+        if (!load()) return -1;
         Integer value = values.get(biome);
         if (value != null) {
             return value;
@@ -65,8 +84,8 @@ public final class BiomePalette {
         BiomeGenBase[] biomes = BiomeGenBase.getBiomeGenArray();
         for (int v = 255; v >= 1; v--) {
             if (!taken[v] && (v - 1 >= biomes.length || biomes[v - 1] == null)) {
+                if (!append(v, biome)) return -1;
                 take(v, biome);
-                append(v, biome);
                 return v;
             }
         }
@@ -78,7 +97,9 @@ public final class BiomePalette {
         if (value <= 0 || value > 255) {
             return null;
         }
-        load();
+        // Upload and rendering can ask for every pixel of a region. Limit read retries during disk failures.
+        if (!loaded && warned && System.nanoTime() - failedAt < TimeUnit.SECONDS.toNanos(1)) return null;
+        if (!load()) return null;
         if (taken[value]) {
             return byValue[value];
         }
@@ -101,16 +122,19 @@ public final class BiomePalette {
     }
 
     /** Reads the file: lines "value id name". A biome found by its id, or by its name when the ids moved. */
-    private void load() {
-        if (loaded) {
-            return;
-        }
-        loaded = true;
-        if (!file.isFile()) {
-            return;
-        }
+    private boolean load() {
+        if (loaded) return true;
         try {
-            List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+            original = readPalette();
+            if (original == null) {
+                loaded = true;
+                warned = false;
+                return true;
+            }
+            String[] lines = StandardCharsets.UTF_8.newDecoder()
+                .decode(ByteBuffer.wrap(original))
+                .toString()
+                .split("\r\n|\r|\n");
             BiomeGenBase[] biomes = BiomeGenBase.getBiomeGenArray();
             for (String line : lines) {
                 line = line.trim();
@@ -144,35 +168,57 @@ public final class BiomePalette {
                 }
                 take(value, biome);
             }
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not read the biome palette {}: {}", file, e.toString());
+            loaded = true;
+            warned = false;
+            return true;
+        } catch (IOException | SecurityException e) {
+            warn(e);
+            return false;
         }
     }
 
-    private void append(int value, BiomeGenBase biome) {
-        try {
-            File dir = file.getParentFile();
-            if (dir != null && !dir.isDirectory()) {
-                dir.mkdirs();
-            }
-            StringBuilder text = new StringBuilder();
-            if (!file.isFile()) {
-                text.append("# Biomes with ids above 254 and the value the biome map stores for them: value id name\n");
-            }
-            text.append(value)
-                .append(' ')
-                .append(biome.biomeID)
-                .append(' ')
-                .append(biome.biomeName)
-                .append('\n');
-            Files.write(
-                file.toPath(),
-                text.toString()
-                    .getBytes(StandardCharsets.UTF_8),
-                StandardOpenOption.CREATE,
-                StandardOpenOption.APPEND);
-        } catch (IOException e) {
-            WayFarMap.LOG.warn("Could not write the biome palette {}: {}", file, e.toString());
+    private byte[] readPalette() throws IOException {
+        if (!SafeFile.unlinked(file)) throw new IOException("Linked biome palette " + file);
+        if (Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return null;
+        if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Unavailable biome palette " + file);
         }
+        return Files.readAllBytes(file.toPath());
+    }
+
+    /** Preserve comments and unknown entries byte for byte. Publish the new mapping before any pixel can use it. */
+    private boolean append(int value, BiomeGenBase biome) {
+        try {
+            if (!Arrays.equals(original, readPalette())) {
+                // A previously missing file may have just been restored. Reload it before allocating anything.
+                if (original == null) loaded = false;
+                throw new IOException("Biome palette changed on disk " + file);
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            if (original == null) {
+                bytes.write(
+                    "# Biomes with ids above 254 and the value the biome map stores for them: value id name\n"
+                        .getBytes(StandardCharsets.UTF_8));
+            } else {
+                bytes.write(original);
+                if (original.length > 0 && original[original.length - 1] != '\n') bytes.write('\n');
+            }
+            String line = value + " " + biome.biomeID + " " + biome.biomeName + "\n";
+            bytes.write(line.getBytes(StandardCharsets.UTF_8));
+            byte[] updated = bytes.toByteArray();
+            SafeFile.replace(file, out -> out.write(updated));
+            original = updated;
+            warned = false;
+            return true;
+        } catch (IOException | SecurityException e) {
+            warn(e);
+            return false;
+        }
+    }
+
+    private void warn(Exception e) {
+        if (!warned) WayFarMap.LOG.warn("Could not access the biome palette {}: {}", file, e.toString());
+        warned = true;
+        failedAt = System.nanoTime();
     }
 }

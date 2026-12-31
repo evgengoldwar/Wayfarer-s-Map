@@ -1,24 +1,13 @@
 package WayFarMap.client.waypoint;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.reflect.TypeToken;
-
-import WayFarMap.WayFarMap;
+import WayFarMap.client.ClientJson;
 
 /**
  * Presets of quick waypoints: the look of a waypoint (name, icon, outline, beam, group) kept to put down again with a
@@ -29,39 +18,33 @@ public final class WaypointPresets {
 
     public static final WaypointPresets INSTANCE = new WaypointPresets();
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting()
-        .create();
-
-    private List<Waypoint> presets;
+    private final List<Waypoint> presets = new ArrayList<>();
+    private ClientJson store;
+    private boolean unsaved;
+    private long retryAt;
 
     private WaypointPresets() {}
 
-    private static File file() {
-        return new File(new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap"), "waypoint_presets.json");
-    }
-
     /** The presets, in their order; read from the file on first use. */
     public List<Waypoint> all() {
-        if (presets == null) {
-            presets = new ArrayList<>();
-            File file = file();
-            if (file.isFile()) {
-                try (Reader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
-                    List<Waypoint> read = GSON.fromJson(reader, new TypeToken<List<Waypoint>>() {}.getType());
-                    if (read != null) {
-                        for (Waypoint preset : read) {
-                            if (preset != null) {
-                                if (preset.name == null) {
-                                    preset.name = "";
-                                }
-                                presets.add(preset);
-                            }
-                        }
+        if (store == null) {
+            File directory = new File(Minecraft.getMinecraft().mcDataDir, "wayfarmap");
+            store = new ClientJson(new File(directory, "waypoint_presets.json"));
+        }
+        if (store.shouldRead()) {
+            Waypoint[] read = store.load(Waypoint[].class);
+            if (read != null) {
+                int index = 0;
+                for (Waypoint preset : read) {
+                    if (preset != null) {
+                        if (preset.name == null) preset.name = "";
+                        presets.add(index++, preset);
                     }
-                } catch (Exception e) {
-                    WayFarMap.LOG.warn("Could not read waypoint presets from " + file, e);
                 }
             }
+        }
+        if (unsaved && store.writable() && System.currentTimeMillis() >= retryAt) {
+            save();
         }
         return Collections.unmodifiableList(presets);
     }
@@ -82,25 +65,8 @@ public final class WaypointPresets {
     }
 
     private void save() {
-        File file = file();
-        try {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
-                GSON.toJson(presets, writer);
-            }
-            if (file.exists() && !file.delete()) {
-                WayFarMap.LOG.warn("Could not replace " + file);
-            }
-            if (!tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not rename " + tmp + " to " + file);
-            }
-        } catch (Exception e) {
-            WayFarMap.LOG.warn("Could not save waypoint presets to " + file, e);
-        }
+        unsaved = !store.saveWithBackup(presets);
+        if (unsaved) retryAt = System.currentTimeMillis() + 5000;
     }
 
     /**

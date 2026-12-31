@@ -2,7 +2,6 @@ package WayFarMap.client.waypoint;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
@@ -22,6 +21,8 @@ import com.google.gson.GsonBuilder;
 
 import WayFarMap.Config;
 import WayFarMap.WayFarMap;
+import WayFarMap.client.ClientJson;
+import WayFarMap.io.SafeFile;
 
 /**
  * Waypoints and groups of the current world or server, saved to {@code waypoints.json}. Teammates' shared waypoints
@@ -43,7 +44,9 @@ public class WaypointManager {
         boolean ungroupedVisible = true;
     }
 
-    private File file;
+    private ClientJson store;
+    private boolean unsaved;
+    private long retryAt;
     private Data data = new Data();
     /** Goes up each time waypoints are loaded, so the death group's name is checked against the language again. */
     private int loads;
@@ -53,66 +56,70 @@ public class WaypointManager {
     private WaypointManager() {}
 
     public boolean isLoaded() {
-        return file != null;
+        return store != null && store.writable();
     }
 
     public void load(File worldDirectory) {
-        File newFile = new File(worldDirectory, "waypoints.json");
-        if (newFile.equals(file)) {
+        File file = new File(worldDirectory, "waypoints.json");
+        if (store != null && store.targets(file)) {
             return;
         }
-        file = newFile;
+        unload();
+        store = new ClientJson(file);
+        read();
+    }
+
+    private void read() {
+        Data loaded = store.load(Data.class);
+        if (!store.writable()) {
+            return;
+        }
         loads++;
-        data = new Data();
-        if (!file.isFile()) {
-            return;
-        }
-        try (Reader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
-            Data loaded = GSON.fromJson(reader, Data.class);
-            if (loaded != null) {
-                data = loaded;
-                if (data.groups == null) data.groups = new ArrayList<>();
-                if (data.waypoints == null) data.waypoints = new ArrayList<>();
-                data.groups.removeIf(g -> g == null || g.name == null);
-                data.waypoints.removeIf(w -> w == null);
-                for (Waypoint waypoint : data.waypoints) {
-                    if (waypoint.name == null) waypoint.name = "";
-                    if (waypoint.group != null && getGroup(waypoint.group) == null) waypoint.group = null;
-                }
+        if (loaded != null) {
+            // Waypoints placed while the disk was unavailable have not been saved or shared yet.
+            Data pending = data;
+            data = loaded;
+            if (data.groups == null) data.groups = new ArrayList<>();
+            if (data.waypoints == null) data.waypoints = new ArrayList<>();
+            data.groups.removeIf(g -> g == null || g.name == null);
+            data.waypoints.removeIf(w -> w == null);
+            for (Waypoint waypoint : data.waypoints) {
+                if (waypoint.name == null) waypoint.name = "";
+                if (waypoint.group != null && getGroup(waypoint.group) == null) waypoint.group = null;
             }
-        } catch (Exception e) {
-            WayFarMap.LOG.warn("Could not read waypoints from " + file, e);
+            for (WaypointGroup group : pending.groups) {
+                if (getGroup(group.name) == null) data.groups.add(group);
+            }
+            data.waypoints.addAll(pending.waypoints);
+        }
+        if (unsaved) save();
+    }
+
+    /** Retry from the client tick. Never send an empty team list while the file is unavailable. */
+    public void retry() {
+        if (store == null) return;
+        if (store.shouldRead()) {
+            read();
+        } else if (unsaved && store.writable() && System.currentTimeMillis() >= retryAt) {
+            save();
         }
     }
 
     public void unload() {
-        file = null;
+        if (unsaved && isLoaded()) save();
+        store = null;
+        unsaved = false;
         data = new Data();
     }
 
     public void save() {
-        if (file == null) {
-            return;
+        if (store == null) return;
+        unsaved = !store.saveWithBackup(data);
+        if (unsaved) {
+            retryAt = System.currentTimeMillis() + 5000;
+        } else {
+            TeamWaypoints.INSTANCE.localChanged();
         }
-        try {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            File tmp = new File(file.getPath() + ".tmp");
-            try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
-                GSON.toJson(data, writer);
-            }
-            if (file.exists() && !file.delete()) {
-                WayFarMap.LOG.warn("Could not replace " + file);
-            }
-            if (!tmp.renameTo(file)) {
-                WayFarMap.LOG.warn("Could not rename " + tmp + " to " + file);
-            }
-        } catch (Exception e) {
-            WayFarMap.LOG.warn("Could not save waypoints to " + file, e);
-        }
-        TeamWaypoints.INSTANCE.localChanged();
     }
 
     public List<Waypoint> getWaypoints() {
@@ -217,13 +224,11 @@ public class WaypointManager {
             }
         }
         try {
-            File parent = target.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            try (Writer writer = new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8)) {
-                GSON.toJson(out, writer);
-            }
+            SafeFile.replace(target, stream -> {
+                try (Writer writer = new OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
+                    GSON.toJson(out, writer);
+                }
+            });
             return out.waypoints.size();
         } catch (Exception e) {
             WayFarMap.LOG.warn("Could not export waypoints to " + target, e);
@@ -295,6 +300,20 @@ public class WaypointManager {
             }
         }
         return false;
+    }
+
+    /** Save the imported group and points together, including any still pending from a failed attempt. */
+    public boolean saveImported(File worldDirectory, String group, Collection<Waypoint> waypoints) {
+        if (!isLoaded() || !store.targets(new File(worldDirectory, "waypoints.json"))) {
+            return false;
+        }
+        if (!waypoints.isEmpty()) {
+            if (getGroup(group) == null) data.groups.add(new WaypointGroup(group));
+            addWaypoints(waypoints);
+        } else if (unsaved) {
+            save();
+        }
+        return !unsaved;
     }
 
     /** Adds several waypoints with one save (waypoints copied from another map). */

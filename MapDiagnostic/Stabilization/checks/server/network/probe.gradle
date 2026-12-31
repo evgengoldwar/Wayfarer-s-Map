@@ -1,0 +1,58 @@
+// Applied only to fresh development clones inside the private network namespace.
+import groovy.json.JsonSlurper
+import java.nio.charset.StandardCharsets
+
+allprojects { project ->
+    if (project != project.rootProject) return
+    def role = project.projectDir.name
+    assert role in ['hub','one','two','restore']
+    def ids = ['MapAuditOne','MapAuditTwo'].collectEntries { name ->
+        [(name): UUID.nameUUIDFromBytes(('OfflinePlayer:' + name).getBytes(StandardCharsets.UTF_8)).toString()]
+    }
+    project.afterEvaluate {
+        if (role == 'hub') {
+            project.tasks.named('runServer25').configure { task ->
+                task.jvmArgs('-XX:ActiveProcessorCount=4')
+                task.doFirst {
+                    def cwd = task.workingDir.canonicalFile
+                    assert cwd == project.file('run/server').canonicalFile
+                    def settings = new Properties()
+                    new File(cwd,'server.properties').withInputStream { settings.load(it) }
+                    ['server-ip':'127.0.0.1','server-port':'25684','white-list':'true','max-players':'2',
+                     'enable-rcon':'false','enable-query':'false','snooper-enabled':'false',
+                     'level-name':'WayFarMapNetTest','online-mode':'false'].each { k,v ->
+                        assert settings.getProperty(k) == v
+                    }
+                    def eula = new Properties()
+                    new File(cwd,'eula.txt').withInputStream { eula.load(it) }
+                    assert Boolean.parseBoolean(eula.getProperty('eula','false'))
+                    assert task.extraArgs.get().contains('nogui')
+                    assert new JsonSlurper().parse(new File(cwd,'ops.json')) == []
+                    def list = new JsonSlurper().parse(new File(cwd,'whitelist.json'))
+                    assert list.size() == 2 && list.collectEntries { [(it.name):it.uuid] } == ids
+                    assert Collections.list(java.net.NetworkInterface.getNetworkInterfaces()).every { it.isLoopback() }
+                    println 'CHECK private development server settings verified'
+                }
+            }
+        } else {
+            // The repository selects its optional Development interface implementation by system property.
+            project.sourceSets.main.java.srcDir(project.file('../../fixture'))
+            project.tasks.named('runClient25').configure { task ->
+                task.jvmArgs('-XX:ActiveProcessorCount=4')
+                def name = role == 'one' ? 'MapAuditOne' : 'MapAuditTwo'
+                task.username.set(name)
+                task.userUUID.set(ids[name])
+                task.workingDir(project.file('run/client'))
+                task.extraArgs.addAll(['--server','127.0.0.1','--port','25684','--width','640','--height','420'])
+                task.systemProperty('wayfarmap.3dMapTest','file')
+                task.systemProperty('net.probe.role',role)
+                task.doFirst {
+                    assert task.workingDir.canonicalFile == project.file('run/client').canonicalFile
+                    assert task.username.get() == name && task.userUUID.get() == ids[name]
+                    assert Collections.list(java.net.NetworkInterface.getNetworkInterfaces()).every { it.isLoopback() }
+                    println "CHECK private development client role=${role}"
+                }
+            }
+        }
+    }
+}
