@@ -6,7 +6,7 @@ import java.util.Set;
 final class CaptureOrder {
 
     private static final long VIEW_TIMEOUT = 2_000_000_000L;
-    private int dimension, cx, cz, dx, dz, served;
+    private int dimension, cx, cz, dx, dz, served, contended;
     private long lastFrame;
     private boolean focused, captured;
 
@@ -38,8 +38,13 @@ final class CaptureOrder {
 
     void reset() {
         focused = false;
-        served = 0;
+        served = contended = 0;
         dx = dz = 0;
+    }
+
+    /** Revisited chunks must also get turns when travel continuously supplies new chunks. */
+    boolean updatesFirst() {
+        return (++contended & 7) == 0;
     }
 
     boolean central(long key) {

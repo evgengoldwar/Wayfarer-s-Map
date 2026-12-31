@@ -381,10 +381,17 @@ public final class IsoMap implements BlockStore.Listener {
         }
         boolean central = prioritizeView && inProgress != null && order.central(inProgress);
         boolean newLand = !central && next(freshQueue, true) != null;
-        continueInProgress(world, start + (newLand ? budget / 3 : budget * 3 / 4));
         long end = start + budget;
-        captureFrom(world, freshQueue, end);
-        captureFrom(world, captureQueue, end);
+        // After three full slices even a continually changing central chunk must share time with the queue.
+        continueInProgress(
+            world,
+            central && inProgressTries < 3 ? end : start + (newLand ? budget / 3 : budget * 3 / 4));
+        boolean revisit = prioritizeView && !captureQueue.isEmpty()
+            && !freshQueue.isEmpty()
+            && System.nanoTime() < end
+            && order.updatesFirst();
+        captureFrom(world, revisit ? captureQueue : freshQueue, end);
+        captureFrom(world, revisit ? freshQueue : captureQueue, end);
         return !freshQueue.isEmpty() || !captureQueue.isEmpty() || inProgress != null;
     }
 
@@ -567,8 +574,14 @@ public final class IsoMap implements BlockStore.Listener {
             }
             // The chunks behind it that aren't on the map yet come before all of its models.
             boolean othersWait = queue == freshQueue && !unfinished.contains(key) && next(freshQueue, true) != null;
-            // Its own time, not what is left of the tick: most chunks are done with it at their first copy.
-            long until = System.nanoTime() + (othersWait ? FIRST_MODELS_NANOS : BlockModels.BUDGET_NANOS);
+            // Keep the usual minimum slice when starting a chunk late in the tick.
+            long now = System.nanoTime();
+            long until = now + (othersWait ? FIRST_MODELS_NANOS : BlockModels.BUDGET_NANOS);
+            // A complete first recording saves the writer, mesher and game renderers a provisional pass.
+            // Use leftover time only when no other chunk is being finished. Distant work keeps its turn.
+            if (prioritizeView && inProgress == null) {
+                until = Math.max(until, end);
+            }
             if (capture(world, chunk, false, false, until)) {
                 continue;
             }

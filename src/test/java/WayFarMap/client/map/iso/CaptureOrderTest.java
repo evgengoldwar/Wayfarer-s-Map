@@ -81,4 +81,15 @@ class CaptureOrderTest {
         order.reset();
         assertFalse(order.active(-1, 22));
     }
+
+    @Test
+    void continuousTravelAlsoServicesTheRevisitQueue() {
+        for (int i = 1; i <= 24; i++) {
+            order.focus(0, i, 0, i);
+            assertEquals(i % 8 == 0, order.updatesFirst());
+        }
+        for (int i = 0; i < 7; i++) assertFalse(order.updatesFirst());
+        order.reset();
+        assertFalse(order.updatesFirst());
+    }
 }
