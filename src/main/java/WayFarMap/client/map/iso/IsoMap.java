@@ -672,6 +672,9 @@ public final class IsoMap implements BlockStore.Listener {
         early.remove(key);
         copiedWhileLoaded.remove(key);
         if (!mayCopy) {
+            unfinished.remove(key);
+            earlyStored.remove(key);
+            modelsCopy.remove(key);
             // No time left this tick: the chunk is copied the next time it is loaded.
             if (waiting) {
                 IsoLog.dropped(
@@ -1040,6 +1043,7 @@ public final class IsoMap implements BlockStore.Listener {
             // as more models are made; copied again next tick until they all are.
             unfinished.add(key);
             signatures.remove(key);
+            quietSignatures.remove(key);
             modelsCopy.put(key, blocks);
             long now = System.currentTimeMillis();
             Long last = earlyStored.get(key);

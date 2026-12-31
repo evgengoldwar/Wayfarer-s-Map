@@ -15,6 +15,16 @@ class ChunkBlocksTest {
     }
 
     @Test
+    void finishingTheSameGeometryMustReplaceThePendingCopy() {
+        ChunkBlocks partial = sample(), complete = sample();
+        partial.modelsPending = true;
+        assertFalse(complete.sameAs(partial));
+        assertFalse(complete.onlyNoiseChanged(partial));
+        assertNotEquals(complete.signature(), partial.signature());
+        assertNotEquals(complete.quietSignature(), partial.quietSignature());
+    }
+
+    @Test
     void extendedMetadataChangesAreVisibleAtTheRightPosition() {
         ChunkBlocks old = sample(), next = sample();
         int i = 3 + 16 * 7;

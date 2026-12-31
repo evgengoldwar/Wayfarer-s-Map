@@ -107,6 +107,11 @@ public final class ChunkBlocks {
      * copy made again after a restart numbers them otherwise); without their light if {@code quiet}.
      */
     private long modelHash(long h, boolean quiet) {
+        // Waiting for a tile entity may end without adding a single quad. The final copy still has to replace
+        // its placeholder, even when comparing without light changes.
+        if (modelsPending) {
+            h = (h ^ 0x50454E44L) * 0x100000001B3L;
+        }
         if (modelCells.length == 0) {
             return h;
         }
