@@ -69,6 +69,44 @@ class FreeViewReadinessTest {
         assertFalse(view.settled());
     }
 
+    @Test
+    void ownRecordingGetsFullPriorityEvenWhenAnOlderMeshIsVisible() throws Exception {
+        FreeView.Near near = new FreeView.Near(1, 1);
+        near.ready = true;
+        near.time = 10;
+        requestNear(near);
+        assertEquals(0, frame.plan.get(0)[4]);
+        frame.plan.clear();
+        near.time = view.session.store.timeIfKnown(1, 1);
+        requestNear(near);
+        assertTrue(frame.plan.get(0)[4] > 0);
+    }
+
+    @Test
+    void duplicateOrOvertakenMeshCannotReplaceTheCurrentOneButNewLightingCan() throws Exception {
+        FreeView.Near near = new FreeView.Near(1, 1);
+        near.ready = true;
+        near.time = view.session.store.timeIfKnown(1, 1);
+        near.around = 123;
+        view.session.nears.put(FreeView.key(1, 1), near);
+        FreeMesher.Result result = new FreeMesher.Result();
+        result.cx = 1;
+        result.cz = 1;
+        result.time = near.time - 1;
+        result.around = near.around;
+        result.specials = result.opaque = result.translucent = new int[0];
+        Method built = FreeView.class.getDeclaredMethod("nearBuilt", FreeMesher.Result.class);
+        built.setAccessible(true);
+        built.invoke(view, result);
+        result.time = near.time;
+        built.invoke(view, result);
+        assertTrue(view.session.compiling.isEmpty());
+        result.around++;
+        built.invoke(view, result);
+        assertEquals(1, view.session.compiling.size());
+        assertEquals(result.around, near.pending.around);
+    }
+
     private void requestTile(boolean visible, boolean staleMetadata) throws Exception {
         FreeView.Tile tile = new FreeView.Tile(1, 0, 0);
         view.session.tiles[1].put(FreeView.key(0, 0), tile);

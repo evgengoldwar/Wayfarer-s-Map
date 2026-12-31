@@ -449,6 +449,12 @@ final class FreePipeline {
 
     /** The jobs wanted now, most urgent first: {kind, level, x, z, priority[, hash]}. */
     void setPlan(List<long[]> wanted) {
+        // The list is ordered and immutable after publication. A visible chunk can also occur in prefetch.
+        Map<Long, long[]> index = new HashMap<>(wanted.size() * 4 / 3 + 1);
+        for (long[] w : wanted) {
+            index.putIfAbsent(Job.id(w[0], w[1], w[2], w[3]), w);
+        }
+        requested = index;
         doneSincePlan.clear();
         plan = wanted;
         planVersion.incrementAndGet();
@@ -473,30 +479,29 @@ final class FreePipeline {
         }
     }
 
-    private volatile Map<Long, Long> prefetched = new HashMap<>();
+    private volatile Map<Long, long[]> requested = new HashMap<>(), prefetched = new HashMap<>();
 
     void rememberPrefetch(List<long[]> wanted) {
-        Map<Long, Long> next = new HashMap<>();
+        Map<Long, long[]> next = new HashMap<>();
         for (long[] w : wanted) {
             if (w[4] >= 8_000_000L && w[0] != COLUMNS) {
-                next.put(Job.id(w[0], w[1], w[2], w[3]), w.length > 5 ? w[5] : 0);
+                next.putIfAbsent(Job.id(w[0], w[1], w[2], w[3]), w);
             }
         }
         prefetched = next;
     }
 
-    private boolean wanted(Job job) {
-        for (long[] w : plan) {
-            if (job.id == Job.id(w[0], w[1], w[2], w[3]) && job.hash == (w.length > 5 ? w[5] : 0)) {
-                return true;
-            }
+    /** Recheck a completed job against the current camera. An explicit request supersedes an older prefetch. */
+    private long priority(Job job) {
+        long[] request = requested.get(job.id);
+        if (request == null) {
+            request = prefetched.get(job.id);
         }
-        Long hash = prefetched.get(job.id);
-        return hash != null && hash == job.hash;
+        return request != null && job.hash == (request.length > 5 ? request[5] : 0) ? request[4] : -1;
     }
 
     void finish(Job job, Object mesh, long bytes) {
-        if (closed || !wanted(job)) {
+        if (closed || priority(job) < 0) {
             done(job.id);
             return;
         }
@@ -504,29 +509,53 @@ final class FreePipeline {
         results.add(new Finished(job, mesh, bytes));
     }
 
-    /** The consumer always makes progress, including when the queue is over budget. */
+    /** Render thread only. Keep the original completion order so even distant jobs eventually get a turn. */
+    private final List<Finished> waiting = new ArrayList<>();
+    private int delivered;
+
+    private void release(Finished f) {
+        long before = queuedBytes.getAndAdd(-f.bytes);
+        done(f.job.id);
+        if (before >= QUEUE_BYTES && before - f.bytes < QUEUE_BYTES) {
+            wake();
+        }
+    }
+
+    /** Drain in completion order, but upload what is closest now. Every eighth upload takes the oldest result. */
     Object poll() {
         Finished f;
         while ((f = results.poll()) != null) {
-            long before = queuedBytes.getAndAdd(-f.bytes);
-            done(f.job.id);
-            if (before >= QUEUE_BYTES && before - f.bytes < QUEUE_BYTES) {
-                changed = true;
-                wake();
-            }
-            if (wanted(f.job)) {
-                return f.mesh;
+            waiting.add(f);
+        }
+        int best = -1;
+        long priority = Long.MAX_VALUE;
+        boolean oldest = (delivered & 7) == 7;
+        for (int i = 0; i < waiting.size(); i++) {
+            f = waiting.get(i);
+            long current = priority(f.job);
+            if (current < 0) {
+                waiting.remove(i--);
+                release(f);
+            } else if (best < 0 || !oldest && current < priority) {
+                best = i;
+                priority = current;
             }
         }
-        return null;
+        if (best < 0) {
+            return null;
+        }
+        delivered++;
+        f = waiting.remove(best);
+        release(f);
+        return f.mesh;
     }
 
     int waiting() {
-        return results.size();
+        return results.size() + waiting.size();
     }
 
     boolean hasResults() {
-        return !results.isEmpty();
+        return !results.isEmpty() || !waiting.isEmpty();
     }
 
     /** The view is done with a job's result: it may be built again. */

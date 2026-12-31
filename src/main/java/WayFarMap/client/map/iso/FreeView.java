@@ -437,6 +437,9 @@ public final class FreeView {
         double pixelsPerBlock = scale * factor();
         int level = levelFor(pixelsPerBlock);
         View view = new View(p, centerX, centerZ, scale, width, height);
+        if (!offscreen) {
+            IsoMap.INSTANCE.focus(dimensionId, view.middleX, view.middleZ);
+        }
         Frame f = new Frame();
         if (level == 0) {
             pickNear(view, f);
@@ -948,7 +951,10 @@ public final class FreeView {
                             && session.pipeline.regionsAvailable(0, cx, cz));
                 }
             }
-            f.plan.add(new long[] { JOB_NEAR, 0, cx, cz, priority + 4_000_000L });
+            // The first mesh can be a provisional one without models. Give a new recording the chunk's full
+            // priority, even while unexplored chunks are coming in. Rebuilds for neighbours alone can wait.
+            long extra = near.time == time(cx, cz) ? 4_000_000L : 0;
+            f.plan.add(new long[] { JOB_NEAR, 0, cx, cz, priority + extra });
         }
     }
 
@@ -1580,7 +1586,12 @@ public final class FreeView {
         if (near == null) {
             near = new Near(r.cx, r.cz);
             session.nears.put(k, near);
-        }
+        } else if (near.ready
+            && (near.time == r.time ? near.around == r.around : near.time == session.store.timeIfKnown(r.cx, r.cz))) {
+                // A result from a previous plan may already have been displayed, or overtaken by a newer recording.
+                // A changed neighbourhood at the same chunk time still needs a rebuild for light and exposed faces.
+                return;
+            }
         if (near.pending != null) {
             deleteBuild(near.pending);
         }
