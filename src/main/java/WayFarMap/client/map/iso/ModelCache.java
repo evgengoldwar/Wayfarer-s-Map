@@ -893,6 +893,22 @@ final class ModelCache {
     }
 
     /**
+     * Renderers can bake position-dependent ambient occlusion into vertex colors. Near zero a rotation can
+     * put a corner just below an integer, but adding one rounds it back onto the grid. ArchitectureCraft's
+     * sampling then skips a layer at Y=1. Do not spread that shading up a whole wall through the shared cache.
+     * Keep each small coordinate separate on its axis, sharing freely along the other axes. Four gives a
+     * margin around the observed rounding at coordinates from -2 to 2 for rotated, block-sized shapes.
+     */
+    static long shadingContext(long context, int x, int y, int z) {
+        int position = shadingAxis(x) | shadingAxis(y) << 4 | shadingAxis(z) << 8;
+        return ModelTagHash.mix(context, position);
+    }
+
+    private static int shadingAxis(int coordinate) {
+        return coordinate >= -4 && coordinate <= 4 ? coordinate + 5 : 0;
+    }
+
+    /**
      * What a block's model may depend on but light: the block, what its tile entity keeps, and the blocks and their
      * data in the 3x3x3 cells around it. Blocks alike in all that are drawn alike ({@link #lit} for the light). 0 if
      * it can't be worked out.
@@ -928,6 +944,7 @@ final class ModelCache {
                     }
                 }
             }
+            h = shadingContext(h, x, y, z);
             return h == 0 ? 1 : h;
         } catch (RuntimeException | LinkageError | StackOverflowError e) {
             if (!contextFailureLogged) {
