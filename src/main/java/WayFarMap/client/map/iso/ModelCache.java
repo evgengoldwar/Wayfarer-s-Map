@@ -6,6 +6,7 @@ import static WayFarMap.client.map.iso.ModelQuads.unpos;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -382,17 +383,8 @@ final class ModelCache {
         java.util.BitSet kept = new java.util.BitSet();
         int ox = chunk.xPosition << 4, oz = chunk.zPosition << 4;
         int[] cells = blocks.cells;
-        List<String> names = new ArrayList<>();
-        Map<String, Integer> nameIndex = new HashMap<>();
-        int[] modelCells = new int[16];
-        int[] modelShapes = new int[16];
-        int[] offsets = new int[17];
-        int count = 0, shapeCount = 0;
-        // Blocks that look the same share one shape: by the model made, then by what its quads are.
-        java.util.IdentityHashMap<Model, Integer> shapeOf = new java.util.IdentityHashMap<>();
-        Map<Long, int[]> shapesByHash = new HashMap<>();
-        int[] data = new int[1024];
-        int size = 0;
+        BitSet chosen = build ? new BitSet() : null;
+        long ints = 0;
         RenderBlocks renderBlocks = null;
         int worldPass = RenderPass.world();
         int madeNow = 0, reused = 0, shared = 0;
@@ -400,43 +392,28 @@ final class ModelCache {
         Around around = null;
         boolean capped = false;
         try {
-            // Blocks seen from outside first, then the ones closed in on every side (seen only in a cut): when a
-            // chunk has more models than are kept, the closed-in ones are left out (drawn as cubes), and a chunk of
-            // such blocks no longer waits for models that can't be kept.
-            // Worked out once per copy: a chunk whose models are made over many ticks goes through the same copy.
-            int[] order = blocks.modelOrder;
-            if (order == null) {
-                order = new int[cells.length];
-                int total = 0;
-                for (int pass = 0; pass < 2; pass++) {
-                    for (int i = 0; i < cells.length; i++) {
-                        int cell = cells[i];
-                        if (ChunkBlocks.blockId(cell) == 0
-                            || FreeBlocks.draw(FreeBlocks.key(cell)) != FreeBlocks.DRAW_SPECIAL) {
-                            continue;
-                        }
-                        if (ChunkBlocks.deep(cells, i)) {
-                            // Can't be seen: left out of the map, not made.
-                            continue;
-                        }
-                        if (ChunkBlocks.closedIn(cells, i) == (pass == 1)) {
-                            order[total++] = i;
-                        }
-                    }
-                }
-                order = Arrays.copyOf(order, total);
-                blocks.modelOrder = order;
+            if (blocks.modelOrder == null) {
+                blocks.modelOrder = modelOrder(blocks);
             }
+            int[] order = blocks.modelOrder;
             int total = order.length;
-            Model[] chosen = new Model[cells.length];
             java.util.IdentityHashMap<Model, Boolean> counted = new java.util.IdentityHashMap<>();
-            long ints = 0;
+            boolean outOfTime = false;
             for (int n = 0; n < total; n++) {
                 int i = order[n];
                 int look = FreeBlocks.key(cells[i]);
                 int lx = i & 15, lz = i >> 4 & 15, y = blocks.yMin + (i >> 8);
                 int place = y << 8 | lz << 4 | lx;
-                Model model = made.get(place);
+                // An advance works on the previous copy. Past its deadline the remaining dirty places can
+                // wait as they are: no shape needs packing or cache entry pruning until the next real copy.
+                if (!build && outOfTime && dirty != null) {
+                    if (dirty.get(place)) {
+                        stillDirty.set(place);
+                    }
+                    continue;
+                }
+                Model previous = made.get(place);
+                Model model = previous;
                 boolean fresh = model != null && model.lookKey == look && (dirty == null || !dirty.get(place));
                 if (!fresh) {
                     if (ints >= MAX_INTS) {
@@ -444,7 +421,7 @@ final class ModelCache {
                         capped = true;
                         continue;
                     }
-                    boolean inTime = System.nanoTime() - started < time;
+                    boolean inTime = !outOfTime && System.nanoTime() - started < time;
                     long context = 0;
                     if (inTime) {
                         long c0 = System.nanoTime();
@@ -483,8 +460,7 @@ final class ModelCache {
                                     stillDirty = new java.util.BitSet();
                                 }
                                 stillDirty.set(place);
-                                Model before = made.get(place);
-                                model = before != null && before.lookKey == look ? before : null;
+                                model = previous != null && previous.lookKey == look ? previous : null;
                             } else {
                                 forget(key, place);
                                 model.context = context;
@@ -494,6 +470,7 @@ final class ModelCache {
                             }
                         }
                     } else {
+                        outOfTime = true;
                         // Made at the next copy; meanwhile the one before, if it is of the same block.
                         if (stillDirty == null) {
                             stillDirty = new java.util.BitSet();
@@ -509,10 +486,10 @@ final class ModelCache {
                 if (model == null) {
                     continue;
                 }
-                if (model != made.get(place)) {
+                if (model != previous) {
                     made.put(place, model);
                 }
-                kept.set(place);
+                if (build) kept.set(place);
                 if (model.quads.length == 0 && !model.nothing) {
                     continue;
                 }
@@ -525,87 +502,13 @@ final class ModelCache {
                     counted.put(model, Boolean.TRUE);
                     ints += model.quads.length;
                 }
-                chosen[i] = model;
-            }
-            // Kept in the order of their cells.
-            int[] remap = new int[16];
-            for (int i = 0; build && i < cells.length; i++) {
-                Model model = chosen[i];
-                if (model == null) {
-                    continue;
-                }
-                Integer known = shapeOf.get(model);
-                int shape;
-                if (known != null) {
-                    shape = known;
-                } else {
-                    if (remap.length < model.sprites.length) {
-                        remap = new int[model.sprites.length * 2];
-                    }
-                    for (int n = 0; n < model.sprites.length; n++) {
-                        Integer index = nameIndex.get(model.sprites[n]);
-                        if (index == null) {
-                            index = names.size();
-                            names.add(model.sprites[n]);
-                            nameIndex.put(model.sprites[n], index);
-                        }
-                        remap[n] = index;
-                    }
-                    if (size + model.quads.length > data.length) {
-                        data = Arrays.copyOf(data, Math.max(data.length * 2, size + model.quads.length));
-                    }
-                    int start = size;
-                    long hash = 0xCBF29CE484222325L;
-                    for (int q = 0; q < model.quads.length; q += QUAD) {
-                        int head = model.quads[q];
-                        data[size] = (head & 0xFF000000) | remap[head & 0xFFFFFF];
-                        System.arraycopy(model.quads, q + 1, data, size + 1, QUAD - 1);
-                        for (int k = 0; k < QUAD; k++) {
-                            hash = (hash ^ data[size + k]) * 0x100000001B3L;
-                        }
-                        size += QUAD;
-                    }
-                    // The same quads as a shape kept before (made apart, or lit alike): that one.
-                    shape = -1;
-                    int[] candidates = shapesByHash.get(hash);
-                    if (candidates != null) {
-                        for (int candidate : candidates) {
-                            if (ChunkBlocks
-                                .sameRange(data, start, size, data, offsets[candidate], offsets[candidate + 1])) {
-                                shape = candidate;
-                                break;
-                            }
-                        }
-                    }
-                    if (shape >= 0) {
-                        size = start;
-                    } else {
-                        shape = shapeCount++;
-                        if (shapeCount + 1 > offsets.length) {
-                            offsets = Arrays.copyOf(offsets, offsets.length * 2);
-                        }
-                        offsets[shape] = start;
-                        offsets[shape + 1] = size;
-                        int[] grown = candidates == null ? new int[1]
-                            : Arrays.copyOf(candidates, candidates.length + 1);
-                        grown[grown.length - 1] = shape;
-                        shapesByHash.put(hash, grown);
-                    }
-                    shapeOf.put(model, shape);
-                }
-                if (count == modelCells.length) {
-                    modelCells = Arrays.copyOf(modelCells, count * 2);
-                    modelShapes = Arrays.copyOf(modelShapes, count * 2);
-                }
-                modelCells[count] = i;
-                modelShapes[count] = shape;
-                count++;
+                if (build) chosen.set(i);
             }
         } finally {
             RenderPass.setWorld(worldPass);
         }
         // Only the blocks there now are kept: removed ones are forgotten.
-        if (made.size() > kept.cardinality()) {
+        if (build && made.size() > kept.cardinality()) {
             made.keySet()
                 .removeIf(place -> !kept.get(place));
         }
@@ -617,6 +520,7 @@ final class ModelCache {
             BlockModels.lastLeft = stillDirty == null ? 0 : stillDirty.cardinality();
             return;
         }
+        packModels(blocks, made, chosen, (int) ints);
         // Cells left without a model (to make at the next copies, or past the size kept): drawn as cubes meanwhile.
         blocks.modelsPending = stillDirty != null || capped;
         if (stillDirty != null || shared > 0) {
@@ -630,22 +534,146 @@ final class ModelCache {
                 + (System.nanoTime() - started) / 1000
                 + " us";
         }
-        if (DEBUG && count > 0) {
+        if (DEBUG && blocks.modelCells.length > 0) {
             WayFarMap.LOG.info(
                 "3D map models: chunk {} {}: {} models ({} made, {} kept), {} ints, {} us",
                 chunk.xPosition,
                 chunk.zPosition,
-                count,
+                blocks.modelCells.length,
                 madeNow,
                 reused,
-                size,
+                blocks.modelData.length,
                 (System.nanoTime() - started) / 1000);
         }
+    }
+
+    /** Whether the live recorder can produce a model. A missing tile for a tile-bearing block must still wait. */
+    static boolean mayRecord(Block block, int meta) {
+        try {
+            return block == null || block.hasTileEntity(meta);
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
+            // Keep the normal capture/error handling path for unusual mod blocks.
+            return true;
+        }
+    }
+
+    /**
+     * ModelRecorder only captures blocks with tile entities. Other special blocks are still drawn by FreeViewSpecials,
+     * but need no tile context, neighbour hashes or empty per-position model. Inspect full metadata (EndlessIDs).
+     * Visit open cells first, enclosed ones second, in the same order within each pass as the capture budget expects.
+     */
+    private static int[] modelOrder(ChunkBlocks blocks) {
+        int[] cells = blocks.cells;
+        BitSet visible = new BitSet(), enclosed = new BitSet();
+        for (int i = 0; i < cells.length; i++) {
+            int cell = cells[i];
+            int id = ChunkBlocks.blockId(cell);
+            if (id == 0 || FreeBlocks.draw(FreeBlocks.key(cell)) != FreeBlocks.DRAW_SPECIAL
+                || !mayRecord(Block.getBlockById(id), blocks.wholeMeta(i))) {
+                continue;
+            }
+            if (!ChunkBlocks.closedIn(cells, i)) {
+                visible.set(i);
+            } else if (!ChunkBlocks.deep(cells, i)) {
+                enclosed.set(i);
+            }
+        }
+        int[] order = new int[visible.cardinality() + enclosed.cardinality()];
+        int next = 0;
+        for (int i = visible.nextSetBit(0); i >= 0; i = visible.nextSetBit(i + 1)) {
+            order[next++] = i;
+        }
+        for (int i = enclosed.nextSetBit(0); i >= 0; i = enclosed.nextSetBit(i + 1)) {
+            order[next++] = i;
+        }
+        return order;
+    }
+
+    /** Only full copies publish geometry. Cell indices are relative to the copy and cache keys to world Y. */
+    static void packModels(ChunkBlocks blocks, Map<Integer, Model> made, BitSet chosen, int upperBound) {
+        List<String> names = new ArrayList<>();
+        Map<String, Integer> nameIndex = new HashMap<>();
+        int[] modelCells = new int[chosen.cardinality()];
+        int[] modelShapes = new int[modelCells.length];
+        int[] offsets = new int[17];
+        int count = 0, shapeCount = 0;
+        // Blocks that look the same share one shape: by the model made, then by what its quads are.
+        java.util.IdentityHashMap<Model, Integer> shapeOf = new java.util.IdentityHashMap<>();
+        Map<Long, int[]> shapesByHash = new HashMap<>();
+        int[] data = new int[Math.min(upperBound, 256 << 10)];
+        int size = 0;
+        // Kept in the order of their cells.
+        int[] remap = new int[16];
+        for (int i = chosen.nextSetBit(0); i >= 0; i = chosen.nextSetBit(i + 1)) {
+            Model model = made.get((blocks.yMin << 8) + i);
+            Integer known = shapeOf.get(model);
+            int shape;
+            if (known != null) {
+                shape = known;
+            } else {
+                if (remap.length < model.sprites.length) {
+                    remap = new int[model.sprites.length * 2];
+                }
+                for (int n = 0; n < model.sprites.length; n++) {
+                    Integer index = nameIndex.get(model.sprites[n]);
+                    if (index == null) {
+                        index = names.size();
+                        names.add(model.sprites[n]);
+                        nameIndex.put(model.sprites[n], index);
+                    }
+                    remap[n] = index;
+                }
+                if (size + model.quads.length > data.length) {
+                    int capacity = Math.min(upperBound, Math.max(data.length * 2, size + model.quads.length));
+                    data = Arrays.copyOf(data, capacity);
+                }
+                int start = size;
+                long hash = 0xCBF29CE484222325L;
+                for (int q = 0; q < model.quads.length; q += QUAD) {
+                    int head = model.quads[q];
+                    data[size] = (head & 0xFF000000) | remap[head & 0xFFFFFF];
+                    System.arraycopy(model.quads, q + 1, data, size + 1, QUAD - 1);
+                    for (int k = 0; k < QUAD; k++) {
+                        hash = (hash ^ data[size + k]) * 0x100000001B3L;
+                    }
+                    size += QUAD;
+                }
+                // The same quads as a shape kept before (made apart, or lit alike): that one.
+                shape = -1;
+                int[] candidates = shapesByHash.get(hash);
+                if (candidates != null) {
+                    for (int candidate : candidates) {
+                        if (ChunkBlocks
+                            .sameRange(data, start, size, data, offsets[candidate], offsets[candidate + 1])) {
+                            shape = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (shape >= 0) {
+                    size = start;
+                } else {
+                    shape = shapeCount++;
+                    if (shapeCount + 1 > offsets.length) {
+                        offsets = Arrays.copyOf(offsets, offsets.length * 2);
+                    }
+                    offsets[shape] = start;
+                    offsets[shape + 1] = size;
+                    int[] grown = candidates == null ? new int[1] : Arrays.copyOf(candidates, candidates.length + 1);
+                    grown[grown.length - 1] = shape;
+                    shapesByHash.put(hash, grown);
+                }
+                shapeOf.put(model, shape);
+            }
+            modelCells[count] = i;
+            modelShapes[count] = shape;
+            count++;
+        }
         blocks.setModels(
-            Arrays.copyOf(modelCells, count),
-            Arrays.copyOf(modelShapes, count),
+            modelCells,
+            modelShapes,
             Arrays.copyOf(offsets, shapeCount + 1),
-            Arrays.copyOf(data, size),
+            data.length == size ? data : Arrays.copyOf(data, size),
             names.toArray(new String[0]));
     }
 
@@ -787,23 +815,14 @@ final class ModelCache {
             return layer << 8 | lz << 4 | lx;
         }
 
-        /** Block, data and light of a cell as {@link ChunkBlocks} keeps them. */
-        int cell(int x, int y, int z) {
+        /** The lighting pass needs no block or metadata lookup beyond the edge of the copy. */
+        int light(int x, int y, int z) {
             int i = index(x, y, z);
             if (i >= 0) {
                 return cells[i];
             }
-            Block block = world.getBlock(x, y, z);
             int light = world.getLightBrightnessForSkyBlocks(x, y, z, 0);
-            return Block.getIdFromBlock(block) & 0xFFFF | (world.getBlockMetadata(x, y, z) & 15) << 16
-                | (light >> 4 & 15) << 20
-                | (light >> 20 & 15) << 24;
-        }
-
-        /** A cell's metadata whole (over 15 with EndlessIDs: a GregTech frame box's material). */
-        int meta(int x, int y, int z) {
-            int i = index(x, y, z);
-            return i >= 0 ? blocks.wholeMeta(i) : world.getBlockMetadata(x, y, z);
+            return (light >> 4 & 15) << 20 | (light >> 20 & 15) << 24;
         }
 
         /** Absent tiles still mix zero. An uninspectable tile disables sharing of the whole neighbourhood. */
@@ -848,8 +867,12 @@ final class ModelCache {
                             h = (h ^ -1) * 0x100000001B3L;
                             continue;
                         }
-                        int cell = around.cell(nx, ny, nz);
-                        int id = ChunkBlocks.blockId(cell), meta = around.meta(nx, ny, nz);
+                        // Light is applied separately by lit(). Reading it here forced a world light lookup
+                        // at every edge even for an unshared model, and read the metadata twice.
+                        int i = around.index(nx, ny, nz);
+                        int id = i >= 0 ? ChunkBlocks.blockId(around.cells[i])
+                            : Block.getIdFromBlock(around.world.getBlock(nx, ny, nz)) & 0xFFFF;
+                        int meta = i >= 0 ? around.blocks.wholeMeta(i) : around.world.getBlockMetadata(nx, ny, nz);
                         h = (h ^ (id | (long) meta << 16)) * 0x100000001B3L;
                         Block block = Block.getBlockById(id);
                         if (block != null && block.hasTileEntity(meta)) {
@@ -887,7 +910,7 @@ final class ModelCache {
                     if (ny < 0 || ny > 255) {
                         continue;
                     }
-                    int cell = around.cell(x + dx, ny, z + dz);
+                    int cell = around.light(x + dx, ny, z + dz);
                     sky = Math.max(sky, ChunkBlocks.skyLight(cell));
                     block = Math.max(block, ChunkBlocks.blockLight(cell));
                 }

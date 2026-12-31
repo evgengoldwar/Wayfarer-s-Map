@@ -1,5 +1,7 @@
 package WayFarMap.client.map.iso;
 
+import java.util.Arrays;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockDoublePlant;
 import net.minecraft.block.material.Material;
@@ -149,7 +151,8 @@ final class BlockCapture {
         // Per column: the first open space from the top (under the ceiling where there is no sky), the highest block
         // below it and the floor: the first block that hides what is under it.
         int[] start = new int[256];
-        int yMax = -1, yMin = 256;
+        int yMax = -1, yMin = whole ? 0 : 256;
+        ExtendedBlockStorage[] storages = chunk.getBlockStorageArray();
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
                 int y = top;
@@ -161,76 +164,79 @@ final class BlockCapture {
                     }
                 }
                 start[z * 16 + x] = y;
-                int highest = -1;
-                int floor = 0;
-                for (int yy = y; yy >= 0; yy--) {
+                // With the floor already at zero, only a new highest non-air cell can affect the range.
+                for (int yy = y; yy >= 0 && (yMin > 0 || yy > yMax); yy--) {
+                    if (storages[yy >> 4] == null) {
+                        yy &= ~15;
+                        continue;
+                    }
                     Block block = chunk.getBlock(x, yy, z);
                     if (block.getMaterial() == Material.air) {
                         continue;
                     }
-                    if (highest < 0) {
-                        highest = yy;
-                    }
-                    if (hidesBelow(block)) {
-                        floor = underOverhang(chunk, x, z, yy);
+                    yMax = Math.max(yMax, yy);
+                    if (yMin == 0) {
                         break;
                     }
-                }
-                if (highest >= 0) {
-                    yMax = Math.max(yMax, highest);
-                    yMin = Math.min(yMin, floor);
+                    // A nonempty column with no opaque floor hangs over the void.
+                    if (hidesBelow(block)) {
+                        yMin = Math.min(yMin, underOverhang(chunk, x, z, yy));
+                        break;
+                    }
+                    if (yy == 0) {
+                        yMin = 0;
+                    }
                 }
             }
         }
         if (yMax < 0) {
             return null;
         }
-        // A void world (nothing at the bottom, like personal worlds or the End): there is no ground under the
-        // floors, platforms hang over empty space. The whole chunk down to the bottom of the world is kept, so what is
-        // under the platforms is seen as it is (empty) instead of the solid ground assumed below the stored blocks.
-        boolean openBelow = false;
-        for (int z = 0; z < 16 && !openBelow; z++) {
+        // A void world or a floating platform has no ground below it. A whole copy already includes it.
+        for (int z = 0; z < 16 && yMin > 0; z++) {
             for (int x = 0; x < 16; x++) {
                 if (chunk.getBlock(x, 0, z)
                     .getMaterial() == Material.air) {
-                    openBelow = true;
+                    yMin = 0;
                     break;
                 }
             }
         }
-        if (openBelow) {
-            yMin = 0;
-        }
-        // Cliffs at the chunk's edge are seen from lower ground next door: keep the blocks down to that ground.
-        int neighbourFloor = neighbourFloor(world, chunk, noSky);
-        if (neighbourFloor < yMin) {
-            yMin = Math.max(neighbourFloor, yMin - MAX_EXTRA_DEPTH);
-        }
-        // At the edge of the explored map the 3D map shows the chunk's side, all the way down: the whole chunk is
-        // kept, so the edge shows the real ground (layers, ores, caves).
-        if (whole) {
-            yMin = 0;
+        // Cliffs at the chunk's edge are seen from lower ground next door.
+        if (yMin > 0) {
+            int neighbourFloor = neighbourFloor(world, chunk, noSky);
+            if (neighbourFloor < yMin) {
+                yMin = Math.max(neighbourFloor, yMin - MAX_EXTRA_DEPTH);
+            }
         }
         int[] cells = new int[(yMax - yMin + 1) << 8];
         // Metadata over 15 (EndlessIDs), whole: made at the first such block.
         short[] metas = null;
-        ExtendedBlockStorage[] storages = chunk.getBlockStorageArray();
+        int[] heights = null;
         int i = 0;
         for (int y = yMin; y <= yMax; y++) {
             // Read from the chunk's sections directly: a copy reads tens of thousands of blocks.
             ExtendedBlockStorage storage = storages[y >> 4];
+            if (storage == null) {
+                // A missing section contains only air. An allocated but empty one can still carry block light.
+                if (!noSky && heights == null) {
+                    heights = new int[256];
+                    for (int k = 0; k < heights.length; k++) {
+                        heights[k] = chunk.getHeightValue(k & 15, k >> 4);
+                    }
+                }
+                int end = Math.min(yMax, y | 15);
+                fillAir(cells, i, y, end, heights);
+                i += (end - y + 1) << 8;
+                y = end;
+                continue;
+            }
             int ly = y & 15;
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++, i++) {
                     if (y > start[z * 16 + x]) {
                         // The ceiling of a dimension without sky is left out, so the map looks in from above.
                         cells[i] = ChunkBlocks.OPEN_SKY;
-                        continue;
-                    }
-                    if (storage == null) {
-                        // An empty section, only air: lit by the sky above the height map, as the game has it.
-                        int sky = noSky || y >= chunk.getHeightValue(x, z) ? 15 : 0;
-                        cells[i] = sky << 24;
                         continue;
                     }
                     Block block = storage.getBlockByExtId(x, ly, z);
@@ -274,6 +280,20 @@ final class BlockCapture {
         // The blocks drawn from their tile entities, as the game draws them: the map can't once the chunk is gone.
         BlockModels.capture(world, chunk, blocks, modelsUntil);
         return blocks;
+    }
+
+    /** Missing sections use the height map for daylight. Without sky the stored light is always 15. */
+    static void fillAir(int[] cells, int offset, int firstY, int lastY, int[] heights) {
+        int end = offset + ((lastY - firstY + 1) << 8);
+        if (heights == null) {
+            Arrays.fill(cells, offset, end, ChunkBlocks.OPEN_SKY);
+            return;
+        }
+        for (int y = firstY; y <= lastY; y++) {
+            for (int column = 0; column < 256; column++) {
+                cells[offset++] = y >= heights[column] ? ChunkBlocks.OPEN_SKY : 0;
+            }
+        }
     }
 
     private interface ColorSource {
