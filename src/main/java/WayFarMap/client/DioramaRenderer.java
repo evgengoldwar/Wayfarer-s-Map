@@ -37,6 +37,7 @@ final class DioramaRenderer {
     private static final DioramaMesh MESH = new DioramaMesh();
 
     private final Minecraft mc;
+    private final DioramaBounds.Layout layout;
     private final float partial, rotation, playerScale;
     private final double px, py, pz, scale, center, feet, cos, sin;
     private final double camera, minHeight, maxHeight;
@@ -61,18 +62,22 @@ final class DioramaRenderer {
         return Math.min(limit, target);
     }
 
-    static void draw(Minecraft mc, MapDimension surface, double x, double z, int zoom, float rotation, float partial) {
+    static void draw(Minecraft mc, MapDimension surface, double x, double z, int zoom, float rotation, float partial,
+        DioramaBounds.Layout layout) {
         boolean previous = MapDrawer.minimapPass;
         MapDrawer.minimapPass = true;
         try {
-            new DioramaRenderer(mc, surface, x, z, zoom, rotation, partial).draw();
+            DioramaRenderer scene = new DioramaRenderer(mc, surface, x, z, zoom, rotation, partial, layout);
+            if (layout != null) scene.anchor();
+            scene.draw();
         } finally {
             MapDrawer.minimapPass = previous;
         }
     }
 
     private DioramaRenderer(Minecraft mc, MapDimension surface, double x, double z, int zoom, float rotation,
-        float partial) {
+        float partial, DioramaBounds.Layout layout) {
+        this.layout = layout;
         this.mc = mc;
         this.partial = partial;
         this.rotation = rotation;
@@ -110,6 +115,14 @@ final class DioramaRenderer {
         minHeight = MESH.relief() - ((feet - 1) / scale - radius * SIN) / COS;
         maxHeight = ((size - 1 - feet) / scale - radius * SIN) / COS;
         camera = viewHeight(py);
+    }
+
+    private void anchor() {
+        double originY = feet + camera * COS * scale;
+        MESH.bounds.project(cos, sin);
+        MESH.bounds.place(layout, size, originY, scale, playerScale * 1.6, Config.minimapX, Config.minimapY);
+        // drawContents owns the surrounding matrix for both the framebuffer and scissored paths.
+        GL11.glTranslated(layout.dx, layout.dy, 0);
     }
 
     private double viewHeight(double y) {
@@ -348,6 +361,11 @@ final class DioramaRenderer {
             double dy = factor < 1 ? 0 : viewHeight(point.y) - camera;
             double x = center + (dx * cos - dz * sin) * factor * scale;
             double y = feet + ((dx * sin + dz * cos) * factor * SIN - dy * COS) * scale;
+            if (layout != null) {
+                int padding = Math.round(Config.minimapWaypointSize / 2f) + 2;
+                x = DioramaBounds.Layout.marker(x, layout.dx, size, padding);
+                y = DioramaBounds.Layout.marker(y, layout.dy, size, padding);
+            }
             if (Math.abs(x - center) > playerScale || Math.abs(y - center) > playerScale) {
                 WaypointRenderer.drawMapMarker(point, x, y, Config.minimapWaypointSize, false);
             }

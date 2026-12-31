@@ -309,8 +309,9 @@ public class MinimapRenderer {
             } else {
                 drawFrame(x, y, size, half, centerX, centerY, round);
             }
+            DioramaBounds.Layout layout = diorama && !preview ? new DioramaBounds.Layout(size) : null;
             Runnable contents = diorama
-                ? () -> DioramaRenderer.draw(mc, dimension, px, pz, zoom, rotation, partialTicks)
+                ? () -> DioramaRenderer.draw(mc, dimension, px, pz, zoom, rotation, partialTicks, layout)
                 : () -> drawLayers(mc, dimension, px, pz, scale, size, rotation, partialTicks, pixelsPerUnit);
             drawContents(mc, x, y, size, pixelsPerUnit, screenLeft, screenTop, preview, round, diorama, contents);
             if (!diorama) {
@@ -319,11 +320,37 @@ public class MinimapRenderer {
                 }
                 MapDrawer.drawPlayerArrow(centerX, centerY, yaw + rotation, 3.5f);
             }
-            if (Config.minimapCompass) {
-                drawCompass(mc.fontRenderer, centerX, centerY, half, round, rotation);
+            double bottom = y + size;
+            if (layout != null) {
+                centerX = x + layout.centerX;
+                centerY = y + layout.centerY;
+                bottom = Math.min(bottom, centerY + layout.height / 2 + 1);
             }
-            drawZoomLabel(mc.fontRenderer, x, y, size, zoom);
-            drawLines(mc.fontRenderer, lines, x + half, y + size + Config.minimapTextGap, 1);
+            if (Config.minimapCompass) {
+                drawCompass(mc.fontRenderer, centerX, centerY, half, round, rotation, layout);
+            }
+            drawZoomLabel(
+                mc.fontRenderer,
+                (int) Math.round(centerX - half),
+                (int) Math.round(bottom - size),
+                size,
+                zoom);
+            if (layout != null && !lines.isEmpty()) {
+                // Coordinates or a long biome name can be wider than a small diorama.
+                double margin = MARGIN;
+                for (String line : lines) {
+                    margin = Math.max(
+                        margin,
+                        MARGIN + (mc.fontRenderer.getStringWidth(line) / 2.0 + 1) * Config.minimapTextScale);
+                }
+                double width = mc.displayWidth / pixelsPerUnit;
+                margin = Math.min(width / 2, margin);
+                centerX = Math.max(margin, Math.min(width - margin, centerX));
+                // Keep the text on physical pixels even when the projected terrain ends between them.
+                centerX = Math.round(centerX * pixelsPerUnit) / pixelsPerUnit;
+                bottom = Math.round(bottom * pixelsPerUnit) / pixelsPerUnit;
+            }
+            drawLines(mc.fontRenderer, lines, centerX, bottom + Config.minimapTextGap, 1);
         } finally {
             if (diorama) {
                 GL11.glPopAttrib();
@@ -712,9 +739,14 @@ public class MinimapRenderer {
     private static final double[][] COMPASS_DIRECTIONS = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };
 
     /** N, E, S and W on the edge of the minimap, in white, turning with it. */
-    private static void drawCompass(FontRenderer font, double cx, double cy, double half, boolean round,
-        float rotation) {
+    private static void drawCompass(FontRenderer font, double cx, double cy, double half, boolean round, float rotation,
+        DioramaBounds.Layout layout) {
         double scale = Config.minimapCompassScale;
+        if (layout != null) {
+            half = layout.compassRadius();
+            // Leave room for opposite letters on a shallow cutout, even at the largest configured font.
+            scale = Math.min(scale, half * DioramaRenderer.SIN / 9);
+        }
         // Bigger letters sit further in from the edge.
         double edge = half - 5 * scale;
         for (int i = 0; i < COMPASS_LETTERS.length; i++) {
@@ -722,6 +754,7 @@ public class MinimapRenderer {
             // The diorama's compass follows its tilted plane. The flat map follows its square or circular rim.
             double reach = edge;
             if (Config.minimapShape == Config.SHAPE_DIORAMA) {
+                if (layout != null) reach = half - 5 * scale / DioramaRenderer.SIN;
                 direction[1] *= DioramaRenderer.SIN;
             } else if (!round) {
                 reach /= Math.max(Math.abs(direction[0]), Math.abs(direction[1]));

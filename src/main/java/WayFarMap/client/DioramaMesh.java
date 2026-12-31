@@ -25,6 +25,7 @@ final class DioramaMesh {
     private static final int CUTOUT_ALPHA = 26;
     private static final String[] DOUBLE_PLANTS = { "sunflower", "syringa", "grass", "fern", "rose", "paeonia" };
     private final DioramaTerrain terrain = new DioramaTerrain();
+    final DioramaBounds bounds = new DioramaBounds();
     private final Batch flat = new Batch(false), textured = new Batch(true);
     private final float[] levels = new float[257];
     private final int[] coverage = new int[257], groundCounts = new int[257];
@@ -168,6 +169,7 @@ final class DioramaMesh {
         showPlants = plants;
         this.tint = tint;
         projectHeights();
+        bounds.clear(side);
         flat.clear();
         textured.clear();
         for (int i = 0; i < side * side; i++) {
@@ -430,7 +432,7 @@ final class DioramaMesh {
     }
 
     /** Two draw calls regardless of how many block types share the atlas. */
-    private static final class Batch {
+    private final class Batch {
 
         private final boolean withTexture;
         private final int stride;
@@ -472,6 +474,7 @@ final class DioramaMesh {
             vertices.put((byte) ((rgb >> 8 & 255) * shade >> 8));
             vertices.put((byte) ((rgb & 255) * shade >> 8))
                 .put((byte) (withTexture ? 255 - CUTOUT_ALPHA : 255));
+            bounds.vertex(x, y, z);
             vertices.putFloat(x)
                 .putFloat(y)
                 .putFloat(z);
