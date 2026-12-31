@@ -4,6 +4,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -93,6 +94,10 @@ public class MapManager implements IResourceManagerReloadListener {
 
     private final ScanTracker surfaceTracker = new ScanTracker(this, true);
     private final ScanTracker caveTracker = new ScanTracker(this, false);
+    private final BackgroundCaveScan backgroundCaves = new BackgroundCaveScan();
+    // A snapshot copies a whole region. Stagger the extra layers over separate ticks, including their bare maps.
+    private final ArrayDeque<MapDimension> caveAutosaves = new ArrayDeque<>();
+    private boolean backgroundMaps;
     private int tick;
     private long lastAutosave;
     private long retryOpenAt;
@@ -144,6 +149,7 @@ public class MapManager implements IResourceManagerReloadListener {
     /** Maps the loaded chunks of the cave layer shown again at once: how solid rock is drawn was changed. */
     public void rescanCaves() {
         caveTracker.reset();
+        backgroundCaves.reset();
     }
 
     /** Pins the cave view to a layer (0-15), or -1 to follow the player's height. */
@@ -791,6 +797,7 @@ public class MapManager implements IResourceManagerReloadListener {
         } else {
             surfaceTracker.scan(mc, world, mc.thePlayer, surface, -1, biomes, budget);
         }
+        scanBackgroundCaves(mc, world, budget);
         Perf.end(Perf.Part.SCAN_2D, scanStart);
         lastMapTick = System.nanoTime() - tickStart + unloadsBefore;
         FlatLog.mapTick(lastMapTick, isoNanos, unloadsBefore);
@@ -828,12 +835,20 @@ public class MapManager implements IResourceManagerReloadListener {
             }
         }
 
+        if (!caveAutosaves.isEmpty()) caveAutosaves.remove()
+            .save(saveExecutor);
+        if (backgroundMaps && tick % 100 == 0 && !GuiWorldMap.isVisible(mc)) trimBackgroundCaves(mc);
+
         long now = System.currentTimeMillis();
         if (now - lastAutosave >= Config.autosaveIntervalSeconds * 1000L) {
             lastAutosave = now;
             long start = System.nanoTime();
             int queued = 0, maps = 0;
             for (MapDimension map : allMaps()) {
+                if (backgroundMaps && map.cave && map.dimensionId == surface.dimensionId) {
+                    if (!caveAutosaves.contains(map)) caveAutosaves.add(map);
+                    continue;
+                }
                 queued += map.save(saveExecutor)
                     .size();
                 maps++;
@@ -846,6 +861,51 @@ public class MapManager implements IResourceManagerReloadListener {
                 trimAroundPlayer(mc.thePlayer);
             }
         }
+    }
+
+    /** The normal five-by-five region cache is too large when multiplied by every cave layer. */
+    private void trimBackgroundCaves(Minecraft mc) {
+        int x = MathHelper.floor_double(mc.thePlayer.posX) >> 4;
+        int z = MathHelper.floor_double(mc.thePlayer.posZ) >> 4;
+        int radius = mc.gameSettings.renderDistanceChunks + 1;
+        int shift = MapRegion.SHIFT - 4;
+        MapDimension.RegionFilter nearby = (rx, rz) -> rx >= (x - radius) >> shift && rx <= (x + radius) >> shift
+            && rz >= (z - radius) >> shift
+            && rz <= (z + radius) >> shift;
+        for (Map.Entry<Integer, MapDimension> entry : caveLayers.entrySet()) {
+            if (entry.getKey() == activeCaveLayer) continue;
+            MapDimension map = entry.getValue();
+            map.retain(nearby);
+            map.plantless()
+                .retain(nearby);
+        }
+    }
+
+    void queueCaves(long key) {
+        backgroundCaves.offer(key);
+    }
+
+    private void scanBackgroundCaves(Minecraft mc, WorldClient world, int budget) {
+        if (!Config.backgroundCaveScan || !ChunkLoadClient.isBackgroundCaveScanAllowed()) {
+            if (backgroundCaves.enabled()) backgroundCaves.reset();
+            return;
+        }
+        if (!backgroundCaves.enabled()) {
+            backgroundMaps = true;
+            surfaceTracker.seedCaves(
+                backgroundCaves,
+                caveLayersForHeight(world.getHeight()),
+                mc.thePlayer,
+                mc.gameSettings.renderDistanceChunks);
+        }
+        backgroundCaves.tick(budget, this::scanBackgroundLayer);
+        if (FlatLog.on() && tick % 20 == 0) backgroundCaves.logProgress();
+    }
+
+    private BackgroundCaveScan.Result scanBackgroundLayer(int cx, int cz, int layer) {
+        if (!ChunkScanner.isChunkReady(currentWorld, cx, cz)) return BackgroundCaveScan.Result.UNLOADED;
+        Chunk chunk = currentWorld.getChunkFromChunkCoords(cx, cz);
+        return scanCaveForLoad(chunk, layer) ? BackgroundCaveScan.Result.MAPPED : BackgroundCaveScan.Result.DEFERRED;
     }
 
     private void updateCaveMode(WorldClient world, EntityPlayer player) {
@@ -937,6 +997,10 @@ public class MapManager implements IResourceManagerReloadListener {
      */
     public static int caveLayersOf(Chunk chunk) {
         int height = chunk.worldObj != null ? chunk.worldObj.getHeight() : 256;
+        return caveLayersForHeight(height);
+    }
+
+    static int caveLayersForHeight(int height) {
         return Math.max(1, Math.min(16, (height + 15) >> 4));
     }
 
@@ -948,6 +1012,7 @@ public class MapManager implements IResourceManagerReloadListener {
             // A chunk the scanner already mapped is loaded again: let go and loaded again as the player came back,
             // or sent again by the server while the client still had it (a new chunk object). The scanner took it for
             // one already mapped and never looked at the new data: it is mapped as a new one.
+            backgroundCaves.forget(chunk.xPosition, chunk.zPosition);
             int lastScan = surfaceTracker.forget(chunk.xPosition, chunk.zPosition);
             caveTracker.forget(chunk.xPosition, chunk.zPosition);
             if (lastScan >= 0) {
@@ -970,6 +1035,7 @@ public class MapManager implements IResourceManagerReloadListener {
         World world = event.world;
         Chunk chunk = event.getChunk();
         if (world != null && world.isRemote && world == currentWorld && chunk != null) {
+            backgroundCaves.forget(chunk.xPosition, chunk.zPosition);
             FlatLog.unloaded(chunk.xPosition, chunk.zPosition);
         }
         if (world != null && world.isRemote
@@ -1036,6 +1102,7 @@ public class MapManager implements IResourceManagerReloadListener {
         }
         List<MapDimension> maps = new ArrayList<>();
         if (dimensionId == surface.dimensionId) {
+            backgroundCaves.forgetRegion(rx, rz);
             maps.add(surface);
             maps.add(surface.plantless());
             maps.add(biomes);
@@ -1131,6 +1198,7 @@ public class MapManager implements IResourceManagerReloadListener {
         // Those still loaded around the player are mapped again at once, as new chunks, nearest first: otherwise only
         // the scanner's slow check now and then brought them back, a few every few seconds, in a patchwork.
         for (long chunk : chunks) {
+            backgroundCaves.forget((int) (chunk >> 32), (int) (long) chunk);
             surfaceTracker.forget((int) (chunk >> 32), (int) (long) chunk);
             caveTracker.forget((int) (chunk >> 32), (int) (long) chunk);
         }
@@ -1273,6 +1341,8 @@ public class MapManager implements IResourceManagerReloadListener {
         surface = null;
         biomes = null;
         caveLayers.clear();
+        caveAutosaves.clear();
+        backgroundMaps = false;
         caveLayerOverride = -1;
         dimensionDirectory = null;
         worldDirectory = null;
@@ -1281,6 +1351,7 @@ public class MapManager implements IResourceManagerReloadListener {
         currentWorld = null;
         surfaceTracker.reset();
         caveTracker.reset();
+        backgroundCaves.reset();
         tick = 0;
     }
 

@@ -296,7 +296,7 @@ public final class TeamMapClient {
             return;
         }
         record.time = System.currentTimeMillis();
-        long key = ((long) chunkX << 36) ^ ((long) (chunkZ & 0xFFFFFFFL) << 4) ^ (layer + 1);
+        long key = uploadKey(chunkX, chunkZ, layer);
         int hash = record.contentHash();
         Integer previous = sent.get(key);
         if (previous != null && previous == hash) {
@@ -307,6 +307,11 @@ public final class TeamMapClient {
             outgoing.poll();
         }
         outgoing.add(record);
+    }
+
+    /** The surface and 16 cave layers need five bits, including layer 15 next to the low bit of Z. */
+    static long uploadKey(int chunkX, int chunkZ, int layer) {
+        return ((long) chunkX << 36) | ((chunkZ & 0xFFFFFFFL) << 5) | (layer + 1);
     }
 
     /** The chunk of a region as a record (time not set), or null if nothing of it is explored. */

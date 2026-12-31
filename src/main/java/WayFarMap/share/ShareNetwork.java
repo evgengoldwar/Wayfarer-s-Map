@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.INetHandler;
 
 import WayFarMap.WayFarMap;
 import cpw.mods.fml.common.network.NetworkRegistry;
@@ -627,12 +629,31 @@ public final class ShareNetwork {
          * and is not sent a message it doesn't know.
          */
         public boolean scan = true;
+        /** Explicit opt-in for background mapping of loaded cave layers. Independent of /wf and SavedScan. */
+        public boolean backgroundCaveScan;
+
+        // A permission can arrive before the first world tick. Do not retain the old connection or let its
+        // queued answer grant access after joining another server.
+        private WeakReference<INetHandler> sender;
 
         public LoadAllowed() {}
 
         public LoadAllowed(boolean allowed, boolean teleport) {
+            this(allowed, teleport, false);
+        }
+
+        public LoadAllowed(boolean allowed, boolean teleport, boolean backgroundCaveScan) {
             this.allowed = allowed;
             this.teleport = teleport;
+            this.backgroundCaveScan = backgroundCaveScan;
+        }
+
+        void receivedFrom(INetHandler connection) {
+            sender = new WeakReference<>(connection);
+        }
+
+        public boolean sentBy(INetHandler connection) {
+            return connection != null && sender != null && sender.get() == connection;
         }
 
         @Override
@@ -640,6 +661,7 @@ public final class ShareNetwork {
             allowed = buf.readBoolean();
             teleport = buf.isReadable() && buf.readBoolean();
             scan = buf.isReadable() && buf.readBoolean();
+            backgroundCaveScan = buf.isReadable() && buf.readBoolean();
         }
 
         @Override
@@ -647,6 +669,7 @@ public final class ShareNetwork {
             buf.writeBoolean(allowed);
             buf.writeBoolean(teleport);
             buf.writeBoolean(scan);
+            if (backgroundCaveScan) buf.writeBoolean(true);
         }
     }
 
@@ -885,6 +908,7 @@ public final class ShareNetwork {
 
         @Override
         public IMessage onMessage(LoadAllowed message, MessageContext context) {
+            message.receivedFrom(context.netHandler);
             WayFarMap.proxy.receiveChunkLoad(message);
             return null;
         }

@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
@@ -30,6 +31,7 @@ import WayFarMap.client.gui.ui.ScaledScreen;
 import WayFarMap.client.gui.ui.Skin;
 import WayFarMap.client.gui.ui.Theme;
 import WayFarMap.client.map.BlockColors;
+import WayFarMap.client.map.ChunkLoadClient;
 import WayFarMap.client.map.MapManager;
 
 /**
@@ -609,7 +611,12 @@ public class GuiSettings extends ScaledScreen {
 
     /** Whether the option can't be changed now: a switch it depends on is off, or the others leave it unused. */
     private static boolean isLocked(Config.Option option) {
-        return offParent(option) != null || !option.applies();
+        return offParent(option) != null || !option.applies() || serverBlocksCaveScan(option);
+    }
+
+    private static boolean serverBlocksCaveScan(Config.Option option) {
+        return "backgroundCaveScan".equals(option.key) && Minecraft.getMinecraft().theWorld != null
+            && !ChunkLoadClient.isBackgroundCaveScanAllowed();
     }
 
     /** The first switch the option depends on, directly or through others, that is off; null if none. */
@@ -1793,6 +1800,8 @@ public class GuiSettings extends ScaledScreen {
                 Config.BoolOption waitsFor = offParent(option);
                 if (waitsFor != null) {
                     notes.add(Lang.format("wayfarmap.settings.requires", Lang.format(waitsFor.langKey())));
+                } else if (serverBlocksCaveScan(option)) {
+                    notes.add(Lang.format("wayfarmap.option.map.backgroundCaveScan.blocked"));
                 } else if (!option.applies()) {
                     notes.add(Lang.format("wayfarmap.settings.not_used"));
                 }

@@ -685,6 +685,7 @@ public final class ChunkLoadServer {
             online.add(player.getUniqueID());
             boolean allowed = player.canCommandSenderUseCommand(2, "wf");
             boolean teleport = canUseTeleport(player);
+            boolean backgroundCaveScan = Config.allowBackgroundCaveScan;
             Object[] told = toldAllowed.get(player.getUniqueID());
             if (told == null || told[0] != player) {
                 // Just joined: with nothing being loaded for it, its map forgets the chunks it still shows queued
@@ -694,9 +695,12 @@ public final class ChunkLoadServer {
                     ended(player, Integer.MAX_VALUE, false);
                 }
             }
-            if (told == null || told[0] != player || (Boolean) told[1] != allowed || (Boolean) told[2] != teleport) {
-                toldAllowed.put(player.getUniqueID(), new Object[] { player, allowed, teleport });
-                ShareNetwork.sendTo(new ShareNetwork.LoadAllowed(allowed, teleport), player);
+            if (told == null || told[0] != player
+                || (Boolean) told[1] != allowed
+                || (Boolean) told[2] != teleport
+                || (Boolean) told[3] != backgroundCaveScan) {
+                toldAllowed.put(player.getUniqueID(), new Object[] { player, allowed, teleport, backgroundCaveScan });
+                ShareNetwork.sendTo(new ShareNetwork.LoadAllowed(allowed, teleport, backgroundCaveScan), player);
             }
         }
         toldAllowed.keySet()

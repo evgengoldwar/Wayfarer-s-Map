@@ -161,6 +161,8 @@ public class Config {
     public static int mapLightMode = LIGHT_AUTO;
     /** Cave view: {@link #CAVES_AUTO} switches to it while underground. */
     public static int caveMode = CAVES_AUTO;
+    /** Map loaded chunks at every cave height independently of the layer on screen. */
+    public static boolean backgroundCaveScan;
     /** How solid rock (and blocks filling a whole cave layer) is drawn in cave view: {@link #CAVE_SOLID_BLACK}... */
     public static int caveSolid = CAVE_SOLID_BLACK;
     /** Surface drawn with block colors, biome colors or colored by height (topography). */
@@ -249,6 +251,8 @@ public class Config {
     public static int chunkloadServerMs = 20;
     /** Server: every player's map goes into one shared map, whatever their team. Waypoints stay per team. */
     public static boolean shareMapWithEveryone;
+    /** Whether connected clients may map other cave layers in the background. */
+    public static boolean allowBackgroundCaveScan;
     /** Server: when the shared map is first used, the maps teams gathered before are copied into it. */
     public static boolean mergeTeamMapsIntoShared = true;
     /** {@code /wf chunkload}: chunks per side of a batch (a new command takes it). */
@@ -882,6 +886,14 @@ public class Config {
             new String[] { "auto", "off", "on" },
             () -> caveMode,
             v -> caveMode = v);
+        bool(
+            c,
+            "backgroundCaveScan",
+            "Map all cave layers of loaded chunks in the background, regardless of the visible layer. "
+                + "Requires server permission in multiplayer. Uses additional CPU, memory and disk space.",
+            false,
+            () -> backgroundCaveScan,
+            v -> backgroundCaveScan = v);
         choice(
             c,
             "caveSolid",
@@ -1943,6 +1955,14 @@ public class Config {
         parent(null);
         bool(
             c,
+            "allowBackgroundCaveScan",
+            "Allow players to map all cave layers of already loaded chunks from the surface. "
+                + "Clients must opt in separately. The single-player host is always allowed.",
+            false,
+            () -> allowBackgroundCaveScan,
+            v -> allowBackgroundCaveScan = v);
+        bool(
+            c,
             "shareMapWithEveryone",
             "Server only: share the map with every player on the server, whatever their ServerUtilities team (or with "
                 + "none). Only the map: waypoints shared with the team stay within the team. Takes effect after a "
@@ -2047,7 +2067,7 @@ public class Config {
             "showOtherEntities",
             "showPets");
         hideFromSettings(CATEGORY_COMMANDS, "chunkload3d", "chunkloadHints");
-        hideFromSettings(CATEGORY_SERVER, "shareMapWithEveryone", "mergeTeamMapsIntoShared");
+        hideFromSettings(CATEGORY_SERVER, "shareMapWithEveryone", "mergeTeamMapsIntoShared", "allowBackgroundCaveScan");
     }
 
     /**

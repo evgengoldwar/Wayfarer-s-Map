@@ -45,6 +45,7 @@ public final class ChunkLoadClient {
     private final Queue<IMessage> inbox = new ConcurrentLinkedQueue<>();
     /** Whether the last tick was in a world (leaving it resets what the server allowed). */
     private boolean wasInWorld;
+    private ShareNetwork.LoadAllowed permissions;
     private ShareNetwork.LoadBatch batch;
     private long batchSince;
     /** Next inner chunk of the batch to map (row by row), and whether its flat map is done. */
@@ -68,6 +69,13 @@ public final class ChunkLoadClient {
     private StringBuilder skippedList = new StringBuilder();
 
     private ChunkLoadClient() {}
+
+    /** Only the integrated host is local. LAN guests and remote clients need an explicit server grant. */
+    public static boolean isBackgroundCaveScanAllowed() {
+        Minecraft mc = Minecraft.getMinecraft();
+        ShareNetwork.LoadAllowed grant = INSTANCE.permissions;
+        return mc.isSingleplayer() || grant != null && grant.backgroundCaveScan && grant.sentBy(mc.getNetHandler());
+    }
 
     /** From the network thread. */
     public void receive(IMessage message) {
@@ -159,6 +167,7 @@ public final class ChunkLoadClient {
             if (wasInWorld) {
                 // Out of the world: the next server says again whether loading from the map is allowed.
                 wasInWorld = false;
+                permissions = null;
                 ChunkLoadView.setAllowed(false);
                 Teleport.setServerAllowed(false);
                 ChunkLoadMissing.setServerAnswers(false);
@@ -180,9 +189,12 @@ public final class ChunkLoadClient {
             } else if (message instanceof ShareNetwork.SavedScan) {
                 ChunkLoadMissing.scanned((ShareNetwork.SavedScan) message);
             } else if (message instanceof ShareNetwork.LoadAllowed) {
-                ChunkLoadView.setAllowed(((ShareNetwork.LoadAllowed) message).allowed);
-                Teleport.setServerAllowed(((ShareNetwork.LoadAllowed) message).teleport);
-                ChunkLoadMissing.setServerAnswers(((ShareNetwork.LoadAllowed) message).scan);
+                ShareNetwork.LoadAllowed grant = (ShareNetwork.LoadAllowed) message;
+                if (!grant.sentBy(mc.getNetHandler())) continue;
+                permissions = grant;
+                ChunkLoadView.setAllowed(grant.allowed);
+                Teleport.setServerAllowed(grant.teleport);
+                ChunkLoadMissing.setServerAnswers(grant.scan);
             } else if (message instanceof ShareNetwork.LoadEnded) {
                 ended(world, (ShareNetwork.LoadEnded) message, mc);
             }

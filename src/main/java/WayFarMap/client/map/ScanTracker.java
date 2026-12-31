@@ -487,7 +487,10 @@ final class ScanTracker {
                 continue;
             }
             Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
-            scanChunk(world, chunk, map, caveLayer, biomeMap, rx, rz, lastScanTick.containsKey(key));
+            boolean scanned = lastScanTick.containsKey(key);
+            // Only ordinary surface scans feed the background pass, never /wf chunkload or unload handlers.
+            if (surface && (!scanned || chunk.isModified)) manager.queueCaves(key);
+            scanChunk(world, chunk, map, caveLayer, biomeMap, rx, rz, scanned);
             lastScanTick.put(key, tick);
             alreadySettled.remove(key);
             settling.remove(key);
@@ -509,6 +512,16 @@ final class ScanTracker {
                 System.nanoTime() - tickStart,
                 budgetGiven);
         }
+    }
+
+    /** The background pass starts with settled chunks, in the same range as normal scanning. */
+    void seedCaves(BackgroundCaveScan caves, int layers, EntityPlayer player, int viewDistance) {
+        caves.start(
+            layers,
+            lastScanTick.keySet(),
+            MathHelper.floor_double(player.posX) >> 4,
+            MathHelper.floor_double(player.posZ) >> 4,
+            viewDistance + 1);
     }
 
     int queueSize() {
